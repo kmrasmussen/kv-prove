@@ -35,5 +35,10 @@ We further validate our CUDA prover implementation against our executable Lean s
 (2)~soundness of the Lean kernel;
 (3)~honest operator enforcement of \FlashProve{}'s operational discipline (verifying proofs before release and never rolling back secret seeds or query counters); and
 (4)~signing-key integrity for provider manifests and input receipts when external authentication is enabled.
-Consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge holds under exact-match acceptance; under clipped-gap acceptance, an adaptive client can probe score gaps to leak last-layer linear maps.
+Consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge holds under \emph{exact-match} acceptance; under \emph{clipped-gap} acceptance, an adaptive client can probe score gaps to leak last-layer linear maps.
 Furthermore, because exact integer inference disagrees with BF16 serving on $\approx 6.8\%$ of top tokens, long critical code-generation spans requiring $\mathrm{cap} = 0$ without false rejects should be decoded using the exact integer model.
+
+\paragraph{Scope of Equational Soundness and the Hollow-LLM Attack.}
+\citet{gong2026hollowllm} demonstrate the Hollow-LLM attack against private-weight ZKML: in a Pre-LN Transformer whose weights are hidden and uninspected, a malicious prover can craft training-free ``ghost weights'' that collapse interior layers into computationally trivial transformations along the residual stream while still producing valid proofs.
+When $\CM$ commits to an open-weight or externally audited checkpoint, \KVProve{} completely defeats this attack through commitment binding to $\CM$, exact-integer IOP verification of every projection and nonlinearity, and rectangular $c \times (P + c)$ attention sumchecks across the persisted KV cache---paired with a tight $\mathrm{cap}$ under \emph{clipped-gap} acceptance or $\mathrm{cap} = 0$ (\emph{exact-match}) on sensitive spans.
+Conversely, when $\CM$ commits to an uninspected proprietary checkpoint, equational soundness guarantees cross-session consistency to a fixed $\CM$ (preventing benchmark-vs.-serving bait-and-switch once $\CM$ is independently evaluated), while proving non-degeneracy of private weights themselves is orthogonal to verifiable inference.
