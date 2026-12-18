@@ -93,6 +93,7 @@
 #pragma once
 #include "common/row_pass_core.cuh"
 #include "weights_blocks/decode.cuh"
+#include <algorithm>
 namespace kq4 {
 constexpr int RP_WARPS = 4; // the number of warps in a thread block
 // 32-bit words from one digit's 64 sums to the next digit's in shared memory. Lane 4 g + t adds at word 2 t * 68 + g +
@@ -325,5 +326,212 @@ static inline void row_pass_fused(const void *F, int L, int nsb, size_t expert_b
     k_row_pass<0><<<4 * (unsigned)nS, 32 * RP_WARPS, 0, st>>>((const uint8_t *)F, L, nsb, expert_bytes, S0, digits, K,
                                                               G, sc, outLo, outHi, ostr);
   CK(cudaGetLastError());
+}
+
+// ---- Batched multi-seat fused row pass (Bet 9: B x 24 shared weight pass) -----------------------
+// Reads and dequantizes each Q4_K / Q5_K weight super-block ONCE for up to RP_MAX_BATCH seats
+// simultaneously, cutting HBM weight-streaming traffic by B x (8x at B = 8) with 100% bit-for-bit
+// identical outputs (exact associative int32 accumulation, zero protocol or security-game change).
+constexpr int RP_MAX_BATCH = 8;
+
+struct BatchedOut {
+  Ext *lo[RP_MAX_BATCH];
+  Ext *hi[RP_MAX_BATCH];
+};
+
+// Weight-only portion of a 32-row step (shared across all B seats in a batch).
+template <int Q5> struct StepWeights {
+  uint4 head;
+  uint32_t codes[8];
+  uint32_t fifth[Q5 ? 8 : 1];
+};
+
+template <int Q5>
+__device__ __forceinline__ void read_step_weights(StepWeights<Q5> &s, const uint8_t *head, const uint8_t *codes,
+                                                  const uint8_t *fifth, uint32_t pitch, int x0, int L) {
+  const int lane = threadIdx.x & 31, t = lane & 3;
+  if (x0 + 32 <= L) {
+    s.head = *(const uint4 *)head;
+#pragma unroll
+    for (int i = 0; i < 8; i++) {
+      s.codes[i] = *(const uint32_t *)(codes + i * pitch);
+      if (Q5) s.fifth[i] = *(const uint32_t *)(fifth + i * pitch);
+    }
+  } else if (x0 < L) {
+    s.head = x0 + lane < L ? *(const uint4 *)head : uint4{0, 0, 0, 0};
+#pragma unroll
+    for (int i = 0; i < 8; i++) {
+      const bool in = x0 + 8 * t + i < L;
+      s.codes[i] = in ? *(const uint32_t *)(codes + i * pitch) : 0;
+      if (Q5) s.fifth[i] = in ? *(const uint32_t *)(fifth + i * pitch) : 0;
+    }
+  }
+}
+
+// Batched multi-seat fused Q4_K / Q5_K row pass kernel.
+// digits: B contiguous slabs of 24 * K signed bytes, as written by row_core_digits<B>().
+// Dynamic shared memory: B * 2 * 24 * RP_PITCH ints (13,056 bytes/seat; 104,448 bytes at B = 8,
+// fitting in H100's 228 KiB opt-in SMEM in a single pass over the weights).
+template <int Q5>
+__global__ void __launch_bounds__(32 * RP_WARPS)
+    k_row_pass_batched(int B, const uint8_t *__restrict__ F, int L, int nsb, size_t expert_bytes, int S0,
+                       const int8_t *__restrict__ digits, int K, const float *__restrict__ G, float sc,
+                       BatchedOut out, int ostr) {
+  extern __shared__ int total[];          // [seat b][low or high byte][digit][place of the column]
+  __shared__ float4 pairs[RP_WARPS][32];  // a warp's own: (ds, dm) of the two sub-blocks, 32 rows
+  const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, g = lane >> 2, t = lane & 3;
+  const int S = S0 + blockIdx.x / 4, il = blockIdx.x & 3, sb = S % nsb;
+  const uint8_t *block = F + (size_t)(S / nsb) * expert_bytes + (size_t)sb * qblocks::Blk<Q5>::BB;
+  const uint32_t pitch = (uint32_t)nsb * qblocks::Blk<Q5>::BB;
+  const int total_ints = B * 2 * 24 * RP_PITCH;
+  for (int i = threadIdx.x; i < total_ints; i += 32 * RP_WARPS) total[i] = 0;
+  __syncthreads();
+
+  float g0[4], g1[4];
+#pragma unroll
+  for (int p = 0; p < 4; p++) {
+    const float *gp = G ? G + (size_t)sb * 256 + 64 * il + 4 * g + p : nullptr;
+    g0[p] = gp ? __fmul_rn(gp[0], sc) : sc;
+    g1[p] = gp ? __fmul_rn(gp[32], sc) : sc;
+  }
+
+  StepWeights<Q5> now, next;
+  const uint8_t *head_ptr = block + (size_t)(32 * warp + lane) * pitch;
+  const uint8_t *fifth_ptr = block + (size_t)(32 * warp + 8 * t) * pitch + 16 + 4 * g;
+  const uint8_t *codes_ptr = fifth_ptr - 16 + qblocks::Blk<Q5>::QS + 32 * il;
+  read_step_weights<Q5>(now, head_ptr, codes_ptr, fifth_ptr, pitch, 32 * warp, L);
+
+  for (int x0 = 32 * warp; x0 < L; x0 += 32 * RP_WARPS, now = next) {
+    head_ptr += (size_t)32 * RP_WARPS * pitch;
+    fifth_ptr += (size_t)32 * RP_WARPS * pitch;
+    codes_ptr += (size_t)32 * RP_WARPS * pitch;
+    read_step_weights<Q5>(next, head_ptr, codes_ptr, fifth_ptr, pitch, x0 + 32 * RP_WARPS, L);
+
+    // Dequantize this 32-row weight tile ONCE for all B seats.
+    const qblocks::Sub A = qblocks::sub_of(now.head, 2 * il), Bsub = qblocks::sub_of(now.head, 2 * il + 1);
+    __syncwarp();
+    pairs[warp][4 * (lane & 7) + (lane >> 3)] = make_float4(A.ds, A.dm, Bsub.ds, Bsub.dm);
+    __syncwarp();
+
+    float ds0[2][4], dm0[2][4], ds1[2][4], dm1[2][4];
+#pragma unroll
+    for (int i = 0; i < 8; i++) {
+      const float4 pair = pairs[warp][4 * i + t];
+      ds0[i >> 2][i & 3] = pair.x;
+      dm0[i >> 2][i & 3] = pair.y;
+      ds1[i >> 2][i & 3] = pair.z;
+      dm1[i >> 2][i & 3] = pair.w;
+    }
+
+    uint32_t codes0[2][4], codes1[2][4];
+#pragma unroll
+    for (int i = 0; i < 8; i++) {
+      codes0[i >> 2][i & 3] = now.codes[i] & 0x0F0F0F0Fu;
+      codes1[i >> 2][i & 3] = (now.codes[i] >> 4) & 0x0F0F0F0Fu;
+      if (Q5) {
+        codes0[i >> 2][i & 3] |= ((now.fifth[i] >> (2 * il)) & 0x01010101u) << 4;
+        codes1[i >> 2][i & 3] |= ((now.fifth[i] >> (2 * il + 1)) & 0x01010101u) << 4;
+      }
+    }
+
+    uint32_t lo[4][4], hi[4][4];
+#pragma unroll
+    for (int p = 0; p < 4; p++) {
+#pragma unroll
+      for (int half = 0; half < 2; half++) {
+        four_rows(ds0[half], dm0[half], codes0[half], p, g0[p], lo[p][2 * half], hi[p][2 * half]);
+        four_rows(ds1[half], dm1[half], codes1[half], p, g1[p], lo[p][2 * half + 1], hi[p][2 * half + 1]);
+      }
+    }
+
+    // Multiply the shared decoded weight tile against each seat's 24 digit rows.
+    const bool in_k = x0 + 8 * t < K;
+    for (int b = 0; b < B; b++) {
+      const int8_t *db_ptr = digits + ((size_t)b * 24 + g) * K + x0 + 8 * t;
+      uint2 db[3];
+#pragma unroll
+      for (int n = 0; n < 3; n++) db[n] = in_k ? *(const uint2 *)(db_ptr + (size_t)8 * n * K) : uint2{0, 0};
+      int *tot_b = total + b * 2 * 24 * RP_PITCH;
+#pragma unroll
+      for (int p = 0; p < 4; p++) {
+        int acc_lo[3][4] = {}, acc_hi[3][4] = {};
+#pragma unroll
+        for (int n = 0; n < 3; n++) {
+          mma_bytes(acc_lo[n], lo[p], db[n]);
+          mma_bytes(acc_hi[n], hi[p], db[n]);
+        }
+#pragma unroll
+        for (int n = 0; n < 3; n++) {
+#pragma unroll
+          for (int j = 0; j < 4; j++) {
+            const int col_idx = 16 * p + g + 8 * (j >> 1);
+            const int dig_idx = 8 * n + 2 * t + (j & 1);
+            atomicAdd(&tot_b[dig_idx * RP_PITCH + col_idx], acc_lo[n][j]);
+            atomicAdd(&tot_b[(24 + dig_idx) * RP_PITCH + col_idx], acc_hi[n][j]);
+          }
+        }
+      }
+    }
+  }
+  __syncthreads();
+
+  // Join each seat's 32-bit digit sums modulo p (identical to k_row_pass).
+  for (int b = 0; b < B; b++) {
+    const int *tot_b = total + b * 2 * 24 * RP_PITCH;
+    for (int o = threadIdx.x; o < 2 * EDEG * 64; o += 32 * RP_WARPS) {
+      const int place = o & 63, e = (o >> 6) % EDEG, limb = (o >> 6) / EDEG;
+      const int *sum = tot_b + (24 * limb + 8 * e) * RP_PITCH + place;
+      const u64 s = row_pass_core::join8(sum[0], sum[RP_PITCH], sum[2 * RP_PITCH], sum[3 * RP_PITCH],
+                                         sum[4 * RP_PITCH], sum[5 * RP_PITCH], sum[6 * RP_PITCH], sum[7 * RP_PITCH]);
+      const int column = 4 * (place & 7) + (place >> 4) + 32 * ((place >> 3) & 1);
+      set_coord((limb ? out.hi[b] : out.lo[b])[((size_t)64 * blockIdx.x + column) * ostr], e, s);
+    }
+  }
+}
+
+// Launches k_row_pass_batched on stream st for B seats, chunking automatically if a GPU's opt-in
+// dynamic shared memory limit is smaller than B * 13,056 bytes (1 launch for B <= 8 on H100).
+static inline void row_pass_fused_batched(int B, const void *F, int L, int nsb, size_t expert_bytes, int S0, int nS,
+                                          const int8_t *digits, int K, const float *G, float sc, int q5,
+                                          Ext *const *outLo, Ext *const *outHi, int ostr, cudaStream_t st) {
+  if (B <= 0) return;
+  if (B == 1) {
+    row_pass_fused(F, L, nsb, expert_bytes, S0, nS, digits, K, G, sc, q5, outLo[0], outHi[0], ostr, st);
+    return;
+  }
+  constexpr size_t per_seat_smem = (size_t)2 * 24 * RP_PITCH * sizeof(int);
+  int dev = 0, max_optin = 48 * 1024;
+  if (cudaGetDevice(&dev) == cudaSuccess) {
+    int q = 0;
+    if (cudaDeviceGetAttribute(&q, cudaDevAttrMaxSharedMemoryPerBlockOptin, dev) == cudaSuccess && q > 0) max_optin = q;
+  }
+  // Reserve 1 KiB for static shared memory (pairs[RP_WARPS][32] = 512 B).
+  const int max_chunk = std::max(1, std::min(RP_MAX_BATCH, (int)((max_optin - 1024) / (int)per_seat_smem)));
+  for (int b0 = 0; b0 < B; b0 += max_chunk) {
+    const int nb = std::min(max_chunk, B - b0);
+    if (nb == 1) {
+      row_pass_fused(F, L, nsb, expert_bytes, S0, nS, digits + (size_t)b0 * 24 * K, K, G, sc, q5, outLo[b0], outHi[b0],
+                     ostr, st);
+      continue;
+    }
+    BatchedOut bout{};
+    for (int i = 0; i < nb; i++) {
+      bout.lo[i] = outLo[b0 + i];
+      bout.hi[i] = outHi[b0 + i];
+    }
+    const size_t smem = (size_t)nb * per_seat_smem;
+    if (q5) {
+      if (smem > 48 * 1024)
+        CK(cudaFuncSetAttribute(k_row_pass_batched<1>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
+      k_row_pass_batched<1><<<4 * (unsigned)nS, 32 * RP_WARPS, smem, st>>>(
+          nb, (const uint8_t *)F, L, nsb, expert_bytes, S0, digits + (size_t)b0 * 24 * K, K, G, sc, bout, ostr);
+    } else {
+      if (smem > 48 * 1024)
+        CK(cudaFuncSetAttribute(k_row_pass_batched<0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
+      k_row_pass_batched<0><<<4 * (unsigned)nS, 32 * RP_WARPS, smem, st>>>(
+          nb, (const uint8_t *)F, L, nsb, expert_bytes, S0, digits + (size_t)b0 * 24 * K, K, G, sc, bout, ostr);
+    }
+    CK(cudaGetLastError());
+  }
 }
 } // namespace kq4

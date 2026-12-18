@@ -456,4 +456,45 @@ inline void BlockWeights::row_pass(int kind, int group, int cut, const T *phi, T
   }
 }
 
+inline size_t BlockWeights::row_pass_batched_scratch(int B) const {
+  size_t most = 0;
+  for (int kind = 0; kind < 12; kind++)
+    for (int l = 0; l < std::min(shape.layers, 2); l++)
+      if (kind_in_layer(shape, kind, l)) {
+        const int st = stream_of_kind(kind);
+        most = std::max(most, rowpass_batched_q4k_scratch(B, (int)shape.rows(st, l), shape.inputs(st, l) / 256,
+                                                          st >= 10 ? shape.NE : 1));
+      }
+  return most;
+}
+
+inline void BlockWeights::row_pass_batched(int B, int kind, int group, int cut, const T *const *phis, T *const *tables,
+                                           void *scratch, cudaStream_t stream, int only_layer) const {
+  if (B <= 0) return;
+  if (B == 1) {
+    row_pass(kind, group, cut, phis[0], tables[0], scratch, stream, only_layer);
+    return;
+  }
+  const int st = stream_of_kind(kind), experts = st >= 10 ? shape.NE : 1;
+  size_t all = 0, before = 0;
+  for (int l = group * shape.Lam; l < (group + 1) * shape.Lam; l++)
+    if (kind_in_layer(shape, kind, l)) all += (size_t)experts * shape.inputs(st, l);
+  std::vector<T *> outLo((size_t)B), outHi((size_t)B);
+  for (int l = group * shape.Lam; l < (group + 1) * shape.Lam; l++) {
+    if (!kind_in_layer(shape, kind, l)) continue;
+    const Blocks &b = *blocks(st, l);
+    const int per_row = b.inputs / 256, run = (int)b.rows >> cut;
+    for (int r = 0; r < (1 << cut) && (only_layer < 0 || only_layer == l); r++) {
+      for (int s = 0; s < B; s++) {
+        outLo[(size_t)s] = tables[s] + (before << cut) + r;
+        outHi[(size_t)s] = tables[s] + ((all + before) << cut) + r;
+      }
+      rowpass_batched_q4k(B, b.bytes + (size_t)r * run * per_row * block_bytes(b.type), run, per_row, 0,
+                          experts * per_row, phis, outLo.data(), outHi.data(), scratch, stream, b.type, (int)b.rows,
+                          1 << cut, b.gain, b.scale);
+    }
+    before += (size_t)experts * b.inputs;
+  }
+}
+
 } // namespace wb

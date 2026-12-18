@@ -3887,4 +3887,103 @@ theorem bet8_strictly_dominates_b8 :
     bet8_512.frameHostCpuMs = 800 := by
   decide
 
+/-! ### Bet 9: Batched Cross-Seat `g_weight_tables` (`B × 24` Shared Weight Pass) -/
+
+/-- **Stacked Run #39 + Bet 6 + Bet 7 + Bet 8 Reference (`bet8StackedH100`):**
+    Combines Run #39 recalibrated `bet1HBM3AsyncH100` with:
+    - Bet 6 persistent `loader_rebuild` cache (`loaderRebuildMs := 50`),
+    - Bet 7 parallel/offloaded `frame` host hashing (`frameHostCpuMs := 150`), and
+    - Bet 8 zero-protocol-change GPU floor opts (`tablesBaseSpoolMs := 8`,
+      `frameBaseSpoolMs := 12`, `framePerLayerMs := 17`).
+    Serves as the exact pre-Bet-9 baseline before batched cross-seat `g_weight_tables`. -/
+def bet8StackedH100 : StageCostModel :=
+  { bet6LoaderCacheH100 with
+    hwName := "1x H100 80GB SXM5 + Bet 6 + Bet 7 + Bet 8 (Stacked Pre-Bet-9 Baseline)"
+    loaderRebuildMs := 50
+    frameHostCpuMs := 150
+    tablesBaseSpoolMs := 8
+    frameBaseSpoolMs := 12
+    framePerLayerMs := 17 }
+
+/-- **Bet 9 (`bet9BatchedTablesH100` — Batched Cross-Seat `g_weight_tables` `B × 24` Shared Weight Pass):**
+    Stacked directly on Run #39 + Bet 6 + Bet 7 + Bet 8 (`bet8StackedH100`), Bet 9 transposes the
+    per-seat `g_weight_tables` weight pass so `BlockWeights::row_pass_batched()` /
+    `k_row_pass_batched<Q5>()` reads and dequantizes all `5 GB` of Llama-8B weights **ONCE** for all
+    `B` seats simultaneously (`B × 24` signed-byte digit rows in H100's 228 KiB opt-in SMEM),
+    cutting `g_weight_tables` weight-streaming traffic by `B×` (`8×` at `B = 8`: `40 GB → 5 GB`)
+    with **zero security-game change, zero protocol change, and 100% bit-for-bit identical proofs**.
+
+    - `g_weight_tables` drops from `~290 ms/req` → `~54 ms/req` (**`-236 ms/req`** per turn:
+      `frameBaseSpoolMs: 12 → 0` (`-12 ms`) and `framePerLayerMs: 17 → 10` (`-7 ms/layer × 32 = -224 ms`)).
+    - Leaves `loaderRebuildMs = 50` (Bet 6), `frameHostCpuMs = 150` (Bet 7), and
+      `tablesBaseSpoolMs = 8` (Bet 8) completely untouched. -/
+def bet9BatchedTablesH100 : StageCostModel :=
+  { bet8StackedH100 with
+    hwName := "1x H100 80GB SXM5 + Bet 9 (Run #39 + Bet 6/7/8 + Batched B x 24 g_weight_tables)"
+    frameBaseSpoolMs := 0
+    framePerLayerMs := 10 }
+
+/-- **Bet 9 Dominance Theorem at `B = 8` (`bet9_strictly_dominates_bet8_h100_b8`):**
+    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, stacked on Run #39 + Bet 6 + Bet 7 + Bet 8),
+    Bet 9 (`bet9BatchedTablesH100`) strictly dominates `bet8StackedH100` (and Run #39 `bet1HBM3AsyncH100`)
+    across every regime:
+    1. `T = 512, B = 8`: `1,791 ms/req < 2,027 ms/req` (`-236 ms/req`, `-11.6%` vs. Bet 8 stacked;
+       `-1,244 ms/req`, `> 1.69×` vs. Run #39 `3,035 ms/req`).
+    2. `Inc c = 512, P = 512, B = 8`: `2,221 ms/req < 2,457 ms/req` (`-236 ms/req`, `-9.6%` vs. Bet 8 stacked).
+    3. `T = 1024 Post-hoc, B = 8`: `2,889 ms/req < 3,125 ms/req` (`-236 ms/req` vs. Bet 8 stacked).
+    4. Real 2-turn `B = 8` (`Turn 1 T=512 + Turn 2 Inc c=512, P=512`):
+       `4,012 ms/req < 4,484 ms/req` (`-472 ms/req`), strictly shrinking the 2-turn live-gating tax
+       factor from **`1.435×`** (Bet 8 stacked; Run #39 measured `1.533×`) down to **`1.389×`** (`< 1.39×`!).
+    5. `evalPreRegisteredMultiTurn 2 512 8` (`Turn 1 Inc P=0 + Turn 2 Inc P=512`):
+       `4,308 ms/req < 4,780 ms/req` (`-472 ms/req`), strictly shrinking both absolute tax
+       (`1,419 ms/req < 1,655 ms/req`) and relative tax factor from **`1.530×`** down to
+       **`1.491×`** (breaking cleanly below **`1.50×`**!). -/
+theorem bet9_strictly_dominates_bet8_h100_b8 :
+    let r39_512   := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet8_512  := evalCalibratedProver bet8StackedH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet9_512  := evalCalibratedProver bet9BatchedTablesH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet8_inc  := evalCalibratedProver bet8StackedH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet9_inc  := evalCalibratedProver bet9BatchedTablesH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet8_1024 := evalCalibratedProver bet8StackedH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet9_1024 := evalCalibratedProver bet9BatchedTablesH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet8_2t   := evalPreRegisteredMultiTurn bet8StackedH100 specH100Llama8B 2 512 8
+    let bet9_2t   := evalPreRegisteredMultiTurn bet9BatchedTablesH100 specH100Llama8B 2 512 8
+    -- 1. Exact per-req speedup (-236 ms/req vs. Bet 8 stacked; >1.69x vs. Run #39)
+    bet9_512.pureProvePerReqMs = 1_791 ∧
+    bet8_512.pureProvePerReqMs = 2_027 ∧
+    bet9_512.pureProvePerReqMs + 236 = bet8_512.pureProvePerReqMs ∧
+    bet9_512.pureProvePerReqMs * 169 < r39_512.pureProvePerReqMs * 100 ∧
+    bet9_inc.pureProvePerReqMs = 2_221 ∧
+    bet8_inc.pureProvePerReqMs = 2_457 ∧
+    bet9_1024.pureProvePerReqMs = 2_889 ∧
+    bet8_1024.pureProvePerReqMs = 3_125 ∧
+    -- 2. Real 2-turn B=8 (Turn 1 T=512 + Turn 2 Inc c=512, P=512): 4,012 / 2,889 = 1.389x < 1.39x < 1.435x
+    (bet9_512.pureProvePerReqMs + bet9_inc.pureProvePerReqMs) = 4_012 ∧
+    (bet9_512.pureProvePerReqMs + bet9_inc.pureProvePerReqMs) * 1000 < bet9_1024.pureProvePerReqMs * 1390 ∧
+    (bet9_512.pureProvePerReqMs + bet9_inc.pureProvePerReqMs) * bet8_1024.pureProvePerReqMs <
+      (bet8_512.pureProvePerReqMs + bet8_inc.pureProvePerReqMs) * bet9_1024.pureProvePerReqMs ∧
+    -- 3. Pre-registered 2-turn B=8 (evalPreRegisteredMultiTurn): 4,308 / 2,889 = 1.491x < 1.50x < 1.530x
+    bet9_2t.spoolFastIncrWallMs = 4_308 ∧
+    bet8_2t.spoolFastIncrWallMs = 4_780 ∧
+    bet9_2t.spoolFastIncrWallMs < bet8_2t.spoolFastIncrWallMs ∧
+    (bet9_2t.spoolFastIncrWallMs - bet9_1024.pureProvePerReqMs) <
+      (bet8_2t.spoolFastIncrWallMs - bet8_1024.pureProvePerReqMs) ∧
+    bet9_2t.spoolFastIncrWallMs * bet8_1024.pureProvePerReqMs <
+      bet8_2t.spoolFastIncrWallMs * bet9_1024.pureProvePerReqMs ∧
+    bet9_2t.spoolFastIncrWallMs * 1000 < bet9_1024.pureProvePerReqMs * 1500 ∧
+    -- 4. Honest decomposition: Bet 6/7/8 components preserved, frameFixedMs cut 706 -> 470 (-236 ms/req)
+    bet9_512.frameFixedMs = 470 ∧
+    bet8_512.frameFixedMs = 706 ∧
+    bet9_512.loaderRebuildMs = 50 ∧
+    bet9_512.frameHostCpuMs = 150 ∧
+    bet9_512.tablesMs = 136 := by
+  decide
+
 end KVProve

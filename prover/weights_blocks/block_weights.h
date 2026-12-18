@@ -141,6 +141,9 @@ struct BlockWeights : Weights {
   void row_pass(int kind, int group, int cut, const T *phi, T *table, void *scratch, cudaStream_t stream,
                 int only_layer = -1) const override;
   size_t row_pass_scratch() const override;
+  void row_pass_batched(int B, int kind, int group, int cut, const T *const *phis, T *const *tables, void *scratch,
+                        cudaStream_t stream, int only_layer = -1) const override;
+  size_t row_pass_batched_scratch(int B) const override;
 
 private:
   bool all_blocks(int kind, int group) const; // false for kinds 0 and 11
