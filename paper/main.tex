@@ -88,6 +88,13 @@
 \lhead{Preprint.}
 
 \input{sections/abstract}
+\begingroup
+\setcounter{tocdepth}{2}
+\setlength{\parskip}{0pt}
+\renewcommand{\baselinestretch}{0.82}\footnotesize
+\tableofcontents
+\endgroup
+\vspace{0.5em}
 
 \input{sections/introduction}
 \input{sections/background}
@@ -98,20 +105,20 @@
 
 \section*{Use of Large Language Models}
 
-This project was conducted using an explicitly agent-driven research workflow orchestrated through autonomous LLM coding agents (Google Antigravity / Gemini-class models running in parallel across isolated git worktrees and remote GPU pods).
-The exact division of labor was as follows:
+This project was conducted through a fully agent-driven workflow orchestrated in Google Antigravity using Gemini~4 Neon (with parallel background subagents running across isolated git worktrees, a remote Lean verification host, and rented RunPod NVIDIA L4, RTX~4090, and H100 pods over SSH).
+Concretely:
 \begin{itemize}[leftmargin=*,nosep]
-  \item \textbf{Human author:} Defined the research problem, threat model, protocol framing, experimental priorities, GPU budget/hardware selection, editorial structure, and critical review of every claim, theorem statement, figure, and section of the manuscript.
-  \item \textbf{Autonomous LLM agents:} Authored nearly all of the Lean formalization (\texttt{kv-prove/} and \texttt{kv-prove-soundness/}), the CUDA/C++ incremental prover and multi-threaded verifier extensions (\texttt{prover/}, \texttt{verifier/}, \texttt{blocks/}), the proof-of-concept FastAPI/OpenAI agentic harness, the GPU benchmark automation scripts, the literature verification, and the LaTeX manuscript text.
+  \item \textbf{Human author:} Set the research direction, threat model, project scope, GPU budget, and editorial standards; continuously steered the coordinator agent via chat and voice dictation, reviewed pull requests and compiled PDF drafts line by line, rejected unsupported claims or weak framing, and takes full responsibility for all contents of the paper.
+  \item \textbf{LLM agents (Gemini~4 Neon in Antigravity):} Wrote all Lean specifications and security/cost-model proofs (\texttt{kv-prove/} and \texttt{kv-prove-soundness/}), all CUDA/C++ incremental prover and multi-threaded verifier changes (\texttt{prover/}, \texttt{verifier/}, \texttt{blocks/}), all FastAPI/OpenAI harness and GPU benchmark scripts, the literature verification, the Matplotlib figures, and the LaTeX manuscript text.
 \end{itemize}
-To ensure rigor despite this level of automation, no agent output was trusted without mechanical verification: every formal security, equivalence, and complexity theorem is checked by Lean's trusted kernel, every prover/verifier change is verified by automated tests and adversarial tamper checks on real NVIDIA GPUs with raw logs archived in the repository, and every citation is verified against its primary publication.
-The human author takes full responsibility for all claims, code, and contents of this paper.
+No agent output was accepted on trust: every theorem is mechanically verified by Lean's kernel, every prover/verifier modification is tested against honest and adversarial tamper inputs on real GPUs with raw logs committed to the repository, and every bibliography entry is verified against its primary source.
 
 \bibliographystyle{iclr2025_conference}
 \bibliography{references}
 
 \clearpage
 \appendix
+\addtocontents{toc}{\protect\setcounter{tocdepth}{0}}
 \input{sections/appendix}
 
 \end{document}

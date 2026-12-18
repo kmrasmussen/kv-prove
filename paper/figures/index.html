@@ -253,7 +253,7 @@
       <img src="fig8_h100_llama8b_real.png" alt="Figure 8: Measured 1x H100 SXM5 Llama-8B Head-to-Head" />
     </div>
     <div class="card-body">
-      <p>100% real measured H100 80 GB SXM5 results (Runs #37 &amp; #38) at <code>T_kv = 1024</code>: (a) Incremental KV-Prove (<code>c=512, P=512</code>) achieves <code>3.071 s/req</code> at <code>B=8</code> (<code>1.33×</code> faster than Full-Context <code>4.080 s/req</code>; <code>-39.5%</code> from <code>B=1→B=8</code>); (b) flat <code>15.30 GB</code> peak HBM3 VRAM vs. <code>29.83–31.14 GB</code> (<code>1.95×–2.03×</code> lower, saving <code>15.84 GB</code>).</p>
+      <p>100% real measured H100 80 GB SXM5 results (Runs #37 &amp; #38) at <code>T_kv = 1024</code>: (a) Incremental KV-Prove (<code>c=512, P=512</code>) achieves <code>3.071 s/req</code> at <code>B=8</code> (<code>1.33×</code> faster than Full-Context <code>4.080 s/req</code>; <code>-39.5%</code> from <code>B=1→B=8</code>); (b) <code>21.48–22.82 GB</code> peak HBM3 VRAM vs. <code>29.83–31.14 GB</code> (<code>-8.35 GB</code> / <code>-28.0%</code> at <code>B=1</code>; <code>-8.32 GB</code> / <code>-26.7%</code> at <code>B=8</code>).</p>
       <div class="actions">
         <a href="fig8_h100_llama8b_real.pdf" target="_blank">Vector PDF</a>
         <a href="fig8_h100_llama8b_real.png" target="_blank">High-DPI PNG</a>

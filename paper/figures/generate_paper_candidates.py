@@ -342,7 +342,7 @@ def make_fig8_h100_llama8b_real():
     lat_kv = np.array([5.079, 3.071])    # Incremental KV-Prove c=512, P=512 (s/req)
 
     vram_full = np.array([29.83, 31.14])  # Full-Context Peak HBM3 VRAM (GB)
-    vram_kv = np.array([15.30, 15.30])    # Incremental KV-Prove Peak HBM3 VRAM (GB)
+    vram_kv = np.array([21.48, 22.82])    # Incremental KV-Prove Peak HBM3 VRAM (GB)
 
     fig, (ax1, ax2) = plt.subplots(
         1, 2, figsize=(6.65, 2.95), dpi=300,
@@ -416,37 +416,24 @@ def make_fig8_h100_llama8b_real():
         ax2.text(rect.get_x() + rect.get_width() / 2, val + 0.65, f"{val:.2f} GB",
                  ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#004C78")
 
-    # Subtle dotted flat line across KV-Prove VRAM
-    ax2.axhline(15.30, color=OI_BLUE, ls=":", lw=0.9, alpha=0.65, zorder=2)
-
-    # Vertical double-arrows showing VRAM savings at B=1 and B=8 (well above 15.30 GB labels)
+    # Clean savings badges well above both bar labels (zero overlap)
     ax2.annotate(
-        "",
-        xy=(x[0] + w / 2, vram_full[0] - 0.3),
-        xytext=(x[0] + w / 2, vram_kv[0] + 4.1),
-        arrowprops=dict(arrowstyle="<->", color=OI_GREEN, lw=1.05),
-        zorder=5,
-    )
-    ax2.text(
-        x[0] + w / 2, 24.6,
-        r"$\mathbf{1.95\times}$ lower",
-        ha="center", va="center", fontsize=6.7, color="#00664B", fontweight="bold",
+        r"$\mathbf{-28.0\%}$" + "\n(−8.35 GB)",
+        xy=(x[0] + w / 2, vram_kv[0] + 3.6),
+        xytext=(x[0] + w / 2 + 0.06, 36.6),
+        ha="center", va="center", fontsize=6.6, color="#00664B", fontweight="bold",
         bbox=dict(boxstyle="round,pad=0.20", fc="#E8F7F2", ec=OI_GREEN, lw=0.65),
+        arrowprops=dict(arrowstyle="->", color=OI_GREEN, lw=1.0),
         zorder=6,
     )
 
     ax2.annotate(
-        "",
-        xy=(x[1] + w / 2, vram_full[1] - 0.3),
-        xytext=(x[1] + w / 2, vram_kv[1] + 4.1),
-        arrowprops=dict(arrowstyle="<->", color=OI_GREEN, lw=1.05),
-        zorder=5,
-    )
-    ax2.text(
-        x[1] + w / 2, 25.2,
-        r"$\mathbf{2.03\times}$ lower" + "\n(−15.84 GB)",
-        ha="center", va="center", fontsize=6.7, color="#00664B", fontweight="bold",
+        r"$\mathbf{-26.7\%}$" + "\n(−8.32 GB)",
+        xy=(x[1] + w / 2, vram_kv[1] + 3.6),
+        xytext=(x[1] + w / 2 + 0.06, 37.8),
+        ha="center", va="center", fontsize=6.6, color="#00664B", fontweight="bold",
         bbox=dict(boxstyle="round,pad=0.20", fc="#E8F7F2", ec=OI_GREEN, lw=0.65),
+        arrowprops=dict(arrowstyle="->", color=OI_GREEN, lw=1.0),
         zorder=6,
     )
 
@@ -454,7 +441,7 @@ def make_fig8_h100_llama8b_real():
     ax2.set_ylabel("Peak GPU VRAM (GB)", fontweight="bold")
     ax2.set_xticks(x)
     ax2.set_xticklabels(batches, fontsize=7.8)
-    ax2.set_ylim(0, 38.0)
+    ax2.set_ylim(0, 43.0)
     ax2.grid(True, axis="y", linestyle="--", color=C_GRID, zorder=0)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)

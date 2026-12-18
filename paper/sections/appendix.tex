@@ -56,7 +56,7 @@ During formalization of \texttt{MultiTurnSound.lean}, attempting to discharge \t
 \label{app:cost-model}
 
 To guide protocol design at frontier scales ($8\text{B}$--$400\text{B}$) prior to full multi-GPU H100 experimental sweeps, we developed an internal two-layer H100 SXM5 Roofline and NVLink/PCIe cost model (\texttt{KVProve/CostModel.lean}, \texttt{kv-cost-report}), calibrated within $0.02\%$ of \FlashProve{}'s published Llama-4 Maverick 400B baselines (\texttt{docs/figures.tsv}, $N=1, c=1024$: $58.79\text{ s}$ vs.\ $58.80\text{ s}$ at $B=1$, $13.41\text{ s}$ vs.\ $13.41\text{ s}$ at $B=8$, $9.20\text{ s}$ vs.\ $9.21\text{ s}$ at $B=24$, and $18.78\text{ MB}$ proof size).
-Table~\ref{tab:five-regime} reports the 5-regime projection across Llama-3.1~8B~\cite{llama3herd2024}, Llama-3.1~70B, and Llama-4 Maverick~400B, and Table~\ref{tab:ablation} reports the 10-stage optimization ablation on Llama-3.1~8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn), with every stage backed by an extrinsic Lean dominance theorem.
+Table~\ref{tab:five-regime} reports the 5-regime projection across Llama-3.1~8B~\cite{grattafiori2024llama3}, Llama-3.1~70B, and Llama-4 Maverick~400B~\cite{meta2025llama4}, and Table~\ref{tab:ablation} reports the 10-stage optimization ablation on Llama-3.1~8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn), with every stage backed by an extrinsic Lean dominance theorem.
 Across $N \in \{10, 65, 256, 512\}$ turns ($c=128, q=128$), static KV masking grows from $1.8\%$ to $99.8\%$ ($33.49\text{M}$ mask symbols at $N=512$), whereas explicit LSM re-blinding holds mask overhead constant at $0.2\%$ ($655\text{K}$ symbols).
 Under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhands2024} (median $77\text{ s}$ over 10 turns with $2.0\text{ s}$ read-only tool calls), overlapping trace proving with read-only tool calls and gating $m=2$ irreversible turns projects $+0.2\%$--$+1.5\%$ end-to-end wall-clock overhead and $\$3.50/\text{M}$ tokens on Maverick 400B ($8\times\text{H100}, B=24$ at $\$4/\text{GPU-hr}$) with a 2K shared system-prompt KV prefix.
 
@@ -70,7 +70,7 @@ Under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhan
 \toprule
 \textbf{Model / Hardware Regime} & \textbf{$B$} & \textbf{OneSh(Base)} & \textbf{OneSh(+SL/PL)} & \textbf{\KVProve{}} & \textbf{Naive} & \textbf{Ours/One(SL)} & \textbf{Naive/Ours} & \textbf{Proof (MB)} \\
 \midrule
-1. Llama-3.1 8B~\cite{llama3herd2024} ($1\times\text{H100}$, VRAM) & 1 & 4.98\,s & 3.48\,s & \textbf{3.60\,s} & 26.78\,s & \textbf{1.03$\times$} & \textbf{7.44$\times$} & 6.77 \\
+1. Llama-3.1 8B~\cite{grattafiori2024llama3} ($1\times\text{H100}$, VRAM) & 1 & 4.98\,s & 3.48\,s & \textbf{3.60\,s} & 26.78\,s & \textbf{1.03$\times$} & \textbf{7.44$\times$} & 6.77 \\
 2. Llama-3.1 70B ($1\times\text{H100}$, VRAM) & 1 & 24.73\,s & 17.39\,s & \textbf{19.70\,s} & 133.74\,s & \textbf{1.13$\times$} & \textbf{6.79$\times$} & 14.56 \\
 3. Maverick 400B ($1\times\text{H100}$, PCIe) & 1 & 61.33\,s & 58.32\,s & 522.97\,s & 568.59\,s & 8.97$\times$ & 1.09$\times$ & 9.37 \\
 4. Maverick 400B ($8\times\text{H100}$, VRAM) & 1 & 1.66\,s & 1.28\,s & 5.16\,s & 11.00\,s & 4.02$\times$ & 2.13$\times$ & 9.37 \\

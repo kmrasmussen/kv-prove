@@ -4,22 +4,29 @@
 \paragraph{Agentic Latency and Token Economics.}
 In autonomous coding and tool-use workloads, end-to-end latency is often dominated by external tool execution rather than model forward passes~\cite{tracelab2026,cpucentric2025,openhands2024}.
 Because \KVProve{} proves each turn incrementally over only the $c$ new tokens while keeping past KV commitments warm in memory, trace proving on read-only turns can overlap with tool execution, reserving blocking cryptographic verification for irreversible tool calls.
-Quantifying exact dollar-per-million-token economics at frontier scale requires grounding in multi-GPU datacenter throughput; while our RTX~4090 measurements establish end-to-end single-GPU incremental speedups through Llama-1B, we reserve \todo{H100 SXM5 8B / 70B / 400B hardware-grounded token economics and end-to-end agent latency overhead} once our H100 SXM5 sweeps complete (see Appendix~\ref{app:cost-model} for preliminary Roofline projections).
+On a single H100~SXM5, concurrent batching ($B{=}8$) brings 128-bit incremental proving to $3.07\text{ s/req}$ on 8B-scale ($c{=}512, P{=}512$) and sub-second $0.96\text{ s/req}$ on 1B-scale ($T{=}256$), indicating that per-request proving throughput on batched datacenter GPUs already approaches interactive tool-call budgets (see Appendix~\ref{app:cost-model} for analytical multi-GPU projections to 70B and 400B scale).
 
-\paragraph{Limitations and Operational Boundaries.}
-Three practical limitations remain.
+\paragraph{Exact-Match Zero-Knowledge vs.\ Floating-Point Serving.}
+Consistent with \FlashProve{}~\cite{flashprove2026}, the central practical limitation of \KVProve{} is that formal zero-knowledge holds strictly under \emph{exact-match} acceptance ($\mathrm{cap} = 0$).
+Under \emph{clipped-gap} acceptance ($\mathrm{cap} > 0$), an adaptive client can probe acceptance boundaries to leak information about the model's final linear layer, whereas enforcing $\mathrm{cap} = 0$ directly on outputs from a stock BF16 serving engine triggers false refusals on the $\approx 6.8\%$ of tokens where BF16 rounding disagrees with exact integer argmax.
+Our span-adaptive policies mitigate this tension by confining $\mathrm{cap} = 0$ to short, high-stakes action spans (such as tool-call arguments) while tolerating bounded logit slack on prose, but full end-to-end zero-knowledge without false refusals requires decoding directly from the exact integer model rather than a floating-point engine.
+Readers interested in bridging floating-point nondeterminism and verifiable execution are referred to \FlashProve{}'s analysis of clipped-gap leakage~\cite{flashprove2026} and to complementary non-ZK verification schemes designed for floating-point nondeterminism such as DiFR~\cite{karvonen2025difr} and TOPLOC~\cite{ong2025toploc}; eliminating this gap cleanly motivates unified exact-integer GPU serving engines as a primary future direction.
+
+\paragraph{Operational Boundaries.}
+Two additional systems boundaries remain.
 First, each standalone proof invocation incurs fixed setup and commitment-loading overhead (weight commitment I/O and GPU context initialization); in production serving, amortizing this cost requires a persistent prover daemon that keeps weight commitments and warm KV-block encodings resident in GPU memory across turns.
-Second, under strict every-turn gating without recursive IVC, total proof bytes and weight openings scale as $\Omega(N)$, which becomes PCIe-bandwidth-bound on single-GPU deployments whose weights exceed VRAM capacity unless multi-GPU residency or irreversible-barrier batching is used.
-Third, consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge requires exact-match acceptance ($\mathrm{cap} = 0$), and exact integer execution disagrees with BF16 serving on a small fraction of tokens, so high-stakes action spans should be decoded directly with the exact integer model; additionally, external tool authentication relies on signing-key integrity and honest operator refusal discipline.
+Second, under strict every-turn gating without recursive IVC, total proof bytes and weight openings scale as $\Omega(N)$, which becomes PCIe-bandwidth-bound on single-GPU deployments whose weights exceed VRAM capacity unless multi-GPU residency, concurrent batching, or irreversible-barrier micro-epoch batching is used; external tool authentication additionally relies on signing-key integrity and honest operator refusal discipline.
 
 \paragraph{Future Directions.}
-Our incremental KV-commitment architecture opens two promising directions.
+Our incremental KV-commitment architecture opens three promising directions.
 First, \emph{fused inference--proving co-design}---sharing GPU memory, KV-cache buffers, and SM partitions dynamically between autoregressive decoding and incremental proof generation---can eliminate host-device copies and overlap proving with token generation.
 Second, extending cross-session shared-prefix KV commitments to multi-agent trees and speculative decoding could further amortize proof cost across branching agent trajectories.
+Third, porting the client-side verifier to memory-safe Rust compiled to WebAssembly (\texttt{wasm32}) would enable zero-install, sandboxed in-browser verification for web-hosted agent interfaces.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-We presented \KVProve{}, an incremental multi-turn verifiable LLM inference protocol over \FlashProve{} that enables live cryptographic gating of agentic tool calls without recursive SNARKs or trusted hardware.
-By isolating the narrow $(K,V)$ cross-turn state, compacting past KV commitments in a re-blinded binary LSM hierarchy, and batching sumchecks and KV openings across all $L$ layers, \KVProve{} matches optimal $\Theta(Nc)$ activation and $\Theta(N^2 c^2)$ attention bounds with $O(1)$ unbounded-horizon mask overhead.
-We formally verified our protocol's equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge in Lean, validated full end-to-end rectangular $c \times (P{+}c)$ multi-turn execution and C++ verification on an NVIDIA RTX~4090 GPU across Small through 1.8B models ($2.92\times$ faster per-turn proving, $2.45\times$ lower VRAM, and $2.07\times$ smaller proofs than full-context Llama-1B re-proving at $T{=}512$), and demonstrated pre-action tool gating in a proof-of-concept agentic harness.
+Cryptographic verification of autonomous, tool-calling LLM agents is fundamentally an \emph{online} problem: proofs that arrive only after an irreversible action has executed cannot protect the user.
+\KVProve{} demonstrates that bridging this gap does not require wrapping a Transformer prover inside heavyweight recursive SNARKs or falling back to hardware enclaves.
+Instead, exploiting the narrow $(K,V)$ state boundary of autoregressive Transformers---together with geometric LSM re-blinding and cross-layer batching---turns stateless hash-based IOPs into a flat-memory, sub-quadratic multi-turn proof system whose security and equivalence to full-prefix inference are machine-checked in Lean and realized end-to-end on real GPUs.
+Looking ahead, our empirical results make clear that the next major gains lie not in asymptotic trace complexity, which is now tight, but at the systems boundary: unifying exact-integer GPU serving with incremental proving so that zero-knowledge gating incurs neither floating-point divergence nor redundant weight-opening overhead.
