@@ -23,6 +23,7 @@ import KVProve.SuccinctLayer
 import KVProve.M32CostProofs
 import KVProve.CostProofs
 import KVProve.Asymptotics
+import KVProve.ThreeRegimes
 import KVProve.SharedPrefix
 import KVProve.CrossLayerBatch
 import KVProve.M46CostProofs
