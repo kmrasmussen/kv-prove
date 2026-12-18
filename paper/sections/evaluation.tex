@@ -76,31 +76,17 @@ H100 SXM5 (Hopper) & Llama-3.1 8B / 70B / 400B ($N$-turn) & $N{=}1\dots 10$ & \m
 \end{tabular}}
 \end{table}
 
-Table~\ref{tab:gpu-benchmarks} and Figure~\ref{fig:llama1b-scaling} report our empirical NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
+Table~\ref{tab:gpu-benchmarks} reports our empirical NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
 Every configuration executes natively on Ada Lovelace and passes the C++ verifier.
 Across the Small 8-layer sweep, an $8\times$ increase in sequence length ($T=64 \to 512$) adds only $+0.192\text{ s}$ ($0.991\text{ s} \to 1.183\text{ s}$, $3.96 \to 4.63\text{ MiB}$ proof, $4.88 \to 5.80\text{ GB}$ VRAM).
 At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), enabling native INT8 Tensor Core matrix multiplication uniformly across all $T \in \{64, 128, 256, 512\}$ yields a clean, apples-to-apples monotonic scaling curve under warm persistent proving: $1.709\text{ s} \to 1.933\text{ s} \to 2.597\text{ s} \to 4.878\text{ s}$ (single-shot pure proving: $2.018\text{ s} \to 2.154\text{ s} \to 2.829\text{ s} \to 5.111\text{ s}$), while peak VRAM climbs from $6.94\text{ GB}$ to $17.09\text{ GB}$ ($+10.15\text{ GB}$) and proof size doubles from $7.28\text{ MiB}$ to $15.09\text{ MiB}$.
 Even at 1.8B ($L=24$), end-to-end proving completes in $3.847\text{ s}$ ($9.87\text{ MiB}$ proof, $6.93\text{ GB}$ VRAM).
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_llama1b_scaling.pdf}
-\caption{\textbf{Llama-1B Multi-Turn Scaling on RTX~4090 (Warm Persistent Prover, INT8 Tensor Cores, 128-bit security):} Cumulative proving time and peak GPU VRAM across $N{=}1\dots 8$ turns ($T{=}64N \in [64, 512]$ tokens, $c{=}64$) for three regimes: Naive Multi-Turn \FlashProve{} (re-proving from scratch each turn), online \KVProve{} (ours, with pre-action gating), and Offline One-Shot \FlashProve{} (post-hoc audit of the full transcript without pre-action gating). Over 8 turns, \KVProve{} is $1.84\times$ faster cumulatively than Naive ($13.35\text{ s}$ vs.\ $24.60\text{ s}$; $2.92\times$ faster on Turn~8) while transparently showing the $+8.47\text{ s}$ live-gating tax above the $4.88\text{ s}$ offline one-shot lower bound, and requires $2.45\times$ less peak VRAM ($6.98\text{ GB}$ flat vs.\ $17.09\text{ GB}$ for \emph{both} Naive and Offline One-Shot, saving $10.11\text{ GB}$ well below the $24\text{ GB}$ ceiling).}
-\label{fig:llama1b-scaling}
-\end{figure}
-
 \paragraph{Stage Breakdown and Persistent Prover Mode.}
-To isolate per-turn bottlenecks on RTX~4090, we profile individual proving stages alongside a persistent prover mode that keeps weights and GPU allocations resident across turns (Figure~\ref{fig:stage-breakdown}).
+To isolate per-turn bottlenecks on RTX~4090, we profile individual proving stages alongside a persistent prover mode that keeps weights and GPU allocations resident across turns.
 Persistent prover mode eliminates $2.5$--$3.8\text{ s}$ of cold-start and teardown overhead, reducing warm per-turn wall-clock latency to $0.775\text{ s}$ on Small $T=64$ and $1.709\text{ s}$ on Llama-1B $T=64$.
 Across the fair Tensor-Core Llama-1B sweep ($T \in \{64, 128, 256, 512\}$), the forward pass stays flat at $40$--$70\text{ ms}$, 128-bit proof-of-work grinding (28-bit rounds) accounts for $131$--$263\text{ ms}$, and non-PoW shared weight-table opening remains flat at $447$--$456\text{ ms}$ ($544$--$676\text{ ms}$ including embedded PoW).
 By contrast, per-token layer sub-proof closing scales sharply with $T$ ($317\text{ ms} \to 489\text{ ms} \to 923\text{ ms} \to 2{,}548\text{ ms}$, reaching $52.6\%$ of proving time at $T=512$) alongside attention proving ($168\text{ ms} \to 223\text{ ms} \to 332\text{ ms} \to 733\text{ ms}$, $15.1\%$ at $T=512$)---together $67.7\%$ of total runtime at $T=512$, precisely the $\Theta(T)$ terms that \KVProve{} reduces to $\Theta(c)$ per turn.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_stage_breakdown.pdf}
-\caption{\textbf{Warm Persistent-Prover Stage Breakdown (RTX~4090, Llama-1B, $T \in \{64, 128, 256, 512\}$):} Representative warm persistent-prover runs decompose total proving latency into per-stage GPU stream time. Shared weight-table opening ($\approx 450\text{ ms}$ non-PoW), 28-bit proof-of-work grinding ($131$--$263\text{ ms}$), and INT8 Tensor-Core forward execution ($40$--$70\text{ ms}$) remain flat, whereas layer closing and attention proving grow sharply to $67.7\%$ of total runtime at $T{=}512$.}
-\label{fig:stage-breakdown}
-\end{figure}
 
 \paragraph{End-to-End Multi-Turn Incremental \KVProve{} and Soundness.}
 We next evaluate our full end-to-end incremental CUDA prover and C++ verifier, which generalizes the attention WHIR sumcheck from square $T \times T$ to rectangular $c \times (P{+}c)$ windows with BLAKE2b-256 KV-checkpoint binding, native INT8 Tensor Core rectangular forward execution, and deterministic attention-group repacking that preserves a single weight commitment across all prefix lengths $P$.
