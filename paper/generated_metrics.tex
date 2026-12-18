@@ -109,10 +109,10 @@
 \newcommand{\mRTXRectOneBVramStart}{7.25}% rtx_rect_1b_t1_vram_gb [GB] <- /home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33
 \newcommand{\mRTXRectOneBVramEnd}{7.28}% rtx_rect_1b_t4_vram_gb [GB] <- /home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36
 \newcommand{\mRTXRectOneBVramDeltaMb}{31}% rtx_rect_1b_vram_delta_mb [MB] <- derived((t4_vram - t1_vram) * 1000)
-\newcommand{\mTWirePki}{0.01}% t_wire_pki_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:174
-\newcommand{\mVerifyOneBSixteenT}{2.30}% client_verify_1b_16t_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:174
-\newcommand{\mProveFourHundredB}{9.00}% flashprove_400b_b24_prove_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:177
-\newcommand{\mVerifyFourHundredBSixteenT}{17.42}% client_verify_400b_16t_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:177
+\newcommand{\mProveFourHundredB}{9.21}% flashprove_400b_b24_prove_s [s] <- /home/kasper/zk-inference/FlashProve/docs/figures.tsv:73
+\newcommand{\mTWirePki}{0.01}% t_wire_pki_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:2
+\newcommand{\mVerifyOneBSixteenT}{2.30}% client_verify_1b_16t_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:3
+\newcommand{\mVerifyFourHundredBSixteenT}{17.42}% client_verify_400b_16t_s [s] <- /home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:4
 \newcommand{\mTGateOneB}{4.0}% tgate_1b_rtx_s [s] <- derived(rtx_1b_inc + verify_1b_16t + t_wire)
 \newcommand{\mTGateOneBVerifyPct}{58}% tgate_1b_verify_pct [%] <- derived(100 * verify_1b_16t / tgate_1b)
 \newcommand{\mTGateEightBBEight}{14.2}% tgate_8b_h100_b8_s [s] <- derived(h100_8b_inc_b8 + verify_8b_b8 + t_wire)
@@ -121,10 +121,10 @@
 \newcommand{\mTGateEightBBEightProvePct}{22}% tgate_8b_b8_prove_pct [%] <- derived(100 * prove_8b_b8 / tgate_8b_b8)
 \newcommand{\mTGateEightBBOne}{16.1}% tgate_8b_h100_b1_s [s] <- derived(h100_8b_inc_b1 + verify_8b_b1 + t_wire)
 \newcommand{\mTGateEightBBOneVerifyPct}{68}% tgate_8b_b1_verify_pct [%] <- derived(100 * verify_8b_b1 / tgate_8b_b1)
-\newcommand{\mTGateFourHundredB}{26.4}% tgate_400b_s [s] <- derived(prove_400b + verify_400b_16t + t_wire)
-\newcommand{\mTGateFourHundredBVerifyPct}{66}% tgate_400b_verify_pct [%] <- derived(100 * verify_400b_16t / tgate_400b)
+\newcommand{\mTGateFourHundredB}{26.6}% tgate_400b_s [s] <- derived(prove_400b + verify_400b_16t + t_wire)
+\newcommand{\mTGateFourHundredBVerifyPct}{65}% tgate_400b_verify_pct [%] <- derived(100 * verify_400b_16t / tgate_400b)
 \newcommand{\mVerifyFourHundredBSimd}{15.41}% bet2_verify_400b_16t_opt_s_2dp [s] <- derived(round_half_up(bet2_opt_16t, 2))
-\newcommand{\mBetTwoExactHashes}{794{,}273}% bet2_exact_hash_calls [hashes] <- /home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3089
+\newcommand{\mBetTwoExactHashes}{794{,}273}% bet2_exact_hash_calls [hashes] <- /home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3410
 \newcommand{\mVerifyFourHundredBSimdSpeedup}{2.29}% bet2_verify_400b_vs_upstream_speedup [x] <- derived(upstream_1t / bet2_opt_16t)
-\newcommand{\mTGateFourHundredBSimd}{24.4}% tgate_400b_bet2_s [s] <- derived(prove_400b + bet2_opt_16t + t_wire)
+\newcommand{\mTGateFourHundredBSimd}{24.6}% tgate_400b_bet2_s [s] <- derived(prove_400b + bet2_opt_16t + t_wire)
 \newcommand{\mTGateFourHundredBSimdVerifyPct}{63}% tgate_400b_bet2_verify_pct [%] <- derived(100 * bet2_opt_16t / tgate_400b_bet2)

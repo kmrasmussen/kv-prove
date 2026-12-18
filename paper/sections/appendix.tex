@@ -20,6 +20,7 @@ Machine-checked 3-pillar ROM security & \texttt{kv-prove-soundness/Soundness/} (
 CUDA$\leftrightarrow$Lean differential suite & \texttt{prover/tests/cuda\_lean\_diff\_vectors.cu} $\leftrightarrow$ \texttt{KVProve/DiffTest.lean} (52/52 checks, 7 categories on L4) \\
 Post-quantum signature \& agent harness & \texttt{kv-prove/harness/} (\texttt{pq\_hash\_sig}, \texttt{ProviderManifest}, \texttt{InputReceipt}, \texttt{SpanPolicy}, \texttt{session\_bundle.json}) \\
 Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \texttt{cp\_verify}); Ada profile \texttt{-DFP\_COMPACT\_SMEM\_96K} (\texttt{sm\_89}) \\
+Zero-\texttt{unsafe} Rust / \texttt{wasm32} verifier & \texttt{crates/kv-prove-verify/} (\texttt{field.rs}, \texttt{blake2b.rs}, \texttt{merkle.rs}, \texttt{iop.rs}, \texttt{opening.rs}, \texttt{wasm.rs}) \\
 8-layer RTX~4090 benchmark targets & \texttt{target\_small\_f2\_roomy} (exact-match) and \texttt{target\_small\_f2\_gap} (clipped-gap) \\
 \bottomrule
 \end{tabularx}
@@ -37,8 +38,8 @@ Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \t
 \texttt{Bridges.lean} & Algebraic / ROM bridges & Maps \texttt{OnBytes.E} to \texttt{Cb.Gl.E}; lifts \texttt{verifySumcheck} to \texttt{RoundFormat.count\_bad\_le}, \texttt{verifyLogUp} to \texttt{Alg.Lookup}, and Merkle paths to \texttt{Compile.climbF}. \\
 \texttt{KVFoldSound.lean} & Pillar 1: Past-KV binding & \texttt{kvFold\_sound}: binds Turn-$t$ cross-turn attention to extracted $(K_{\le t-1}, V_{\le t-1})$ via \texttt{BCHKS46RowsAt} + \texttt{MerklePure} with error $\le \frac{t-2}{|\Ext|} + \varepsilon_{\mathrm{RS}} + \varepsilon_{\mathrm{Merkle}}$. \\
 \texttt{MultiTurnSound.lean} & Pillar 1: Multi-turn comp. & \texttt{intToE\_injective\_of\_abs\_lt}, \texttt{singleTurnStepSound\_of\_primitives}, \texttt{multiTurnSound\_underPolicy} ($\le N\varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$), exact \& span-adaptive corollaries. \\
-\texttt{ZeroKnowledge.lean} & Pillar 3: ZK / hiding & \texttt{kvBlock\_hides\_across\_turns} (exact uniformity for $\le r_{\mathrm{KV}}$ queries via \texttt{hides\_table}), \texttt{multiTurn\_hvzk}, refusal \& budget preservation. \\
-\texttt{OnBytesKV.lean} & Byte-level KV $\RomOComp$ & Canonical LE codecs with injective \texttt{decode\_encode\_roundtrip} for KV commitments/openings; \texttt{kvFoldBytes\_sound} inside $\RomOComp$. \\
+\texttt{ZeroKnowledge.lean} & Pillar 3: ZK / hiding & \texttt{kvBlock\_hides\_across\_turns} (exact uniformity for $\le r_{\mathrm{KV}}$ queries via \texttt{hides\_table}), \texttt{multiTurn\_zeroKnowledge}, \texttt{maskedSumcheck\_and\_logup\_hvzk}, refusal \& budget preservation. \\
+\texttt{OnBytesKV.lean} & Byte-level KV $\RomOComp$ & Canonical LE codecs with injective per-type roundtrips (\texttt{decodeU64\_encodeU64}, \texttt{decodeF\_encodeF}, \texttt{decodeE\_encodeE}, \texttt{decodeDigest\_encodeDigest}, \texttt{decodeZKRSFoldedKVOpening\_}\allowbreak\texttt{encodeZKRSFoldedKVOpening}); \texttt{kvFoldBytes\_sound} inside $\RomOComp$. \\
 \texttt{OnBytesTurn.lean} & Byte-level Turn $\RomOComp$ & End-to-end codecs for \texttt{TurnVerdict}/\allowbreak\texttt{SuccinctTurnProof}; \texttt{refusedTurnBytes\_empty} ($0\text{ B}$); \texttt{multiTurnSoundBytes\_exact}, \texttt{\_spanAdaptive}. \\
 \texttt{CrossLayerSound.lean} & Cross-layer batched IOP & RLC soundness $\le (L-1)/|\Ext|$, batched masked sumcheck HVZK, single-query-set Trace PCS hiding, and full $\RomOComp$ byte-stream soundness. \\
 \texttt{LSMReblindSound.lean} & Unbounded LSM re-blinding & Degree-1 merge binding $\le 1/|\Ext|$ ($\le (\lfloor\log_2 t\rfloor + 1)/|\Ext|$ per turn), unbounded-$N$ hiding (\texttt{m47a\_reblindedBlock\_hides\_unbounded}), and $\RomOComp$. \\
@@ -211,7 +212,7 @@ Let $\mathsf{Real}(M, \{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)})\})$ denote the joi
 
 \subsection{Proof Sketches Mapped to Lean Theorems}
 
-\paragraph{Proof Sketch of Theorem~\ref{thm:equiv} (Bit-for-Bit Equivalence; \texttt{KVProve/Equivalence.lean}: \texttt{runTurns\_eq\_model}, \texttt{stepTurn\_eq\_prefix}).}
+\paragraph{Proof Sketch of Theorem~\ref{thm:equiv} (Bit-for-Bit Equivalence; \texttt{KVProve/Equivalence.lean}: \texttt{runTurns\_eq\_model}, \texttt{runChunk\_eq\_model}).}
 We proceed by strong induction on the turn index $t \ge 1$ with prefix length $p = (t-1)c$.
 The inductive hypothesis asserts that after $t-1$ turns, the persisted cache $(K_{\le t-1}, V_{\le t-1})$ equals the exact clamped 12-bit $(K,V)$ tensors produced by full-prefix execution of $M$ on $\tau^{(1)} \mathbin{\|} \dots \mathbin{\|} \tau^{(t-1)}$, and the latched validity flag equals the conjunction of all domain-validity predicates on positions $0 \dots p-1$.
 On Turn~$t$, every token-local operation (embedding, RMSNorm, $Q/K/V$ projections, RoPE at absolute position $p+u$, and gated FFN or MoE routing for both $E_{\mathrm{MoE}} = 0$ and $E_{\mathrm{MoE}} > 0$) depends solely on the current token and its absolute offset $p+u$, hence matches full-prefix evaluation bit-for-bit.
@@ -219,7 +220,7 @@ Causal attention at position $p+u$ reads past positions $j < p$ exclusively thro
 
 \paragraph{Proof Sketch of Theorem~\ref{thm:multiturn-sound} (Multi-Turn Knowledge Soundness; Table~\ref{tab:soundness-modules}).}
 Suppose $\mathcal{A}^{H}$ makes the raw-byte verifier accept all $N$ turns.
-First, canonical little-endian codec injectivity (\texttt{decode\_encode\_roundtrip} in \texttt{OnBytesKV.lean}/\texttt{OnBytesTurn.lean}) lifts raw-byte verification inside \FlashProve{}'s $\RomOComp$ monad to structured IOP verification.
+First, canonical little-endian codec injectivity (\texttt{decodeU64\_encodeU64}, \texttt{decodeF\_encodeF}, \texttt{decodeE\_encodeE}, \texttt{decodeDigest\_encodeDigest}, \texttt{decodeSuccinctTurnProof\_}\allowbreak\texttt{encodeSuccinctTurnProof}, and \texttt{decodeTurnVerdict\_}\allowbreak\texttt{encodeTurnVerdict} in \texttt{OnBytesKV.lean}/\texttt{OnBytesTurn.lean}) lifts raw-byte verification inside \FlashProve{}'s $\RomOComp$ monad to structured IOP verification.
 Second, \FlashProve{}'s weight extractor recovers a single weight table $W$ bound to $\CM$ (failing with probability $\le \varepsilon_{\mathrm{weight}}$).
 Third, we induct over turns $t = 1, \dots, N$ maintaining the invariant \texttt{SessionKVBound} that the active LSM Merkle roots bind the exact clamped $(K_{\le t-1}, V_{\le t-1})$ of $M$ on turns $1 \dots t-1$:
 at Turn~$t$, Reed--Solomon proximity (\texttt{BCHKS46RowsAt}) and Merkle binding (\texttt{MerklePure}) extract codewords for $\Ctrace^{(t)}$ and active KV blocks (\texttt{kvFold\_sound}, \texttt{kvFoldBytes\_sound});

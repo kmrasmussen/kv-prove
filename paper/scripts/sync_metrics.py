@@ -19,6 +19,7 @@ import csv
 import json
 import math
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -167,14 +168,27 @@ def parse_csv_row(csv_path: Path, predicate) -> Tuple[Dict[str, str], str]:
     raise ValueError(f"Matching row not found in {csv_path}")
 
 
-def parse_regex_in_file(path: Path, pattern: str, group: int = 1) -> Tuple[float, str]:
+def parse_tsv_row(tsv_path: Path, key_col: str, key_val: str) -> Tuple[Dict[str, str], str]:
+    with tsv_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        for line_no, row in enumerate(reader, start=2):
+            if row.get(key_col) == key_val:
+                return row, f"{tsv_path}:{line_no}"
+    raise ValueError(f"Row {key_col}={key_val!r} not found in {tsv_path}")
+
+
+def parse_regex_in_lines(lines: List[str], src_label: str, pattern: str, group: int = 1) -> Tuple[float, str]:
     rx = re.compile(pattern)
-    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for line_no, line in enumerate(lines, start=1):
         m = rx.search(line)
         if m:
-            raw = m.group(group).replace(",", "")
-            return float(raw), f"{path}:{line_no}"
-    raise ValueError(f"Pattern {pattern!r} not found in {path}")
+            raw = m.group(group).replace(",", "").replace("_", "")
+            return float(raw), f"{src_label}:{line_no}"
+    raise ValueError(f"Pattern {pattern!r} not found in {src_label}")
+
+
+def parse_regex_in_file(path: Path, pattern: str, group: int = 1) -> Tuple[float, str]:
+    return parse_regex_in_lines(path.read_text(encoding="utf-8").splitlines(), str(path), pattern, group=group)
 
 
 # ---------------------------------------------------------------------------
@@ -735,12 +749,39 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
     # =========================================================================
     # 4. Pre-action Gating Budget T_gate (derived sums & shares)
     # =========================================================================
-    # 16-thread ARM64 client verify for 1B (2.30 s) & 400B (17.42 s), 400B prove (9.00 s),
-    # and localhost HTTP+PQ-PKI wire leg (0.01 s).
-    t_wire = add_raw("t_wire_pki_s", 0.01, f"{PAPER_DIR / 'sections' / 'evaluation.tex'}:174", "s", "mTWirePki", "{:.2f}")
-    t_ver_1b_16t = add_raw("client_verify_1b_16t_s", 2.30, f"{PAPER_DIR / 'sections' / 'evaluation.tex'}:174", "s", "mVerifyOneBSixteenT", "{:.2f}")
-    t_prove_400b = add_raw("flashprove_400b_b24_prove_s", 9.00, f"{PAPER_DIR / 'sections' / 'evaluation.tex'}:177", "s", "mProveFourHundredB", "{:.2f}")
-    t_ver_400b_16t = add_raw("client_verify_400b_16t_s", 17.42, f"{PAPER_DIR / 'sections' / 'evaluation.tex'}:177", "s", "mVerifyFourHundredBSixteenT", "{:.2f}")
+    # Parse FlashProve 400B Maverick (1xH100, B=24) directly from docs/figures.tsv,
+    # and CPU verify / localhost HTTP+PQ-PKI timings from archived paper/data/cpu_benchmarks.tsv
+    # (zero circular provenance back to evaluation.tex).
+    figures_tsv = ZK_ROOT / "FlashProve" / "docs" / "figures.tsv"
+    cpu_bench_tsv = PAPER_DIR / "data" / "cpu_benchmarks.tsv"
+
+    row_400b_b24, src_400b_b24 = parse_tsv_row(figures_tsv, "id", "sec-per-request-24")
+    t_prove_400b = add_raw(
+        "flashprove_400b_b24_prove_s",
+        float(row_400b_b24["value"]),
+        src_400b_b24,
+        "s",
+        "mProveFourHundredB",
+        "{:.2f}",
+    )
+
+    row_wire, src_wire = parse_tsv_row(cpu_bench_tsv, "metric_key", "t_wire_pki_s")
+    t_wire = add_raw("t_wire_pki_s", float(row_wire["value"]), src_wire, "s", "mTWirePki", "{:.2f}")
+
+    row_ver_1b, src_ver_1b = parse_tsv_row(cpu_bench_tsv, "metric_key", "client_verify_1b_16t_s")
+    t_ver_1b_16t = add_raw(
+        "client_verify_1b_16t_s", float(row_ver_1b["value"]), src_ver_1b, "s", "mVerifyOneBSixteenT", "{:.2f}"
+    )
+
+    row_ver_400b_16t, src_ver_400b_16t = parse_tsv_row(cpu_bench_tsv, "metric_key", "client_verify_400b_16t_s")
+    t_ver_400b_16t = add_raw(
+        "client_verify_400b_16t_s",
+        float(row_ver_400b_16t["value"]),
+        src_ver_400b_16t,
+        "s",
+        "mVerifyFourHundredBSixteenT",
+        "{:.2f}",
+    )
 
     tgate_1b = add_derived(
         "tgate_1b_rtx_s",
@@ -839,27 +880,41 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
     # =========================================================================
     # 5. Bet 2 SIMD CPU Verifier Acceleration (400B 16-thread ARM64 Neoverse-N1)
     # =========================================================================
-    eval_tex = PAPER_DIR / "sections" / "evaluation.tex"
-    upstream_400b_ver_val, upstream_400b_ver_src = parse_regex_in_file(
-        eval_tex, r"cuts 400B Maverick verification from \$(\d+\.\d+)\\text\{ s\}\$"
-    )
+    row_ver_400b_up, src_ver_400b_up = parse_tsv_row(cpu_bench_tsv, "metric_key", "client_verify_400b_upstream_1t_s")
     t_ver_400b_up = add_raw(
         "client_verify_400b_upstream_1t_s",
-        upstream_400b_ver_val,
-        upstream_400b_ver_src,
+        float(row_ver_400b_up["value"]),
+        src_ver_400b_up,
         "s",
     )
 
-    bet2_costmodel = ZK_ROOT / "wt-bet2-verify-simd" / "kv-prove" / "KVProve" / "CostModel.lean"
-    if bet2_costmodel.exists():
-        b2_base_ms, b2_base_src = parse_regex_in_file(
-            bet2_costmodel, r"def bet2BaselineVerify16T_ms : Nat := (\d[\d_]*)"
+    flashprove_repo = ZK_ROOT / "FlashProve"
+    main_costmodel = flashprove_repo / "kv-prove" / "KVProve" / "CostModel.lean"
+    bet2_lines: Optional[List[str]] = None
+    bet2_src_label: str = str(main_costmodel)
+    if main_costmodel.exists():
+        text = main_costmodel.read_text(encoding="utf-8")
+        if "def bet2BaselineVerify16T_ms" in text:
+            bet2_lines = text.splitlines()
+    if bet2_lines is None:
+        res = subprocess.run(
+            ["git", "-C", str(flashprove_repo), "show", "origin/main:kv-prove/KVProve/CostModel.lean"],
+            check=True,
+            capture_output=True,
+            text=True,
         )
-        b2_opt_ms, b2_opt_src = parse_regex_in_file(
-            bet2_costmodel, r"def bet2OptVerify16T_ms : Nat := (\d[\d_]*)"
+        bet2_lines = res.stdout.splitlines()
+        bet2_src_label = f"{flashprove_repo}@origin/main:kv-prove/KVProve/CostModel.lean"
+
+    if bet2_lines is not None:
+        b2_base_ms, b2_base_src = parse_regex_in_lines(
+            bet2_lines, bet2_src_label, r"def bet2BaselineVerify16T_ms : Nat := (\d[\d_]*)"
         )
-        b2_hashes, b2_hashes_src = parse_regex_in_file(
-            bet2_costmodel, r"def bet2ExactHashCalls : Nat := (\d[\d_]*)"
+        b2_opt_ms, b2_opt_src = parse_regex_in_lines(
+            bet2_lines, bet2_src_label, r"def bet2OptVerify16T_ms : Nat := (\d[\d_]*)"
+        )
+        b2_hashes, b2_hashes_src = parse_regex_in_lines(
+            bet2_lines, bet2_src_label, r"def bet2ExactHashCalls : Nat := (\d[\d_]*)"
         )
         t_ver_400b_b2_base = add_raw(
             "bet2_verify_400b_16t_base_s", b2_base_ms / 1000.0, b2_base_src, "s", tex_fmt="{:.2f}"

@@ -1,0 +1,5 @@
+metric_key	value	unit	host	source_commit	notes
+t_wire_pki_s	0.01	s	16-core ARM64 Neoverse-N1	04d8fb4b	M5.6 live localhost FastAPI/OpenAI-SDK + 2-tier PQ-PKI harness steady-state per-turn overhead (8.9-12.0 ms/turn rounded to 0.01 s; 34.5 ms one-time CA-chain handshake)
+client_verify_1b_16t_s	2.30	s	16-core ARM64 Neoverse-N1	4447babe	M6-Verify-MT 16-thread C++ cp_verify on 1B-scale incremental turn proof (down from 4.597 s single-threaded)
+client_verify_400b_16t_s	17.42	s	16-core ARM64 Neoverse-N1	4447babe	M6-Verify-MT 16-thread C++ cp_verify on 400B Maverick 18.8 MB proof (2.02x end-to-end, 5.87x IOPP finalization vs. 1t)
+client_verify_400b_upstream_1t_s	35.25	s	16-core ARM64 Neoverse-N1	4447babe	Upstream single-threaded C++ cp_verify baseline on 400B Maverick 18.8 MB proof

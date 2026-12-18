@@ -987,32 +987,32 @@
       "unit": "s",
       "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
     },
+    "flashprove_400b_b24_prove_s": {
+      "value": 9.206,
+      "formatted": "9.21",
+      "unit": "s",
+      "source": "/home/kasper/zk-inference/FlashProve/docs/figures.tsv:73",
+      "tex_macro": "mProveFourHundredB"
+    },
     "t_wire_pki_s": {
       "value": 0.01,
       "formatted": "0.01",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:174",
+      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:2",
       "tex_macro": "mTWirePki"
     },
     "client_verify_1b_16t_s": {
       "value": 2.3,
       "formatted": "2.30",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:174",
+      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:3",
       "tex_macro": "mVerifyOneBSixteenT"
-    },
-    "flashprove_400b_b24_prove_s": {
-      "value": 9.0,
-      "formatted": "9.00",
-      "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:177",
-      "tex_macro": "mProveFourHundredB"
     },
     "client_verify_400b_16t_s": {
       "value": 17.42,
       "formatted": "17.42",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:177",
+      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:4",
       "tex_macro": "mVerifyFourHundredBSixteenT"
     },
     "tgate_1b_rtx_s": {
@@ -1106,8 +1106,8 @@
       "tex_macro": "mTGateEightBBOneVerifyPct"
     },
     "tgate_400b_s": {
-      "value": 26.430000000000003,
-      "formatted": "26.4",
+      "value": 26.636000000000003,
+      "formatted": "26.6",
       "unit": "s",
       "derived_from": [
         "flashprove_400b_b24_prove_s",
@@ -1118,8 +1118,8 @@
       "tex_macro": "mTGateFourHundredB"
     },
     "tgate_400b_verify_pct": {
-      "value": 65.90995081346954,
-      "formatted": "66",
+      "value": 65.40021024177804,
+      "formatted": "65",
       "unit": "%",
       "derived_from": [
         "client_verify_400b_16t_s",
@@ -1132,19 +1132,19 @@
       "value": 35.25,
       "formatted": "35.25",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:191"
+      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:5"
     },
     "bet2_verify_400b_16t_base_s": {
       "value": 18.293,
       "formatted": "18.29",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3077"
+      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3398"
     },
     "bet2_verify_400b_16t_opt_s": {
       "value": 15.405,
       "formatted": "15.405",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3080"
+      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3401"
     },
     "bet2_verify_400b_16t_opt_s_2dp": {
       "value": 15.41,
@@ -1160,7 +1160,7 @@
       "value": 794273.0,
       "formatted": "794,273",
       "unit": "hashes",
-      "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3089",
+      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3410",
       "tex_macro": "mBetTwoExactHashes"
     },
     "bet2_verify_400b_simd_speedup": {
@@ -1185,8 +1185,8 @@
       "tex_macro": "mVerifyFourHundredBSimdSpeedup"
     },
     "tgate_400b_bet2_s": {
-      "value": 24.415000000000003,
-      "formatted": "24.4",
+      "value": 24.621,
+      "formatted": "24.6",
       "unit": "s",
       "derived_from": [
         "flashprove_400b_b24_prove_s",
@@ -1197,7 +1197,7 @@
       "tex_macro": "mTGateFourHundredBSimd"
     },
     "tgate_400b_bet2_verify_pct": {
-      "value": 63.0964570960475,
+      "value": 62.56853905202876,
       "formatted": "63",
       "unit": "%",
       "derived_from": [
