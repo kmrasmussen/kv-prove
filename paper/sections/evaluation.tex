@@ -165,7 +165,8 @@ We did not run a live remote H100 behind the HTTP server in a single networked e
 \caption{End-to-end pre-action gating latency budget $T_{\mathrm{gate}} = T_{\mathrm{prove}} + T_{\mathrm{verify}} + T_{\mathrm{wire+PKI}}$ per turn, composed additively from measured GPU proving, 16-thread ARM64 CPU verification, and live localhost FastAPI/OpenAI-SDK + PQ-PKI harness timings (WAN proof transfer excluded).}
 \label{tab:tgate-budget}
 \small
-\setlength{\tabcolsep}{6pt}
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l r r r r l@{}}
 \toprule
 \textbf{Deployment Target} & \textbf{$T_{\mathrm{prove}}$ (GPU)} & \textbf{$T_{\mathrm{verify}}$ (16t CPU)} & \textbf{$T_{\mathrm{wire+PKI}}$} & \textbf{Total $T_{\mathrm{gate}}$} & \textbf{Dominant Leg} \\
@@ -176,7 +177,7 @@ We did not run a live remote H100 behind the HTTP server in a single networked e
 400B Maverick (8$\times$H100, $B{=}24$)$^{\dagger}$ & 9.00\,s & 17.42\,s & 0.01\,s & \textbf{$\approx$ 26.4\,s} & Client CPU verify (66\%) \\
 \bottomrule
 \multicolumn{6}{@{}l}{\footnotesize $^{\dagger}$400B $T_{\mathrm{prove}}$ from \FlashProve{}'s 8$\times$H100 $B{=}24$ benchmark~\cite{flashprove2026}; $T_{\mathrm{verify}}$ measured directly on our 16-core host.}
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \paragraph{Results and Takeaway.}
