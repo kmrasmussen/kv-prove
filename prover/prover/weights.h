@@ -64,4 +64,12 @@ struct Weights {
   virtual void row_pass(int kind, int group, int cut, const T *phi, T *table, void *scratch, cudaStream_t stream,
                         int only_layer = -1) const {}
   virtual size_t row_pass_scratch() const { return 0; }
+  // Batched multi-seat row pass (Bet 9): computes tables[b][limb][layer][expert][input column]
+  // for b = 0 .. B - 1 in a single pass over the weights, 100% bit-for-bit identical to calling
+  // row_pass() sequentially for each seat b. Default falls back to sequential row_pass().
+  virtual void row_pass_batched(int B, int kind, int group, int cut, const T *const *phis, T *const *tables,
+                                void *scratch, cudaStream_t stream, int only_layer = -1) const {
+    for (int b = 0; b < B; b++) row_pass(kind, group, cut, phis[b], tables[b], scratch, stream, only_layer);
+  }
+  virtual size_t row_pass_batched_scratch(int) const { return row_pass_scratch(); }
 };

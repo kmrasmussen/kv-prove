@@ -137,3 +137,132 @@ static inline void rowpass1_q4k(const void *F, int L, int nsb, int S0, int nS, c
   }
   CK(cudaGetLastError());
 }
+
+// ---- Batched multi-seat row pass (Bet 9: B x 24 shared weight pass) -----------------------------
+// Scratch size for rowpass_batched_q4k() with up to B seats (clamped per chunk to 8 seats).
+constexpr int ROW_PASS_BATCH_MAX = 8;
+
+static inline size_t rowpass_batched_q4k_scratch(int B, int L, int nsb, int experts) {
+  const int nb = std::max(1, std::min(B, ROW_PASS_BATCH_MAX));
+  const size_t K = (size_t)(L + 15) / 16 * 16, inputs = (size_t)256 * nsb,
+               group = (size_t)std::min(std::max(experts, 1), EXPERTS_A_JOIN);
+  return kq4::up256(2 * inputs * K) + (size_t)nb * kq4::up256(K * sizeof(Ext)) +
+         (size_t)nb * kq4::up256(group * 2 * inputs * sizeof(Ext)) +
+         row_core_scratch(nb, (int)K, (int)(group * 2 * inputs)) + 256;
+}
+
+namespace kq4 {
+template <int NB>
+static inline void rowpass_batched_dispatch(const void *F, int L, int nsb, int S0, int nS, const Ext *const *phis,
+                                            Ext *const *outLos, Ext *const *outHis, void *scratch, cudaStream_t st,
+                                            int type, int Lexp, int ostr, const float *G, float sc) {
+  const int K = (L + 15) / 16 * 16, inputs = 256 * nsb;
+  const int e_first = S0 / nsb, e_last = (S0 + nS - 1) / nsb, group = std::min(e_last - e_first + 1, EXPERTS_A_JOIN);
+  const size_t pad_stride = kq4::up256((size_t)K * sizeof(Ext));
+  const size_t sum_stride = kq4::up256((size_t)group * 2 * inputs * sizeof(Ext));
+  int8_t *cells = (int8_t *)scratch;
+  char *pad_base = (char *)cells + kq4::up256((size_t)2 * inputs * K);
+  char *sum_base = pad_base + (size_t)NB * pad_stride;
+  void *below = sum_base + (size_t)NB * sum_stride;
+
+  row_core_check(K, K);
+  const Ext *in[NB];
+  Ext *out[NB];
+  for (int b = 0; b < NB; b++) {
+    Ext *pb = (Ext *)(pad_base + (size_t)b * pad_stride);
+    kq4::k_phi_padded<<<(K + 255) / 256, 256, 0, st>>>(phis[b], L, K, pb);
+    in[b] = pb;
+    out[b] = (Ext *)(sum_base + (size_t)b * sum_stride);
+  }
+  CK(cudaGetLastError());
+  row_core_digits<NB>(K, in, below, st);
+  const size_t expert_bytes = (size_t)Lexp * nsb * qblocks::block_bytes(type);
+#if ROW_PASS_IN_ONE_KERNEL
+  if (type == 0 || type == 1) { // Q4_K, Q5_K: single fused pass over F for all NB seats
+    kq4::row_pass_fused_batched(NB, F, L, nsb, expert_bytes, S0, nS, (const int8_t *)below, K, G, sc, type, outLos,
+                                outHis, ostr, st);
+    return;
+  }
+#endif
+  // Variant 0 (Q8_0, F16, BF16): decode each expert's blocks ONCE, then multiply all NB seats in one cuBLAS GEMM.
+  for (int e0 = e_first; e0 <= e_last; e0 += group) {
+    const int n = std::min(group, e_last - e0 + 1);
+    for (int i = 0; i < n; i++) {
+      if (K != L) CK(cudaMemsetAsync(cells, 0, (size_t)2 * inputs * K, st));
+      blocks_to_cells((const uint8_t *)F + (e0 + i) * expert_bytes, L, nsb, cells, cells + (size_t)inputs * K, K, st, G,
+                      sc, type);
+      row_core_product<NB>(cells, K, i * 2 * inputs, 2 * inputs, group * 2 * inputs, K, below, st);
+    }
+    row_core_join<NB>(n * 2 * inputs, K, out, below, st);
+    const size_t first = std::max(S0, e0 * nsb), behind = std::min(S0 + nS, (e0 + n) * nsb),
+                 columns = (behind - first) * 256, c0 = (first - S0) * 256 * ostr;
+    for (int b = 0; b < NB; b++)
+      kq4::k_spread<<<(unsigned)((columns + 255) / 256), 256, 0, st>>>(out[b], inputs, (first - (size_t)e0 * nsb) * 256,
+                                                                       columns, ostr, outLos[b] + c0, outHis[b] + c0);
+    CK(cudaGetLastError());
+  }
+  CK(cudaGetLastError());
+}
+} // namespace kq4
+
+// Batched multi-seat row pass: computes outLos[b], outHis[b] for b = 0 .. B - 1 in a single pass
+// over the weight blocks F (chunked in groups of up to ROW_PASS_BATCH_MAX = 8 seats), producing
+// outputs 100% bit-for-bit identical to B sequential calls to rowpass1_q4k().
+static inline void rowpass_batched_q4k(int B, const void *F, int L, int nsb, int S0, int nS, const Ext *const *phis,
+                                       Ext *const *outLos, Ext *const *outHis, void *scratch, cudaStream_t st = 0,
+                                       int type = 0, int Lexp = 0, int ostr = 1, const float *G = nullptr,
+                                       float sc = 4096.f) {
+  if (B <= 0) return;
+  if (B == 1) {
+    rowpass1_q4k(F, L, nsb, S0, nS, phis[0], outLos[0], outHis[0], scratch, st, type, Lexp, ostr, G, sc);
+    return;
+  }
+  if (!(sc >= 1.f && sc <= 16777216.f)) {
+    printf("internal error in the batched row pass over blocks: the tensor's scale is %g; it must be from 1 to 2^24\n",
+           sc);
+    exit(1);
+  }
+  if (L <= 0 || L > 33025 || nS <= 0 || (Lexp && Lexp < L)) {
+    printf("internal error in the batched row pass over blocks: %d rows (allowed: 1 to 33025), %d blocks (at least 1), "
+           "%d rows per expert (0, or at least the number of rows)\n",
+           L, nS, Lexp);
+    exit(1);
+  }
+  if (!Lexp) Lexp = L;
+  for (int b0 = 0; b0 < B; b0 += ROW_PASS_BATCH_MAX) {
+    const int nb = std::min(ROW_PASS_BATCH_MAX, B - b0);
+    switch (nb) {
+    case 1:
+      rowpass1_q4k(F, L, nsb, S0, nS, phis[b0], outLos[b0], outHis[b0], scratch, st, type, Lexp, ostr, G, sc);
+      break;
+    case 2:
+      kq4::rowpass_batched_dispatch<2>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    case 3:
+      kq4::rowpass_batched_dispatch<3>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    case 4:
+      kq4::rowpass_batched_dispatch<4>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    case 5:
+      kq4::rowpass_batched_dispatch<5>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    case 6:
+      kq4::rowpass_batched_dispatch<6>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    case 7:
+      kq4::rowpass_batched_dispatch<7>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    case 8:
+      kq4::rowpass_batched_dispatch<8>(F, L, nsb, S0, nS, phis + b0, outLos + b0, outHis + b0, scratch, st, type, Lexp,
+                                       ostr, G, sc);
+      break;
+    }
+  }
+}
