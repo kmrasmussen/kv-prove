@@ -8,6 +8,7 @@ Outputs (vector PDF + high-DPI PNG):
   - fig8_h100_llama8b_real.pdf / .png
 """
 
+import json
 from pathlib import Path
 import numpy as np
 import matplotlib as mpl
@@ -15,6 +16,20 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Circle
 
 OUT_DIR = Path(__file__).resolve().parent
+METRICS_JSON = OUT_DIR.parent / "generated_metrics.json"
+
+
+def load_metrics() -> dict:
+    if not METRICS_JSON.exists():
+        raise FileNotFoundError(
+            f"Missing {METRICS_JSON}; run `python3 paper/scripts/sync_metrics.py` first."
+        )
+    data = json.loads(METRICS_JSON.read_text(encoding="utf-8"))
+    return data["metrics"]
+
+
+def mval(metrics: dict, key: str) -> float:
+    return float(metrics[key]["value"])
 
 # Top-venue (ICLR / CCS / USENIX) serif/Times typography + crisp vector defaults
 mpl.rcParams.update({
@@ -232,18 +247,31 @@ def make_fig6_agent_api_loop():
 # ==============================================================================
 # Fig 7: Total Pre-Action "Safety Tax" vs. Unverified API Inference
 # ==============================================================================
-def make_fig7_safety_tax_breakdown():
+def make_fig7_safety_tax_breakdown(metrics: dict):
     labels = [
         "RTX 4090\n1B-scale (c=64)",
         "1× H100 SXM5\n8B-scale (c=512, B=1)",
         "1× H100 SXM5\n8B-scale (c=512, B=8)",
     ]
 
-    # Exact measured additive components (seconds per turn / request)
-    t_fwd = np.array([0.04, 0.19, 0.19])
-    t_prove = np.array([1.67, 5.08, 3.07])
-    t_verify = np.array([4.55, 11.05, 11.11])
-    t_wire = np.array([0.01, 0.01, 0.01])
+    # Exact measured additive components loaded from paper/generated_metrics.json
+    t_fwd = np.array([
+        round(mval(metrics, "rtx_rect_1b_t1_fwd_s"), 2),
+        round(mval(metrics, "h100_8b_t512_b8_fwd_s"), 2),
+        round(mval(metrics, "h100_8b_t512_b8_fwd_s"), 2),
+    ])
+    t_prove = np.array([
+        round(mval(metrics, "rtx_1b_inc_per_turn_s"), 2),
+        round(mval(metrics, "h100_8b_inc_p512_b1_prove_s"), 2),
+        round(mval(metrics, "h100_8b_inc_p512_b8_prove_s"), 2),
+    ])
+    t_verify = np.array([
+        round(mval(metrics, "rtx_rect_1b_t1_verify_s"), 2),
+        round(mval(metrics, "h100_8b_inc_p512_b1_verify_s"), 2),
+        round(mval(metrics, "h100_8b_inc_p512_b8_verify_s"), 2),
+    ])
+    t_wire_val = mval(metrics, "t_wire_pki_s")
+    t_wire = np.array([t_wire_val, t_wire_val, t_wire_val])
     totals = t_fwd + t_prove + t_verify + t_wire
 
     y = np.arange(len(labels))[::-1]  # top-to-bottom
@@ -332,23 +360,52 @@ def make_fig7_safety_tax_breakdown():
 # ==============================================================================
 # Fig 8: Real 1x H100 80 GB SXM5 8B-Scale Three-Regime Comparison (Runs #37-#38)
 # ==============================================================================
-def make_fig8_h100_llama8b_real():
+def make_fig8_h100_llama8b_real(metrics: dict):
     batches = ["B = 1\n(Single Request)", "B = 8\n(Batched, 8 Reqs)"]
     x = np.arange(len(batches))
     w3 = 0.25
     w2 = 0.34
 
-    # 100% REAL measured H100 SXM5 numbers (Runs #37 & #38), 2 turns of c=512 -> T=1024
-    # Cumulative 2-turn proving time (s/req)
-    lat_posthoc = np.array([6.014, 4.080])          # Post-hoc single-shot (T=1024, 0/2 gated)
-    lat_kv_t1 = np.array([5.094, 3.180])            # KV-Prove Turn 1 (0 -> 512)
-    lat_kv_t2 = np.array([5.079, 3.071])            # KV-Prove Turn 2 (512 -> 1024)
-    lat_kv_cum = lat_kv_t1 + lat_kv_t2              # 10.173 s (B=1), 6.251 s/req (B=8)
-    lat_naive_cum = np.array([11.108, 7.260])       # Naive re-proving (T=512 + T=1024)
+    # 100% REAL measured H100 SXM5 numbers loaded from paper/generated_metrics.json
+    lat_posthoc = np.array([
+        mval(metrics, "h100_8b_t1024_b1_prove_s"),
+        mval(metrics, "h100_8b_t1024_b8_prove_s"),
+    ])
+    lat_kv_t1 = np.array([
+        mval(metrics, "h100_8b_t512_b1_prove_s"),
+        mval(metrics, "h100_8b_t512_b8_prove_s"),
+    ])
+    lat_kv_t2 = np.array([
+        mval(metrics, "h100_8b_inc_p512_b1_prove_s"),
+        mval(metrics, "h100_8b_inc_p512_b8_prove_s"),
+    ])
+    lat_kv_cum = np.array([
+        mval(metrics, "h100_8b_inc_cum_b1_s"),
+        mval(metrics, "h100_8b_inc_cum_b8_s"),
+    ])
+    lat_naive_cum = np.array([
+        mval(metrics, "h100_8b_naive_cum_b1_s"),
+        mval(metrics, "h100_8b_naive_cum_b8_s"),
+    ])
 
     # Peak HBM3 VRAM (GB)
-    vram_posthoc = np.array([29.83, 31.14])         # Post-hoc single-shot & Naive re-proving
-    vram_kv = np.array([21.48, 22.82])              # KV-Prove (2x c=512)
+    vram_posthoc = np.array([
+        mval(metrics, "h100_8b_t1024_b1_vram_gb"),
+        mval(metrics, "h100_8b_t1024_b8_vram_gb"),
+    ])
+    vram_kv = np.array([
+        mval(metrics, "h100_8b_inc_p512_b1_vram_gb"),
+        mval(metrics, "h100_8b_inc_p512_b8_vram_gb"),
+    ])
+
+    tax_b1 = mval(metrics, "h100_8b_tax_b1")
+    tax_delta_b1 = mval(metrics, "h100_8b_tax_delta_b1_s")
+    tax_b8 = mval(metrics, "h100_8b_tax_b8")
+    tax_delta_b8 = mval(metrics, "h100_8b_tax_delta_b8_s")
+    vram_save_pct_b1 = mval(metrics, "h100_8b_vram_save_pct_b1")
+    vram_save_gb_b1 = mval(metrics, "h100_8b_vram_save_gb_b1")
+    vram_save_pct_b8 = mval(metrics, "h100_8b_vram_save_pct_b8")
+    vram_save_gb_b8 = mval(metrics, "h100_8b_vram_save_gb_b8")
 
     C_POSTHOC = "#2C7A7B"   # Muted teal for Post-hoc single-shot
     C_NAIVE_3 = "#D55E00"   # Vermilion for Naive re-proving (secondary online baseline)
@@ -385,7 +442,7 @@ def make_fig8_h100_llama8b_real():
 
     # Honest live-gating tax callouts vs. Post-hoc single-shot
     ax1.annotate(
-        r"$\mathbf{1.69\times}$ tax" + "\n(+4.16 s)",
+        rf"$\mathbf{{{tax_b1:.2f}\times}}$ tax" + f"\n(+{tax_delta_b1:.2f} s)",
         xy=(x[0] - w3 * 0.45, lat_posthoc[0] + 1.45),
         xytext=(x[0] - w3 * 1.05, 11.95),
         ha="center", va="center", fontsize=6.3, color="#004C78", fontweight="bold",
@@ -394,7 +451,7 @@ def make_fig8_h100_llama8b_real():
         zorder=6,
     )
     ax1.annotate(
-        r"$\mathbf{1.53\times}$ tax" + "\n(+2.17 s/req)",
+        rf"$\mathbf{{{tax_b8:.2f}\times}}$ tax" + f"\n(+{tax_delta_b8:.2f} s/req)",
         xy=(x[1], lat_kv_cum[1] + 1.05),
         xytext=(x[1] - 0.06, 10.65),
         ha="center", va="center", fontsize=6.4, color="#004C78", fontweight="bold",
@@ -429,7 +486,7 @@ def make_fig8_h100_llama8b_real():
 
     # Clean savings badges well above both bar labels (zero overlap)
     ax2.annotate(
-        r"$\mathbf{-28.0\%}$" + "\n(−8.35 GB)",
+        rf"$\mathbf{{-{vram_save_pct_b1:.1f}\%}}$" + f"\n(−{vram_save_gb_b1:.2f} GB)",
         xy=(x[0] + w2 / 2, vram_kv[0] + 3.6),
         xytext=(x[0] + w2 / 2 + 0.06, 36.8),
         ha="center", va="center", fontsize=6.6, color="#00664B", fontweight="bold",
@@ -439,7 +496,7 @@ def make_fig8_h100_llama8b_real():
     )
 
     ax2.annotate(
-        r"$\mathbf{-26.7\%}$" + "\n(−8.32 GB)",
+        rf"$\mathbf{{-{vram_save_pct_b8:.1f}\%}}$" + f"\n(−{vram_save_gb_b8:.2f} GB)",
         xy=(x[1] + w2 / 2, vram_kv[1] + 3.6),
         xytext=(x[1] + w2 / 2 + 0.06, 38.0),
         ha="center", va="center", fontsize=6.6, color="#00664B", fontweight="bold",
@@ -474,6 +531,7 @@ def make_fig8_h100_llama8b_real():
 
 
 if __name__ == "__main__":
+    _metrics = load_metrics()
     make_fig6_agent_api_loop()
-    make_fig7_safety_tax_breakdown()
-    make_fig8_h100_llama8b_real()
+    make_fig7_safety_tax_breakdown(_metrics)
+    make_fig8_h100_llama8b_real(_metrics)
