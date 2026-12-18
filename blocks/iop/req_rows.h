@@ -20,6 +20,7 @@
 #include "base.h"
 #include "iop/laid.h"
 #include "iop/req.h"
+#include "parallel.h"
 
 namespace blk {
 
@@ -142,11 +143,36 @@ template <class Context> class ReqRows {
     const ReqShape &shape = frame_.shape();
     Row row;
     row.name = "equation of " + shape.link[frame_.link()].name;
-    for (const ReqTerm &t : eq.terms) {
-      const ReqArray *a = layout_.find(t.born, t.array);
-      BLK_REQUIRE(a != nullptr, "request: an equation names an array that the layout does not have");
-      const OracleId o = frame_.where(t.born, a->message);
-      row.add_form(o, laid_form(a->laid.blocks, S.row_bits(o, Part::MAIN), S.place_bits(o, Part::MAIN), t.on_rows, t.on_columns, t.scale));
+    if (eq.terms.size() >= 8 && verify_threads() > 1) {
+      struct ResolvedTerm {
+        const ReqArray *a = nullptr;
+        OracleId o = NONE_ID;
+        unsigned row_bits = 0, place_bits = 0;
+      };
+      std::vector<ResolvedTerm> resolved(eq.terms.size());
+      for (size_t i = 0; i < eq.terms.size(); i++) {
+        const ReqTerm &t = eq.terms[i];
+        const ReqArray *a = layout_.find(t.born, t.array);
+        BLK_REQUIRE(a != nullptr, "request: an equation names an array that the layout does not have");
+        const OracleId o = frame_.where(t.born, a->message);
+        resolved[i] = {a, o, S.row_bits(o, Part::MAIN), S.place_bits(o, Part::MAIN)};
+      }
+      std::vector<Form> forms(eq.terms.size());
+      parallel_for_range(eq.terms.size(), 4, [&](size_t lo, size_t hi) {
+        for (size_t i = lo; i < hi; i++) {
+          const ReqTerm &t = eq.terms[i];
+          const ResolvedTerm &r = resolved[i];
+          forms[i] = laid_form(r.a->laid.blocks, r.row_bits, r.place_bits, t.on_rows, t.on_columns, t.scale);
+        }
+      });
+      for (size_t i = 0; i < eq.terms.size(); i++) row.add_form(resolved[i].o, std::move(forms[i]));
+    } else {
+      for (const ReqTerm &t : eq.terms) {
+        const ReqArray *a = layout_.find(t.born, t.array);
+        BLK_REQUIRE(a != nullptr, "request: an equation names an array that the layout does not have");
+        const OracleId o = frame_.where(t.born, a->message);
+        row.add_form(o, laid_form(a->laid.blocks, S.row_bits(o, Part::MAIN), S.place_bits(o, Part::MAIN), t.on_rows, t.on_columns, t.scale));
+      }
     }
     if (!eq.on_masks.empty()) {
       const std::vector<ReqMessage> &messages = shape.link[frame_.link()].messages;

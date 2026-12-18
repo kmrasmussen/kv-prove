@@ -26,7 +26,10 @@
 #include "common/stack_scrub.h"
 #include "engine/stream_coins.cuh"
 #include "hiding/coins_long.cuh"
+#include "parallel.h"
 #include "second_writing/coin_generator.h"
+#include <algorithm>
+#include <atomic>
 
 namespace hz {
 namespace lng {
@@ -173,18 +176,39 @@ private:
     }
   }
   __attribute__((noinline)) u64 second_counts(u32 stream, const blk::F *values, u64 n, const std::vector<u64> &left_out) const {
-    try {
-      u64 differ = 0;
-      size_t next = 0;
-      for (u64 i = 0; i < n; i++)
-        if (next < left_out.size() && left_out[next] == i)
-          next++;
-        else
-          differ += second_.cell(stream, i) != values[i].v;
-      return differ;
-    } catch (...) {
-      return n > left_out.size() ? n - left_out.size() : 1;
-    }
+    if (n == 0) return 0;
+    // Bet 7: Use 16-wide vectorized ChaCha20 (second_.cells) in parallel chunks across
+    // blk::VerifyPool, eliminating the 4x per-cell block recomputation and single-thread stall
+    // inside open_oracles() -> not_as_drawn() on every link's first() message.
+    std::atomic<u64> total_differ{0};
+    std::atomic<bool> threw{false};
+    auto check_range = [&](size_t lo, size_t hi) {
+      constexpr size_t kChunk = 4096;
+      std::vector<std::uint64_t> buf(std::min<size_t>(kChunk, hi - lo));
+      u64 local_differ = 0;
+      try {
+        size_t next = (size_t)(std::lower_bound(left_out.begin(), left_out.end(), (u64)lo) - left_out.begin());
+        for (size_t pos = lo; pos < hi; pos += kChunk) {
+          const size_t len = std::min<size_t>(kChunk, hi - pos);
+          second_.cells(stream, (std::uint64_t)pos, (std::uint64_t)len, buf.data());
+          for (size_t k = 0; k < len; k++) {
+            const u64 idx = (u64)(pos + k);
+            if (next < left_out.size() && left_out[next] == idx)
+              next++;
+            else
+              local_differ += (buf[k] != values[idx].v);
+          }
+        }
+      } catch (...) {
+        threw.store(true, std::memory_order_relaxed);
+      }
+      blk::wipe(buf.data(), buf.size() * sizeof(std::uint64_t));
+      scrub_the_stack_below();
+      total_differ.fetch_add(local_differ, std::memory_order_relaxed);
+    };
+    blk::parallel_for_range((size_t)n, 4096, check_range);
+    if (threw.load(std::memory_order_relaxed)) return n > left_out.size() ? n - left_out.size() : 1;
+    return total_differ.load(std::memory_order_relaxed);
   }
   // Never inlined, so that what the second implementation leaves on the stack is below hold()'s
   // frame; scrub_the_stack_below() zeroes 32 KiB below it (limits: prover/common/stack_scrub.h).

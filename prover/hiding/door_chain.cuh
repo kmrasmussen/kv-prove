@@ -21,6 +21,7 @@
 #pragma once
 #include "hiding/door_values.cuh"
 #include "hiding/door_vectors.cuh"
+#include "parallel.h"
 #include "prover/chain_host.cuh"
 #include <algorithm>
 #include <memory>
@@ -241,10 +242,13 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
   const size_t masks_off = C.d2h.enqueue(D.LS0, D.ns);
   C.d2h.finish_batch();
 
-  // Pass 3: Assemble blk::ReqEquation from the pinned host buffer (bit-for-bit identical to
-  // synchronous chain_fetch), overlapping CPU framing with k_door_factor execution on GPU.
-  eq.terms.reserve(pending.size());
-  for (PendingPair &pp : pending) {
+  // Pass 3 (Bet 7): Assemble blk::ReqEquation from the double-buffered pinned host staging buffer
+  // in parallel across blk::VerifyPool (bit-for-bit identical to synchronous chain_fetch),
+  // overlapping CPU framing with k_door_factor execution on GPU.
+  const bool check_forms = TESTENV("CHAIN_CHECK_FORMS") != nullptr;
+  eq.terms.resize(pending.size());
+  auto assemble_one = [&](size_t idx, bool parallel_inner) {
+    PendingPair &pp = pending[idx];
     blk::ReqTerm t;
     t.born = pp.born;
     t.array = std::move(pp.array);
@@ -252,8 +256,15 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
     if (pp.col_on_host) {
       auto v = std::make_shared<std::vector<blk::E>>(pp.col_n);
       const T *src = C.d2h.at(pp.col_off);
-      for (size_t c = 0; c < pp.col_n; c++)
-        (*v)[c] = (c < pp.c0 || c >= pp.c1) ? blk::E::zero() : chain_element(src[c]);
+      if (parallel_inner && pp.col_n >= 4096) {
+        blk::parallel_for_range(pp.col_n, 4096, [&](size_t lo, size_t hi) {
+          for (size_t c = lo; c < hi; c++)
+            (*v)[c] = (c < pp.c0 || c >= pp.c1) ? blk::E::zero() : chain_element(src[c]);
+        });
+      } else {
+        for (size_t c = 0; c < pp.col_n; c++)
+          (*v)[c] = (c < pp.c0 || c >= pp.c1) ? blk::E::zero() : chain_element(src[c]);
+      }
       t.on_columns = blk::IndexWeights::written(v);
     } else {
       t.on_columns = std::move(pp.col_gpu);
@@ -291,17 +302,27 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
         w.lo.assign(pp.row_n, blk::E::one());
         t.on_rows = std::move(w);
       }
-      if (TESTENV("CHAIN_CHECK_FORMS")) {
+    }
+    eq.terms[idx] = std::move(t);
+  };
+  if (!check_forms && pending.size() >= 8 && blk::verify_threads() > 1) {
+    blk::parallel_for_range(pending.size(), 4, [&](size_t lo, size_t hi) {
+      for (size_t idx = lo; idx < hi; idx++) assemble_one(idx, false);
+    });
+  } else {
+    for (size_t idx = 0; idx < pending.size(); idx++) {
+      assemble_one(idx, !check_forms);
+      if (check_forms && pending[idx].kind != SYMBOLS && pending[idx].kind != ELEMENTS) {
+        const PendingPair &pp = pending[idx];
         const std::vector<blk::E> cv = chain_fetch(pp.cv, pp.row_R, cudaStreamPerThread);
         for (size_t r = 0; r < pp.row_R; r++)
-          if (!(chain_weight_at(t.on_rows, r) == cv[r])) {
+          if (!(chain_weight_at(eq.terms[idx].on_rows, r) == cv[r])) {
             printf("internal error: door: %s %d: array %s: the product form (kind %d) that a pair states for its weights on the rows differs from the vector at row %zu\n",
                    who, g, pp.nm.c_str(), pp.form, r);
             return 4;
           }
       }
     }
-    eq.terms.push_back(std::move(t));
   }
   if (TESTENV("CHAIN_TIMES"))
     printf("# chain: link %d: the door: %zu arrays, %zu pairs; of their written-out vectors %zu elements stay on the GPU, %zu go to the host\n", D.link + 1, D.t.size(), pairs,
@@ -340,7 +361,9 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
   eq.on_masks.resize(D.ns);
   if (D.ns) {
     const T *msrc = C.d2h.at(masks_off);
-    for (size_t i = 0; i < D.ns; i++) eq.on_masks[i] = chain_element(msrc[i]);
+    blk::parallel_for_range(D.ns, 4096, [&](size_t lo, size_t hi) {
+      for (size_t i = lo; i < hi; i++) eq.on_masks[i] = chain_element(msrc[i]);
+    });
   }
   C.request->close(std::move(eq));
   return 0;
