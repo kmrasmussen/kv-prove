@@ -23,6 +23,10 @@
 #include "common/pad_tree_rows.h"
 #include "common/parameters_hash.h"
 #include "frame/hiding_conditions.h" // ../blocks: what the arguments for hiding ask of a parameter file
+#include "parallel.h"
+#include <algorithm>
+#include <cstdlib>
+#include <thread>
 
 inline int Prover::read_inputs() {
   process_start = epoch();
@@ -118,6 +122,14 @@ inline int Prover::read_inputs() {
   // weights under a test seed.
   lost_coins_door::open_if(!args.test_coins.empty());
   near_host_pin(0);
+  // Bet 7: Enable persistent blk::VerifyPool worker threads for host-side frame transcript &
+  // equation assembly (switch_rows, single_rows_symbols, ReqRows::row, EngineCoins::not_the_coins,
+  // Form/Tensor evaluation, and 4-way AVX2 draw_words). Honors explicit BLK_VERIFY_THREADS if set.
+  if (const char *env = std::getenv("BLK_VERIFY_THREADS"); !env || !*env) {
+    const unsigned hc = std::thread::hardware_concurrency();
+    const unsigned nt = hc > 1 ? std::min<unsigned>(hc, 16u) : 1u;
+    blk::set_verify_threads(nt);
+  }
   // Reads the parameter file once, accepts only one textual form of it and checks its numbers
   // against the table of limits (limit_missed(), prover/common/parameter_file.h). The table bounds
   // the numbers that size a buffer, count a loop or serve as a shift count, a divisor or an index.

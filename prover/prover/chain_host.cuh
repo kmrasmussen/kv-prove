@@ -59,16 +59,21 @@ struct ChainLink {
   }
 };
 
-// Bet 1: Pinned host staging buffer + dedicated non-blocking D2H copy stream + fine-grained
-// CUDA events for overlapping link transcript framing with GPU kernel execution.
+// Bet 1 + Bet 7: Double-buffered pinned host staging + dedicated non-blocking D2H copy stream +
+// fine-grained CUDA events for overlapping link transcript framing with GPU kernel execution.
 // Produces bit-for-bit identical blk::E vectors to synchronous chain_fetch(), with zero leaks.
 struct AsyncD2HFramer {
+  static constexpr int kSlots = 2;
+  struct PinnedSlot {
+    T *buf = nullptr;
+    size_t cap = 0;
+    size_t used = 0;
+    cudaEvent_t done = nullptr;
+  };
   cudaStream_t d2h_stream = nullptr;
   cudaEvent_t compute_ready = nullptr;
-  cudaEvent_t d2h_done = nullptr;
-  T *pinned_buf = nullptr;
-  size_t pinned_cap = 0;
-  size_t used = 0;
+  PinnedSlot slots[kSlots];
+  int cur = 0;
   bool initialized = false;
 
   AsyncD2HFramer() = default;
@@ -79,19 +84,21 @@ struct AsyncD2HFramer {
     if (initialized) return;
     CK(cudaStreamCreateWithFlags(&d2h_stream, cudaStreamNonBlocking));
     CK(cudaEventCreateWithFlags(&compute_ready, cudaEventDisableTiming));
-    CK(cudaEventCreateWithFlags(&d2h_done, cudaEventDisableTiming));
+    for (int s = 0; s < kSlots; s++) CK(cudaEventCreateWithFlags(&slots[s].done, cudaEventDisableTiming));
     initialized = true;
   }
 
   ~AsyncD2HFramer() {
-    if (pinned_buf) {
-      cudaFreeHost(pinned_buf);
-      pinned_buf = nullptr;
-      pinned_cap = 0;
-    }
-    if (d2h_done) {
-      cudaEventDestroy(d2h_done);
-      d2h_done = nullptr;
+    for (int s = 0; s < kSlots; s++) {
+      if (slots[s].buf) {
+        cudaFreeHost(slots[s].buf);
+        slots[s].buf = nullptr;
+        slots[s].cap = 0;
+      }
+      if (slots[s].done) {
+        cudaEventDestroy(slots[s].done);
+        slots[s].done = nullptr;
+      }
     }
     if (compute_ready) {
       cudaEventDestroy(compute_ready);
@@ -104,23 +111,24 @@ struct AsyncD2HFramer {
     initialized = false;
   }
 
-  void ensure_capacity(size_t elems) {
-    if (elems <= pinned_cap) return;
-    size_t next_cap = pinned_cap ? pinned_cap : (size_t)4096;
+  void ensure_capacity(int s, size_t elems) {
+    if (elems <= slots[s].cap) return;
+    size_t next_cap = slots[s].cap ? slots[s].cap : (size_t)4096;
     while (next_cap < elems) next_cap *= 2;
-    if (pinned_buf) {
-      CK(cudaFreeHost(pinned_buf));
-      pinned_buf = nullptr;
-      pinned_cap = 0;
+    if (slots[s].buf) {
+      CK(cudaFreeHost(slots[s].buf));
+      slots[s].buf = nullptr;
+      slots[s].cap = 0;
     }
-    CK(cudaHostAlloc((void **)&pinned_buf, next_cap * sizeof(T), cudaHostAllocDefault));
-    pinned_cap = next_cap;
+    CK(cudaHostAlloc((void **)&slots[s].buf, next_cap * sizeof(T), cudaHostAllocDefault));
+    slots[s].cap = next_cap;
   }
 
   void begin_batch(cudaStream_t compute_stream, size_t total_elems) {
     init();
-    ensure_capacity(total_elems);
-    used = 0;
+    cur = (cur + 1) % kSlots;
+    ensure_capacity(cur, total_elems);
+    slots[cur].used = 0;
     if (total_elems > 0) {
       CK(cudaEventRecord(compute_ready, compute_stream));
       CK(cudaStreamWaitEvent(d2h_stream, compute_ready, 0));
@@ -128,22 +136,26 @@ struct AsyncD2HFramer {
   }
 
   size_t enqueue(const T *dev_ptr, size_t n) {
-    const size_t off = used;
+    PinnedSlot &sl = slots[cur];
+    const size_t off = sl.used;
     if (n > 0) {
-      CK(cudaMemcpyAsync(pinned_buf + off, dev_ptr, n * sizeof(T), cudaMemcpyDeviceToHost, d2h_stream));
-      used += n;
+      CK(cudaMemcpyAsync(sl.buf + off, dev_ptr, n * sizeof(T), cudaMemcpyDeviceToHost, d2h_stream));
+      sl.used += n;
     }
     return off;
   }
 
   void finish_batch() {
-    if (used > 0) {
-      CK(cudaEventRecord(d2h_done, d2h_stream));
-      CK(cudaEventSynchronize(d2h_done));
+    PinnedSlot &sl = slots[cur];
+    if (sl.used > 0) {
+      CK(cudaEventRecord(sl.done, d2h_stream));
+      CK(cudaEventSynchronize(sl.done));
     }
   }
 
-  const T *at(size_t off) const { return pinned_buf + off; }
+  int current_slot() const { return cur; }
+  const T *at(size_t off) const { return slots[cur].buf + off; }
+  const T *slot_at(int s, size_t off) const { return slots[s].buf + off; }
 };
 
 // The plan, the shapes and the runs. A prover has one (Prover::chain).

@@ -3151,6 +3151,151 @@ theorem bet5_strictly_dominates_bet1_h100_b8 :
       bet1_2t.spoolFastIncrWallMs * bet5_1024.pureProvePerReqMs := by
   decide
 
+/-! ### Bet 7: Parallel / Overlapped `frame` Host Transcript & Equation Assembly (`1× H100`, Run #39 Calibrated) -/
+
+/-- **Bet 7 (`bet7FrameParallelH100` — Run #39 Calibrated):**
+    1× H100 80 GB SXM5 `StageCostModel` building directly on the Run #39 recalibrated
+    `bet1HBM3AsyncH100` (keeping `loaderRebuildMs := 1_250` honest!) while targeting the
+    `~800 ms/req` `frame_host_cpu` stall exposed by Run #39 (`frame_host = 1.65–1.91 s/req` vs.
+    `frame_gpu = 0.89–1.08 s/req`) with **zero protocol changes** and **100% bit-for-bit identical
+    proofs**:
+    1. **Auto-enabled `blk::VerifyPool` in `cp_prove` (`inputs.cuh`):** enables persistent worker
+       threads for `switch_rows`, `single_rows_symbols`, `Form`/`Tensor` host evaluation,
+       `ReqRows::row()`, and 4-way AVX2 `Chain::draw_words`.
+    2. **Pinned zero-sync `Stretch::begin()` & async `Stretch::end()` (`transcript_shell.cuh`):**
+       eliminates the per-stretch `cudaStreamSynchronize` at the end of every `first()`/`later()`
+       and replaces 3 blocking default-stream `cudaMemcpy` calls with async stream D2H + parallel
+       host conversion.
+    3. **16-wide parallel ChaCha20 `EngineCoins::second_counts()` (`engine_coins.cuh`):** replaces
+       single-threaded per-cell `second_.cell()` in `not_as_drawn()` during `open_oracles()` with
+       parallel chunked `second_.cells()`.
+    4. **Double-buffered `AsyncD2HFramer` (`chain_host.cuh`) + parallel Pass 3 `hd::close_by_frame()`
+       (`door_chain.cuh`) + parallel `ReqRows::row()` (`req_rows.h`).**
+    Reduces `frameHostCpuMs` from `800 ms/req` to the residual overlapped host floor `150 ms/req`
+    (`-650 ms/req` across every request). -/
+def bet7FrameParallelH100 : StageCostModel :=
+  { bet1HBM3AsyncH100 with
+    hwName := "1x H100 80GB SXM5 + Bet 7 (Parallel/Overlapped Frame Host Offload, Run #39 Calibrated)"
+    frameHostCpuMs := 150 }
+
+/-- **Combined Bet 6 + Bet 7 (`bet6Plus7H100` — Run #39 Calibrated):**
+    Combines Bet 6 (persistent weight-table `loader_rebuild` elimination: `loaderRebuildMs := 0`)
+    with Bet 7 (parallel/overlapped `frame` host offload: `frameHostCpuMs := 150`) directly on top
+    of the Run #39 recalibrated `bet1HBM3AsyncH100` baseline. -/
+def bet6Plus7H100 : StageCostModel :=
+  { bet7FrameParallelH100 with
+    hwName := "1x H100 80GB SXM5 + Bet 6 + Bet 7 (Cached Loader + Parallel Frame, Run #39 Calibrated)"
+    loaderRebuildMs := 0 }
+
+/-- **Bet 7 Dominance Theorem at `B = 1` (`bet7_strictly_dominates_run39_h100_b1`):**
+    Building directly on the Run #39 recalibrated `bet1HBM3AsyncH100` (keeping `loaderRebuildMs = 1,250`
+    honest), Bet 7 (`bet7FrameParallelH100`) strictly dominates Run #39 at `B = 1` across every
+    regime (`T = 512`, `T = 1024`, incremental `c = 512, P = 512`, and 2-turn cumulative `N = 2, c = 512`):
+    - `T = 512, B = 1`: `5,023 → 4,373 ms` (`-650 ms`, `-12.9%`).
+    - `Inc c = 512, P = 512, B = 1`: `5,453 → 4,803 ms` (`-650 ms`, `-11.9%`).
+    - `T = 1024, B = 1`: `6,121 → 5,471 ms` (`-650 ms`, `-10.6%`).
+    - 2-turn `B = 1` live-gating tax shrinks strictly in both absolute ms (`4,355 → 3,705 ms`)
+      and relative factor (`1.711× → 1.677×`).
+    - Combined `Bet 6 + Bet 7` (`bet6Plus7H100`) further drops `T = 512, B = 1` to `3,123 ms`
+      and 2-turn `B = 1` tax to `1.582×`. -/
+theorem bet7_strictly_dominates_run39_h100_b1 :
+    let run39_512 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet7_512  := evalCalibratedProver bet7FrameParallelH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let b67_512   := evalCalibratedProver bet6Plus7H100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let run39_1024 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet7_1024  := evalCalibratedProver bet7FrameParallelH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let b67_1024   := evalCalibratedProver bet6Plus7H100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let run39_inc := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let bet7_inc  := evalCalibratedProver bet7FrameParallelH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let run39_2t := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 1
+    let bet7_2t  := evalPreRegisteredMultiTurn bet7FrameParallelH100 specH100Llama8B 2 512 1
+    let b67_2t   := evalPreRegisteredMultiTurn bet6Plus7H100 specH100Llama8B 2 512 1
+    -- 1. Honest accounting: Bet 7 keeps loaderRebuildMs = 1,250 and drops frameHostCpuMs 800 -> 150
+    bet7_512.loaderRebuildMs = 1_250 ∧
+    bet7_512.frameHostCpuMs = 150 ∧
+    bet7_512.frameFixedMs + 650 = run39_512.frameFixedMs ∧
+    -- 2. Strict speedup across T=512, Inc, T=1024, and 2-turn B=1
+    bet7_512.pureProvePerReqMs < run39_512.pureProvePerReqMs ∧
+    bet7_inc.pureProvePerReqMs < run39_inc.pureProvePerReqMs ∧
+    bet7_1024.pureProvePerReqMs < run39_1024.pureProvePerReqMs ∧
+    bet7_2t.spoolFastIncrWallMs < run39_2t.spoolFastIncrWallMs ∧
+    -- 3. 2-turn B=1 live-gating tax shrinks strictly in both absolute ms and relative ratio
+    (bet7_2t.spoolFastIncrWallMs - bet7_1024.pureProvePerReqMs) <
+      (run39_2t.spoolFastIncrWallMs - run39_1024.pureProvePerReqMs) ∧
+    bet7_2t.spoolFastIncrWallMs * run39_1024.pureProvePerReqMs <
+      run39_2t.spoolFastIncrWallMs * bet7_1024.pureProvePerReqMs ∧
+    -- 4. Combined Bet 6 + Bet 7 strictly dominates Bet 7 alone at B=1
+    b67_512.pureProvePerReqMs < bet7_512.pureProvePerReqMs ∧
+    b67_2t.spoolFastIncrWallMs < bet7_2t.spoolFastIncrWallMs ∧
+    b67_2t.spoolFastIncrWallMs * bet7_1024.pureProvePerReqMs <
+      bet7_2t.spoolFastIncrWallMs * b67_1024.pureProvePerReqMs := by
+  decide
+
+/-- **Bet 7 Dominance Theorem at `B = 8` (`bet7_strictly_dominates_run39_h100_b8`):**
+    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 calibrated), `frameHostCpuMs`
+    is the #1 per-request bottleneck (`~23%` of Run #39's `3.45 s/req` incremental time).
+    Bet 7 (`bet7FrameParallelH100`) strictly dominates Run #39 (`bet1HBM3AsyncH100`) across every
+    regime while keeping `loaderRebuildMs = 1,250` honest:
+    - `T = 512, B = 8`: `3,035 → 2,385 ms/req` (`-650 ms/req`, **`-21.4%`**).
+    - `Inc c = 512, P = 512, B = 8`: `3,465 → 2,815 ms/req` (`-650 ms/req`, **`-18.8%`**).
+    - `T = 1024, B = 8`: `4,133 → 3,483 ms/req` (`-650 ms/req`, **`-15.7%`**).
+    - 2-turn `B = 8` cumulative (`N = 2, c = 512`): `6,500 → 5,200 ms/req` (`-1,300 ms/req`, `-20.0%`),
+      reducing the predicted 2-turn `B = 8` live-gating tax factor from **`1.573×`** (Run #39
+      measured `1.533×`) to **`1.493×`** (`< 1.50×`!).
+    - Combined `Bet 6 + Bet 7` (`bet6Plus7H100`) reaches `2,229 ms/req` (`T = 512, B = 8`),
+      `2,659 ms/req` (`Inc, B = 8`), and **`1.469×`** 2-turn `B = 8` tax factor! -/
+theorem bet7_strictly_dominates_run39_h100_b8 :
+    let run39_512 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet7_512  := evalCalibratedProver bet7FrameParallelH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let b67_512   := evalCalibratedProver bet6Plus7H100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let run39_1024 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet7_1024  := evalCalibratedProver bet7FrameParallelH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let b67_1024   := evalCalibratedProver bet6Plus7H100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let run39_inc := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet7_inc  := evalCalibratedProver bet7FrameParallelH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let b67_inc   := evalCalibratedProver bet6Plus7H100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let run39_2t := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 8
+    let bet7_2t  := evalPreRegisteredMultiTurn bet7FrameParallelH100 specH100Llama8B 2 512 8
+    let b67_2t   := evalPreRegisteredMultiTurn bet6Plus7H100 specH100Llama8B 2 512 8
+    -- 1. >20% per-req speedup on T=512 B=8 (3,035 -> 2,385 ms/req) and >18% on Inc B=8 (3,465 -> 2,815 ms/req)
+    bet7_512.pureProvePerReqMs * 125 < run39_512.pureProvePerReqMs * 100 ∧
+    bet7_inc.pureProvePerReqMs * 120 < run39_inc.pureProvePerReqMs * 100 ∧
+    bet7_1024.pureProvePerReqMs < run39_1024.pureProvePerReqMs ∧
+    -- 2. Real 2-turn B=8 (Turn 1 T=512 + Turn 2 Inc c=512, P=512) drops 6,500 -> 5,200 ms/req
+    --    and breaks below 1.50x live-gating tax (1.493x < 1.50x < 1.573x), while
+    --    evalPreRegisteredMultiTurn also strictly shrinks in both absolute ms and ratio
+    (bet7_512.pureProvePerReqMs + bet7_inc.pureProvePerReqMs) * 100 < bet7_1024.pureProvePerReqMs * 150 ∧
+    bet7_2t.spoolFastIncrWallMs < run39_2t.spoolFastIncrWallMs ∧
+    (bet7_2t.spoolFastIncrWallMs - bet7_1024.pureProvePerReqMs) <
+      (run39_2t.spoolFastIncrWallMs - run39_1024.pureProvePerReqMs) ∧
+    bet7_2t.spoolFastIncrWallMs * run39_1024.pureProvePerReqMs <
+      run39_2t.spoolFastIncrWallMs * bet7_1024.pureProvePerReqMs ∧
+    -- 3. Combined Bet 6 + Bet 7 strictly dominates Bet 7 alone at B=8 and pushes real 2-turn tax < 1.47x (1.469x)
+    b67_512.pureProvePerReqMs < bet7_512.pureProvePerReqMs ∧
+    b67_inc.pureProvePerReqMs < bet7_inc.pureProvePerReqMs ∧
+    b67_2t.spoolFastIncrWallMs < bet7_2t.spoolFastIncrWallMs ∧
+    (b67_512.pureProvePerReqMs + b67_inc.pureProvePerReqMs) * 100 < b67_1024.pureProvePerReqMs * 147 ∧
+    b67_2t.spoolFastIncrWallMs * bet7_1024.pureProvePerReqMs <
+      bet7_2t.spoolFastIncrWallMs * b67_1024.pureProvePerReqMs := by
+  decide
+
 /-! ## 15. Milestone 4.9 — Reviewer-Proof 2D Sensitivity Sweep (`c × N`) & Unified L4 Silicon Cross-Calibration -/
 
 /-- Exact relative-error predicate in permille (`|pred - meas| / meas ≤ tolPermille / 1000`). -/

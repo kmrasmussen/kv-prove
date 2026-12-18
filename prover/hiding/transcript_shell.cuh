@@ -24,6 +24,7 @@
 #include "chain/chain_lanes.cuh"
 #include "chain/rounds.h"
 #include "numbers/round_names.h"
+#include "parallel.h"
 
 // The round's name in the plan.
 static inline const char *round_name(Round r) {
@@ -270,59 +271,106 @@ struct Stretch {
   unsigned short *log = nullptr;
   T *drew = nullptr;
   unsigned log_room = 0, drew_room = 0;
+  // Bet 7: Persistent pinned host staging buffers eliminate the per-stretch cudaStreamSynchronize
+  // in begin() and replace 3 blocking default-stream cudaMemcpy calls in end() with async stream
+  // D2H transfers + parallel host conversion.
+  Tr *tr_host = nullptr;
+  blk::ChainAbsorb *lent_host = nullptr;
+  unsigned short *log_host = nullptr;
+  T *drew_host = nullptr;
+  T *sent_host = nullptr;
+  size_t sent_host_cap = 0;
   // Set by end(): where the stretch's next scalar would have been stored (null: it sent none and
   // begin() got null), and how many it sent. A caller that runs one sub-proof (the argument for one
   // part of the forward pass) in several stretches passes next_slot to the next begin(): tr_open()
   // then traps unless the sub-proof's slots are consecutive over all its stretches.
   const T *next_slot = nullptr;
   unsigned sent_scalars = 0;
+
+  Stretch() = default;
+  Stretch(const Stretch &) = delete;
+  Stretch &operator=(const Stretch &) = delete;
+  ~Stretch() {
+    if (sent_host) cudaFreeHost(sent_host), sent_host = nullptr, sent_host_cap = 0;
+    if (drew_host) cudaFreeHost(drew_host), drew_host = nullptr;
+    if (log_host) cudaFreeHost(log_host), log_host = nullptr;
+    if (lent_host) cudaFreeHost(lent_host), lent_host = nullptr;
+    if (tr_host) cudaFreeHost(tr_host), tr_host = nullptr;
+  }
+
+  void ensure_sent_host(size_t n) {
+    if (n <= sent_host_cap) return;
+    size_t next_cap = sent_host_cap ? sent_host_cap : (size_t)1024;
+    while (next_cap < n) next_cap *= 2;
+    if (sent_host) {
+      CK(cudaFreeHost(sent_host));
+      sent_host = nullptr;
+      sent_host_cap = 0;
+    }
+    CK(cudaHostAlloc((void **)&sent_host, next_cap * sizeof(T), cudaHostAllocDefault));
+    sent_host_cap = next_cap;
+  }
+
   void init(unsigned most_rounds, unsigned most_draws) {
     log_room = most_rounds, drew_room = most_draws;
     CK(cudaMalloc(&drew, most_draws * sizeof(T)));
     CK(cudaMalloc(&tr, sizeof(Tr)));
     CK(cudaMalloc(&lent, sizeof(blk::ChainAbsorb)));
     CK(cudaMalloc(&log, most_rounds * sizeof(unsigned short)));
+    CK(cudaHostAlloc((void **)&tr_host, sizeof(Tr), cudaHostAllocDefault));
+    CK(cudaHostAlloc((void **)&lent_host, sizeof(blk::ChainAbsorb), cudaHostAllocDefault));
+    if (most_rounds) CK(cudaHostAlloc((void **)&log_host, most_rounds * sizeof(unsigned short), cudaHostAllocDefault));
+    if (most_draws) CK(cudaHostAlloc((void **)&drew_host, most_draws * sizeof(T), cudaHostAllocDefault));
   }
   // Lends ch's chain to *tr. Until end(), a send or a close on ch ends the process.
   // goes_on_at: null, or where the stretch's first scalar must be stored.
+  // Bet 7: *lent_host and *tr_host are persistent pinned staging buffers that remain valid until
+  // the matching end() synchronizes `stream`, so begin() queues H2D asynchronously with zero sync.
   void begin(blk::ProverRounds &ch, cudaStream_t stream, const T *goes_on_at = nullptr) {
     const blk::ProverRounds::Lent l = ch.lend();
+    *lent_host = l.message;
     Tr t{};
     t.next = goes_on_at;
     t.chain = l.chain, t.lent = lent, t.log = log, t.log_room = log_room, t.drew = drew, t.drew_room = drew_room;
-    CK(cudaMemcpyAsync(lent, &l.message, sizeof l.message, cudaMemcpyHostToDevice, stream));
-    CK(cudaMemcpyAsync(tr, &t, sizeof t, cudaMemcpyHostToDevice, stream));
-    CK(cudaStreamSynchronize(stream)); // l and t are about to go out of scope
+    *tr_host = t;
+    CK(cudaMemcpyAsync(lent, lent_host, sizeof *lent_host, cudaMemcpyHostToDevice, stream));
+    CK(cudaMemcpyAsync(tr, tr_host, sizeof *tr_host, cudaMemcpyHostToDevice, stream));
   }
   // Waits for the work on `stream` only, then takes the chain back; the stretch's scalars enter the
   // proof here. Returns the challenges drawn, in order. Scalars sent after the last closed round
   // stay open in ch, as after a send.
   std::vector<blk::E> end(blk::ProverRounds &ch, cudaStream_t stream) {
-    Tr t;
-    CK(cudaMemcpyAsync(&t, tr, sizeof t, cudaMemcpyDeviceToHost, stream));
+    CK(cudaMemcpyAsync(tr_host, tr, sizeof *tr_host, cudaMemcpyDeviceToHost, stream));
     CK(cudaStreamSynchronize(stream));
+    const Tr &t = *tr_host;
     if (!psc::through(t.p)) {
       printf("internal error: a stretch of rounds ends inside a sum-check\n");
       exit(2);
     }
     next_slot = t.next, sent_scalars = t.sent;
-    std::vector<unsigned short> ran(t.rounds);
-    std::vector<T> sent(t.sent), there(t.drawn);
-    if (t.drawn) CK(cudaMemcpy(there.data(), drew, t.drawn * sizeof(T), cudaMemcpyDeviceToHost));
-    if (t.rounds) CK(cudaMemcpy(ran.data(), log, t.rounds * sizeof(unsigned short), cudaMemcpyDeviceToHost));
-    if (t.sent) CK(cudaMemcpy(sent.data(), t.next - t.sent, t.sent * sizeof(T), cudaMemcpyDeviceToHost));
-    std::vector<blk::u8> bytes(sent.size() * blk::E_BYTES);
-    for (size_t i = 0; i < sent.size(); i++) {
-      blk::E x;
-      for (int k = 0; k < EDEG; k++) x.c[k].v = coord(sent[i], k);
-      blk::E_to_bytes(x, bytes.data() + i * blk::E_BYTES);
-    }
-    std::vector<blk::E> drawn_there(there.size());
-    for (size_t i = 0; i < there.size(); i++)
-      for (int k = 0; k < EDEG; k++) drawn_there[i].c[k].v = coord(there[i], k);
+    if (t.sent) ensure_sent_host(t.sent);
+    if (t.drawn) CK(cudaMemcpyAsync(drew_host, drew, t.drawn * sizeof(T), cudaMemcpyDeviceToHost, stream));
+    if (t.rounds) CK(cudaMemcpyAsync(log_host, log, t.rounds * sizeof(unsigned short), cudaMemcpyDeviceToHost, stream));
+    if (t.sent) CK(cudaMemcpyAsync(sent_host, t.next - t.sent, t.sent * sizeof(T), cudaMemcpyDeviceToHost, stream));
+    if (t.drawn || t.rounds || t.sent) CK(cudaStreamSynchronize(stream));
+    std::vector<blk::u8> bytes((size_t)t.sent * blk::E_BYTES);
+    blk::parallel_for_range(t.sent, 512, [&](size_t lo, size_t hi) {
+      for (size_t i = lo; i < hi; i++) {
+        blk::E x;
+        for (int k = 0; k < EDEG; k++) x.c[k].v = coord(sent_host[i], k);
+        blk::E_to_bytes(x, bytes.data() + i * blk::E_BYTES);
+      }
+    });
+    std::vector<blk::E> drawn_there(t.drawn);
+    blk::parallel_for_range(t.drawn, 512, [&](size_t lo, size_t hi) {
+      for (size_t i = lo; i < hi; i++)
+        for (int k = 0; k < EDEG; k++) drawn_there[i].c[k].v = coord(drew_host[i], k);
+    });
     size_t draws = 0;
     std::vector<blk::ProverRounds::LentRound> rounds;
-    for (unsigned short r : ran) {
+    rounds.reserve(t.rounds);
+    for (unsigned idx = 0; idx < t.rounds; idx++) {
+      const unsigned short r = log_host[idx];
       const Round round = (Round)(r & 127);
       rounds.push_back({round_name(round),
                         round == Round::PSC_EPSILON  ? blk::RoundKind::EPSILON
