@@ -51,6 +51,43 @@
     font-size: 0.88rem;
   }
   .pill-btn:hover { opacity: 0.92; }
+  .interactive-banner {
+    max-width: 1080px;
+    margin: 0 auto 20px;
+    padding: 16px 20px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eef2ff 0%, #ecfdf5 100%);
+    border: 1.5px solid #a5b4fc;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    box-shadow: 0 2px 8px rgba(67, 56, 202, 0.08);
+  }
+  .interactive-banner-text h2 {
+    margin: 0 0 4px;
+    font-size: 1.05rem;
+    color: #1e1b4b;
+  }
+  .interactive-banner-text p {
+    margin: 0;
+    font-size: 0.86rem;
+    color: #334155;
+  }
+  .interactive-cta {
+    display: inline-block;
+    padding: 10px 16px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #4338ca 0%, #059669 100%);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.22);
+  }
+  .interactive-cta:hover { opacity: 0.93; }
   main {
     max-width: 1080px;
     margin: 0 auto;
@@ -211,6 +248,14 @@
   </div>
   <a class="pill-btn" href="../main.pdf" target="_blank">Open Compiled Paper PDF</a>
 </header>
+
+<section class="interactive-banner">
+  <div class="interactive-banner-text">
+    <h2>Interactive Step-Through Explainer Decks (for Presentations, Videos &amp; Blog Posts)</h2>
+    <p>4 widescreen 16:9 animated vector decks with keyboard navigation, auto-play, dark/light themes, fullscreen mode &amp; live <code>generated_metrics.json</code> sync.</p>
+  </div>
+  <a class="interactive-cta" href="interactive.html">Interactive Step-Through Explainer Decks (for Presentations, Videos &amp; Blog Posts) →</a>
+</section>
 
 <section class="section-bar">
   <h2>Paper-Ready Candidates (Auto-Synced from <code>generated_metrics.json</code>)</h2>

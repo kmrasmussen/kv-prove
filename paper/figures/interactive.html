@@ -1,0 +1,2226 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KV-Prove — Interactive Step-Through Explainer Decks</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --surface-3: #f1f5f9;
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+
+    --emerald: #059669;
+    --emerald-deep: #047857;
+    --emerald-soft: #ecfdf5;
+    --emerald-ring: #a7f3d0;
+
+    --crimson: #dc2626;
+    --crimson-deep: #b91c1c;
+    --crimson-soft: #fef2f2;
+    --crimson-ring: #fecaca;
+
+    --amber: #d97706;
+    --amber-deep: #b45309;
+    --amber-soft: #fffbeb;
+    --amber-ring: #fde68a;
+
+    --indigo: #4338ca;
+    --indigo-bright: #4f46e5;
+    --indigo-soft: #eef2ff;
+    --indigo-ring: #c7d2fe;
+
+    --blue: #1d4ed8;
+    --blue-soft: #eff6ff;
+    --blue-ring: #bfdbfe;
+
+    --shadow-stage: 0 12px 40px -12px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05);
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+    --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1e293b;
+    --surface-3: #0f172a;
+    --ink: #f8fafc;
+    --ink-2: #cbd5e1;
+    --muted: #94a3b8;
+    --border: #263248;
+    --border-strong: #334155;
+
+    --emerald: #10b981;
+    --emerald-deep: #34d399;
+    --emerald-soft: rgba(16, 185, 129, 0.13);
+    --emerald-ring: rgba(52, 211, 153, 0.35);
+
+    --crimson: #f87171;
+    --crimson-deep: #fca5a5;
+    --crimson-soft: rgba(248, 113, 113, 0.14);
+    --crimson-ring: rgba(248, 113, 113, 0.38);
+
+    --amber: #f59e0b;
+    --amber-deep: #fbbf24;
+    --amber-soft: rgba(245, 158, 11, 0.14);
+    --amber-ring: rgba(251, 191, 36, 0.35);
+
+    --indigo: #818cf8;
+    --indigo-bright: #6366f1;
+    --indigo-soft: rgba(99, 102, 241, 0.16);
+    --indigo-ring: rgba(129, 140, 248, 0.38);
+
+    --blue: #60a5fa;
+    --blue-soft: rgba(59, 130, 246, 0.15);
+    --blue-ring: rgba(96, 165, 250, 0.38);
+
+    --shadow-stage: 0 20px 50px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    transition: background 0.25s ease, color 0.25s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app-shell {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 16px 20px 28px;
+  }
+
+  /* Top Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #059669 0%, #4338ca 100%);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 0.9rem;
+    letter-spacing: -0.02em;
+    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.28);
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+  }
+  .brand p {
+    margin: 2px 0 0;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--emerald-soft);
+    color: var(--emerald-deep);
+    border: 1px solid var(--emerald-ring);
+  }
+  .sync-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald);
+  }
+  .nav-link {
+    text-decoration: none;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    transition: all 0.15s ease;
+  }
+  .nav-link:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+  }
+  .nav-link.primary {
+    background: var(--indigo-bright);
+    color: #fff;
+    border-color: transparent;
+  }
+  .nav-link.primary:hover { opacity: 0.92; }
+
+  /* Deck Selector Tabs */
+  .deck-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .deck-tab {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 12px;
+    padding: 10px 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-shadow: var(--shadow-sm);
+    position: relative;
+    overflow: hidden;
+  }
+  .deck-tab:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+  .deck-tab.active {
+    border-color: var(--indigo-bright);
+    background: var(--indigo-soft);
+    color: var(--ink);
+    box-shadow: 0 0 0 2px var(--indigo-ring);
+  }
+  .deck-tab-num {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .deck-tab.active .deck-tab-num { color: var(--indigo); }
+  .deck-tab-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  /* 16:9 Presentation Stage */
+  .stage-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-stage);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    position: relative;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .stage-wrap:fullscreen,
+  .stage-wrap.pseudo-fs {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    border-radius: 0;
+    aspect-ratio: auto;
+    width: 100vw;
+    height: 100vh;
+    border: none;
+  }
+
+  .stage-header {
+    padding: 18px 26px 10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .stage-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .kicker-badge {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--indigo-soft);
+    color: var(--indigo);
+    border: 1px solid var(--indigo-ring);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .step-counter {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .stage-title {
+    margin: 0;
+    font-size: clamp(1.08rem, 1.8vw, 1.42rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--ink);
+    transition: opacity 0.25s ease;
+  }
+  .stage-subtitle {
+    margin: 4px 0 0;
+    font-size: clamp(0.8rem, 1.05vw, 0.92rem);
+    color: var(--ink-2);
+    line-height: 1.38;
+    max-width: 820px;
+  }
+  .stage-actions-inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Interactive Micro-Buttons inside Stage */
+  .stage-interactive-btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 7px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .stage-interactive-btn:hover {
+    border-color: var(--indigo-bright);
+    transform: translateY(-1px);
+  }
+  .stage-interactive-btn.danger-active {
+    background: var(--crimson);
+    color: #fff;
+    border-color: var(--crimson-deep);
+    box-shadow: 0 0 0 3px var(--crimson-ring);
+  }
+  .stage-interactive-btn.indigo-active {
+    background: var(--indigo-bright);
+    color: #fff;
+    border-color: var(--indigo);
+  }
+
+  /* SVG Canvas Area */
+  .stage-canvas {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 20px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: radial-gradient(circle at 50% 0%, var(--surface-2) 0%, var(--surface) 70%);
+  }
+  .deck-svg {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    display: none;
+    user-select: none;
+  }
+  .deck-svg.active {
+    display: block;
+    animation: fadeInStage 0.3s ease;
+  }
+  @keyframes fadeInStage {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Bottom KPI / Callout Strip inside Stage */
+  .stage-footer {
+    padding: 10px 26px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .kpi-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .kpi-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 0.78rem;
+  }
+  .kpi-chip .k-label { color: var(--muted); font-weight: 600; }
+  .kpi-chip .k-val { font-family: var(--font-mono); font-weight: 800; color: var(--ink); }
+  .kpi-chip.good { background: var(--emerald-soft); border-color: var(--emerald-ring); }
+  .kpi-chip.good .k-val { color: var(--emerald-deep); }
+  .kpi-chip.bad { background: var(--crimson-soft); border-color: var(--crimson-ring); }
+  .kpi-chip.bad .k-val { color: var(--crimson-deep); }
+  .kpi-chip.warn { background: var(--amber-soft); border-color: var(--amber-ring); }
+  .kpi-chip.warn .k-val { color: var(--amber-deep); }
+  .kpi-chip.info { background: var(--indigo-soft); border-color: var(--indigo-ring); }
+  .kpi-chip.info .k-val { color: var(--indigo); }
+
+  .fs-controls-overlay {
+    display: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .stage-wrap:fullscreen .fs-controls-overlay,
+  .stage-wrap.pseudo-fs .fs-controls-overlay {
+    display: flex;
+  }
+
+  /* Control Dock below Stage */
+  .control-dock {
+    margin-top: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    box-shadow: var(--shadow-sm);
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ctrl-btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    font-weight: 650;
+    padding: 7px 14px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .ctrl-btn:hover:not(:disabled) {
+    border-color: var(--indigo-bright);
+    background: var(--indigo-soft);
+    color: var(--indigo);
+  }
+  .ctrl-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .ctrl-btn.primary {
+    background: var(--indigo-bright);
+    color: #fff;
+    border-color: transparent;
+  }
+  .ctrl-btn.primary:hover:not(:disabled) {
+    background: var(--indigo);
+    color: #fff;
+  }
+  .ctrl-btn.playing {
+    background: var(--emerald);
+    color: #fff;
+    border-color: transparent;
+  }
+
+  /* Step Progress Pills */
+  .step-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    justify-content: center;
+    min-width: 240px;
+  }
+  .step-pill {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.76rem;
+    font-weight: 650;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .step-pill:hover { border-color: var(--border-strong); color: var(--ink); }
+  .step-pill.active {
+    border-color: var(--indigo-bright);
+    background: var(--indigo-soft);
+    color: var(--indigo);
+  }
+  .step-pill.done {
+    border-color: var(--emerald-ring);
+    color: var(--emerald-deep);
+  }
+  .step-pill .pill-num {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+  .pill-progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    width: 0%;
+    background: var(--indigo-bright);
+    transition: width 0.1s linear;
+  }
+
+  .kbd-hint {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+  .kbd-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-2);
+    margin: 0 2px;
+  }
+
+  /* Shared SVG Typography & Smooth Transitions */
+  svg text {
+    font-family: var(--font-sans);
+    fill: var(--ink);
+  }
+  svg text.mono { font-family: var(--font-mono); }
+  svg text.muted { fill: var(--muted); }
+  svg text.ink2 { fill: var(--ink-2); }
+  svg text.white { fill: #ffffff; }
+  svg text.emerald { fill: var(--emerald-deep); }
+  svg text.crimson { fill: var(--crimson-deep); }
+  svg text.amber { fill: var(--amber-deep); }
+  svg text.indigo { fill: var(--indigo); }
+
+  .svg-fade {
+    transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .svg-bar {
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1), height 0.55s cubic-bezier(0.22, 1, 0.36, 1), y 0.55s cubic-bezier(0.22, 1, 0.36, 1), x 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+  }
+  .svg-path {
+    transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease, stroke-width 0.3s ease;
+  }
+  .dimmed { opacity: 0.16; }
+  .soft-dim { opacity: 0.34; }
+  .hidden-el { opacity: 0; pointer-events: none; }
+  .visible-el { opacity: 1; }
+
+  @keyframes dashFlow {
+    to { stroke-dashoffset: -28; }
+  }
+  .flow-dash {
+    stroke-dasharray: 8 6;
+    animation: dashFlow 1.1s linear infinite;
+  }
+  @keyframes pulseRing {
+    0%, 100% { opacity: 0.85; }
+    50% { opacity: 0.28; }
+  }
+  .pulse-ring {
+    animation: pulseRing 1.8s ease-in-out infinite;
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .deck-tabs { grid-template-columns: repeat(2, 1fr); }
+    .stage-wrap { aspect-ratio: auto; min-height: 540px; }
+    .stage-header { padding: 14px 16px 10px; }
+    .stage-footer { padding: 10px 16px; }
+  }
+  @media (max-width: 560px) {
+    .deck-tabs { grid-template-columns: 1fr; }
+    .step-pill .pill-text { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">KV</div>
+      <div>
+        <h1>KV-Prove — Interactive Explainer Decks</h1>
+        <p>Publication, presentation &amp; video-ready vector walkthroughs · 100% synced to measured H100 &amp; RTX 4090 runs</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="sync-pill" id="sync-status"><span class="sync-dot"></span>Loading metrics…</span>
+      <a class="nav-link" href="index.html">← Figure Gallery</a>
+      <a class="nav-link primary" href="../main.pdf" target="_blank">Paper PDF</a>
+    </div>
+  </header>
+
+  <!-- 4 Deck Selector Tabs -->
+  <nav class="deck-tabs" aria-label="Explainer Decks">
+    <button class="deck-tab active" data-deck="0">
+      <span class="deck-tab-num">Deck 01 · 4 Steps</span>
+      <span class="deck-tab-title">Three Regimes &amp; The 80 GB VRAM Wall</span>
+    </button>
+    <button class="deck-tab" data-deck="1">
+      <span class="deck-tab-num">Deck 02 · 4 Steps</span>
+      <span class="deck-tab-title">Inside a KV-Prove Turn &amp; Pre-Action Gate</span>
+    </button>
+    <button class="deck-tab" data-deck="2">
+      <span class="deck-tab-num">Deck 03 · 4 Steps</span>
+      <span class="deck-tab-title">Scratch-Off Card &amp; LSM Zero-Knowledge</span>
+    </button>
+    <button class="deck-tab" data-deck="3">
+      <span class="deck-tab-num">Deck 04 · 4 Steps</span>
+      <span class="deck-tab-title">T_gate Anatomy &amp; Engineering Roadmap</span>
+    </button>
+  </nav>
+
+  <!-- 16:9 Presentation Stage -->
+  <section class="stage-wrap" id="stage-wrap" aria-live="polite">
+    <div class="stage-header">
+      <div>
+        <div class="stage-kicker">
+          <span class="kicker-badge" id="stage-deck-badge">Deck 01</span>
+          <span class="step-counter" id="stage-step-counter">Step 1 / 4</span>
+        </div>
+        <h2 class="stage-title" id="stage-title">Loading…</h2>
+        <p class="stage-subtitle" id="stage-subtitle"></p>
+      </div>
+      <div class="stage-actions-inline" id="stage-inline-actions"></div>
+    </div>
+
+    <div class="stage-canvas">
+
+      <!-- ================================================================ -->
+      <!-- DECK 1 SVG: Three Proving Regimes & The 80 GB VRAM Wall          -->
+      <!-- ================================================================ -->
+      <svg id="svg-deck-0" class="deck-svg active" viewBox="0 0 1120 470" role="img" aria-label="Three Proving Regimes and 80 GB VRAM Wall">
+        <defs>
+          <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#64748b" />
+          </marker>
+          <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#059669" />
+          </marker>
+          <marker id="arr-crimson" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#dc2626" />
+          </marker>
+          <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#d97706" />
+          </marker>
+          <linearGradient id="oom-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#dc2626" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#dc2626" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+
+        <!-- TOP PANEL: Multi-Turn Agent Loop Timeline -->
+        <rect x="20" y="10" width="1080" height="176" rx="14" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
+        <text x="40" y="34" font-size="12" font-weight="700" class="muted" letter-spacing="0.06em">MULTI-TURN TOOL-CALLING AGENT LOOP</text>
+        <text id="d1-loop-badge" x="1080" y="34" text-anchor="end" font-size="12" font-weight="700" class="indigo">Context grows every turn: T = 512 → 1024 → 2048 → 4096 → 100k</text>
+
+        <!-- Base Agent Loop Nodes (always visible) -->
+        <g id="d1-agent-nodes">
+          <!-- User -->
+          <rect x="40" y="58" width="96" height="54" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+          <text x="88" y="81" text-anchor="middle" font-size="13" font-weight="700">User</text>
+          <text x="88" y="99" text-anchor="middle" font-size="11" class="muted">Prompt</text>
+          <line x1="136" y1="85" x2="174" y2="85" stroke="#64748b" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+          <!-- Turn 1 LLM -->
+          <rect x="180" y="52" width="142" height="66" rx="10" fill="var(--indigo-soft)" stroke="var(--indigo)" stroke-width="1.6"/>
+          <text x="251" y="75" text-anchor="middle" font-size="13" font-weight="700" class="indigo">Turn 1 · LLM</text>
+          <text x="251" y="93" text-anchor="middle" font-size="11" class="mono muted">c = 512 tok</text>
+          <text x="251" y="108" text-anchor="middle" font-size="10.5" class="ink2">emit tool_call_1</text>
+
+          <!-- Gate 1 -->
+          <line x1="322" y1="85" x2="364" y2="85" stroke="#64748b" stroke-width="2"/>
+          <g id="d1-gate-1" class="svg-fade">
+            <rect id="d1-g1-box" x="366" y="64" width="66" height="42" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.6"/>
+            <text id="d1-g1-txt" x="399" y="83" text-anchor="middle" font-size="11" font-weight="800" class="muted">GATE?</text>
+            <text id="d1-g1-sub" x="399" y="98" text-anchor="middle" font-size="9.5" class="muted">pre-tool</text>
+          </g>
+          <line x1="432" y1="85" x2="466" y2="85" stroke="#64748b" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+          <!-- Tool 1 -->
+          <rect x="472" y="58" width="114" height="54" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+          <text x="529" y="80" text-anchor="middle" font-size="12.5" font-weight="700">Tool 1 Exec</text>
+          <text x="529" y="98" text-anchor="middle" font-size="10.5" class="muted">SQL / API / Shell</text>
+          <line x1="586" y1="85" x2="622" y2="85" stroke="#64748b" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+          <!-- Turn 2 LLM -->
+          <rect x="628" y="52" width="146" height="66" rx="10" fill="var(--indigo-soft)" stroke="var(--indigo)" stroke-width="1.6"/>
+          <text x="701" y="75" text-anchor="middle" font-size="13" font-weight="700" class="indigo">Turn 2 · LLM</text>
+          <text x="701" y="93" text-anchor="middle" font-size="11" class="mono muted">P=512 + c=512</text>
+          <text x="701" y="108" text-anchor="middle" font-size="10.5" class="ink2">emit tool_call_2</text>
+
+          <!-- Gate 2 -->
+          <line x1="774" y1="85" x2="814" y2="85" stroke="#64748b" stroke-width="2"/>
+          <g id="d1-gate-2" class="svg-fade">
+            <rect id="d1-g2-box" x="816" y="64" width="66" height="42" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.6"/>
+            <text id="d1-g2-txt" x="849" y="83" text-anchor="middle" font-size="11" font-weight="800" class="muted">GATE?</text>
+            <text id="d1-g2-sub" x="849" y="98" text-anchor="middle" font-size="9.5" class="muted">pre-tool</text>
+          </g>
+          <line x1="882" y1="85" x2="914" y2="85" stroke="#64748b" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+          <!-- Tool 2 → Turn N -->
+          <rect x="920" y="58" width="160" height="54" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+          <text x="1000" y="80" text-anchor="middle" font-size="12.5" font-weight="700">Tool 2 → Turn N</text>
+          <text x="1000" y="98" text-anchor="middle" font-size="10.5" class="muted">T → 4096 → 100k tok</text>
+        </g>
+
+        <!-- Proving Overlay Strip inside Top Panel (changes per step) -->
+        <!-- Step 2: Post-hoc Single-Shot Bracket -->
+        <g id="d1-overlay-posthoc" class="svg-fade hidden-el">
+          <rect x="180" y="130" width="900" height="40" rx="8" fill="var(--crimson-soft)" stroke="var(--crimson)" stroke-width="1.6" stroke-dasharray="6 4"/>
+          <text x="630" y="155" text-anchor="middle" font-size="12.5" font-weight="750" class="crimson">
+            Post-hoc Single-Shot: 0 live gates — proves entire [T] transcript ONCE at the end (irreversible tools already ran!)
+          </text>
+        </g>
+
+        <!-- Step 3: Naive Re-Proving Stacked Bars -->
+        <g id="d1-overlay-naive" class="svg-fade hidden-el">
+          <rect x="180" y="132" width="142" height="36" rx="7" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5"/>
+          <text x="251" y="154" text-anchor="middle" font-size="11.5" font-weight="750" class="amber">Prove [c]</text>
+          <rect x="472" y="132" width="302" height="36" rx="7" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5"/>
+          <text x="623" y="154" text-anchor="middle" font-size="11.5" font-weight="750" class="amber">Re-prove [2c] from scratch</text>
+          <rect x="816" y="132" width="264" height="36" rx="7" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5"/>
+          <text x="948" y="154" text-anchor="middle" font-size="11.5" font-weight="750" class="amber">Re-prove [3c..Nc] → O(N²) / O(N³)</text>
+        </g>
+
+        <!-- Step 4: KV-Prove Incremental Chain -->
+        <g id="d1-overlay-kvprove" class="svg-fade hidden-el">
+          <rect x="180" y="132" width="142" height="36" rx="7" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.6"/>
+          <text x="251" y="154" text-anchor="middle" font-size="11.5" font-weight="800" class="emerald">Prove c · commit KV</text>
+          <path d="M322 150 L622 150" stroke="#059669" stroke-width="2.2" class="flow-dash" marker-end="url(#arr-emerald)"/>
+          <rect x="424" y="137" width="152" height="24" rx="12" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.2"/>
+          <text x="500" y="153" text-anchor="middle" font-size="10.5" font-weight="750" class="emerald">12-bit (K,V) root</text>
+          <rect x="628" y="132" width="146" height="36" rx="7" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.6"/>
+          <text x="701" y="154" text-anchor="middle" font-size="11.5" font-weight="800" class="emerald">Prove c only · O(c)</text>
+          <path d="M774 150 L914 150" stroke="#059669" stroke-width="2.2" class="flow-dash" marker-end="url(#arr-emerald)"/>
+          <rect x="920" y="132" width="160" height="36" rx="7" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.6"/>
+          <text x="1000" y="154" text-anchor="middle" font-size="11.5" font-weight="800" class="emerald">Flat ~23 GB to 100k!</text>
+        </g>
+
+        <!-- BOTTOM LEFT PANEL: Peak GPU VRAM Wall Chart (H100 80 GB) -->
+        <g transform="translate(20, 200)">
+          <rect x="0" y="0" width="675" height="256" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="20" y="26" font-size="12.5" font-weight="800">8B-Scale Peak GPU VRAM on 1× H100 80 GB SXM5</text>
+          <text x="655" y="26" text-anchor="end" font-size="11" class="muted">Measured Runs #37–#38 + Scaling</text>
+
+          <!-- OOM Danger Zone above 80 GB (y=50 to y=110) -->
+          <rect x="64" y="42" width="586" height="62" fill="url(#oom-grad)" rx="4"/>
+          <line x1="64" y1="104" x2="650" y2="104" stroke="#dc2626" stroke-width="2" stroke-dasharray="7 5"/>
+          <text x="646" y="96" text-anchor="end" font-size="11" font-weight="800" class="crimson">80 GB H100 HBM3 OOM WALL</text>
+
+          <!-- Grid lines -->
+          <line x1="64" y1="142" x2="650" y2="142" stroke="var(--border)" stroke-width="1"/>
+          <line x1="64" y1="180" x2="650" y2="180" stroke="var(--border)" stroke-width="1"/>
+          <line x1="64" y1="218" x2="650" y2="218" stroke="var(--border-strong)" stroke-width="1.2"/>
+
+          <!-- Y Axis Labels -->
+          <text x="56" y="58" text-anchor="end" font-size="10.5" class="mono crimson">~2.2 TB</text>
+          <text x="56" y="108" text-anchor="end" font-size="10.5" font-weight="700" class="mono crimson">80 GB</text>
+          <text x="56" y="146" text-anchor="end" font-size="10.5" class="mono muted">50 GB</text>
+          <text x="56" y="184" text-anchor="end" font-size="10.5" class="mono muted">25 GB</text>
+          <text x="56" y="222" text-anchor="end" font-size="10.5" class="mono muted">0 GB</text>
+
+          <!-- X Axis Labels (5 context stops: x = 115, 235, 355, 475, 600) -->
+          <text x="115" y="238" text-anchor="middle" font-size="11" font-weight="700" class="mono">T=512</text>
+          <text x="235" y="238" text-anchor="middle" font-size="11" font-weight="700" class="mono">T=1024</text>
+          <text x="355" y="238" text-anchor="middle" font-size="11" font-weight="700" class="mono">T=2048</text>
+          <text x="475" y="238" text-anchor="middle" font-size="11" font-weight="700" class="mono">T=4096</text>
+          <text x="600" y="238" text-anchor="middle" font-size="11" font-weight="700" class="mono">T=100k</text>
+
+          <!-- Full-Context / Post-Hoc / Naive VRAM Curve (Red) -->
+          <!-- Points: (115,187 [21.1]), (235,174 [29.8]), (355,144 [48.7]), (475,92 [87.8 OOM]), (600,52 [~2.2 TB]) -->
+          <g id="d1-curve-full" class="svg-fade hidden-el">
+            <path d="M115 187 L235 174 L355 144 L475 92 L600 52" fill="none" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="115" cy="187" r="5" fill="#dc2626"/>
+            <text x="115" y="177" text-anchor="middle" font-size="10.5" font-weight="700" class="mono crimson" data-m="vram_t512">21.1 GB</text>
+
+            <circle cx="235" cy="174" r="5" fill="#dc2626"/>
+            <text x="235" y="164" text-anchor="middle" font-size="10.5" font-weight="700" class="mono crimson" data-m="vram_t1024">29.8 GB</text>
+
+            <circle cx="355" cy="144" r="5.5" fill="#dc2626"/>
+            <text x="355" y="132" text-anchor="middle" font-size="10.5" font-weight="800" class="mono crimson" data-m="vram_t2048">48.7 GB (st.14)</text>
+
+            <circle cx="475" cy="92" r="6.5" fill="#dc2626" stroke="#fff" stroke-width="2"/>
+            <rect x="425" y="62" width="100" height="22" rx="6" fill="#dc2626"/>
+            <text x="475" y="77" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">87.8 GB OOM!</text>
+
+            <circle cx="600" cy="52" r="6" fill="#dc2626" stroke="#fff" stroke-width="2"/>
+            <text x="600" y="72" text-anchor="middle" font-size="10.5" font-weight="800" class="mono crimson">~2.2 TB (28×)</text>
+          </g>
+
+          <!-- KV-Prove Flat VRAM Curve (Emerald) -->
+          <!-- Points: (115,186 [21.5]), (235,184 [22.8]), (355,184 [22.8]), (475,183 [23.1]), (600,170 [32.6 total / 22.8 witness]) -->
+          <g id="d1-curve-kv" class="svg-fade hidden-el">
+            <path d="M115 186 L235 184 L355 184 L475 183 L600 171" fill="none" stroke="#059669" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="115" cy="186" r="5" fill="#059669"/>
+            <circle cx="235" cy="184" r="5.5" fill="#059669"/>
+            <circle cx="355" cy="184" r="5" fill="#059669"/>
+            <circle cx="475" cy="183" r="5" fill="#059669"/>
+            <circle cx="600" cy="171" r="6" fill="#059669" stroke="#fff" stroke-width="2"/>
+
+            <rect x="200" y="191" width="160" height="21" rx="6" fill="var(--emerald-soft)" stroke="var(--emerald-ring)"/>
+            <text x="280" y="205" text-anchor="middle" font-size="10.5" font-weight="800" class="mono emerald" data-m="vram_kv_b8">KV-Prove: 22.8 GB flat</text>
+
+            <rect x="506" y="138" width="138" height="26" rx="6" fill="#059669"/>
+            <text x="575" y="155" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">32.6 GB @ 100k (2.5× ok)</text>
+          </g>
+        </g>
+
+        <!-- BOTTOM RIGHT PANEL: 3-Regime Comparison Card -->
+        <g transform="translate(715, 200)">
+          <rect x="0" y="0" width="385" height="256" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="18" y="26" font-size="12.5" font-weight="800">Three Proving Regimes (8B H100 B=8)</text>
+
+          <!-- Regime 1: Post-hoc -->
+          <g id="d1-card-posthoc" class="svg-fade">
+            <rect x="16" y="42" width="353" height="60" rx="10" fill="var(--crimson-soft)" stroke="var(--crimson-ring)" stroke-width="1.5"/>
+            <text x="30" y="64" font-size="12.5" font-weight="800" class="crimson">1. Post-hoc Single-Shot</text>
+            <text x="355" y="64" text-anchor="end" font-size="12" font-weight="800" class="mono crimson" data-m="posthoc_b8">4.08 s/req</text>
+            <text x="30" y="86" font-size="11" class="ink2">0 live gates · 31.14 GB @ 1024 · OOM @ 4096</text>
+          </g>
+
+          <!-- Regime 2: Naive -->
+          <g id="d1-card-naive" class="svg-fade">
+            <rect x="16" y="112" width="353" height="60" rx="10" fill="var(--amber-soft)" stroke="var(--amber-ring)" stroke-width="1.5"/>
+            <text x="30" y="134" font-size="12.5" font-weight="800" class="amber">2. Naive Re-Proving</text>
+            <text x="355" y="134" text-anchor="end" font-size="12" font-weight="800" class="mono amber" data-m="naive_b8">7.26 s/req</text>
+            <text x="30" y="156" font-size="11" class="ink2">Gated, but O(N²) trace / O(N³) attn · OOM @ 4096</text>
+          </g>
+
+          <!-- Regime 3: KV-Prove -->
+          <g id="d1-card-kv" class="svg-fade">
+            <rect x="16" y="182" width="353" height="62" rx="10" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="2"/>
+            <text x="30" y="204" font-size="12.5" font-weight="800" class="emerald">3. KV-Prove (Incremental)</text>
+            <text x="355" y="204" text-anchor="end" font-size="12" font-weight="800" class="mono emerald" data-m="kv_cum_b8">6.25 s/req (1.53×)</text>
+            <text x="30" y="226" font-size="11" class="ink2">Every tool gated · 22.82 GB (-26.7%) · Scales 100k+</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ================================================================ -->
+      <!-- DECK 2 SVG: Inside a KV-Prove Turn & Pre-Action Gating           -->
+      <!-- ================================================================ -->
+      <svg id="svg-deck-1" class="deck-svg" viewBox="0 0 1120 470" role="img" aria-label="Inside a KV-Prove Turn and Pre-Action Gating">
+        <defs>
+          <marker id="arr2-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#4f46e5" />
+          </marker>
+          <marker id="arr2-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#059669" />
+          </marker>
+          <marker id="arr2-crimson" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#dc2626" />
+          </marker>
+        </defs>
+
+        <!-- Trust Boundary Divider -->
+        <line x1="595" y1="14" x2="595" y2="352" stroke="var(--border-strong)" stroke-width="2" stroke-dasharray="6 5"/>
+        <rect x="520" y="12" width="150" height="24" rx="12" fill="var(--surface)" stroke="var(--border-strong)"/>
+        <text x="595" y="28" text-anchor="middle" font-size="10.5" font-weight="800" class="muted">TRUST BOUNDARY</text>
+
+        <!-- LEFT ZONE: Untrusted Remote GPU Prover -->
+        <rect x="20" y="44" width="548" height="304" rx="14" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.3"/>
+        <text x="38" y="68" font-size="12" font-weight="800" class="indigo" letter-spacing="0.04em">UNTRUSTED REMOTE GPU PROVER (H100 SXM5)</text>
+
+        <!-- Turn 1 Box -->
+        <g id="d2-turn1" class="svg-fade">
+          <rect x="38" y="84" width="234" height="148" rx="11" fill="var(--surface)" stroke="var(--indigo)" stroke-width="1.8"/>
+          <text x="54" y="108" font-size="13" font-weight="800" class="indigo">Turn 1 · Prove c Tokens</text>
+          <text x="54" y="128" font-size="11" class="ink2">• Forward + ZK trace on c=512</text>
+          <text x="54" y="146" font-size="11" class="ink2">• Commit blinded 12-bit (K,V)</text>
+          <text x="54" y="164" font-size="11" class="ink2">• Bind to weight root C_M</text>
+          <rect x="52" y="180" width="206" height="38" rx="8" fill="var(--indigo-soft)" stroke="var(--indigo-ring)"/>
+          <text x="155" y="197" text-anchor="middle" font-size="10.5" font-weight="800" class="mono indigo">KVPRV001 · BLAKE2b</text>
+          <text x="155" y="211" text-anchor="middle" font-size="10" class="mono muted">C_KV^(1) = 0x9f4a…c21e</text>
+        </g>
+
+        <!-- Turn 2 Rectangular Attention Box -->
+        <g id="d2-turn2" class="svg-fade">
+          <rect x="292" y="84" width="258" height="248" rx="11" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.8"/>
+          <text x="308" y="108" font-size="13" font-weight="800" class="emerald">Turn 2 · Rectangular Attention</text>
+          <text x="308" y="126" font-size="11" class="ink2">Load only 1.2%–2.4% GQA (K,V) prefix</text>
+
+          <!-- Rectangular Matrix Visual -->
+          <g transform="translate(310, 140)">
+            <!-- Skipped Prefix MLPs -->
+            <rect x="0" y="0" width="128" height="44" rx="6" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-dasharray="4 3"/>
+            <text x="64" y="19" text-anchor="middle" font-size="10" font-weight="700" class="muted">Prefix P MLPs</text>
+            <text x="64" y="34" text-anchor="middle" font-size="9.5" class="muted">SKIPPED (cached KV)</text>
+
+            <!-- Active Rectangular c x (P+c) Attention -->
+            <rect x="0" y="54" width="128" height="58" rx="6" fill="var(--indigo-soft)" stroke="var(--indigo)" stroke-width="1.6"/>
+            <text x="64" y="79" text-anchor="middle" font-size="11" font-weight="800" class="indigo">Q_new × K_prefix</text>
+            <text x="64" y="96" text-anchor="middle" font-size="10" class="mono indigo">c × P (cross)</text>
+
+            <rect x="134" y="54" width="88" height="58" rx="6" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.8"/>
+            <text x="178" y="79" text-anchor="middle" font-size="11" font-weight="800" class="emerald">Q_new × K_new</text>
+            <text x="178" y="96" text-anchor="middle" font-size="10" class="mono emerald">c × c (causal)</text>
+
+            <!-- Dimension labels -->
+            <text x="111" y="128" text-anchor="middle" font-size="10.5" font-weight="750" class="mono ink2">width = P + c  ·  height = c</text>
+          </g>
+
+          <rect x="308" y="280" width="226" height="38" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald-ring)"/>
+          <text x="421" y="296" text-anchor="middle" font-size="10.5" font-weight="800" class="mono emerald">FirstQuery / SecondChain</text>
+          <text x="421" y="311" text-anchor="middle" font-size="10" class="ink2">bound to Turn 1 digest · 3.07 s/req</text>
+        </g>
+
+        <!-- Prefix Link Arrow from Turn 1 to Turn 2 -->
+        <g id="d2-prefix-arrow" class="svg-fade">
+          <path d="M155 232 L155 298 L286 298" fill="none" stroke="#059669" stroke-width="2.4" class="flow-dash" marker-end="url(#arr2-emerald)"/>
+          <rect x="52" y="264" width="186" height="24" rx="12" fill="var(--emerald-soft)" stroke="var(--emerald-ring)"/>
+          <text x="145" y="280" text-anchor="middle" font-size="10.5" font-weight="800" class="emerald">1.2%–2.4% GQA (K,V) + digest</text>
+        </g>
+
+        <!-- Wire Arrow across Trust Boundary -->
+        <g id="d2-wire-packet" class="svg-fade">
+          <line id="d2-wire-line" x1="568" y1="168" x2="628" y2="168" stroke="#4f46e5" stroke-width="3" class="flow-dash" marker-end="url(#arr2-indigo)"/>
+          <rect id="d2-pkt-badge" x="562" y="134" width="76" height="24" rx="6" fill="var(--indigo-soft)" stroke="var(--indigo)"/>
+          <text id="d2-pkt-txt" x="600" y="150" text-anchor="middle" font-size="10" font-weight="800" class="mono indigo">10.97 MiB</text>
+        </g>
+
+        <!-- RIGHT ZONE: Local Agent Harness & Pre-Action Gate -->
+        <rect x="634" y="44" width="466" height="304" rx="14" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.3"/>
+        <text x="652" y="68" font-size="12" font-weight="800" class="emerald" letter-spacing="0.04em">LOCAL AGENT HARNESS (TRUSTED CLIENT)</text>
+
+        <!-- Pre-Action Gate Box -->
+        <g id="d2-gate-group" class="svg-fade">
+          <rect id="d2-gate-card" x="652" y="84" width="222" height="248" rx="12" fill="var(--surface)" stroke="var(--emerald)" stroke-width="2.2"/>
+          <text id="d2-gate-title" x="763" y="110" text-anchor="middle" font-size="13.5" font-weight="800" class="emerald">PRE-ACTION GATE</text>
+
+          <!-- Check 1: cp_verify -->
+          <rect id="d2-chk1-bg" x="668" y="126" width="190" height="52" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald-ring)"/>
+          <text x="680" y="146" font-size="11" font-weight="750">1. Proof Verification</text>
+          <text id="d2-chk1-val" x="680" y="166" font-size="12" font-weight="800" class="mono emerald">cp_verify == YES</text>
+
+          <!-- Check 2: PQ CA-chain -->
+          <rect id="d2-chk2-bg" x="668" y="188" width="190" height="52" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald-ring)"/>
+          <text x="680" y="208" font-size="11" font-weight="750">2. PQ CA-Chain Receipt</text>
+          <text id="d2-chk2-val" x="680" y="228" font-size="11.5" font-weight="800" class="mono emerald">Pinned Root CA ✓</text>
+
+          <!-- Check 3: Digest & C_M -->
+          <rect id="d2-chk3-bg" x="668" y="250" width="190" height="66" rx="8" fill="var(--indigo-soft)" stroke="var(--indigo-ring)"/>
+          <text x="680" y="270" font-size="11" font-weight="750">3. State Continuity</text>
+          <text id="d2-chk3-val" x="680" y="289" font-size="10.5" font-weight="700" class="mono indigo">C_KV^(t-1) &amp; C_M ✓</text>
+          <text id="d2-chk3-sub" x="680" y="306" font-size="10" class="muted">Wire + PKI = 0.01 s</text>
+        </g>
+
+        <!-- Gate Output Arrow -->
+        <line id="d2-tool-arrow" x1="874" y1="208" x2="914" y2="208" stroke="#059669" stroke-width="3" marker-end="url(#arr2-emerald)"/>
+
+        <!-- Tool Execution Sandbox -->
+        <g id="d2-tool-box" class="svg-fade">
+          <rect id="d2-tool-rect" x="920" y="114" width="162" height="188" rx="12" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="2"/>
+          <text id="d2-tool-icon" x="1001" y="160" text-anchor="middle" font-size="30" font-weight="800" class="emerald">✓</text>
+          <text id="d2-tool-status" x="1001" y="192" text-anchor="middle" font-size="13.5" font-weight="800" class="emerald">TOOL ALLOWED</text>
+          <text id="d2-tool-sub1" x="1001" y="216" text-anchor="middle" font-size="11" class="ink2">Execute API / DB</text>
+          <text id="d2-tool-sub2" x="1001" y="234" text-anchor="middle" font-size="11" class="ink2">tool_call safely</text>
+          <rect id="d2-tool-pill" x="938" y="254" width="126" height="28" rx="7" fill="var(--surface)" stroke="var(--emerald-ring)"/>
+          <text id="d2-tool-pill-txt" x="1001" y="272" text-anchor="middle" font-size="10.5" font-weight="800" class="mono emerald">Receipt Logged</text>
+        </g>
+
+        <!-- BOTTOM BAR: Multi-Turn Hash-Chain Continuity under fixed C_M -->
+        <g id="d2-chain-bar" class="svg-fade" transform="translate(20, 366)">
+          <rect x="0" y="0" width="1080" height="88" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+          <text x="20" y="24" font-size="11.5" font-weight="800" class="indigo" letter-spacing="0.04em">MULTI-TURN HASH-CHAIN CONTINUITY · FIXED WEIGHT COMMITMENT C_M</text>
+
+          <!-- C_M anchor -->
+          <rect x="20" y="36" width="166" height="38" rx="8" fill="var(--indigo-soft)" stroke="var(--indigo)" stroke-width="1.6"/>
+          <text x="103" y="53" text-anchor="middle" font-size="11.5" font-weight="800" class="mono indigo">C_M (Fixed Root)</text>
+          <text x="103" y="67" text-anchor="middle" font-size="9.5" class="muted">weight_merkle_root</text>
+
+          <!-- Chain nodes -->
+          <line x1="186" y1="55" x2="226" y2="55" stroke="#4f46e5" stroke-width="2" marker-end="url(#arr2-indigo)"/>
+          <rect x="232" y="36" width="168" height="38" rx="8" fill="var(--surface-2)" stroke="var(--emerald)" stroke-width="1.5"/>
+          <text x="316" y="53" text-anchor="middle" font-size="11.5" font-weight="800" class="mono emerald">Turn 1 · C_KV^(1)</text>
+          <text x="316" y="67" text-anchor="middle" font-size="9.5" class="muted">KVPRV001 digest</text>
+
+          <line x1="400" y1="55" x2="444" y2="55" stroke="#059669" stroke-width="2.2" class="flow-dash" marker-end="url(#arr2-emerald)"/>
+          <rect x="450" y="36" width="168" height="38" rx="8" fill="var(--surface-2)" stroke="var(--emerald)" stroke-width="1.5"/>
+          <text x="534" y="53" text-anchor="middle" font-size="11.5" font-weight="800" class="mono emerald">Turn 2 · C_KV^(2)</text>
+          <text x="534" y="67" text-anchor="middle" font-size="9.5" class="muted">binds C_KV^(1)</text>
+
+          <line x1="618" y1="55" x2="662" y2="55" stroke="#059669" stroke-width="2.2" class="flow-dash" marker-end="url(#arr2-emerald)"/>
+          <rect x="668" y="36" width="168" height="38" rx="8" fill="var(--surface-2)" stroke="var(--emerald)" stroke-width="1.5"/>
+          <text x="752" y="53" text-anchor="middle" font-size="11.5" font-weight="800" class="mono emerald">Turn 3 · C_KV^(3)</text>
+          <text x="752" y="67" text-anchor="middle" font-size="9.5" class="muted">binds C_KV^(2)</text>
+
+          <line x1="836" y1="55" x2="880" y2="55" stroke="#059669" stroke-width="2.2" class="flow-dash" marker-end="url(#arr2-emerald)"/>
+          <rect x="886" y="36" width="174" height="38" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.8"/>
+          <text x="973" y="53" text-anchor="middle" font-size="11.5" font-weight="800" class="mono emerald">Turn t · C_KV^(t)</text>
+          <text x="973" y="67" text-anchor="middle" font-size="9.5" class="emerald">Unbroken audit chain</text>
+        </g>
+      </svg>
+
+      <!-- ================================================================ -->
+      <!-- DECK 3 SVG: Scratch-Off Card & Geometric LSM Re-Blinding         -->
+      <!-- ================================================================ -->
+      <svg id="svg-deck-2" class="deck-svg" viewBox="0 0 1120 470" role="img" aria-label="Unbounded Zero-Knowledge Scratch-Off Card and Geometric LSM Re-Blinding">
+        <defs>
+          <marker id="arr3-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#059669" />
+          </marker>
+          <marker id="arr3-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#4f46e5" />
+          </marker>
+        </defs>
+
+        <!-- LEFT PANEL: The Scratch-Off Card Intuition -->
+        <g id="d3-scratch-panel" class="svg-fade" transform="translate(20, 14)">
+          <rect x="0" y="0" width="380" height="440" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+          <text x="20" y="30" font-size="13" font-weight="800">The "Scratch-Off Card" Intuition</text>
+          <text x="20" y="48" font-size="11" class="muted">Each proof scratches q uniform RS noise slots</text>
+
+          <!-- Static Turn-1 KV Block Card -->
+          <rect x="20" y="68" width="340" height="156" rx="11" fill="var(--surface-2)" stroke="var(--crimson)" stroke-width="1.8"/>
+          <text x="36" y="92" font-size="12" font-weight="800" class="crimson">Static Turn-1 KV Block (No Re-Blinding)</text>
+
+          <!-- 6 noise slots, 5 scratched -->
+          <g transform="translate(36, 108)">
+            <rect x="0" y="0" width="46" height="42" rx="6" fill="var(--crimson-soft)" stroke="var(--crimson)"/>
+            <line x1="6" y1="6" x2="40" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <line x1="40" y1="6" x2="6" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <text x="23" y="57" text-anchor="middle" font-size="9.5" class="mono muted">T1: -q</text>
+
+            <rect x="54" y="0" width="46" height="42" rx="6" fill="var(--crimson-soft)" stroke="var(--crimson)"/>
+            <line x1="60" y1="6" x2="94" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <line x1="94" y1="6" x2="60" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <text x="77" y="57" text-anchor="middle" font-size="9.5" class="mono muted">T2: -q</text>
+
+            <rect x="108" y="0" width="46" height="42" rx="6" fill="var(--crimson-soft)" stroke="var(--crimson)"/>
+            <line x1="114" y1="6" x2="148" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <line x1="148" y1="6" x2="114" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <text x="131" y="57" text-anchor="middle" font-size="9.5" class="mono muted">T3: -q</text>
+
+            <rect x="162" y="0" width="46" height="42" rx="6" fill="var(--crimson-soft)" stroke="var(--crimson)"/>
+            <line x1="168" y1="6" x2="202" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <line x1="202" y1="6" x2="168" y2="36" stroke="#dc2626" stroke-width="2.2"/>
+            <text x="185" y="57" text-anchor="middle" font-size="9.5" class="mono muted">T4: -q</text>
+
+            <rect x="216" y="0" width="92" height="42" rx="6" fill="#dc2626"/>
+            <text x="262" y="20" text-anchor="middle" font-size="10.5" font-weight="800" class="white">0 SLOTS LEFT</text>
+            <text x="262" y="34" text-anchor="middle" font-size="9.5" class="white">ZK LEAK!</text>
+            <text x="262" y="57" text-anchor="middle" font-size="9.5" font-weight="700" class="mono crimson">T5+: Broken</text>
+          </g>
+
+          <rect x="36" y="182" width="308" height="28" rx="6" fill="var(--crimson-soft)"/>
+          <text x="190" y="200" text-anchor="middle" font-size="10.5" font-weight="750" class="crimson">Static pre-padding for N=512 → 99.8% mask bloat!</text>
+
+          <!-- Formula Box -->
+          <rect x="20" y="242" width="340" height="178" rx="11" fill="var(--indigo-soft)" stroke="var(--indigo-ring)" stroke-width="1.6"/>
+          <text x="36" y="268" font-size="12" font-weight="800" class="indigo">Exact Geometric LSM Noise Budget</text>
+          <rect x="36" y="280" width="308" height="42" rx="8" fill="var(--surface)" stroke="var(--indigo)"/>
+          <text x="190" y="307" text-anchor="middle" font-size="17" font-weight="800" class="mono indigo">r_ℓ = (2^ℓ + 2) · q</text>
+
+          <!-- Budget Breakdown Legend -->
+          <g transform="translate(36, 336)">
+            <rect x="0" y="0" width="14" height="14" rx="3" fill="#4f46e5"/>
+            <text x="22" y="11" font-size="11" font-weight="650">1·q birth opening (creation proof)</text>
+
+            <rect x="0" y="24" width="14" height="14" rx="3" fill="#059669"/>
+            <text x="22" y="35" font-size="11" font-weight="650">2^ℓ·q active turns at level ℓ</text>
+
+            <rect x="0" y="48" width="14" height="14" rx="3" fill="#d97706"/>
+            <text x="22" y="59" font-size="11" font-weight="650">1·q retirement (merge into level ℓ+1)</text>
+          </g>
+        </g>
+
+        <!-- RIGHT PANEL: Geometric Binary LSM Tiers & Live Compaction -->
+        <g id="d3-lsm-panel" class="svg-fade" transform="translate(420, 14)">
+          <rect x="0" y="0" width="680" height="314" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+          <text x="20" y="30" font-size="13" font-weight="800">Geometric Binary LSM Tiers &amp; Carry-Chain Compaction</text>
+          <text id="d3-turn-label" x="660" y="30" text-anchor="end" font-size="12" font-weight="800" class="mono indigo">Budget Layout: L0, L1, L2</text>
+
+          <!-- Level 0 Row -->
+          <g transform="translate(20, 50)">
+            <rect x="0" y="0" width="640" height="72" rx="10" fill="var(--surface-2)" stroke="var(--border)"/>
+            <text x="14" y="28" font-size="12.5" font-weight="800" class="indigo">Level 0</text>
+            <text x="14" y="46" font-size="10.5" class="mono muted">r₀ = 3q</text>
+            <text x="14" y="61" font-size="9.5" class="muted">1 turn active</text>
+
+            <!-- L0 Static Budget Bar (Step 2) -->
+            <g id="d3-tier-bars-0" class="svg-fade">
+              <rect x="120" y="18" width="52" height="34" rx="5" fill="#4f46e5"/>
+              <text x="146" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">q</text>
+              <rect x="176" y="18" width="52" height="34" rx="5" fill="#059669"/>
+              <text x="202" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">1q</text>
+              <rect x="232" y="18" width="52" height="34" rx="5" fill="#d97706"/>
+              <text x="258" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">q</text>
+              <text x="304" y="40" font-size="11" class="ink2">Fresh 1-turn block (capacity 1c)</text>
+            </g>
+
+            <!-- L0 Compaction Live Slots (Step 3) -->
+            <g id="d3-live-l0" class="svg-fade hidden-el">
+              <rect id="d3-l0-slotA" x="120" y="14" width="190" height="44" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.8"/>
+              <text id="d3-l0-txtA" x="215" y="34" text-anchor="middle" font-size="11.5" font-weight="800" class="mono emerald">Block A (Turn 1)</text>
+              <text id="d3-l0-subA" x="215" y="49" text-anchor="middle" font-size="9.5" class="muted">noise: 2q left</text>
+
+              <rect id="d3-l0-slotB" x="326" y="14" width="190" height="44" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-dasharray="5 4"/>
+              <text id="d3-l0-txtB" x="421" y="40" text-anchor="middle" font-size="11" class="muted">Empty slot</text>
+            </g>
+          </g>
+
+          <!-- Level 1 Row -->
+          <g transform="translate(20, 136)">
+            <rect x="0" y="0" width="640" height="72" rx="10" fill="var(--surface-2)" stroke="var(--border)"/>
+            <text x="14" y="28" font-size="12.5" font-weight="800" class="indigo">Level 1</text>
+            <text x="14" y="46" font-size="10.5" class="mono muted">r₁ = 4q</text>
+            <text x="14" y="61" font-size="9.5" class="muted">2 turns active</text>
+
+            <!-- L1 Static Budget Bar (Step 2) -->
+            <g id="d3-tier-bars-1" class="svg-fade">
+              <rect x="120" y="18" width="52" height="34" rx="5" fill="#4f46e5"/>
+              <text x="146" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">q</text>
+              <rect x="176" y="18" width="108" height="34" rx="5" fill="#059669"/>
+              <text x="230" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">2q</text>
+              <rect x="288" y="18" width="52" height="34" rx="5" fill="#d97706"/>
+              <text x="314" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">q</text>
+              <text x="360" y="40" font-size="11" class="ink2">Merged 2-turn block (capacity 2c)</text>
+            </g>
+
+            <!-- L1 Compaction Live Slots (Step 3) -->
+            <g id="d3-live-l1" class="svg-fade hidden-el">
+              <rect id="d3-l1-slotA" x="120" y="14" width="240" height="44" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-dasharray="5 4"/>
+              <text id="d3-l1-txtA" x="240" y="35" text-anchor="middle" font-size="11.5" font-weight="800" class="muted">Waiting for 2× L0 merge…</text>
+              <text id="d3-l1-subA" x="240" y="49" text-anchor="middle" font-size="9.5" class="muted"></text>
+
+              <rect id="d3-l1-slotB" x="376" y="14" width="240" height="44" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-dasharray="5 4"/>
+              <text id="d3-l1-txtB" x="496" y="40" text-anchor="middle" font-size="11" class="muted">Empty slot</text>
+            </g>
+          </g>
+
+          <!-- Level 2 Row -->
+          <g transform="translate(20, 222)">
+            <rect x="0" y="0" width="640" height="72" rx="10" fill="var(--surface-2)" stroke="var(--border)"/>
+            <text x="14" y="28" font-size="12.5" font-weight="800" class="indigo">Level 2</text>
+            <text x="14" y="46" font-size="10.5" class="mono muted">r₂ = 6q</text>
+            <text x="14" y="61" font-size="9.5" class="muted">4 turns active</text>
+
+            <!-- L2 Static Budget Bar (Step 2) -->
+            <g id="d3-tier-bars-2" class="svg-fade">
+              <rect x="120" y="18" width="52" height="34" rx="5" fill="#4f46e5"/>
+              <text x="146" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">q</text>
+              <rect x="176" y="18" width="216" height="34" rx="5" fill="#059669"/>
+              <text x="284" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">4q</text>
+              <rect x="396" y="18" width="52" height="34" rx="5" fill="#d97706"/>
+              <text x="422" y="39" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">q</text>
+              <text x="466" y="40" font-size="11" class="ink2">Merged 4-turn block (4c)</text>
+            </g>
+
+            <!-- L2 Compaction Live Slot (Step 3) -->
+            <g id="d3-live-l2" class="svg-fade hidden-el">
+              <rect id="d3-l2-slotA" x="120" y="14" width="496" height="44" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-dasharray="5 4"/>
+              <text id="d3-l2-txtA" x="368" y="35" text-anchor="middle" font-size="11.5" font-weight="800" class="muted">Waiting for binary carry from L1…</text>
+              <text id="d3-l2-subA" x="368" y="49" text-anchor="middle" font-size="9.5" class="muted"></text>
+            </g>
+          </g>
+        </g>
+
+        <!-- BOTTOM RIGHT PANEL: Asymptotic Result + Finite Weight Leaf Budget -->
+        <g id="d3-result-panel" class="svg-fade" transform="translate(420, 342)">
+          <rect x="0" y="0" width="680" height="112" rx="14" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.8"/>
+          <text x="20" y="28" font-size="12.5" font-weight="800" class="emerald">UNBOUNDED HORIZON RESULT (N → ∞)</text>
+
+          <!-- Metric 1 -->
+          <rect x="20" y="40" width="186" height="56" rx="9" fill="var(--surface)" stroke="var(--emerald-ring)"/>
+          <text x="32" y="61" font-size="15" font-weight="800" class="mono emerald">≤ O(log t)</text>
+          <text x="32" y="81" font-size="10.5" class="ink2">Active LSM KV roots</text>
+
+          <!-- Metric 2 -->
+          <rect x="218" y="40" width="214" height="56" rx="9" fill="var(--surface)" stroke="var(--emerald-ring)"/>
+          <text x="230" y="61" font-size="15" font-weight="800" class="mono emerald">O(1) · 0.2% mask</text>
+          <text x="230" y="81" font-size="10.5" class="ink2">511× less mask vs static @ N=512</text>
+
+          <!-- Metric 3: Finite Weight Leaf Budget -->
+          <rect x="444" y="40" width="216" height="56" rx="9" fill="var(--amber-soft)" stroke="var(--amber-ring)"/>
+          <text x="456" y="61" font-size="14" font-weight="800" class="mono amber">R_leaf = 688,127</text>
+          <text x="456" y="81" font-size="10.5" class="ink2">FlashProve batches/weight leaf</text>
+        </g>
+      </svg>
+
+      <!-- ================================================================ -->
+      <!-- DECK 4 SVG: T_gate Anatomy & Engineering Roadmap                 -->
+      <!-- ================================================================ -->
+      <svg id="svg-deck-3" class="deck-svg" viewBox="0 0 1120 470" role="img" aria-label="T_gate Latency Anatomy and Engineering Roadmap">
+        <!-- STEP 1 VIEW: Full T_gate Breakdown across Scales -->
+        <g id="d4-view-0" class="svg-fade visible-el">
+          <rect x="20" y="14" width="1080" height="440" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="40" y="44" font-size="14" font-weight="800">End-to-End Pre-Action Wait: T_gate = T_prove + T_verify + T_wire+PKI</text>
+          <text x="1080" y="44" text-anchor="end" font-size="11.5" class="muted">Measured H100 SXM5, RTX 4090 &amp; 16-Thread CPU Client</text>
+
+          <!-- Legend -->
+          <g transform="translate(40, 62)">
+            <rect x="0" y="0" width="14" height="14" rx="3" fill="#4f46e5"/>
+            <text x="20" y="11" font-size="11.5" font-weight="700">GPU Prover (T_prove)</text>
+            <rect x="190" y="0" width="14" height="14" rx="3" fill="#d97706"/>
+            <text x="210" y="11" font-size="11.5" font-weight="700">Client CPU Verify (16t)</text>
+            <rect x="395" y="0" width="14" height="14" rx="3" fill="#059669"/>
+            <text x="415" y="11" font-size="11.5" font-weight="700">HTTP + PQ-PKI (0.01 s, &lt;0.3%)</text>
+          </g>
+
+          <!-- Hero Highlight Row: 8B H100 B=8 (14.2 s) -->
+          <rect x="36" y="96" width="1048" height="92" rx="12" fill="var(--indigo-soft)" stroke="var(--indigo)" stroke-width="1.8"/>
+          <text x="54" y="124" font-size="13.5" font-weight="800" class="indigo">8B · 1× H100 (B=8, c=512)</text>
+          <text x="54" y="144" font-size="11" class="ink2">Primary live-gated deployment</text>
+          <text x="54" y="168" font-size="12" font-weight="800" class="mono indigo" data-m="tgate_8b_b8">Total: 14.2 s</text>
+
+          <!-- Stacked Bar for 8B B=8 (scale: 1s = 28px; 14.2s = 398px; let's use 1s = 25px, max 27s = 675px starting x=280) -->
+          <!-- 8B B=8: prove 3.07s (77px), verify 11.11s (278px), wire 0.01s (4px sliver) -->
+          <rect x="280" y="116" width="96" height="48" rx="6" fill="#4f46e5" class="svg-bar"/>
+          <text x="328" y="138" text-anchor="middle" font-size="11.5" font-weight="800" class="mono white" data-m="prove_8b_b8">3.07 s</text>
+          <text x="328" y="154" text-anchor="middle" font-size="10" class="white">22%</text>
+
+          <rect x="380" y="116" width="348" height="48" rx="6" fill="#d97706" class="svg-bar"/>
+          <text x="554" y="138" text-anchor="middle" font-size="12.5" font-weight="800" class="mono white" data-m="verify_8b_b8">11.11 s CPU Verify (78%!)</text>
+          <text x="554" y="154" text-anchor="middle" font-size="10" class="white">Dominant bottleneck — client CPU</text>
+
+          <rect x="732" y="116" width="6" height="48" rx="3" fill="#059669"/>
+          <text x="748" y="137" font-size="11" font-weight="800" class="mono emerald">+ 0.01 s Wire/PKI (&lt;0.1%)</text>
+          <text x="748" y="154" font-size="10.5" class="ink2">Network &amp; PQ-CA are negligible</text>
+
+          <!-- Reference Row 1: 1B RTX 4090 (4.0 s) -->
+          <text x="54" y="232" font-size="12.5" font-weight="750">1B · RTX 4090 (c=64)</text>
+          <rect x="280" y="210" width="42" height="32" rx="5" fill="#4f46e5"/>
+          <text x="301" y="230" text-anchor="middle" font-size="10" font-weight="800" class="mono white">1.67</text>
+          <rect x="325" y="210" width="58" height="32" rx="5" fill="#d97706"/>
+          <text x="354" y="230" text-anchor="middle" font-size="10" font-weight="800" class="mono white">2.30</text>
+          <text x="394" y="231" font-size="11.5" font-weight="800" class="mono ink2" data-m="tgate_1b">4.0 s total (58% verify)</text>
+
+          <!-- Reference Row 2: 8B H100 B=1 (16.1 s) -->
+          <text x="54" y="294" font-size="12.5" font-weight="750">8B · 1× H100 (B=1, c=512)</text>
+          <rect x="280" y="272" width="127" height="32" rx="5" fill="#4f46e5"/>
+          <text x="343" y="292" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white" data-m="prove_8b_b1">5.08 s</text>
+          <rect x="411" y="272" width="276" height="32" rx="5" fill="#d97706"/>
+          <text x="549" y="292" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white" data-m="verify_8b_b1">11.05 s</text>
+          <text x="698" y="293" font-size="11.5" font-weight="800" class="mono ink2" data-m="tgate_8b_b1">16.1 s total (68% verify)</text>
+
+          <!-- Reference Row 3: 400B Cluster B=24 (26.4 s) -->
+          <text x="54" y="356" font-size="12.5" font-weight="750">400B · Cluster (B=24)</text>
+          <rect x="280" y="334" width="225" height="32" rx="5" fill="#4f46e5"/>
+          <text x="392" y="354" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">9.00 s</text>
+          <rect x="509" y="334" width="435" height="32" rx="5" fill="#d97706"/>
+          <text x="726" y="354" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">17.42 s</text>
+          <text x="954" y="355" font-size="11.5" font-weight="800" class="mono ink2" data-m="tgate_400b">26.4 s (66%)</text>
+
+          <!-- Key Takeaway Callout -->
+          <rect x="40" y="392" width="1040" height="44" rx="10" fill="var(--amber-soft)" stroke="var(--amber-ring)"/>
+          <text x="560" y="419" text-anchor="middle" font-size="12.5" font-weight="750" class="amber">
+            Key Insight: Across every model scale (1B → 400B), client CPU verification is 58%–78% of T_gate, while HTTP + PQ-PKI is &lt;0.3%!
+          </text>
+        </g>
+
+        <!-- STEP 2 VIEW: Zoom into GPU Prover (Run #39 Real Breakdown) -->
+        <g id="d4-view-1" class="svg-fade hidden-el">
+          <rect x="20" y="14" width="1080" height="440" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="40" y="44" font-size="14" font-weight="800">Zoom into GPU Prover: 1.53× Live-Gating Tax &amp; Run #39 Real Floor</text>
+          <text x="1080" y="44" text-anchor="end" font-size="11.5" class="muted">1× H100 SXM5 · 8B-scale · B=8</text>
+
+          <!-- Left: 1.53x Tax comparison -->
+          <rect x="40" y="68" width="460" height="360" rx="12" fill="var(--surface-2)" stroke="var(--border)"/>
+          <text x="60" y="96" font-size="13" font-weight="800">2-Turn Cumulative Proving (T=1024, B=8)</text>
+
+          <text x="60" y="136" font-size="12" font-weight="700" class="muted">Post-hoc Single-Shot (0 live gates)</text>
+          <rect x="60" y="146" width="230" height="38" rx="7" fill="#94a3b8"/>
+          <text x="175" y="170" text-anchor="middle" font-size="12" font-weight="800" class="mono white" data-m="posthoc_b8_2">4.08 s/req</text>
+
+          <text x="60" y="218" font-size="12" font-weight="800" class="emerald">KV-Prove (2 live gates, 2×512)</text>
+          <rect x="60" y="228" width="179" height="38" rx="7" fill="#059669"/>
+          <text x="149" y="252" text-anchor="middle" font-size="11" font-weight="800" class="mono white">T1: 3.18 s</text>
+          <rect x="243" y="228" width="173" height="38" rx="7" fill="#047857"/>
+          <text x="329" y="252" text-anchor="middle" font-size="11" font-weight="800" class="mono white">T2: 3.07 s</text>
+          <text x="426" y="252" font-size="12" font-weight="800" class="mono emerald">6.25 s</text>
+
+          <rect x="60" y="294" width="420" height="52" rx="9" fill="var(--indigo-soft)" stroke="var(--indigo-ring)"/>
+          <text x="270" y="317" text-anchor="middle" font-size="13" font-weight="800" class="indigo">Honest Live-Gating Tax = 1.53× (+2.17 s/req)</text>
+          <text x="270" y="335" text-anchor="middle" font-size="11" class="ink2">Why? Fixed per-turn host/setup floor paid twice, NOT GPU PCIe!</text>
+
+          <rect x="60" y="362" width="420" height="46" rx="9" fill="var(--emerald-soft)" stroke="var(--emerald)"/>
+          <text x="270" y="390" text-anchor="middle" font-size="12.5" font-weight="800" class="mono emerald">Run #39 Measured PCIe Stall = 0.000 s (Zero!)</text>
+
+          <!-- Right: Run #39 Breakdown Bars -->
+          <rect x="524" y="68" width="556" height="360" rx="12" fill="var(--surface-2)" stroke="var(--border)"/>
+          <text x="544" y="96" font-size="13" font-weight="800">Run #39 Prover Floor Breakdown (Where 3.07 s Goes)</text>
+
+          <!-- Bar 1: loader_rebuild 1.25s -->
+          <text x="544" y="138" font-size="12" font-weight="750">1. loader_rebuild (host weight/table prep)</text>
+          <rect x="544" y="148" width="375" height="36" rx="7" fill="#4f46e5"/>
+          <text x="731" y="171" text-anchor="middle" font-size="12" font-weight="800" class="mono white">1.25 s (40.7%)</text>
+          <text x="930" y="171" font-size="11" font-weight="700" class="indigo">→ Bet 6 Cache</text>
+
+          <!-- Bar 2: fold_walk 1.06s -->
+          <text x="544" y="216" font-size="12" font-weight="750">2. fold_walk (FRI / sumcheck folding)</text>
+          <rect x="544" y="226" width="318" height="36" rx="7" fill="#059669"/>
+          <text x="703" y="249" text-anchor="middle" font-size="12" font-weight="800" class="mono white">1.06 s (34.5%)</text>
+          <text x="874" y="249" font-size="11" class="muted">Core crypto</text>
+
+          <!-- Bar 3: frame host hashing 0.80s -->
+          <text x="544" y="294" font-size="12" font-weight="750">3. frame (CPU host BLAKE2b hashing)</text>
+          <rect x="544" y="304" width="240" height="36" rx="7" fill="#d97706"/>
+          <text x="664" y="327" text-anchor="middle" font-size="12" font-weight="800" class="mono white">0.80 s (26.0%)</text>
+          <text x="796" y="327" font-size="11" font-weight="700" class="amber">→ Bet 7 GPU Offload</text>
+
+          <!-- Bar 4: PCIe stall 0.000s -->
+          <text x="544" y="372" font-size="12" font-weight="750">4. PCIe / NVLink Stall</text>
+          <rect x="544" y="382" width="10" height="28" rx="4" fill="#10b981"/>
+          <text x="566" y="401" font-size="12" font-weight="800" class="mono emerald">0.000 s — completely overlapped!</text>
+        </g>
+
+        <!-- STEP 3 VIEW: Zoom into Client Verification -->
+        <g id="d4-view-2" class="svg-fade hidden-el">
+          <rect x="20" y="14" width="1080" height="440" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="40" y="44" font-size="14" font-weight="800">Zoom into Client Verification: C++ 16t → Bet 2 SIMD → Zero-unsafe Rust/WASM</text>
+          <text x="1080" y="44" text-anchor="end" font-size="11.5" class="muted">400B Verification Waterfall + Microbenchmarks</text>
+
+          <!-- Left: 400B Waterfall -->
+          <rect x="40" y="68" width="600" height="360" rx="12" fill="var(--surface-2)" stroke="var(--border)"/>
+          <text x="60" y="96" font-size="13" font-weight="800">400B Client Verification Latency (Measured)</text>
+
+          <!-- Upstream 1t: 35.25 s (bar width 520px) -->
+          <text x="60" y="138" font-size="12" font-weight="700" class="muted">Upstream C++ (1 thread)</text>
+          <rect x="60" y="148" width="520" height="42" rx="7" fill="#94a3b8"/>
+          <text x="320" y="174" text-anchor="middle" font-size="13" font-weight="800" class="mono white" data-m="ver_400b_1t">35.25 s (1.00× baseline)</text>
+
+          <!-- C++ 16t: 17.42 s (bar width 257px) -->
+          <text x="60" y="226" font-size="12" font-weight="750" class="amber">C++ 16-Thread Parallel Verifier</text>
+          <rect x="60" y="236" width="257" height="42" rx="7" fill="#d97706"/>
+          <text x="188" y="262" text-anchor="middle" font-size="13" font-weight="800" class="mono white" data-m="ver_400b_16t">17.42 s</text>
+          <rect x="330" y="242" width="110" height="30" rx="15" fill="var(--amber-soft)" stroke="var(--amber)"/>
+          <text x="385" y="261" text-anchor="middle" font-size="11.5" font-weight="800" class="mono amber">2.02× faster</text>
+
+          <!-- Bet 2 SIMD 16t: 15.41 s (bar width 227px) -->
+          <text x="60" y="314" font-size="12" font-weight="800" class="emerald">Bet 2: AVX2 / NEON SIMD + 16-Thread</text>
+          <rect x="60" y="324" width="227" height="42" rx="7" fill="#059669"/>
+          <text x="173" y="350" text-anchor="middle" font-size="13" font-weight="800" class="mono white" data-m="ver_400b_bet2">15.41 s</text>
+          <rect x="300" y="330" width="150" height="30" rx="15" fill="var(--emerald-soft)" stroke="var(--emerald)"/>
+          <text x="375" y="349" text-anchor="middle" font-size="11.5" font-weight="800" class="mono emerald" data-m="ver_400b_speedup">2.29× vs upstream</text>
+
+          <text x="60" y="404" font-size="11.5" class="ink2">Cuts 400B T_gate from 44.26 s → 24.42 s on commodity client CPU.</text>
+
+          <!-- Right: Zero-unsafe Rust / WASM Cards -->
+          <rect x="664" y="68" width="416" height="360" rx="12" fill="var(--indigo-soft)" stroke="var(--indigo-ring)" stroke-width="1.5"/>
+          <text x="684" y="96" font-size="13" font-weight="800" class="indigo">Zero-unsafe Rust &amp; Browser WASM Verifier</text>
+          <text x="684" y="116" font-size="11" class="ink2">Memory-safe standalone verifier for local harnesses &amp; browsers</text>
+
+          <!-- Card 1: 6.17x Merkle -->
+          <rect x="684" y="138" width="376" height="118" rx="11" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.8"/>
+          <text x="704" y="172" font-size="28" font-weight="850" class="mono emerald">6.17×</text>
+          <text x="802" y="166" font-size="13" font-weight="800">Faster 16T Merkle Openings</text>
+          <text x="802" y="186" font-size="11" class="ink2">Zero-unsafe Rust BLAKE2b</text>
+          <text x="704" y="218" font-size="11" class="muted">Eliminates Merkle authentication bottleneck in</text>
+          <text x="704" y="236" font-size="11" class="muted">multi-threaded local agent harnesses.</text>
+
+          <!-- Card 2: 1.41x RS symbol_at -->
+          <rect x="684" y="274" width="376" height="118" rx="11" fill="var(--surface)" stroke="var(--indigo)" stroke-width="1.8"/>
+          <text x="704" y="308" font-size="28" font-weight="850" class="mono indigo">1.41×</text>
+          <text x="802" y="302" font-size="13" font-weight="800">Faster RS symbol_at</text>
+          <text x="802" y="322" font-size="11" class="ink2">Reed-Solomon query evaluation</text>
+          <text x="704" y="354" font-size="11" class="muted">Compiles cleanly to WASM with zero unsafe blocks</text>
+          <text x="704" y="372" font-size="11" class="muted">for verifiable browser &amp; SDK pre-action gating.</text>
+        </g>
+
+        <!-- STEP 4 VIEW: Engineering Roadmap Toward Real-Time -->
+        <g id="d4-view-3" class="svg-fade hidden-el">
+          <rect x="20" y="14" width="1080" height="440" rx="14" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="40" y="44" font-size="14" font-weight="800">In-Setup Engineering Roadmap: Driving Live Pre-Action Gating Toward Real-Time</text>
+          <text x="1080" y="44" text-anchor="end" font-size="11.5" class="muted">From 14.2 s Today → Sub-Second Target</text>
+
+          <!-- Today Bar -->
+          <text x="40" y="88" font-size="12" font-weight="800" class="muted">TODAY (8B H100 B=8 MEASURED)</text>
+          <rect x="40" y="98" width="215" height="44" rx="7" fill="#4f46e5"/>
+          <text x="147" y="125" text-anchor="middle" font-size="12" font-weight="800" class="mono white">Prove: 3.07 s</text>
+          <rect x="260" y="98" width="760" height="44" rx="7" fill="#d97706"/>
+          <text x="640" y="125" text-anchor="middle" font-size="12.5" font-weight="800" class="mono white">CPU Verify (16t C++): 11.11 s</text>
+          <text x="1032" y="125" font-size="13" font-weight="850" class="mono">14.2 s</text>
+
+          <!-- 4 Roadmap Bet Cards -->
+          <g transform="translate(40, 166)">
+            <!-- Bet 6 -->
+            <rect x="0" y="0" width="248" height="156" rx="12" fill="var(--indigo-soft)" stroke="var(--indigo)" stroke-width="1.6"/>
+            <rect x="14" y="14" width="66" height="22" rx="6" fill="#4f46e5"/>
+            <text x="47" y="29" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">BET 6</text>
+            <text x="14" y="58" font-size="13" font-weight="800">loader_rebuild Cache</text>
+            <text x="14" y="80" font-size="11" class="ink2">Keep prepped weight tables</text>
+            <text x="14" y="96" font-size="11" class="ink2">resident across turns.</text>
+            <text x="14" y="136" font-size="13" font-weight="800" class="mono indigo">-1.25 s / turn</text>
+
+            <!-- Bet 7 -->
+            <rect x="264" y="0" width="248" height="156" rx="12" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.6"/>
+            <rect x="278" y="14" width="66" height="22" rx="6" fill="#d97706"/>
+            <text x="311" y="29" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">BET 7</text>
+            <text x="278" y="58" font-size="13" font-weight="800">frame GPU Offload</text>
+            <text x="278" y="80" font-size="11" class="ink2">Move host BLAKE2b framing</text>
+            <text x="278" y="96" font-size="11" class="ink2">onto H100 SMs directly.</text>
+            <text x="278" y="136" font-size="13" font-weight="800" class="mono amber">-0.80 s / turn</text>
+
+            <!-- Bet 3 -->
+            <rect x="528" y="0" width="248" height="156" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
+            <rect x="542" y="14" width="66" height="22" rx="6" fill="#1d4ed8"/>
+            <text x="575" y="29" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">BET 3</text>
+            <text x="542" y="58" font-size="13" font-weight="800">Sparse MoE Proving</text>
+            <text x="542" y="80" font-size="11" class="ink2">Prove only active routed</text>
+            <text x="542" y="96" font-size="11" class="ink2">experts per token chunk.</text>
+            <text x="542" y="136" font-size="13" font-weight="800" class="mono" style="fill:var(--blue)">Sub-linear frontier</text>
+
+            <!-- Rust / SIMD Verify -->
+            <rect x="792" y="0" width="248" height="156" rx="12" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.8"/>
+            <rect x="806" y="14" width="98" height="22" rx="6" fill="#059669"/>
+            <text x="855" y="29" text-anchor="middle" font-size="10.5" font-weight="800" class="mono white">RUST + SIMD</text>
+            <text x="806" y="58" font-size="13" font-weight="800">Fast Client Verify</text>
+            <text x="806" y="80" font-size="11" class="ink2">6.17× Merkle + 1.41× RS +</text>
+            <text x="806" y="96" font-size="11" class="ink2">Bet 2 SIMD vectorization.</text>
+            <text x="806" y="136" font-size="13" font-weight="800" class="mono emerald">Crushes 78% wall</text>
+          </g>
+
+          <!-- Target Projected Bar -->
+          <text x="40" y="362" font-size="12" font-weight="800" class="emerald">ROADMAP TARGET (POST BETS 6 + 7 + RUST/SIMD VERIFY)</text>
+          <rect x="40" y="374" width="76" height="44" rx="7" fill="#047857"/>
+          <text x="78" y="401" text-anchor="middle" font-size="11.5" font-weight="800" class="mono white">~1.0 s</text>
+          <rect x="120" y="374" width="145" height="44" rx="7" fill="#059669"/>
+          <text x="192" y="401" text-anchor="middle" font-size="11.5" font-weight="800" class="mono white">~2.0 s Verify</text>
+          <rect x="278" y="374" width="762" height="44" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald-ring)" stroke-dasharray="6 4"/>
+          <text x="659" y="401" text-anchor="middle" font-size="12.5" font-weight="800" class="emerald">
+            ~4.5×–5× lower end-to-end T_gate → Interactive real-time pre-action safety gating!
+          </text>
+        </g>
+      </svg>
+
+    </div>
+
+    <!-- Bottom KPI Strip inside Stage -->
+    <div class="stage-footer">
+      <div class="kpi-row" id="stage-kpis"></div>
+      <div class="fs-controls-overlay">
+        <button class="ctrl-btn" id="fs-prev-btn">← Prev</button>
+        <button class="ctrl-btn primary" id="fs-next-btn">Next →</button>
+        <button class="ctrl-btn" id="fs-exit-btn">Exit Fullscreen</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Control Dock -->
+  <div class="control-dock">
+    <div class="ctrl-group">
+      <button class="ctrl-btn" id="btn-prev" title="Previous step (Left Arrow)">← Prev</button>
+      <button class="ctrl-btn primary" id="btn-next" title="Next step (Right Arrow)">Next →</button>
+      <button class="ctrl-btn" id="btn-play" title="Auto-advance for video capture (Space)">▶ Play</button>
+    </div>
+
+    <div class="step-pills" id="step-pills" role="tablist" aria-label="Step Progress"></div>
+
+    <div class="ctrl-group">
+      <button class="ctrl-btn" id="btn-theme" title="Toggle Editorial Light / Keynote Dark">☾ Dark</button>
+      <button class="ctrl-btn" id="btn-fs" title="Presentation Fullscreen Mode (F)">⛶ Fullscreen</button>
+    </div>
+  </div>
+
+  <div class="kbd-hint">
+    Shortcuts: <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Space</kbd> play/pause · <kbd>1</kbd>–<kbd>4</kbd> switch deck · <kbd>F</kbd> fullscreen
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Exact fallback snapshot matching paper/generated_metrics.json (works offline & via file://)
+  const FALLBACK_METRICS = {
+    h100_8b_t512_b1_vram_gb: { value: 21.119, formatted: '21.1' },
+    h100_8b_t512_b8_prove_s: { value: 3.18, formatted: '3.180' },
+    h100_8b_t1024_b1_vram_gb_1dp: { value: 29.831, formatted: '29.8' },
+    h100_8b_t1024_b8_prove_s: { value: 4.079875, formatted: '4.080' },
+    h100_8b_t1024_b8_vram_gb: { value: 31.139, formatted: '31.14' },
+    h100_8b_t2048_b1_vram_gb_1dp: { value: 48.655, formatted: '48.7' },
+    h100_8b_inc_p512_b1_prove_s_2dp: { value: 5.079, formatted: '5.08' },
+    h100_8b_inc_p512_b1_vram_gb: { value: 21.478, formatted: '21.48' },
+    h100_8b_inc_p512_b1_verify_s: { value: 11.05, formatted: '11.05' },
+    h100_8b_inc_p512_b8_prove_s_2dp: { value: 3.071, formatted: '3.07' },
+    h100_8b_inc_p512_b8_vram_gb: { value: 22.82, formatted: '22.82' },
+    h100_8b_inc_p512_b8_vram_gb_1dp: { value: 22.82, formatted: '22.8' },
+    h100_8b_inc_p512_b8_proof_mib: { value: 10.968, formatted: '10.97' },
+    h100_8b_inc_p512_b8_verify_s: { value: 11.11, formatted: '11.11' },
+    h100_8b_inc_cum_b8_s: { value: 6.251, formatted: '6.251' },
+    h100_8b_naive_cum_b8_s: { value: 7.26, formatted: '7.260' },
+    h100_8b_tax_b8: { value: 1.532, formatted: '1.53' },
+    h100_8b_tax_delta_b8_s: { value: 2.171, formatted: '2.17' },
+    h100_8b_vram_save_pct_b8: { value: 26.716, formatted: '26.7' },
+    h100_8b_turn2_speedup_b8: { value: 1.329, formatted: '1.33' },
+    t_wire_pki_s: { value: 0.01, formatted: '0.01' },
+    tgate_1b_rtx_s: { value: 3.9787, formatted: '4.0' },
+    tgate_8b_h100_b8_s: { value: 14.191, formatted: '14.2' },
+    tgate_8b_b8_verify_pct: { value: 78.29, formatted: '78' },
+    tgate_8b_h100_b1_s: { value: 16.139, formatted: '16.1' },
+    tgate_400b_s: { value: 26.43, formatted: '26.4' },
+    client_verify_400b_upstream_1t_s: { value: 35.25, formatted: '35.25' },
+    client_verify_400b_16t_s: { value: 17.42, formatted: '17.42' },
+    bet2_verify_400b_16t_opt_s: { value: 15.405, formatted: '15.40' },
+    bet2_verify_400b_vs_upstream_speedup: { value: 2.288, formatted: '2.29' }
+  };
+
+  let M = { ...FALLBACK_METRICS };
+
+  function fmt(key, fallback) {
+    return (M[key] && M[key].formatted) ? M[key].formatted : fallback;
+  }
+
+  // State
+  let currentDeck = 0;
+  let currentStep = 0;
+  let tamperOn = false;
+  let lsmTurn = 1; // 1..4 interactive turn in Deck 3 Step 3
+  let playTimer = null;
+  let playTickTimer = null;
+  let playStartTs = 0;
+  const PLAY_INTERVAL_MS = 5500;
+
+  // Deck Definitions
+  function getDecks() {
+    const v512 = fmt('h100_8b_t512_b1_vram_gb', '21.1');
+    const v1024 = fmt('h100_8b_t1024_b1_vram_gb_1dp', '29.8');
+    const v2048 = fmt('h100_8b_t2048_b1_vram_gb_1dp', '48.7');
+    const vKvB8 = fmt('h100_8b_inc_p512_b8_vram_gb_1dp', '22.8');
+    const vSavePct = fmt('h100_8b_vram_save_pct_b8', '26.7');
+    const taxB8 = fmt('h100_8b_tax_b8', '1.53');
+    const proveB8 = fmt('h100_8b_inc_p512_b8_prove_s_2dp', '3.07');
+    const verifyB8 = fmt('h100_8b_inc_p512_b8_verify_s', '11.11');
+    const tgateB8 = fmt('tgate_8b_h100_b8_s', '14.2');
+    const verPctB8 = fmt('tgate_8b_b8_verify_pct', '78');
+    const proofMib = fmt('h100_8b_inc_p512_b8_proof_mib', '10.97');
+    const wireS = fmt('t_wire_pki_s', '0.01');
+    const ver400Up = fmt('client_verify_400b_upstream_1t_s', '35.25');
+    const ver400Bet2 = '15.41';
+    const ver400Spd = fmt('bet2_verify_400b_vs_upstream_speedup', '2.29');
+
+    return [
+      {
+        badge: 'Deck 01 · Regimes & VRAM',
+        steps: [
+          {
+            pill: 'Agent Loop',
+            title: 'The Multi-Turn Tool-Calling Agent Loop',
+            subtitle: 'Agents iterate User → LLM → Tool Call → Tool Output → Next Turn. Every turn grows context T — how do we verify each tool call before irreversible execution?',
+            kpis: [
+              { label: 'Challenge', val: 'Pre-Action Safety', cls: 'info' },
+              { label: 'Context Growth', val: '512 → 100k tokens', cls: '' },
+              { label: 'Hardware Ceiling', val: '80 GB H100 HBM3', cls: 'warn' }
+            ]
+          },
+          {
+            pill: 'Post-hoc',
+            title: 'Post-hoc Single-Shot: 0 Live Gates & Hits the 80 GB VRAM Wall',
+            subtitle: `Leaves every tool call unverified until the end. Witness VRAM grows linearly with full T: ${v512} GB → ${v1024} GB → ${v2048} GB (status 14) → 87.8 GB OOM at T=4096 (~2.2 TB at 100k).`,
+            kpis: [
+              { label: 'Live Gates', val: '0 / N (Unsafe)', cls: 'bad' },
+              { label: 'T=2048', val: `${v2048} GB (status 14)`, cls: 'bad' },
+              { label: 'T=4096 / 100k', val: '87.8 GB OOM / ~2.2 TB', cls: 'bad' }
+            ]
+          },
+          {
+            pill: 'Naive Re-Prove',
+            title: 'Naive Re-Proving: Quadratic Trace & Still Hits the 80 GB Wall',
+            subtitle: 'Re-proving c, 2c, …, Nc from scratch gates every turn, but pays O(N²) trace and O(N³) attention cost — and still OOMs at T=4096.',
+            kpis: [
+              { label: 'Trace / Attn', val: 'O(N²) / O(N³)', cls: 'warn' },
+              { label: '8B H100 B=8', val: '7.26 s/req (2 turns)', cls: 'warn' },
+              { label: 'VRAM Ceiling', val: 'Still OOM @ T=4096', cls: 'bad' }
+            ]
+          },
+          {
+            pill: 'KV-Prove',
+            title: 'KV-Prove: Every Tool Gated, Flat ~23 GB Witness Past 100k',
+            subtitle: `Reuses the committed 12-bit (K,V) prefix to gate every turn live with flat ${vKvB8} GB active witness (-${vSavePct}% vs T=1024) — staying 2.5× under 80 GB even at T=100k!`,
+            kpis: [
+              { label: 'Live Gates', val: 'N / N (100% Gated)', cls: 'good' },
+              { label: 'Active Witness', val: `${vKvB8} GB flat`, cls: 'good' },
+              { label: '100k Total VRAM', val: '32.6 GB (2.5× headroom)', cls: 'good' }
+            ]
+          }
+        ]
+      },
+      {
+        badge: 'Deck 02 · Inside a Turn',
+        steps: [
+          {
+            pill: 'Turn 1 Commit',
+            title: 'Turn 1: Prove c Tokens & Emit KVPRV001 BLAKE2b Digest',
+            subtitle: `Proves the first chunk of c=512 tokens, commits the blinded 12-bit (K,V) prefix under fixed model weights C_M, and emits a ${proofMib} MiB proof + KVPRV001 digest.`,
+            kpis: [
+              { label: 'Chunk Size', val: 'c = 512 tokens', cls: 'info' },
+              { label: 'Proof Size (8B B=8)', val: `${proofMib} MiB`, cls: 'info' },
+              { label: 'State Digest', val: 'KVPRV001 BLAKE2b', cls: 'good' }
+            ]
+          },
+          {
+            pill: 'Pre-Action Gate',
+            title: 'Pre-Action Gate: Local cp_verify + PQ CA-Chain Receipt',
+            subtitle: 'Before executing any tool, the local harness checks cp_verify == YES and the pinned PQ CA-chain receipt. Toggle a 1-bit tamper above to see the 0 B refusal block execution!',
+            kpis: [
+              { label: 'Gate Rule', val: 'cp_verify == YES', cls: 'good' },
+              { label: '1-Bit Tamper', val: '0 B Refusal → Blocked', cls: 'bad' },
+              { label: 'Wire + PQ-PKI', val: `${wireS} s (<0.1%)`, cls: 'info' }
+            ]
+          },
+          {
+            pill: 'Rect. Attention',
+            title: 'Turn 2: Load 1.2%–2.4% GQA (K,V) & Rectangular c × (P+c) Attention',
+            subtitle: `Loads only the compact GQA (K,V) prefix, binds FirstQuery/SecondChain to Turn 1's digest, and proves rectangular c × (P+c) attention without re-proving prefix MLPs.`,
+            kpis: [
+              { label: 'Loaded Prefix', val: '1.2%–2.4% of trace', cls: 'good' },
+              { label: 'Turn 2 Prover (B=8)', val: `${proveB8} s/req (1.33× faster)`, cls: 'good' },
+              { label: 'Prefix MLPs', val: '0 re-proved', cls: 'info' }
+            ]
+          },
+          {
+            pill: 'Hash Chain',
+            title: 'Multi-Turn Hash-Chain Continuity Under Fixed C_M',
+            subtitle: 'Every turn links C_KV^(t) back to C_KV^(t-1) under one pinned weight_merkle_root C_M — giving an unbroken, tamper-evident cryptographic audit trail.',
+            kpis: [
+              { label: 'Weight Anchor', val: 'Fixed C_M root', cls: 'info' },
+              { label: 'Continuity', val: 'C_KV^(1) → … → C_KV^(t)', cls: 'good' },
+              { label: 'Security', val: 'Post-Quantum (BLAKE2b + FRI)', cls: 'good' }
+            ]
+          }
+        ]
+      },
+      {
+        badge: 'Deck 03 · Unbounded ZK',
+        steps: [
+          {
+            pill: 'Scratch-Off',
+            title: 'The "Scratch-Off Card" Problem for Reused KV Caches',
+            subtitle: 'Every proof opens q uniform Reed-Solomon noise slots. Reusing a static Turn-1 KV block exhausts its noise and leaks the witness — while static pre-padding bloats to 99.8% mask.',
+            kpis: [
+              { label: 'Per-Proof Cost', val: 'q RS noise slots', cls: 'info' },
+              { label: 'Static Reuse', val: 'Exhausts → ZK Leak!', cls: 'bad' },
+              { label: 'Static Pre-Pad (N=512)', val: '99.8% mask bloat', cls: 'bad' }
+            ]
+          },
+          {
+            pill: 'LSM Tiers',
+            title: 'Geometric Binary LSM Tiers with Exact Budget r_ℓ = (2^ℓ + 2) q',
+            subtitle: 'Organize committed KV blocks into geometric levels ℓ = 0, 1, 2, … Each level reserves q slots for birth, 2^ℓ·q for active turns, and q for retirement into level ℓ+1.',
+            kpis: [
+              { label: 'Level 0 (1c)', val: 'r₀ = 3q', cls: 'info' },
+              { label: 'Level 1 (2c)', val: 'r₁ = 4q', cls: 'info' },
+              { label: 'Level 2 (4c)', val: 'r₂ = 6q', cls: 'info' }
+            ]
+          },
+          {
+            pill: 'Compaction',
+            title: 'Binary Carry-Chain Compaction (Turn 1 → 2 → 3 → 4)',
+            subtitle: 'When two blocks fill level ℓ, they merge into a single freshly re-blinded block at level ℓ+1 before noise runs out. Click "Step Turn" above to watch the binary carry live!',
+            kpis: [
+              { label: 'Compaction Rule', val: '2× Level ℓ → 1× Level ℓ+1', cls: 'good' },
+              { label: 'Fresh Noise', val: 'Re-blinded on every merge', cls: 'good' },
+              { label: 'Zero Leaks', val: 'Always ≥ q slots left', cls: 'info' }
+            ]
+          },
+          {
+            pill: 'O(1) Result',
+            title: 'Unbounded Horizon: ≤ O(log t) Roots & O(1) Amortized Overhead',
+            subtitle: 'As N → ∞, mask overhead stays flat at O(1) (0.2% vs 99.8% static at N=512 — 511× less mask), alongside FlashProve’s finite weight-leaf budget R_leaf = 688,127 batches/leaf.',
+            kpis: [
+              { label: 'Active Roots', val: '≤ O(log t)', cls: 'good' },
+              { label: 'Amortized Mask', val: 'O(1) · 0.2% (511× less)', cls: 'good' },
+              { label: 'Weight Leaf Budget', val: 'R_leaf = 688,127 batches', cls: 'warn' }
+            ]
+          }
+        ]
+      },
+      {
+        badge: 'Deck 04 · Latency & Roadmap',
+        steps: [
+          {
+            pill: 'T_gate Split',
+            title: `Full T_gate Anatomy: ${tgateB8} s on 8B H100 (78% CPU Verify!)`,
+            subtitle: `T_gate = ${proveB8} s GPU prove + ${verifyB8} s client CPU verify + ${wireS} s HTTP/PQ-PKI = ${tgateB8} s. Network & PQ-PKI are <0.1%; client CPU verification dominates every scale.`,
+            kpis: [
+              { label: 'GPU Prove (8B B=8)', val: `${proveB8} s (22%)`, cls: 'info' },
+              { label: 'Client Verify (16t)', val: `${verifyB8} s (${verPctB8}%)`, cls: 'warn' },
+              { label: 'HTTP + PQ-PKI', val: `${wireS} s (<0.1%)`, cls: 'good' }
+            ]
+          },
+          {
+            pill: 'GPU Prover',
+            title: `Zoom into GPU Prover: ${taxB8}× Tax & Run #39's Real Floor`,
+            subtitle: 'Run #39 proves PCIe stall is 0.000 s. The real per-turn floor is host loader_rebuild (1.25 s), frame host hashing (0.80 s), and fold_walk (1.06 s).',
+            kpis: [
+              { label: 'Live-Gating Tax', val: `${taxB8}× (+2.17 s/req)`, cls: 'info' },
+              { label: 'PCIe Stall', val: '0.000 s (Zero!)', cls: 'good' },
+              { label: 'Real Floor', val: '1.25s loader + 0.80s frame', cls: 'warn' }
+            ]
+          },
+          {
+            pill: 'Client Verify',
+            title: `Zoom into Verification: ${ver400Spd}× SIMD & 6.17× Zero-unsafe Rust`,
+            subtitle: `On 400B, C++ 16t (2.02×) + Bet 2 SIMD cuts verify from ${ver400Up} s → ${ver400Bet2} s (${ver400Spd}×). Zero-unsafe Rust/WASM hits 6.17× on 16T Merkle openings & 1.41× on RS symbol_at.`,
+            kpis: [
+              { label: '400B Bet 2 SIMD', val: `${ver400Up} → ${ver400Bet2} s (${ver400Spd}×)`, cls: 'good' },
+              { label: 'Rust 16T Merkle', val: '6.17× faster (zero unsafe)', cls: 'good' },
+              { label: 'Rust RS symbol_at', val: '1.41× faster (WASM-ready)', cls: 'info' }
+            ]
+          },
+          {
+            pill: 'Roadmap',
+            title: 'In-Setup Roadmap: Driving Live Pre-Action Gating Toward Real-Time',
+            subtitle: 'Stacking Bet 6 (loader_rebuild cache), Bet 7 (frame GPU offload), Bet 3 (Sparse MoE), and Rust/SIMD verification collapses both prover and verifier floors.',
+            kpis: [
+              { label: 'Prover Bets 6+7', val: '-2.05 s/turn floor', cls: 'info' },
+              { label: 'Frontier Scaling', val: 'Bet 3 Sparse MoE', cls: 'info' },
+              { label: 'End-to-End Target', val: '~4.5×–5× lower T_gate', cls: 'good' }
+            ]
+          }
+        ]
+      }
+    ];
+  }
+
+  // Helper to toggle visibility classes cleanly
+  function setClass(id, add, remove) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (remove) remove.forEach(c => el.classList.remove(c));
+    if (add) add.forEach(c => el.classList.add(c));
+  }
+
+  function setAttr(id, attr, val) {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute(attr, val);
+  }
+
+  function setText(id, txt) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  }
+
+  // Update Deck 1 SVG state
+  function updateDeck0(step) {
+    // Overlays
+    setClass('d1-overlay-posthoc', step === 1 ? ['visible-el'] : ['hidden-el'], step === 1 ? ['hidden-el'] : ['visible-el']);
+    setClass('d1-overlay-naive', step === 2 ? ['visible-el'] : ['hidden-el'], step === 2 ? ['hidden-el'] : ['visible-el']);
+    setClass('d1-overlay-kvprove', step === 3 ? ['visible-el'] : ['hidden-el'], step === 3 ? ['hidden-el'] : ['visible-el']);
+
+    // Gate visuals
+    const gateIds = [['d1-g1-box', 'd1-g1-txt', 'd1-g1-sub'], ['d1-g2-box', 'd1-g2-txt', 'd1-g2-sub']];
+    gateIds.forEach(([box, txt, sub]) => {
+      if (step === 0) {
+        setAttr(box, 'fill', 'var(--surface)'); setAttr(box, 'stroke', 'var(--border-strong)');
+        setText(txt, 'GATE?'); setAttr(txt, 'class', 'muted'); setText(sub, 'pre-tool');
+      } else if (step === 1) {
+        setAttr(box, 'fill', 'var(--crimson-soft)'); setAttr(box, 'stroke', 'var(--crimson)');
+        setText(txt, 'OPEN ✗'); setAttr(txt, 'class', 'crimson'); setText(sub, 'unverified');
+      } else if (step === 2) {
+        setAttr(box, 'fill', 'var(--amber-soft)'); setAttr(box, 'stroke', 'var(--amber)');
+        setText(txt, 'SLOW'); setAttr(txt, 'class', 'amber'); setText(sub, 'O(N²) cost');
+      } else {
+        setAttr(box, 'fill', 'var(--emerald-soft)'); setAttr(box, 'stroke', 'var(--emerald)');
+        setText(txt, 'GATED ✓'); setAttr(txt, 'class', 'emerald'); setText(sub, 'cp_verify');
+      }
+    });
+
+    // Curves
+    const showFull = step >= 1;
+    const showKv = step === 3;
+    setClass('d1-curve-full', showFull ? ['visible-el'] : ['hidden-el'], showFull ? ['hidden-el'] : ['visible-el']);
+    setClass('d1-curve-kv', showKv ? ['visible-el'] : ['hidden-el'], showKv ? ['hidden-el'] : ['visible-el']);
+
+    // Regime cards highlight
+    const cards = ['d1-card-posthoc', 'd1-card-naive', 'd1-card-kv'];
+    cards.forEach((cid, idx) => {
+      if (step === 0) {
+        setClass(cid, ['visible-el'], ['soft-dim']);
+      } else {
+        const active = (step - 1) === idx;
+        setClass(cid, active ? ['visible-el'] : ['soft-dim'], active ? ['soft-dim'] : ['visible-el']);
+      }
+    });
+  }
+
+  // Update Deck 2 SVG state (with interactive Tamper Toggle!)
+  function updateDeck1(step) {
+    // Highlight sections by step
+    setClass('d2-turn1', step === 0 || step === 3 ? ['visible-el'] : ['soft-dim'], step === 0 || step === 3 ? ['soft-dim'] : ['visible-el']);
+    setClass('d2-turn2', step >= 2 ? ['visible-el'] : ['soft-dim'], step >= 2 ? ['soft-dim'] : ['visible-el']);
+    setClass('d2-prefix-arrow', step >= 2 ? ['visible-el'] : ['hidden-el'], step >= 2 ? ['hidden-el'] : ['visible-el']);
+    setClass('d2-gate-group', step === 1 || step === 3 ? ['visible-el'] : ['soft-dim'], step === 1 || step === 3 ? ['soft-dim'] : ['visible-el']);
+    setClass('d2-tool-box', step === 1 || step === 3 ? ['visible-el'] : ['soft-dim'], step === 1 || step === 3 ? ['soft-dim'] : ['visible-el']);
+    setClass('d2-chain-bar', step === 3 ? ['visible-el'] : ['soft-dim'], step === 3 ? ['soft-dim'] : ['visible-el']);
+
+    // Tamper state only active visually on Step 2 (or whenever toggled on)
+    const isTampered = tamperOn && step === 1;
+    if (isTampered) {
+      setAttr('d2-wire-line', 'stroke', '#dc2626');
+      setAttr('d2-wire-line', 'marker-end', 'url(#arr2-crimson)');
+      setAttr('d2-pkt-badge', 'fill', 'var(--crimson-soft)');
+      setAttr('d2-pkt-badge', 'stroke', 'var(--crimson)');
+      setText('d2-pkt-txt', '1-BIT FLIP!');
+      setAttr('d2-pkt-txt', 'class', 'mono crimson');
+
+      setAttr('d2-gate-card', 'stroke', 'var(--crimson)');
+      setText('d2-gate-title', 'TAMPER DETECTED!');
+      setAttr('d2-gate-title', 'class', 'crimson');
+      setAttr('d2-chk1-bg', 'fill', 'var(--crimson-soft)');
+      setAttr('d2-chk1-bg', 'stroke', 'var(--crimson)');
+      setText('d2-chk1-val', 'cp_verify == NO');
+      setAttr('d2-chk1-val', 'class', 'mono crimson');
+
+      setAttr('d2-tool-arrow', 'stroke', '#dc2626');
+      setAttr('d2-tool-arrow', 'marker-end', 'url(#arr2-crimson)');
+      setAttr('d2-tool-rect', 'fill', 'var(--crimson-soft)');
+      setAttr('d2-tool-rect', 'stroke', 'var(--crimson)');
+      setText('d2-tool-icon', '✕');
+      setAttr('d2-tool-icon', 'class', 'crimson');
+      setText('d2-tool-status', 'TOOL BLOCKED');
+      setAttr('d2-tool-status', 'class', 'crimson');
+      setText('d2-tool-sub1', 'Empty 0 B refusal');
+      setText('d2-tool-sub2', 'Zero side effects!');
+      setAttr('d2-tool-pill', 'stroke', 'var(--crimson)');
+      setText('d2-tool-pill-txt', '0 B Refusal');
+      setAttr('d2-tool-pill-txt', 'class', 'mono crimson');
+    } else {
+      setAttr('d2-wire-line', 'stroke', '#4f46e5');
+      setAttr('d2-wire-line', 'marker-end', 'url(#arr2-indigo)');
+      setAttr('d2-pkt-badge', 'fill', 'var(--indigo-soft)');
+      setAttr('d2-pkt-badge', 'stroke', 'var(--indigo)');
+      setText('d2-pkt-txt', fmt('h100_8b_inc_p512_b8_proof_mib', '10.97') + ' MiB');
+      setAttr('d2-pkt-txt', 'class', 'mono indigo');
+
+      setAttr('d2-gate-card', 'stroke', 'var(--emerald)');
+      setText('d2-gate-title', 'PRE-ACTION GATE');
+      setAttr('d2-gate-title', 'class', 'emerald');
+      setAttr('d2-chk1-bg', 'fill', 'var(--emerald-soft)');
+      setAttr('d2-chk1-bg', 'stroke', 'var(--emerald-ring)');
+      setText('d2-chk1-val', 'cp_verify == YES');
+      setAttr('d2-chk1-val', 'class', 'mono emerald');
+
+      setAttr('d2-tool-arrow', 'stroke', '#059669');
+      setAttr('d2-tool-arrow', 'marker-end', 'url(#arr2-emerald)');
+      setAttr('d2-tool-rect', 'fill', 'var(--emerald-soft)');
+      setAttr('d2-tool-rect', 'stroke', 'var(--emerald)');
+      setText('d2-tool-icon', '✓');
+      setAttr('d2-tool-icon', 'class', 'emerald');
+      setText('d2-tool-status', 'TOOL ALLOWED');
+      setAttr('d2-tool-status', 'class', 'emerald');
+      setText('d2-tool-sub1', 'Execute API / DB');
+      setText('d2-tool-sub2', 'tool_call safely');
+      setAttr('d2-tool-pill', 'stroke', 'var(--emerald-ring)');
+      setText('d2-tool-pill-txt', 'Receipt Logged');
+      setAttr('d2-tool-pill-txt', 'class', 'mono emerald');
+    }
+  }
+
+  // Update Deck 3 SVG state (Scratch-Off & LSM)
+  function updateDeck2(step) {
+    setClass('d3-scratch-panel', step <= 1 ? ['visible-el'] : ['soft-dim'], step <= 1 ? ['soft-dim'] : ['visible-el']);
+    setClass('d3-lsm-panel', step >= 1 ? ['visible-el'] : ['soft-dim'], step >= 1 ? ['soft-dim'] : ['visible-el']);
+    setClass('d3-result-panel', step === 3 ? ['visible-el'] : ['soft-dim'], step === 3 ? ['soft-dim'] : ['visible-el']);
+
+    const showLive = step === 2;
+    ['d3-tier-bars-0', 'd3-tier-bars-1', 'd3-tier-bars-2'].forEach(id => {
+      setClass(id, showLive ? ['hidden-el'] : ['visible-el'], showLive ? ['visible-el'] : ['hidden-el']);
+    });
+    ['d3-live-l0', 'd3-live-l1', 'd3-live-l2'].forEach(id => {
+      setClass(id, showLive ? ['visible-el'] : ['hidden-el'], showLive ? ['hidden-el'] : ['visible-el']);
+    });
+
+    if (!showLive) {
+      setText('d3-turn-label', 'Budget Layout: r_ℓ = (2^ℓ + 2) q');
+    } else {
+      renderLsmTurn(lsmTurn);
+    }
+  }
+
+  function renderLsmTurn(t) {
+    const emptyStroke = 'var(--border-strong)';
+    const resetSlot = (rectId, txtId, subId, msg) => {
+      setAttr(rectId, 'fill', 'var(--surface)');
+      setAttr(rectId, 'stroke', emptyStroke);
+      setAttr(rectId, 'stroke-dasharray', '5 4');
+      setText(txtId, msg);
+      setAttr(txtId, 'class', 'muted');
+      if (subId) setText(subId, '');
+    };
+    const fillSlot = (rectId, txtId, subId, title, sub, theme) => {
+      const fill = theme === 'indigo' ? 'var(--indigo-soft)' : 'var(--emerald-soft)';
+      const stroke = theme === 'indigo' ? 'var(--indigo)' : 'var(--emerald)';
+      const cls = theme === 'indigo' ? 'mono indigo' : 'mono emerald';
+      setAttr(rectId, 'fill', fill);
+      setAttr(rectId, 'stroke', stroke);
+      setAttr(rectId, 'stroke-dasharray', 'none');
+      setText(txtId, title);
+      setAttr(txtId, 'class', cls);
+      if (subId) setText(subId, sub);
+    };
+
+    resetSlot('d3-l0-slotA', 'd3-l0-txtA', 'd3-l0-subA', 'Empty slot');
+    resetSlot('d3-l0-slotB', 'd3-l0-txtB', null, 'Empty slot');
+    resetSlot('d3-l1-slotA', 'd3-l1-txtA', 'd3-l1-subA', 'Empty slot');
+    resetSlot('d3-l1-slotB', 'd3-l1-txtB', null, 'Empty slot');
+    resetSlot('d3-l2-slotA', 'd3-l2-txtA', 'd3-l2-subA', 'Empty slot');
+
+    if (t === 1) {
+      setText('d3-turn-label', 'Turn 1 (binary 001): New block A in L0');
+      fillSlot('d3-l0-slotA', 'd3-l0-txtA', 'd3-l0-subA', 'Block A (T1)', 'fresh r₀ = 3q', 'emerald');
+    } else if (t === 2) {
+      setText('d3-turn-label', 'Turn 2 (binary 010): A+B merge → fresh L1!');
+      fillSlot('d3-l1-slotA', 'd3-l1-txtA', 'd3-l1-subA', 'Re-blinded [A+B] (T1–T2)', 'fresh r₁ = 4q · L0 cleared!', 'indigo');
+    } else if (t === 3) {
+      setText('d3-turn-label', 'Turn 3 (binary 011): L1 [A+B] + new L0 [C]');
+      fillSlot('d3-l0-slotA', 'd3-l0-txtA', 'd3-l0-subA', 'Block C (T3)', 'fresh r₀ = 3q', 'emerald');
+      fillSlot('d3-l1-slotA', 'd3-l1-txtA', 'd3-l1-subA', 'Active [A+B] (T1–T2)', '2q active left', 'indigo');
+    } else {
+      setText('d3-turn-label', 'Turn 4 (binary 100): Carry cascade → fresh L2!');
+      fillSlot('d3-l2-slotA', 'd3-l2-txtA', 'd3-l2-subA', 'Freshly Re-Blinded [A+B+C+D] (T1–T4)', 'fresh r₂ = 6q · L0 & L1 cleared · 1 active root!', 'emerald');
+    }
+  }
+
+  // Update Deck 4 SVG state
+  function updateDeck3(step) {
+    for (let i = 0; i < 4; i++) {
+      setClass(`d4-view-${i}`, i === step ? ['visible-el'] : ['hidden-el'], i === step ? ['hidden-el'] : ['visible-el']);
+    }
+  }
+
+  // Sync metric text nodes inside SVGs
+  function syncSvgMetrics() {
+    const map = {
+      vram_t512: `${fmt('h100_8b_t512_b1_vram_gb', '21.1')} GB`,
+      vram_t1024: `${fmt('h100_8b_t1024_b1_vram_gb_1dp', '29.8')} GB`,
+      vram_t2048: `${fmt('h100_8b_t2048_b1_vram_gb_1dp', '48.7')} GB (st.14)`,
+      vram_kv_b8: `KV-Prove: ${fmt('h100_8b_inc_p512_b8_vram_gb_1dp', '22.8')} GB flat`,
+      posthoc_b8: `${Number(M.h100_8b_t1024_b8_prove_s?.value ?? 4.08).toFixed(2)} s/req`,
+      posthoc_b8_2: `${Number(M.h100_8b_t1024_b8_prove_s?.value ?? 4.08).toFixed(2)} s/req`,
+      naive_b8: `${Number(M.h100_8b_naive_cum_b8_s?.value ?? 7.26).toFixed(2)} s/req`,
+      kv_cum_b8: `${Number(M.h100_8b_inc_cum_b8_s?.value ?? 6.25).toFixed(2)} s/req (${fmt('h100_8b_tax_b8', '1.53')}×)`,
+      tgate_8b_b8: `Total: ${fmt('tgate_8b_h100_b8_s', '14.2')} s`,
+      prove_8b_b8: `${fmt('h100_8b_inc_p512_b8_prove_s_2dp', '3.07')} s`,
+      verify_8b_b8: `${fmt('h100_8b_inc_p512_b8_verify_s', '11.11')} s CPU Verify (${fmt('tgate_8b_b8_verify_pct', '78')}%!)`,
+      tgate_1b: `${fmt('tgate_1b_rtx_s', '4.0')} s total (58% verify)`,
+      prove_8b_b1: `${fmt('h100_8b_inc_p512_b1_prove_s_2dp', '5.08')} s`,
+      verify_8b_b1: `${fmt('h100_8b_inc_p512_b1_verify_s', '11.05')} s`,
+      tgate_8b_b1: `${fmt('tgate_8b_h100_b1_s', '16.1')} s total (68% verify)`,
+      tgate_400b: `${fmt('tgate_400b_s', '26.4')} s (66%)`,
+      ver_400b_1t: `${fmt('client_verify_400b_upstream_1t_s', '35.25')} s (1.00× baseline)`,
+      ver_400b_16t: `${fmt('client_verify_400b_16t_s', '17.42')} s`,
+      ver_400b_bet2: `${Number(M.bet2_verify_400b_16t_opt_s?.value ?? 15.405).toFixed(2)} s`,
+      ver_400b_speedup: `${fmt('bet2_verify_400b_vs_upstream_speedup', '2.29')}× vs upstream`
+    };
+    document.querySelectorAll('[data-m]').forEach(el => {
+      const k = el.getAttribute('data-m');
+      if (map[k]) el.textContent = map[k];
+    });
+  }
+
+  // Main Render Function
+  function render() {
+    const decks = getDecks();
+    const deck = decks[currentDeck];
+    const stepObj = deck.steps[currentStep];
+
+    // Deck Tabs
+    document.querySelectorAll('.deck-tab').forEach((btn, i) => {
+      btn.classList.toggle('active', i === currentDeck);
+    });
+
+    // Active SVG
+    document.querySelectorAll('.deck-svg').forEach((svg, i) => {
+      svg.classList.toggle('active', i === currentDeck);
+    });
+
+    // Header text
+    setText('stage-deck-badge', deck.badge);
+    setText('stage-step-counter', `Step ${currentStep + 1} / ${deck.steps.length}`);
+    setText('stage-title', stepObj.title);
+    setText('stage-subtitle', stepObj.subtitle);
+
+    // Inline interactive stage buttons (contextual per deck/step)
+    const inlineHost = document.getElementById('stage-inline-actions');
+    inlineHost.innerHTML = '';
+    if (currentDeck === 1 && currentStep === 1) {
+      const btn = document.createElement('button');
+      btn.className = 'stage-interactive-btn' + (tamperOn ? ' danger-active' : '');
+      btn.textContent = tamperOn ? '✕ 1-Bit Tamper ACTIVE (Reset)' : '⚡ Simulate 1-Bit Tamper';
+      btn.addEventListener('click', () => {
+        tamperOn = !tamperOn;
+        render();
+      });
+      inlineHost.appendChild(btn);
+    } else if (currentDeck === 2 && currentStep === 2) {
+      const btn = document.createElement('button');
+      btn.className = 'stage-interactive-btn indigo-active';
+      btn.textContent = `↻ Step Turn (${lsmTurn}/4 → ${(lsmTurn % 4) + 1})`;
+      btn.addEventListener('click', () => {
+        lsmTurn = (lsmTurn % 4) + 1;
+        render();
+      });
+      inlineHost.appendChild(btn);
+    }
+
+    // KPIs
+    const kpiHost = document.getElementById('stage-kpis');
+    kpiHost.innerHTML = '';
+    stepObj.kpis.forEach(k => {
+      const chip = document.createElement('div');
+      chip.className = `kpi-chip ${k.cls || ''}`;
+      chip.innerHTML = `<span class="k-label">${k.label}:</span><span class="k-val">${k.val}</span>`;
+      kpiHost.appendChild(chip);
+    });
+
+    // Step Progress Pills
+    const pillHost = document.getElementById('step-pills');
+    pillHost.innerHTML = '';
+    deck.steps.forEach((s, idx) => {
+      const p = document.createElement('button');
+      p.className = 'step-pill' + (idx === currentStep ? ' active' : idx < currentStep ? ' done' : '');
+      p.innerHTML = `<span class="pill-num">${idx + 1}</span><span class="pill-text">${s.pill}</span><span class="pill-progress" id="pill-prog-${idx}"></span>`;
+      p.addEventListener('click', () => {
+        currentStep = idx;
+        if (playTimer) resetPlayTick();
+        render();
+      });
+      pillHost.appendChild(p);
+    });
+
+    // Prev/Next disabled states
+    const isFirst = currentDeck === 0 && currentStep === 0;
+    const isLast = currentDeck === decks.length - 1 && currentStep === deck.steps.length - 1;
+    document.getElementById('btn-prev').disabled = isFirst;
+    document.getElementById('fs-prev-btn').disabled = isFirst;
+    document.getElementById('btn-next').disabled = isLast;
+    document.getElementById('fs-next-btn').disabled = isLast;
+
+    // Deck-specific SVG transitions
+    if (currentDeck === 0) updateDeck0(currentStep);
+    if (currentDeck === 1) updateDeck1(currentStep);
+    if (currentDeck === 2) updateDeck2(currentStep);
+    if (currentDeck === 3) updateDeck3(currentStep);
+  }
+
+  function stepNext() {
+    const decks = getDecks();
+    if (currentStep < decks[currentDeck].steps.length - 1) {
+      currentStep++;
+    } else if (currentDeck < decks.length - 1) {
+      currentDeck++;
+      currentStep = 0;
+    } else {
+      stopPlay();
+      return;
+    }
+    render();
+  }
+
+  function stepPrev() {
+    const decks = getDecks();
+    if (currentStep > 0) {
+      currentStep--;
+    } else if (currentDeck > 0) {
+      currentDeck--;
+      currentStep = decks[currentDeck].steps.length - 1;
+    }
+    render();
+  }
+
+  // Play / Pause Auto-Advance (for video capture)
+  function resetPlayTick() {
+    playStartTs = Date.now();
+  }
+
+  function startPlay() {
+    if (playTimer) return;
+    const btn = document.getElementById('btn-play');
+    btn.classList.add('playing');
+    btn.textContent = '⏸ Pause';
+    playStartTs = Date.now();
+    playTimer = setInterval(() => {
+      const decks = getDecks();
+      if (currentDeck === decks.length - 1 && currentStep === decks[currentDeck].steps.length - 1) {
+        currentDeck = 0;
+        currentStep = 0;
+      } else {
+        stepNext();
+      }
+      playStartTs = Date.now();
+      render();
+    }, PLAY_INTERVAL_MS);
+
+    playTickTimer = setInterval(() => {
+      const pct = Math.min(100, ((Date.now() - playStartTs) / PLAY_INTERVAL_MS) * 100);
+      const bar = document.getElementById(`pill-prog-${currentStep}`);
+      if (bar) bar.style.width = `${pct}%`;
+    }, 80);
+  }
+
+  function stopPlay() {
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    if (playTickTimer) { clearInterval(playTickTimer); playTickTimer = null; }
+    const btn = document.getElementById('btn-play');
+    btn.classList.remove('playing');
+    btn.textContent = '▶ Play';
+    document.querySelectorAll('.pill-progress').forEach(el => { el.style.width = '0%'; });
+  }
+
+  function togglePlay() {
+    if (playTimer) stopPlay(); else startPlay();
+  }
+
+  // Theme Toggle
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    document.getElementById('btn-theme').textContent = next === 'dark' ? '☀ Light' : '☾ Dark';
+  }
+
+  // Fullscreen Toggle
+  function toggleFullscreen() {
+    const stage = document.getElementById('stage-wrap');
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (stage.classList.contains('pseudo-fs')) {
+      stage.classList.remove('pseudo-fs');
+    } else if (stage.requestFullscreen) {
+      stage.requestFullscreen().catch(() => stage.classList.add('pseudo-fs'));
+    } else {
+      stage.classList.add('pseudo-fs');
+    }
+  }
+
+  // Bind UI Events
+  document.querySelectorAll('.deck-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentDeck = Number(btn.dataset.deck);
+      currentStep = 0;
+      if (playTimer) resetPlayTick();
+      render();
+    });
+  });
+
+  document.getElementById('btn-prev').addEventListener('click', () => { stopPlay(); stepPrev(); });
+  document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); stepNext(); });
+  document.getElementById('fs-prev-btn').addEventListener('click', () => { stopPlay(); stepPrev(); });
+  document.getElementById('fs-next-btn').addEventListener('click', () => { stopPlay(); stepNext(); });
+  document.getElementById('fs-exit-btn').addEventListener('click', toggleFullscreen);
+  document.getElementById('btn-play').addEventListener('click', togglePlay);
+  document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+  document.getElementById('btn-fs').addEventListener('click', toggleFullscreen);
+
+  document.addEventListener('keydown', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); stopPlay(); stepNext(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stopPlay(); stepPrev(); }
+    else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
+    else if (e.key === 'Escape') {
+      document.getElementById('stage-wrap').classList.remove('pseudo-fs');
+    } else if (['1', '2', '3', '4'].includes(e.key)) {
+      currentDeck = Number(e.key) - 1;
+      currentStep = 0;
+      if (playTimer) resetPlayTick();
+      render();
+    }
+  });
+
+  // Load ../generated_metrics.json dynamically with clean fallback
+  async function loadMetrics() {
+    const statusEl = document.getElementById('sync-status');
+    try {
+      const resp = await fetch('../generated_metrics.json', { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (data && data.metrics) {
+        M = { ...FALLBACK_METRICS, ...data.metrics };
+        statusEl.innerHTML = `<span class="sync-dot"></span>Synced · ${data.metric_count || Object.keys(data.metrics).length} paper metrics`;
+      }
+    } catch (_) {
+      statusEl.innerHTML = '<span class="sync-dot"></span>Embedded metrics snapshot';
+    }
+    syncSvgMetrics();
+    render();
+  }
+
+  syncSvgMetrics();
+  render();
+  loadMetrics();
+})();
+</script>
+</body>
+</html>
