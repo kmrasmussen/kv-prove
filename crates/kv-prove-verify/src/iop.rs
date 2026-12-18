@@ -166,6 +166,207 @@ impl RsCode {
     }
 }
 
+/// Build the fast Goldilocks coset-RS transform table for length `2^log_n` and `layers` layers.
+/// Matches `blocks/code/cosets.h::gl64_table` bit-for-bit.
+pub fn gl64_table(log_n: u32, layers: u32) -> Vec<Fp> {
+    let n = 1usize << log_n;
+    let s = gl64_subgroup_log(log_n);
+    let mut tw = vec![Fp::ZERO; n];
+    if layers == 0 {
+        return tw;
+    }
+    let half = n / 2;
+    tw[half] = Fp::new(GL64_GENERATOR);
+    for b in 0..(log_n - 1) {
+        let i = b + 1;
+        let step = if i < s {
+            Fp::new(GL64_ROOT_32).pow(1u64 << (31 - i))
+        } else {
+            Fp::new(GL64_GENERATOR).pow(1u64 << (i - s))
+        };
+        let span = 1usize << b;
+        for m in 0..span {
+            tw[half + m + span] = tw[half + m] * step;
+        }
+    }
+    for l in 1..layers {
+        let at = n >> (l + 1);
+        for h in 0..at {
+            let v = tw[2 * at + 2 * h];
+            tw[at + h] = v * v;
+        }
+    }
+    tw
+}
+
+/// Fast coset Reed-Solomon encoder and codeword decoder over `Fp` and `Ext3`.
+/// Matches `blocks/code/code.h::Encoder` bit-for-bit.
+#[derive(Clone, Debug)]
+pub struct RsEncoder {
+    code: RsCode,
+    tw: Vec<Fp>,
+}
+
+impl RsEncoder {
+    /// Construct an `RsEncoder` for a valid [`RsCode`]. Returns `None` if `!code.is_valid()`.
+    pub fn new(code: RsCode) -> Option<Self> {
+        if !code.is_valid() {
+            return None;
+        }
+        let tw = gl64_table(code.log_n, gl64_subgroup_log(code.log_n));
+        Some(Self { code, tw })
+    }
+
+    #[inline(always)]
+    pub const fn code(&self) -> RsCode {
+        self.code
+    }
+
+    /// Encode `(message[0..ell], tail[0..r])` into a codeword of length `2^log_n` over `Fp`.
+    pub fn encode_fp(&self, message: &[Fp], tail: &[Fp]) -> Vec<Fp> {
+        debug_assert_eq!(message.len(), self.code.ell);
+        debug_assert_eq!(tail.len(), self.code.r);
+        let n = self.code.n() as usize;
+        let mut word = vec![Fp::ZERO; n];
+        word[..self.code.r].copy_from_slice(tail);
+        word[self.code.r..self.code.r + self.code.ell].copy_from_slice(message);
+        self.evaluate_fp(&mut word);
+        word
+    }
+
+    /// In-place butterfly evaluation of `word[0..n)` over `Fp`.
+    pub fn evaluate_fp(&self, word: &mut [Fp]) {
+        let n = self.code.n() as usize;
+        let ld = self.code.log_dim();
+        let mut at = 1usize << ld;
+        while at < n {
+            for j in 0..at {
+                word[at + j] = word[j];
+            }
+            at <<= 1;
+        }
+        for l in (0..ld).rev() {
+            let st = 1usize << l;
+            let t_off = n >> (l + 1);
+            for h in 0..t_off {
+                let th = self.tw[t_off + h];
+                let base = 2 * st * h;
+                for j in 0..st {
+                    let u = word[base + j];
+                    let v = word[base + st + j] * th;
+                    word[base + j] = u + v;
+                    word[base + st + j] = u - v;
+                }
+            }
+        }
+    }
+
+    /// Encode `(message[0..ell], tail[0..r])` into a codeword of length `2^log_n` over `Ext3`.
+    pub fn encode_ext3(&self, message: &[Ext3], tail: &[Ext3]) -> Vec<Ext3> {
+        debug_assert_eq!(message.len(), self.code.ell);
+        debug_assert_eq!(tail.len(), self.code.r);
+        let n = self.code.n() as usize;
+        let mut word = vec![Ext3::ZERO; n];
+        word[..self.code.r].copy_from_slice(tail);
+        word[self.code.r..self.code.r + self.code.ell].copy_from_slice(message);
+        self.evaluate_ext3(&mut word);
+        word
+    }
+
+    /// In-place butterfly evaluation of `word[0..n)` over `Ext3`.
+    pub fn evaluate_ext3(&self, word: &mut [Ext3]) {
+        let n = self.code.n() as usize;
+        let ld = self.code.log_dim();
+        let mut at = 1usize << ld;
+        while at < n {
+            for j in 0..at {
+                word[at + j] = word[j];
+            }
+            at <<= 1;
+        }
+        for l in (0..ld).rev() {
+            let st = 1usize << l;
+            let t_off = n >> (l + 1);
+            for h in 0..t_off {
+                let th = self.tw[t_off + h];
+                let base = 2 * st * h;
+                for j in 0..st {
+                    let u = word[base + j];
+                    let v = word[base + st + j].mul_fp(th);
+                    word[base + j] = u + v;
+                    word[base + st + j] = u - v;
+                }
+            }
+        }
+    }
+
+    /// Decode `word[0..n)` over `Fp`, returning `Some((message, tail))` iff `word` is an exact RS codeword.
+    pub fn decode_fp(&self, word: &[Fp]) -> Option<(Vec<Fp>, Vec<Fp>)> {
+        let n = self.code.n() as usize;
+        if word.len() != n {
+            return None;
+        }
+        let top = gl64_subgroup_log(self.code.log_n);
+        let block = 1usize << top;
+        let mut a = word[..block].to_vec();
+        let half = (Fp::ONE + Fp::ONE).inv();
+        for l in 0..top {
+            let st = 1usize << l;
+            let t_off = n >> (l + 1);
+            for h in 0..(block >> (l + 1)) {
+                let back = half * self.tw[t_off + h].inv();
+                let base = 2 * st * h;
+                for j in 0..st {
+                    let u = a[base + j];
+                    let v = a[base + st + j];
+                    a[base + j] = (u + v) * half;
+                    a[base + st + j] = (u - v) * back;
+                }
+            }
+        }
+        let message = a[self.code.r..self.code.r + self.code.ell].to_vec();
+        let tail = a[..self.code.r].to_vec();
+        let again = self.encode_fp(&message, &tail);
+        if again != word {
+            return None;
+        }
+        Some((message, tail))
+    }
+
+    /// Decode `word[0..n)` over `Ext3`, returning `Some((message, tail))` iff `word` is an exact RS codeword.
+    pub fn decode_ext3(&self, word: &[Ext3]) -> Option<(Vec<Ext3>, Vec<Ext3>)> {
+        let n = self.code.n() as usize;
+        if word.len() != n {
+            return None;
+        }
+        let top = gl64_subgroup_log(self.code.log_n);
+        let block = 1usize << top;
+        let mut a = word[..block].to_vec();
+        let half = (Fp::ONE + Fp::ONE).inv();
+        for l in 0..top {
+            let st = 1usize << l;
+            let t_off = n >> (l + 1);
+            for h in 0..(block >> (l + 1)) {
+                let back = half * self.tw[t_off + h].inv();
+                let base = 2 * st * h;
+                for j in 0..st {
+                    let u = a[base + j];
+                    let v = a[base + st + j];
+                    a[base + j] = (u + v).mul_fp(half);
+                    a[base + st + j] = (u - v).mul_fp(back);
+                }
+            }
+        }
+        let message = a[self.code.r..self.code.r + self.code.ell].to_vec();
+        let tail = a[..self.code.r].to_vec();
+        let again = self.encode_ext3(&message, &tail);
+        if again != word {
+            return None;
+        }
+        Some((message, tail))
+    }
+}
+
 /// 4-way unrolled Horner evaluation of `sum_{j < len} coeffs[j] * z^j` over `Fp`.
 #[inline]
 pub fn eval_poly_horner4_fp(coeffs: &[Fp], z: Fp) -> Fp {
