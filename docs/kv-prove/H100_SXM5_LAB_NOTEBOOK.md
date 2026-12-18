@@ -1,8 +1,8 @@
 # H100 80 GB SXM5 (`sm_90a`) Engineering Lab Notebook
 
-> **Scope:** Internal research & engineering knowledge base compiling everything empirically learned from running FlashProve (`cp_commit` / `cp_prove` / `cp_verify`) and KV-Prove on real 1× NVIDIA H100 80 GB HBM3 SXM5 (`sm_90a`) silicon (**Runs #37–#38**).  
+> **Scope:** Internal research & engineering knowledge base compiling everything empirically learned from running FlashProve (`cp_commit` / `cp_prove` / `cp_verify`) and KV-Prove on real 1× NVIDIA H100 80 GB HBM3 SXM5 (`sm_90a`) silicon (**Runs #37–#39**).  
 > **Companion Notebook:** [`RTX4090_LAB_NOTEBOOK.md`](./RTX4090_LAB_NOTEBOOK.md) (Runs #21–#36 on `sm_89`).  
-> **Primary Run Reports:** [`Run #37 (Llama-8B Baseline & Lean Validation)`](./gpu_runs/2026-12-18_h100_sxm5_headline_run37.md) | [`Run #38 (Llama-8B Incremental, Tamper, T=2048 & Llama-1B Cross-GPU)`](./gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md)
+> **Primary Run Reports:** [`Run #37 (Llama-8B Baseline & Lean Validation)`](./gpu_runs/2026-12-18_h100_sxm5_headline_run37.md) | [`Run #38 (Llama-8B Incremental, Tamper, T=2048 & Llama-1B Cross-GPU)`](./gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md) | [`Run #39 Raw Data (Bet 1 HBM3 Cache + Async D2H)`](./gpu_runs/h100_run39/run39_results.json)
 
 **Last updated:** 2026-12-18  
 **Branch:** `origin/kv-prove-docs`  
@@ -104,3 +104,41 @@
 2. **[P1 — Policy tuning] Size `lmaf=17, NAf=6` for multi-turn `Llama-8B` commitments (`T_kv >= 2048`):** Prevents `KCAP = 8191` folded-column rejection at `T_kv = 1536`, unlocking `4+` turns (`T_kv = 2048..4096`) under a single `Llama-8B` commitment.
 3. **[P2 — Overlap] Enable `-overlap` / `-overlap-two` on H100 80 GB:** With only `22.8 GB` used at `Llama-8B c=512 B=8` (57+ GB free HBM3!), overlapping the `2.4 s` shared opening with the next batch's passes will hide nearly 100% of shared-chain latency (`3.07 s/req → ~2.71 s/req`).
 4. **[P3 — Verifier MT] Parallelize client-side `cp_verify`:** Currently `10.1–11.1 s` (`-j 16`) on `Llama-8B` (`3.5–3.7 s` on `Llama-1B`); profiling & parallelizing Merkle/WHIR verification stages targets `< 2 s` on `Llama-8B` and `< 0.5 s` on `Llama-1B`.
+
+---
+
+## 6. Run #39: `Bet 1` (`-hbm-cache` + Async D2H Framing) Empirical Verdict
+
+> **Silicon:** 1× NVIDIA H100 80 GB HBM3 SXM5 (`sm_90a`, 132 SMs, 1980 MHz, 85.0 GB).  
+> **Artifacts:** [`run39_results.json`](./gpu_runs/h100_run39/run39_results.json) | [`fix_cuda_rounds.patch`](./gpu_runs/h100_run39/fix_cuda_rounds.patch) | [`run39.py`](./gpu_runs/h100_run39/run39.py) | [`build_cp_prove.log`](./gpu_runs/h100_run39/build_cp_prove.log)
+
+### 6.1 Correctness, Parity & Steady-State Timings (`Llama-8B`, Warm `-spool`)
+
+- **Verification:** **36/36 proofs `cp_verify YES`** across all 8 configs (`T=512 B=1/8` and `Inc c=512, P=512 B=1/8`, baseline vs. `-hbm-cache`).
+- **Cryptographic Parity:** **100% SHA-256 bit-for-bit proof parity** between baseline and `-hbm-cache` on every single request (`11,213,532–11,538,420 B` proofs).
+- **HBM3 Pinning:** `-hbm-cache` pinned **`13.351 GB`** of weights in HBM3 (`72.03–72.12 GB` free before pin; peak VRAM `32.50–33.84 GB` vs. `18.79–20.49 GB` baseline).
+- **CUDA `sm_90a` Build Fix:** Required [`fix_cuda_rounds.patch`](./gpu_runs/h100_run39/fix_cuda_rounds.patch) (`#ifndef __CUDA_ARCH__` guard around host `verify_threads()` parallel trits draw in `blocks/chain/rounds.h`) so `cp_prove` compiles cleanly on `sm_90a`.
+
+| Config (`Llama-8B`, warm `-spool`) | Baseline Steady | Bet 1 (`-hbm-cache`) Steady | Delta (vs. Run #39 Base) | `waves` (Base → Bet 1) | `fold` (Base → Bet 1) | Peak VRAM (Base → Bet 1) | Verify & Parity |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`T=512, B=8`** | `2.993 s/req` | **`2.918 s/req`** | **`-2.5%`** *(`-8.2%` vs. Run #37 `3.180 s/req`)* | `2.665 → 2.597 s/req` | `2.618 → 2.566 s` | `20.10 → 33.52 GB` | **16/16 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_t512_b8_bet1.log)) |
+| **`Inc c=512, P=512, B=8`** | `3.505 s/req` | **`3.448 s/req`** | **`-1.6%`** | `3.171 → 3.114 s/req` | `2.675 → 2.672 s` | `20.49 → 33.84 GB` | **16/16 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_inc_b8_bet1.log)) |
+| **`Inc c=512, P=512, B=1`** | `5.538 s` | **`5.424 s`** | **`-2.1%`** | `3.241 → 3.169 s` | `2.295 → 2.253 s` | `19.15 → 32.50 GB` | **2/2 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_inc_b1_bet1.log)) |
+| `T=512, B=1` *(warmup B1)* | `5.321 s` *(B2: `5.290 s`)* | `5.273 s` *(B2: `6.265 s`¹)* | `-0.9%` *(B1)* | `2.977 → 2.839 s` *(`-4.6%`)* | `2.312 → 3.423 s`¹ | `18.79 → 32.70 GB` | **2/2 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_t512_b1_bet1.log)) |
+
+*¹ `t512_b1_bet1` Batch 2 experienced a one-off `fold_next = 1.430 s` host jitter spike while `waves` dropped `2.977 → 2.839 s` (`-4.6%`).*
+
+### 6.2 Critical Cost-Model Discovery: Why Bet 1 Saved `2–8%` Instead of `50%`
+
+Fine-grained Run #39 stage telemetry falsified both pre-run bottleneck hypotheses and exposed the **actual** dominant stalls on H100:
+
+| Stage / Counter | Pre-Run Hypothesis | Run #39 Measured Reality (`bet1` steady) | True Root Cause |
+|---|---|---|---|
+| `loader_read` | `~1.12 s` PCIe weight re-reads | **`41–44 ms`** | Weights were already warm in Linux host RAM / page cache (`41–44 ms` total across all layers). |
+| `loader_rebuild` | Eliminated by `-hbm-cache` | **`1.203–1.362 s`** (`+ fold_walk 1.06 s + fold_finish 0.72–0.81 s`) | Per-turn weight-table metadata & repacking on GPU/CPU runs on every turn regardless of HBM3 slab pinning. |
+| `frame` (`host - gpu` gap) | `~717 ms` synchronous `cudaMemcpy` D2H stalls | **`+764–820 ms`** (`frame_host 1.649–1.875 s` vs. `frame_gpu 0.885–1.068 s`) | **CPU-side transcript assembly** on the host, NOT synchronous `cudaMemcpy` D2H! |
+
+### 6.3 Reprioritized Next H100 Prover Targets (Post-Run #39)
+
+1. **[True Target #1 — `1.20–1.36 s/batch`] Eliminate per-turn `loader_rebuild`:** Persist unpacked/rebuilt weight-table metadata and GPU pointers across turns (zero-copy direct HBM3 residency), rather than only caching raw weight slabs behind a per-turn rebuild.
+2. **[True Target #2 — `760–820 ms/req`] Parallelize / offload `frame_host` CPU transcript assembly:** Profile and multithread (or move to GPU) the host-side framing loop responsible for the `+764–820 ms` gap between `frame_gpu` (`0.89–1.08 s`) and `frame_host` (`1.65–1.91 s`).

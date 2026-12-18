@@ -1,0 +1,331 @@
+cp_commit: a run with a test option: what it makes is for tests alone; the seed is read from a file, so nothing is hidden
+cp_commit: THIS PROGRAM WAS BUILT FOR TESTS ALONE (every build is, except prover/build.sh run without an argument): what it makes is for tests alone
+# GPU 0000:61:00.0 is on NUMA node 0; this thread is pinned to 112 of its CPUs
+cp_commit: W has 2^14 columns, 1222656 rows, 258 units; M = 1 leaves
+hf: lk=14 m0=1222656 ly=21 R=1024 lcl=4 l=19562496 i0=134217728 nm=8388607 KD=142606335 ld=25 lc=28 ln=30 hb=128 fhb=128 | leafd=6
+hf: work bits: pow=20 pows=28 powc=32
+cp_commit: the limit: a stored table's random entries bear 8388607 shown columns in all. Of a leaf its own link shows 68 and every batch 71: each leaf serves at most 118148 batches in all. Of the anchor the key's one-time test shows 68 and every leaf's link 68: M = 1 leaves take 136. Every opening that is begun is counted, in columns, in its table's count.bin, in one folder only, and cp_commit and cp_prove begin no opening that the count does not bear. Never serve a leaf from two folders, and make a new commitment in time
+group: link: code 2^23, message 4194304 + 219 random, 2^6 rows; mask code 2^17, 8192 + 219; distance 0.290134, m = 258, list 54, 219 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group: last test: code 2^23, message 4194304 + 219 random, 2^1 rows; mask code 2^17, 8192 + 219; distance 0.290134, m = 258, list 54, 219 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^4 rows of 262144 + 55 in 2^22; 2^3 mask rows of 4096 + 55 in 2^17; list 238, 55 positions
+group:   stage 3: 2^3 rows of 32768 + 55 in 2^19; 2^3 mask rows of 2048 + 55 in 2^16; list 362, 55 positions
+group:   stage 4: 2^3 rows of 4096 + 55 in 2^16; 2^3 mask rows of 1024 + 55 in 2^15; list 546, 55 positions
+group:   stage 5: 2^4 rows of 256 + 46 in 2^13; 2^4 mask rows of 256 + 46 in 2^13; list 798, 46 positions
+group:   stage 6: 2^0 rows of 256 + 44 in 2^15; 2^0 mask rows of 1024 + 44 in 2^15; list 785, 44 positions
+group: in a batch:
+group: folded table: code 2^24, message 4194304 + 101 random, 2^6 rows; mask code 2^13, 64 + 152; distance 0.497247, m = 182, list 91, 101 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^5 rows of 131072 + 54 in 2^21; 2^2 mask rows of 256 + 54 in 2^12; list 222, 54 positions
+group:   stage 3: 2^4 rows of 8192 + 54 in 2^17; 2^2 mask rows of 256 + 54 in 2^12; list 388, 54 positions
+group:   stage 4: 2^4 rows of 512 + 54 in 2^13; 2^2 mask rows of 256 + 54 in 2^12; list 674, 54 positions
+group:   stage 5: 2^0 rows of 512 + 51 in 2^14; 2^0 mask rows of 1024 + 51 in 2^14; list 711, 51 positions
+group: Omega: code 2^22, message 262144 + 3571 random, 2^3 rows; mask code 2^13, 64 + 152; distance 0.746720, m = 159, list 237, 51 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^4 rows of 16384 + 51 in 2^18; 2^3 mask rows of 512 + 51 in 2^14; list 415, 51 positions
+group:   stage 3: 2^4 rows of 1024 + 51 in 2^14; 2^3 mask rows of 256 + 51 in 2^13; list 711, 51 positions
+group:   stage 4: 2^0 rows of 1024 + 41 in 2^15; 2^0 mask rows of 1024 + 41 in 2^15; list 681, 41 positions
+group: own test: code 2^22, message 262144 + 3571 random, 2^4 rows; mask code 2^13, 256 + 55; distance 0.746720, m = 159, list 237, 55 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^4 rows of 16384 + 55 in 2^18; 2^3 mask rows of 1024 + 55 in 2^15; list 415, 55 positions
+group:   stage 3: 2^3 rows of 2048 + 55 in 2^15; 2^3 mask rows of 512 + 55 in 2^14; list 624, 55 positions
+group:   stage 4: 2^3 rows of 256 + 46 in 2^13; 2^3 mask rows of 256 + 46 in 2^13; list 798, 46 positions
+group:   stage 5: 2^0 rows of 256 + 44 in 2^15; 2^0 mask rows of 1024 + 44 in 2^15; list 785, 44 positions
+group: in the committer's files:
+group: folded table: code 2^24, message 4194304 + 97 random, 2^6 rows; mask code 2^13, 64 + 146; distance 0.497247, m = 182, list 91, 97 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^5 rows of 131072 + 52 in 2^21; 2^2 mask rows of 256 + 52 in 2^12; list 222, 52 positions
+group:   stage 3: 2^4 rows of 8192 + 52 in 2^17; 2^2 mask rows of 256 + 52 in 2^12; list 388, 52 positions
+group:   stage 4: 2^4 rows of 512 + 52 in 2^13; 2^2 mask rows of 256 + 52 in 2^12; list 676, 52 positions
+group:   stage 5: 2^0 rows of 512 + 49 in 2^14; 2^0 mask rows of 1024 + 49 in 2^14; list 712, 49 positions
+group: Omega: code 2^22, message 262144 + 98 random, 2^3 rows; mask code 2^13, 64 + 146; distance 0.748371, m = 158, list 238, 49 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^4 rows of 16384 + 49 in 2^18; 2^3 mask rows of 128 + 49 in 2^14; list 415, 49 positions
+group:   stage 3: 2^4 rows of 1024 + 49 in 2^14; 2^3 mask rows of 64 + 49 in 2^13; list 712, 49 positions
+group:   stage 4: 2^0 rows of 1024 + 39 in 2^15; 2^0 mask rows of 512 + 39 in 2^15; list 787, 39 positions
+group: own test: code 2^22, message 262144 + 98 random, 2^4 rows; mask code 2^13, 256 + 49; distance 0.748371, m = 158, list 238, 49 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^4 rows of 16384 + 49 in 2^18; 2^3 mask rows of 128 + 49 in 2^15; list 415, 49 positions
+group:   stage 3: 2^3 rows of 2048 + 49 in 2^15; 2^3 mask rows of 64 + 49 in 2^14; list 625, 49 positions
+group:   stage 4: 2^3 rows of 256 + 41 in 2^13; 2^3 mask rows of 64 + 41 in 2^13; list 1002, 41 positions
+group:   stage 5: 2^0 rows of 256 + 29 in 2^15; 2^0 mask rows of 256 + 29 in 2^15; list 981, 29 positions
+group: ranges' multiplicities: code 2^22, message 262144 + 49 random, 2^2 rows; mask code 2^17, 4096 + 49; distance 0.748395, m = 158, list 238, 49 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^4 rows of 16384 + 39 in 2^19; 2^3 mask rows of 2048 + 39 in 2^17; list 455, 39 positions
+group:   stage 3: 2^3 rows of 2048 + 33 in 2^17; 2^3 mask rows of 1024 + 33 in 2^17; list 730, 33 positions
+group:   stage 4: 2^0 rows of 2048 + 25 in 2^20; 2^0 mask rows of 4096 + 25 in 2^20; list 684, 25 positions
+group: folded tables of a link: code 2^24, message 4194304 + 97 random, 2^7 rows; mask code 2^13, 64 + 97; distance 0.497247, m = 182, list 91, 97 positions; rule: Johnson radius with slack; its closeness terms rest on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+group:   stage 2: 2^5 rows of 131072 + 49 in 2^21; 2^2 mask rows of 128 + 49 in 2^12; list 274, 49 positions
+group:   stage 3: 2^4 rows of 8192 + 49 in 2^17; 2^2 mask rows of 128 + 49 in 2^12; list 476, 49 positions
+group:   stage 4: 2^4 rows of 512 + 50 in 2^13; 2^2 mask rows of 128 + 50 in 2^12; list 805, 50 positions
+group:   stage 5: 2^0 rows of 512 + 40 in 2^14; 2^0 mask rows of 512 + 40 in 2^14; list 776, 40 positions
+table: 68 columns in the one-time test
+table: 68 columns of the first table and 68 of the further one in a link
+table: 71 columns a batch; a stored copy bears 118148 batches
+smallness test: 128 combinations
+accounting: key, entry and proof: soundness round by round
+accounting: target: 128 bits in every round, proof of work counted; every list of positions is derived from the target less the work before its draw
+accounting: work, bits before a verifier's message, by the kind of its error (a request's own rounds / a batch's shared / the committer's): positions 20 / 28 / 32;
+accounting: THE LARGEST ROUND ERROR: 2^-128.00, in the round "RNG (G0, smallness test)". Each round's error is compared with the target by itself: the rounds' errors are not added to one another. There are 37032 rounds, 33978 of them with a verifier's message.
+accounting: rounds that hold with less than 0.01 bit to spare, work counted: 56: 17 of the smallness test, 39 with a closeness term (39 of these on the theorem on codes, ePrint 2025/2055, Theorem 4.6, taken as given), 0 others
+accounting: the rounds with the largest errors (# stands for a number):
+accounting:   2^-128.00, 8 round(s): RNG (G#, smallness test)
+accounting:   2^-128.00, 8 round(s): RNG (attention #, smallness test)
+accounting:   2^-128.00, 1 round(s): RNG (head, smallness test)
+accounting:   2^-128.00, 1 round(s): BASE lambda (Omega, last stage)
+accounting:   2^-128.00, 4 round(s): FOLD round (the two folded rows, stage #)
+accounting:   2^-128.00, 10 round(s): FOLD round (a request's own test, stage #)
+accounting: THE ROUNDS: HOLD WITH WORK: 96.23 + 32: all rounds hold at the target, 63 of them only because their proof of work is counted; the pair is one round's: of all rounds the one with the largest error when work is left out, 2^-96.23, and its bits of work
+work: 96.23 + 32 (key, entry and proof: CS (folded row, stage #))
+accounting: hash calls: t, the prover's, is a free variable; q_V, the verifier's own, is counted in a checking run (a planning call reads no file)
+accounting:   planned for chains and openings: 431639 (not planned: hashing of public files and tables; words that a draw skips); it stands for q_V in the lines below
+accounting: compiled bound: (t + q_V + 1) 2^-128.00 + 17/2 (t + q_V)^2 / 2^256; the second term is the digests' (256 bits); in the first, proof of work is counted (without it: 2^-96.23)
+accounting:   at t = 2^64: 2^-63.99 + 2^-124.91 (proof of work counted)
+accounting:   at t = 2^96: 2^-32.00 + 2^-60.91 (proof of work counted)
+accounting:   at t = 2^120: 2^-8.00 + 2^-12.91 (proof of work counted)
+accounting: as one number, by the compiled bound: 126.21 bits, proof of work counted (without it: 96.23 bits): the largest L such that a prover with at most 2^L hash calls, the verifier's counted in, succeeds with probability at most (its calls) / 2^L
+accounting: what stands behind it:
+accounting:   of the rounds with a closeness term 0 rest on a lemma of the paper that this protocol builds on (see THIRD_PARTY.md), proved there (within a third of a code's distance; the same bound is also in other papers: blocks/numbers/codes.h names them)
+accounting:   230 of them rest on the theorem on codes, Theorem 4.6 of ePrint 2025/2055, which we take as given and of which we have verified no proof ourselves (blocks/numbers/codes.h says what the posting of November 6, 2025 prints behind it): TAKEN AS GIVEN
+accounting:   beyond a third a fold's round has no factor for the number of interleaved rows (a bound argued on paper for this protocol, for linear codes over E and two tables combined by one challenge; see docs/limits.md)
+accounting:   a fold of 2^v rows at one point counts v closeness terms (a bound argued on paper for this protocol; see docs/limits.md)
+accounting:   the bounds for this protocol's own steps are argued on paper, in a technical report that is not public and not refereed: see docs/limits.md#what-the-theorem-assumes
+accounting:   the smallness test's round counts one column: the first that no small integer column explains, which is fixed before the draw (argued on paper for this protocol; see docs/limits.md); a union bound over all columns stands among the stricter readings
+accounting:   the blocks' round errors and the compiled bound are cited from published work, some of it not peer-reviewed, or argued on paper in a technical report that is not public and not refereed; they are not proved for these programs (the Lean library proves its own verifier's bound, not this one)
+accounting:   233 round(s) have an error that is computed from a number which the parameter file or this program's own code supplies and which no check ties to the run at that round (blocks/numbers/plan.h, ON_THE_CALLERS_WORD, says which numbers; some are held at a later place; see docs/limits.md#how-the-programs-count). Not counted: the rule and the integer m under which a group's distance stands: they are the analysis's choice and no number of a run; that all rounds of one chain on the same two codes were priced under one choice is not asked by this account: the committer, the prover and the verifier ask it of each chain when they read the public files
+accounting:   that g bits of work before a message multiply its round's error by 2^-g is assumed for this program's hash chains; it is proved for another setting in ePrint 2021/582, Theorem 6
+accounting:   that the programs compute the protocol is not proved; no figure here is a security level
+accounting: hiding is a separate bound, in the numbers of queries and of proofs on one commitment, and is no part of these figures
+accounting: FOR INFORMATION, stricter readings of the same rounds, which decide nothing. Each starts from the rounds' errors as they are charged above; in some rounds the charge is the largest of several events' chances and not their sum: so none is a union bound over all events
+accounting:   the largest round error without the work: 2^-96.23 (CS (folded row, stage #))
+accounting:   all rounds' errors added: 2^-119.93 with the work, 2^-92.32 without
+accounting:   the smallness test's round by a union bound over the 2893 columns of its matrix (their number times its error: one event a column: blocks/iop/rng.h): 2^-116.50 (RNG (G0, smallness test))
+accounting:   the unit of all figures above: one key's, one entry's and ONE request's proof; a round that the requests of a batch share is counted for all of them at once; counted jointly for a full batch of N requests, each round of a request's own chains reads log2(N) bits less (6 bits at 64)
+footing: key: of its rounds with a closeness term 0 rest on a lemma of the paper that this protocol builds on (see THIRD_PARTY.md), proved there, 58 on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+footing: entry: of its rounds with a closeness term 0 rest on a lemma of the paper that this protocol builds on (see THIRD_PARTY.md), proved there, 22 on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+footing: proof: of its rounds with a closeness term 0 rest on a lemma of the paper that this protocol builds on (see THIRD_PARTY.md), proved there, 150 on the theorem on codes (ePrint 2025/2055, Theorem 4.6), taken as given
+length: key: at most 2090680 bytes, 2059325 on average over the drawn positions
+length: entry: at most 1674144 bytes, 1663081 on average over the drawn positions
+length: proof: at most 10653084 bytes, 10313692 on average over the drawn positions
+plan: profile 4: the profile rules out no result
+accounting: one-time files: the plan of a key: 58 closeness rounds rest on the theorem on codes (ePrint 2025/2055, Thm 4.6), taken as given, 0 on the bound within a third of the distance; the table has a record
+accounting: one-time files: the plan of an entry: 22 closeness rounds rest on the theorem on codes (ePrint 2025/2055, Thm 4.6), taken as given, 0 on the bound within a third of the distance; the table has a record
+plan: lidb 28
+plan: nminH 25
+plan: the router's logits are clamped (line rcl)
+plan: the input of the SiLU table is clamped (line gcl)
+plan: a value of the residual stream has five limbs (line xl)
+plan: this program's four public tables match the parameter file's digests (lines tsilu0 .. texp7)
+statement: 177 words, y at word 171
+h_par=14dc85f9ea13e38afcd7db4821d3ed4765a7bd4634e8e789713bf91fbb5999d2
+configuration=f985dc148ae313ea48dbd7fc47edd32146bda76589e7e8341ff93b71d29959bb
+dw=8
+PLAN ONLY: no proof was checked
+cp_commit: a test's run: the worst-case check is left out, and isk.txt gets no line ranges
+cp_commit: 5.9 GB of host memory page-locked for 290 tensors: 0.9 s
+cp_commit: the weights are in host memory: 0.3 s
+cp_commit: phase weights: 1.2 s
+cp_commit: the check of the weights: 0.5 s
+cp_commit: every committed integer lies in its declared range
+cp_commit: phase check: 0.5 s
+cp_commit: the two folders are made as /workspace/run39/isk_8b_T128.making and /workspace/run39/ivk_8b_T128.making and get their names, /workspace/run39/isk_8b_T128 and /workspace/run39/ivk_8b_T128, at the run's good end. After an end by Ctrl-C, SIGTERM or a fault of its own the program has removed both. After SIGKILL, a crash or a power failure they stay: the same call, made again, then says what is left
+cp_commit: 4 parts of 2^28 positions; the rows of the committed matrix lie whole in the GPU's memory; nodes kept from level 4
+# GPU 0000:61:00.0 is on NUMA node 0; this thread is pinned to 112 of its CPUs
+cp_commit: parts 1 to 1 of 4 (2^28 positions each): 23.91 s
+cp_commit: parts 2 to 2 of 4 (2^28 positions each): 9.96 s
+cp_commit: parts 3 to 3 of 4 (2^28 positions each): 9.98 s
+cp_commit: parts 4 to 4 of 4 (2^28 positions each): 9.99 s
+cp_commit: the table's tree: 4 parts: 54.1 s
+Open_F's seams: a walk for the record's answers: 0.2 s
+Open_F's seams: the record's answers from the walk's sums: 0.0 s
+cp_commit: phase anchor-table: 54.6 s
+measure: pow bits=32 ms=1065.06
+measure: pow bits=32 ms=331.58
+measure: pow bits=32 ms=2340.86
+measure: pow bits=32 ms=679.03
+the key file: the ranges: counting walks 0.3 s; 70 passes over a part's pieces: bases 0.7, matrix passes 1.7, storing passes 0.8, rounds in memory 1.7, sums by column 0.2
+the key file: the ranges and the rows' vectors: 14.1 s
+the key file: GPU memory in bytes: the slab 6123882496, of which 3523215360 for the folded row; the panel 268435456; 68 columns, 68 to a walk; free beside the slab: 76437192704
+Open_F's seams: the walk for u and omega: 0.3 s
+Open_F's seams: the masks' part of u: 0.1 s
+Open_F's seams: the own test on it: 0.0 s
+measure: pow bits=32 ms=132.22
+Open_F's seams: a walk for the drawn columns: 0.2 s
+Open_F's seams: the masks' share of them: 0.2 s
+Open_F's seams: their transforms, leaves, nodes and own tests: 0.0 s
+the key file: the walks are over: 73937387520 bytes of GPU memory are free
+measure: pow bits=32 ms=261.78
+measure: pow bits=32 ms=1812.10
+measure: pow bits=32 ms=225.65
+measure: pow bits=32 ms=75.54
+measure: pow bits=32 ms=737.62
+measure: pow bits=32 ms=599.34
+measure: pow bits=32 ms=504.45
+measure: pow bits=32 ms=837.19
+measure: pow bits=32 ms=185.19
+measure: pow bits=32 ms=391.06
+measure: pow bits=32 ms=1738.41
+measure: pow bits=32 ms=642.63
+measure: pow bits=32 ms=823.15
+measure: pow bits=32 ms=1110.45
+the key file: the test on the table: 12.8 s
+the key file: 2059768 bytes; 2 walks over the weights for the test on the table; GPU memory at the peak in lent's pools: 1360069120 bytes and 3422552064; beside the slab, at the most, the engine's memory pool held 6576668672; the least that is left to the engine: 25769803776
+cp_commit: phase key-file: 27.4 s
+---- stage key ---- 224 thread(s), 1.624 s
+computed commitment ID: 46857051ac43807ff114ca07aa56eb7973c2ea27263e97eb7b0509248ed5a5d3
+accounting: one-time files: the plan of a key: 58 closeness rounds rest on the theorem on codes (ePrint 2025/2055, Thm 4.6), taken as given, 0 on the bound within a third of the distance; the table has a record
+plan-sums: 6826 6407 122.123883 92.822743 1 46083 39593
+plan-rests: 128 256 1 0 58 0 0 0 0 0 0 0 0 0 0 20 28 32 0 0 0 0 0 0
+plan-near: 20 0 0 20 19 42
+plan-worst: BASE lambda (Omega, last stage)
+plan-lists: 96.231594 32 1 1 CS (folded row, stage #)
+plan-round: 128.001105 0 1 0 BASE lambda (Omega, last stage)
+plan-round: 128.004006 0 10 0 FOLD round (a request's own test, stage #)
+plan-round: 128.008271 0 8 0 FOLD round (Omega, stage #)
+plan-round: 128.008271 0 1 0 BASE lambda (folded row, last stage)
+plan-round: 128.013412 0 4 0 FOLD round (folded row, stage #)
+plan-round: 128.018437 0 1 0 BASE lambda (a request's own test, last stage)
+work: 96.23 + 32 (one round's error without its work, in bits, + its bits of work; key: CS (folded row, stage #))
+result: word=825374792 sec=128 asked=128 pow=20 pows=28 powc=32 (research code; no security level is claimed)
+STAGE PASSED WITH WORK: key
+---- the call ----
+accounting: the key: soundness round by round
+accounting: target: 128 bits in every round, proof of work counted; every list of positions is derived from the target less the work before its draw
+accounting: work, bits before a verifier's message, by the kind of its error (a request's own rounds / a batch's shared / the committer's): positions 20 / 28 / 32;
+accounting: THE LARGEST ROUND ERROR: 2^-128.00, in the round "BASE lambda (Omega, last stage)". Each round's error is compared with the target by itself: the rounds' errors are not added to one another. There are 6826 rounds, 6407 of them with a verifier's message.
+accounting: rounds that hold with less than 0.01 bit to spare, work counted: 20: 0 of the smallness test, 20 with a closeness term (20 of these on the theorem on codes, ePrint 2025/2055, Theorem 4.6, taken as given), 0 others
+accounting: the rounds with the largest errors (# stands for a number):
+accounting:   2^-128.00, 1 round(s): BASE lambda (Omega, last stage)
+accounting:   2^-128.00, 10 round(s): FOLD round (a request's own test, stage #)
+accounting:   2^-128.00, 8 round(s): FOLD round (Omega, stage #)
+accounting:   2^-128.00, 1 round(s): BASE lambda (folded row, last stage)
+accounting:   2^-128.01, 4 round(s): FOLD round (folded row, stage #)
+accounting:   2^-128.01, 1 round(s): BASE lambda (a request's own test, last stage)
+accounting: THE ROUNDS: HOLD WITH WORK: 96.23 + 32: all rounds hold at the target, 19 of them only because their proof of work is counted; the pair is one round's: of all rounds the one with the largest error when work is left out, 2^-96.23, and its bits of work
+work: 96.23 + 32 (the key: CS (folded row, stage #))
+accounting: hash calls: t, the prover's, is a free variable; q_V, the verifier's own in this run: 46896
+accounting: compiled bound: (t + q_V + 1) 2^-128.00 + 17/2 (t + q_V)^2 / 2^256; the second term is the digests' (256 bits); in the first, proof of work is counted (without it: 2^-96.23)
+accounting:   at t = 2^64: 2^-64.00 + 2^-124.91 (proof of work counted)
+accounting:   at t = 2^96: 2^-32.00 + 2^-60.91 (proof of work counted)
+accounting:   at t = 2^120: 2^-8.00 + 2^-12.91 (proof of work counted)
+accounting: as one number, by the compiled bound: 126.21 bits, proof of work counted (without it: 96.23 bits): the largest L such that a prover with at most 2^L hash calls, the verifier's counted in, succeeds with probability at most (its calls) / 2^L
+accounting: what stands behind it:
+accounting:   of the rounds with a closeness term 0 rest on a lemma of the paper that this protocol builds on (see THIRD_PARTY.md), proved there (within a third of a code's distance; the same bound is also in other papers: blocks/numbers/codes.h names them)
+accounting:   58 of them rest on the theorem on codes, Theorem 4.6 of ePrint 2025/2055, which we take as given and of which we have verified no proof ourselves (blocks/numbers/codes.h says what the posting of November 6, 2025 prints behind it): TAKEN AS GIVEN
+accounting:   beyond a third a fold's round has no factor for the number of interleaved rows (a bound argued on paper for this protocol, for linear codes over E and two tables combined by one challenge; see docs/limits.md)
+accounting:   a fold of 2^v rows at one point counts v closeness terms (a bound argued on paper for this protocol; see docs/limits.md)
+accounting:   the bounds for this protocol's own steps are argued on paper, in a technical report that is not public and not refereed: see docs/limits.md#what-the-theorem-assumes
+accounting:   the blocks' round errors and the compiled bound are cited from published work, some of it not peer-reviewed, or argued on paper in a technical report that is not public and not refereed; they are not proved for these programs (the Lean library proves its own verifier's bound, not this one)
+accounting:   42 round(s) have an error that is computed from a number which the parameter file or this program's own code supplies and which no check ties to the run at that round (blocks/numbers/plan.h, ON_THE_CALLERS_WORD, says which numbers; some are held at a later place; see docs/limits.md#how-the-programs-count). Not counted: the rule and the integer m under which a group's distance stands: they are the analysis's choice and no number of a run; that all rounds of one chain on the same two codes were priced under one choice is not asked by this account: the committer, the prover and the verifier ask it of each chain when they read the public files
+accounting:   that g bits of work before a message multiply its round's error by 2^-g is assumed for this program's hash chains; it is proved for another setting in ePrint 2021/582, Theorem 6
+accounting:   that the programs compute the protocol is not proved; no figure here is a security level
+accounting: hiding is a separate bound, in the numbers of queries and of proofs on one commitment, and is no part of these figures
+accounting: FOR INFORMATION, stricter readings of the same rounds, which decide nothing. Each starts from the rounds' errors as they are charged above; in some rounds the charge is the largest of several events' chances and not their sum: so none is a union bound over all events
+accounting:   the largest round error without the work: 2^-96.23 (CS (folded row, stage #))
+accounting:   all rounds' errors added: 2^-122.12 with the work, 2^-92.82 without
+accounting:   the unit of all figures above: one key's, one entry's and ONE request's proof; a round that the requests of a batch share is counted for all of them at once; counted jointly for a full batch of N requests, each round of a request's own chains reads log2(N) bits less (6 bits at 64)
+accounting: asked of this call: 128 bits
+id: not compared: the call named none
+h_par=14dc85f9ea13e38afcd7db4821d3ed4765a7bd4634e8e789713bf91fbb5999d2
+weight hiding: NOT CHECKED BY THIS CALL (it rests on how the commitment was made)
+stage key: work: 96.23 + 32 (one round's error without its work, in bits, + its bits of work; key: CS (folded row, stage #))
+proof of work: up to 32 bits counted in 19 rounds; with it the least round has 128.00 bits, without it 96.23 bits
+PART PASSED: key
+cp_commit: phase anchor-judge: 1.8 s
+cp_commit: phase anchor-files: 1.1 s
+cp_commit: the anchor's RT = 5ff8d42c 777a1085 57972e6d c9a8f5b9 97e42b21 b7bdf8bc 132cda58 0e6e93c5
+cp_commit: the anchor's h_card = 19d445ad 7a899bde b526635c 0cf7a038 61c2aac2 6e13afee 36895f62 acab7abe
+commitment ID: 46857051ac43807ff114ca07aa56eb7973c2ea27263e97eb7b0509248ed5a5d3
+cp_commit: leaf 0 begins
+cp_commit: 4 parts of 2^28 positions; the rows of the committed matrix lie whole in the GPU's memory; nodes kept from level 4
+# GPU 0000:61:00.0 is on NUMA node 0; this thread is pinned to 112 of its CPUs
+cp_commit: parts 1 to 1 of 4 (2^28 positions each): 26.74 s
+cp_commit: parts 2 to 2 of 4 (2^28 positions each): 9.94 s
+cp_commit: parts 3 to 3 of 4 (2^28 positions each): 10.00 s
+cp_commit: parts 4 to 4 of 4 (2^28 positions each): 10.10 s
+cp_commit: the table's tree: 4 parts: 57.1 s
+Open_F's seams: a walk for the record's answers: 0.2 s
+Open_F's seams: the record's answers from the walk's sums: 0.0 s
+cp_commit: phase leaf-0-table: 59.4 s
+the entry: GPU memory in bytes: the slab 10904538624, of which 7046430720 for the two folded rows; the panel 268435456; host memory for the folded vectors: 3422552064 and 3422552064; 68 + 68 columns, 68 and 68 to a walk
+the entry: set-up: 2.6 s
+Open_F's seams: the walk for u and omega: 0.3 s
+Open_F's seams: the masks' part of u: 0.1 s
+Open_F's seams: the own test on it: 0.0 s
+Open_F's seams: the walk for u and omega: 0.3 s
+Open_F's seams: the masks' part of u: 0.1 s
+Open_F's seams: the own test on it: 0.0 s
+measure: pow bits=32 ms=314.43
+Open_F's seams: a walk for the drawn columns: 0.2 s
+Open_F's seams: the masks' share of them: 0.2 s
+Open_F's seams: their transforms, leaves, nodes and own tests: 0.0 s
+Open_F's seams: a walk for the drawn columns: 0.2 s
+Open_F's seams: the masks' share of them: 0.2 s
+Open_F's seams: their transforms, leaves, nodes and own tests: 0.0 s
+the entry: the walks are over: 71850721280 bytes of GPU memory are free
+measure: pow bits=32 ms=338.74
+measure: pow bits=32 ms=1908.34
+measure: pow bits=32 ms=539.05
+measure: pow bits=32 ms=799.07
+measure: pow bits=32 ms=569.62
+the entry: the link: 8.5 s
+the entry: 1663808 bytes; 68 + 68 columns; 4 walks over the weights; GPU memory at the peak in lent's pools: 1360069120 bytes and 6845104128; beside the slab, at the most, the engine's memory pool held 6341787648; the least that is left to the engine: 25769803776
+cp_commit: phase leaf-0-entry: 11.9 s
+---- stage leaf ---- 224 thread(s), 0.748 s
+computed commitment ID: 46857051ac43807ff114ca07aa56eb7973c2ea27263e97eb7b0509248ed5a5d3
+accounting: one-time files: the plan of an entry: 22 closeness rounds rest on the theorem on codes (ePrint 2025/2055, Thm 4.6), taken as given, 0 on the bound within a third of the distance; the table has a record
+plan-sums: 41 40 123.359663 94.266082 1 25581 21010
+plan-rests: 128 256 1 0 22 0 0 0 0 0 0 0 0 0 0 20 28 32 0 0 0 0 0 0
+plan-near: 5 0 0 5 6 13
+plan-worst: FOLD round (the two folded rows, stage 4)
+plan-lists: 96.231594 32 1 1 CS (the two folded rows, stage #)
+plan-round: 128.002332 0 4 0 FOLD round (the two folded rows, stage #)
+plan-round: 128.008379 0 1 0 BASE lambda (the two folded rows, last stage)
+plan-round: 128.021857 0 16 0 FOLD round (the two folded rows, stage #)
+plan-round: 128.145492 0 1 0 LINK point (link)
+plan-round: 96.231594 32 1 1 CS (the two folded rows, stage #)
+plan-round: 96.262609 32 1 1 LINK (link)
+work: 96.23 + 32 (one round's error without its work, in bits, + its bits of work; leaf: CS (the two folded rows, stage #))
+result: word=825374792 sec=128 asked=128 pow=20 pows=28 powc=32 (research code; the key's table was taken on its form alone: what a key says of it is the stage key's to check, on the same bytes; no security level is claimed)
+STAGE PASSED WITH WORK: leaf
+---- the call ----
+accounting: an entry: soundness round by round
+accounting: target: 128 bits in every round, proof of work counted; every list of positions is derived from the target less the work before its draw
+accounting: work, bits before a verifier's message, by the kind of its error (a request's own rounds / a batch's shared / the committer's): positions 20 / 28 / 32;
+accounting: THE LARGEST ROUND ERROR: 2^-128.00, in the round "FOLD round (the two folded rows, stage 4)". Each round's error is compared with the target by itself: the rounds' errors are not added to one another. There are 41 rounds, 40 of them with a verifier's message.
+accounting: rounds that hold with less than 0.01 bit to spare, work counted: 5: 0 of the smallness test, 5 with a closeness term (5 of these on the theorem on codes, ePrint 2025/2055, Theorem 4.6, taken as given), 0 others
+accounting: the rounds with the largest errors (# stands for a number):
+accounting:   2^-128.00, 4 round(s): FOLD round (the two folded rows, stage #)
+accounting:   2^-128.00, 1 round(s): BASE lambda (the two folded rows, last stage)
+accounting:   2^-128.02, 16 round(s): FOLD round (the two folded rows, stage #)
+accounting:   2^-128.14, 1 round(s): LINK point (link)
+accounting:   2^-128.23 = 96.23 by the lists + 32 by work, 1 round(s): CS (the two folded rows, stage #)
+accounting:   2^-128.26 = 96.26 by the lists + 32 by work, 1 round(s): LINK (link)
+accounting: THE ROUNDS: HOLD WITH WORK: 96.23 + 32: all rounds hold at the target, 6 of them only because their proof of work is counted; the pair is one round's: of all rounds the one with the largest error when work is left out, 2^-96.23, and its bits of work
+work: 96.23 + 32 (an entry: CS (the two folded rows, stage #))
+accounting: hash calls: t, the prover's, is a free variable; q_V, the verifier's own in this run: 26394
+accounting: compiled bound: (t + q_V + 1) 2^-128.00 + 17/2 (t + q_V)^2 / 2^256; the second term is the digests' (256 bits); in the first, proof of work is counted (without it: 2^-96.23)
+accounting:   at t = 2^64: 2^-64.00 + 2^-124.91 (proof of work counted)
+accounting:   at t = 2^96: 2^-32.00 + 2^-60.91 (proof of work counted)
+accounting:   at t = 2^120: 2^-8.00 + 2^-12.91 (proof of work counted)
+accounting: as one number, by the compiled bound: 126.21 bits, proof of work counted (without it: 96.23 bits): the largest L such that a prover with at most 2^L hash calls, the verifier's counted in, succeeds with probability at most (its calls) / 2^L
+accounting: what stands behind it:
+accounting:   of the rounds with a closeness term 0 rest on a lemma of the paper that this protocol builds on (see THIRD_PARTY.md), proved there (within a third of a code's distance; the same bound is also in other papers: blocks/numbers/codes.h names them)
+accounting:   22 of them rest on the theorem on codes, Theorem 4.6 of ePrint 2025/2055, which we take as given and of which we have verified no proof ourselves (blocks/numbers/codes.h says what the posting of November 6, 2025 prints behind it): TAKEN AS GIVEN
+accounting:   beyond a third a fold's round has no factor for the number of interleaved rows (a bound argued on paper for this protocol, for linear codes over E and two tables combined by one challenge; see docs/limits.md)
+accounting:   a fold of 2^v rows at one point counts v closeness terms (a bound argued on paper for this protocol; see docs/limits.md)
+accounting:   the bounds for this protocol's own steps are argued on paper, in a technical report that is not public and not refereed: see docs/limits.md#what-the-theorem-assumes
+accounting:   the blocks' round errors and the compiled bound are cited from published work, some of it not peer-reviewed, or argued on paper in a technical report that is not public and not refereed; they are not proved for these programs (the Lean library proves its own verifier's bound, not this one)
+accounting:   13 round(s) have an error that is computed from a number which the parameter file or this program's own code supplies and which no check ties to the run at that round (blocks/numbers/plan.h, ON_THE_CALLERS_WORD, says which numbers; some are held at a later place; see docs/limits.md#how-the-programs-count). Not counted: the rule and the integer m under which a group's distance stands: they are the analysis's choice and no number of a run; that all rounds of one chain on the same two codes were priced under one choice is not asked by this account: the committer, the prover and the verifier ask it of each chain when they read the public files
+accounting:   that g bits of work before a message multiply its round's error by 2^-g is assumed for this program's hash chains; it is proved for another setting in ePrint 2021/582, Theorem 6
+accounting:   that the programs compute the protocol is not proved; no figure here is a security level
+accounting: hiding is a separate bound, in the numbers of queries and of proofs on one commitment, and is no part of these figures
+accounting: FOR INFORMATION, stricter readings of the same rounds, which decide nothing. Each starts from the rounds' errors as they are charged above; in some rounds the charge is the largest of several events' chances and not their sum: so none is a union bound over all events
+accounting:   the largest round error without the work: 2^-96.23 (CS (the two folded rows, stage #))
+accounting:   all rounds' errors added: 2^-123.35 with the work, 2^-94.26 without
+accounting:   the unit of all figures above: one key's, one entry's and ONE request's proof; a round that the requests of a batch share is counted for all of them at once; counted jointly for a full batch of N requests, each round of a request's own chains reads log2(N) bits less (6 bits at 64)
+accounting: asked of this call: 128 bits
+id: not compared: the call named none
+h_par=14dc85f9ea13e38afcd7db4821d3ed4765a7bd4634e8e789713bf91fbb5999d2
+key: NOT CHECKED BY THIS CALL (its table was taken on its form alone; the part-call -key or a whole call checks it)
+weight hiding: NOT CHECKED BY THIS CALL (it rests on how the commitment was made)
+stage leaf: work: 96.23 + 32 (one round's error without its work, in bits, + its bits of work; leaf: CS (the two folded rows, stage #))
+proof of work: up to 32 bits counted in 6 rounds; with it the least round has 128.00 bits, without it 96.23 bits
+PART PASSED: leaf
+cp_commit: phase leaf-0-judge: 0.9 s
+cp_commit: phase leaf-0-files: 1.1 s
+cp_commit: leaf-0: RT = d5a9aab1 ae07e8ea 9913b9cd e301ba2a 732a20ca 27007991 a4bc78da f1ccd064
+cp_commit: leaf-0: h_card = 72468b41 f7216489 796e87f8 b0b8e99f a00d2c60 12d13d04 eddb3951 a0488623
+cp_commit: done. 1 of the M = 1 leaves stand, each with its entry in /workspace/run39/ivk_8b_T128, which is complete, BUT WAS MADE UNDER A TEST'S SEED: nothing in it is hidden from whoever holds the seed's file; it is for tests alone and is NOT to be handed out. /workspace/run39/isk_8b_T128 is secret

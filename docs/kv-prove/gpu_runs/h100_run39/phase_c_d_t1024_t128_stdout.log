@@ -1,0 +1,37 @@
+[RUN] t1024_b1_base: /workspace/kv-prove/prover/build/hc/test_build/cp_prove -isk /workspace/run39/isk_8b_T1024 -spool /workspace/run39/spool_t1024_b1_base -batch 1 -in-step 1 -most-batches 2 -end-when-empty -measure -test-coins /workspace/run39/test_coins.bin
+[OK]  t1024_b1_base: steady=6173.0 ms/req (total=6.173s, waves=3.793s, fold=2.378s, fw=1.119s, fn=0.344s, ff=0.850s, frame=1.210/1.913s, vram=24.55 GB) verify=2/2 YES
+      hbm: # device NVIDIA H100 80GB HBM3, 132 SMs, max SM clock 1980 MHz, 85.0 GB
+[RUN] t1024_b1_bet1: /workspace/kv-prove/prover/build/hc/test_build/cp_prove -isk /workspace/run39/isk_8b_T1024 -spool /workspace/run39/spool_t1024_b1_bet1 -batch 1 -in-step 1 -most-batches 2 -end-when-empty -measure -test-coins /workspace/run39/test_coins.bin -hbm-cache
+[OK]  t1024_b1_bet1: steady=6308.0 ms/req (total=6.308s, waves=3.959s, fold=2.347s, fw=1.079s, fn=0.342s, ff=0.857s, frame=1.278/1.962s, vram=37.90 GB) verify=2/2 YES
+      hbm: # device NVIDIA H100 80GB HBM3, 132 SMs, max SM clock 1980 MHz, 85.0 GB | # hbm-cache: pinned 13.351 GB of weights in GPU HBM3 (67.40 GB VRAM free before pin; 3.35 TB/s D2D active) | # GPU memory before the first batch, GB: 30.967 of 85.020 in use: GPU copies of the set-up's constants 0.014; HBM3-resident weight slab cache 13.351; other buffers of the prover 1.232; rooms for streamed weights 4.295; the proof's buffer 0.000; the requests' state between layer groups 0.059; weights kept on the GPU 0.404; the sub-proofs' slab 9.932; the sub-proofs' other buffers 0.893; the opening library's set-up 0.143; not accounted for by the prover 0.645
+[RUN] t1024_b8_base: /workspace/kv-prove/prover/build/hc/test_build/cp_prove -isk /workspace/run39/isk_8b_T1024 -spool /workspace/run39/spool_t1024_b8_base -batch 8 -in-step 1 -most-batches 2 -end-when-empty -measure -test-coins /workspace/run39/test_coins.bin
+[OK]  t1024_b8_base: steady=4216.4 ms/req (total=33.731s, waves=31.037s, fold=2.692s, fw=1.119s, fn=0.334s, ff=0.681s, frame=1.236/1.933s, vram=25.96 GB) verify=16/16 YES
+      hbm: # device NVIDIA H100 80GB HBM3, 132 SMs, max SM clock 1980 MHz, 85.0 GB
+[RUN] t1024_b8_bet1: /workspace/kv-prove/prover/build/hc/test_build/cp_prove -isk /workspace/run39/isk_8b_T1024 -spool /workspace/run39/spool_t1024_b8_bet1 -batch 8 -in-step 1 -most-batches 2 -end-when-empty -measure -test-coins /workspace/run39/test_coins.bin -hbm-cache
+[OK]  t1024_b8_bet1: steady=4152.6 ms/req (total=33.221s, waves=30.574s, fold=2.645s, fw=1.065s, fn=0.298s, ff=0.680s, frame=1.222/1.910s, vram=39.14 GB) verify=16/16 YES
+      hbm: # device NVIDIA H100 80GB HBM3, 132 SMs, max SM clock 1980 MHz, 85.0 GB | # hbm-cache: pinned 13.351 GB of weights in GPU HBM3 (67.40 GB VRAM free before pin; 3.35 TB/s D2D active) | # GPU memory before the first batch, GB: 30.967 of 85.020 in use: GPU copies of the set-up's constants 0.014; HBM3-resident weight slab cache 13.351; other buffers of the prover 1.232; rooms for streamed weights 4.295; the proof's buffer 0.000; the requests' state between layer groups 0.059; weights kept on the GPU 0.404; the sub-proofs' slab 9.932; the sub-proofs' other buffers 0.893; the opening library's set-up 0.143; not accounted for by the prover 0.645
+=== DONE ===
+[RUN] t128_b1_base: /workspace/kv-prove/prover/build/hc/test_build/cp_prove -isk /workspace/run39/isk_8b_T128 -spool /workspace/run39/spool_t128_b1_base -batch 1 -in-step 1 -most-batches 2 -end-when-empty -measure -test-coins /workspace/run39/test_coins.bin
+[ERR] t128_b1_base exited 1 after 12.9s! Tail:
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.23
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.13
+# memory as set-up left it: behind wave 1: of the slab's 3758096384 mapped bytes the sub-proofs have taken at most 3662007296, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 3662007296; one unit's decoded weights take at most 134217728
+# wave 1 has ended: 1797609758.107 s since the epoch; 16.350 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 7 asks for more than a millisecond
+measure: pass 1 stages (seconds on the stream/on the host) start 0.015/0.015 forward 0.118/0.102 commit 0.001/0.001 tables 0.202/0.045 sums 0.033/0.014 rows 0.127/0.024 closing 0.349/0.343 attention 0.405/0.291 head 0.063/0.062 frame 0.970/1.387 end 0.381/0.381 turns 0.001/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: the sync of leaf 0's count took 0.001 s beside the passes; the batch waited 0.000 s for it
+opening library: no free block of 3422552064 bytes in the GPU memory that the calling program lent; the process ends. Lend more memory, or one larger piece.
+ended: cause 1 (prover/ends.h), every step of the wipe ran: 0
+[RUN] t128_b1_bet1: /workspace/kv-prove/prover/build/hc/test_build/cp_prove -isk /workspace/run39/isk_8b_T128 -spool /workspace/run39/spool_t128_b1_bet1 -batch 1 -in-step 1 -most-batches 2 -end-when-empty -measure -test-coins /workspace/run39/test_coins.bin -hbm-cache
+Connection to 157.66.254.44 closed by remote host.
