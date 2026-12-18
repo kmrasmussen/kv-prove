@@ -13,9 +13,10 @@ In multi-turn agentic sessions---where external input tokens $U^{(t)}$ (user pro
   \item \textbf{\KVProve{}} (our incremental online regime): prove each $c$-token turn \emph{before} its tool call executes by reusing blinded, append-only commitments to the past KV-cache prefix. This delivers live pre-action security on every turn with $\Theta(c)$ per-turn trace, $\Theta(Nc^2)$ attention, and peak VRAM bounded in $c$ rather than $T = Nc$.
 \end{enumerate}
 
-Leading with the honest comparison against \emph{post-hoc single-shot} proving clarifies the exact engineering trade-off.
-Because live per-turn gating must invoke the prover on every turn rather than once at the end, \KVProve{} pays a measurable cumulative proving-time tax over post-hoc single-shot when a session fits inside a single static window ($1.53\times$ at 8B-scale on H100~SXM5 for $2 \times 512$ tokens at $B{=}8$; $2.74\times$ at 1B-scale on RTX~4090 for $8 \times 64$ tokens).
-In return, \KVProve{} buys live pre-action tool gating on every turn, $26.7\%$--$2.45\times$ lower peak GPU VRAM, and continued operation past the single-window context and memory ceilings where post-hoc single-shot fails---while substantially outperforming naive re-proving ($1.84\times$ faster cumulatively over 8 turns at 1B-scale).
+This three-regime framing highlights a decisive structural separation.
+Modern inference providers already serve long-context agentic traces reaching tens to hundreds of thousands of tokens, yet \emph{neither} post-hoc single-shot \emph{nor} naive re-proving can verify such sessions on current GPUs: both must materialize the entire $T$-token full-layer witness trace in one window (exceeding an 80\,GB H100 by $T{=}4096$ at 8B scale, and requiring $\approx 2\text{ TB}$ of VRAM at $T{=}100\text{k}$).
+\KVProve{} is the only regime that keeps full-layer witness memory flat in the turn chunk $c$---making verifiable multi-turn agents \emph{feasible at all} past the single-window memory wall while delivering live pre-action gating on every turn.
+Inside the short-context window where post-hoc single-shot still fits, \KVProve{} matches single-shot's asymptotic trace and attention compute identically (Theorem~\ref{thm:three-regimes}), so its remaining overhead is purely the \textbf{live-gating tax} from per-turn prover invocation ($1.53\times$ at 8B-scale on H100~SXM5 for $2 \times 512$ tokens at $B{=}8$; $2.74\times$ at 1B-scale on RTX~4090 for $8 \times 64$ tokens) in exchange for live pre-action security and $26.7\%$--$2.45\times$ lower peak VRAM; minimizing that tax is the central systems target of this work.
 
 \paragraph{Key Insight.}
 In autoregressive decoding, the cross-turn data dependency of an exact integer Transformer is narrow.
