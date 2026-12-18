@@ -719,3 +719,293 @@ fn diff_python_input_receipts_and_tampers() {
         Err(ReceiptError::SignerPubkeyMismatch)
     );
 }
+
+
+// ============================================================================
+// Phase 2A: C++ blocks/ Differential Tests (IOP / WHIR / RS / Batched BLAKE2b / Parallel Merkle)
+// ============================================================================
+
+fn splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+fn det_fp(rng: &mut u64) -> Fp {
+    Fp::new(splitmix64(rng) % GOLDILOCKS_P)
+}
+
+fn det_ext3(rng: &mut u64) -> Ext3 {
+    let f0 = det_fp(rng);
+    let f1 = det_fp(rng);
+    let f2 = det_fp(rng);
+    Ext3::new(f0, f1, f2)
+}
+
+#[test]
+fn diff_cpp_blocks_rs_code_and_fold_exact() {
+    use kv_prove_verify::iop::{
+        bat_combine_claims, fold_hiding_sum_and_eval, fold_low, fold_low_once, fold_mask_form,
+        fold_mask_table, fold_mask_weights, gl64_point, inner_ext3, verify_base_case,
+        verify_base_case_parallel, BaseVerifyInput, FoldVerifierRounds, RsCode,
+    };
+
+    // 1. gl64_point exact parity with C++ blocks/code/cosets.h
+    assert_eq!(gl64_point(16, 0).value(), 7);
+    assert_eq!(gl64_point(16, 1).value(), 18446744069414584314);
+    assert_eq!(gl64_point(16, 7).value(), 18446736372833191681);
+    assert_eq!(gl64_point(16, 42).value(), 9223372049739677693);
+    assert_eq!(gl64_point(16, 12345).value(), 4649013750641269600);
+    assert_eq!(gl64_point(16, 65535).value(), 18434472407976230014);
+    assert_eq!(gl64_point(36, 0x1_0000_0007).value(), 18446690193344835841);
+
+    // 2. symbol_at_fp and symbol_at_ext3 exact parity with C++ blocks/code/code.h
+    let code = RsCode { log_n: 14, ell: 64, r: 16 };
+    assert!(code.is_valid());
+    let mut rng = 0x1234_5678_9ABC_DEF0u64;
+    let msg_f: Vec<Fp> = (0..code.ell).map(|_| det_fp(&mut rng)).collect();
+    let tail_f: Vec<Fp> = (0..code.r).map(|_| det_fp(&mut rng)).collect();
+
+    assert_eq!(code.symbol_at_fp(0, &msg_f, &tail_f).value(), 9830165675571514598);
+    assert_eq!(code.symbol_at_fp(1, &msg_f, &tail_f).value(), 4042332671251961769);
+    assert_eq!(code.symbol_at_fp(137, &msg_f, &tail_f).value(), 11677259668192509566);
+    assert_eq!(code.symbol_at_fp(16383, &msg_f, &tail_f).value(), 2730408605151938243);
+
+    let msg_e: Vec<Ext3> = (0..code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let tail_e: Vec<Ext3> = (0..code.r).map(|_| det_ext3(&mut rng)).collect();
+    assert_eq!(
+        code.symbol_at_ext3(0, &msg_e, &tail_e),
+        Ext3::from_u64s(14010661510025528293, 1455366946972690200, 15605115824896127447)
+    );
+    assert_eq!(
+        code.symbol_at_ext3(1, &msg_e, &tail_e),
+        Ext3::from_u64s(17169488366000973646, 5252288690368270857, 388084662125454238)
+    );
+    assert_eq!(
+        code.symbol_at_ext3(137, &msg_e, &tail_e),
+        Ext3::from_u64s(10501952532140852061, 3244274382783839891, 11692808814735640504)
+    );
+    assert_eq!(
+        code.symbol_at_ext3(16383, &msg_e, &tail_e),
+        Ext3::from_u64s(8791391483305927576, 7591565870643026643, 5634397134605329559)
+    );
+
+    // 3. FOLD algebra & FoldVerifierRounds exact parity with C++ blocks/iop/fold_rounds.h
+    let k = 4usize;
+    let h = 2usize;
+    let len_main = 8usize;
+    let len_zk = 8usize;
+    let c_main: Vec<Ext3> = (0..(1 << k) * len_main).map(|_| det_ext3(&mut rng)).collect();
+    let m_main: Vec<Ext3> = (0..(1 << k) * len_main).map(|_| det_ext3(&mut rng)).collect();
+    let d_mask: Vec<Ext3> = (0..(1 << h) * len_zk).map(|_| det_ext3(&mut rng)).collect();
+    let mu_mask: Vec<Ext3> = (0..(1 << h) * len_zk).map(|_| det_ext3(&mut rng)).collect();
+    let w: Vec<Ext3> = (0..2 * k + 1).map(|_| det_ext3(&mut rng)).collect();
+    let eps = det_ext3(&mut rng);
+    let g: Vec<Ext3> = (0..k).map(|_| det_ext3(&mut rng)).collect();
+
+    let target = inner_ext3(&c_main, &m_main) + inner_ext3(&d_mask, &mu_mask);
+    assert_eq!(
+        target,
+        Ext3::from_u64s(10964751829485849675, 15689615460481372961, 1632154461658493561)
+    );
+    let (mask_sum, u_eval) = fold_hiding_sum_and_eval(k, &w, &g).unwrap();
+    assert_eq!(
+        mask_sum,
+        Ext3::from_u64s(15917181499746157188, 17456641197624636330, 10473142959868380568)
+    );
+
+    // Verify fold_mask_table + fold_mask_weights identity: U(g) == <u(g), fold_low(table, g[..h])>
+    let fresh_table = fold_mask_table(k, h, len_zk, &w).unwrap();
+    let fresh_folded = fold_low(fresh_table, &g[..h]);
+    let u_weights = fold_mask_weights(k, h, len_zk, &g).unwrap();
+    assert_eq!(inner_ext3(&u_weights, &fresh_folded), u_eval);
+
+    // Feed C++ prover's exact round polynomials into Rust FoldVerifierRounds
+    let cpp_rounds = [
+        (
+            Ext3::from_u64s(7777666931307477336, 13375575302802769318, 4688148903553540930),
+            Ext3::from_u64s(11188687717923726896, 7472469486332110709, 14868423573846824927),
+        ),
+        (
+            Ext3::from_u64s(8979814560366311580, 15279211626798123356, 10742844597100291342),
+            Ext3::from_u64s(11677532814640566338, 2179943345817034956, 10546444237898397901),
+        ),
+        (
+            Ext3::from_u64s(17180072639245514142, 993927856646740778, 3783973689985364915),
+            Ext3::from_u64s(6894841742971512805, 3444242242836631997, 9598861614911215508),
+        ),
+        (
+            Ext3::from_u64s(1259508501017547959, 2170336502035364599, 18364680036192300424),
+            Ext3::from_u64s(6616421092369713388, 1282100596964819251, 16081907348466717622),
+        ),
+    ];
+    let mut verifier = FoldVerifierRounds::new(mask_sum, eps, target);
+    let final_claim = verifier.verify_rounds(&cpp_rounds, &g).unwrap();
+    assert_eq!(
+        final_claim,
+        Ext3::from_u64s(11530281919123719094, 3585649772313856051, 11885914439096959787)
+    );
+
+    // Check folded RHS matches verifier claim identically
+    let mut cur_c = c_main.clone();
+    let mut cur_m = m_main.clone();
+    for &gi in &g {
+        fold_low_once(&mut cur_c, gi);
+        fold_low_once(&mut cur_m, gi);
+    }
+    let folded_d = fold_mask_form(k, h, d_mask.clone(), eps, &g).unwrap();
+    let folded_mu = fold_low(mu_mask.clone(), &g[..h]);
+    let rhs = inner_ext3(&cur_c, &cur_m) * eps
+        + inner_ext3(&folded_d, &folded_mu)
+        + inner_ext3(&u_weights, &fresh_folded);
+    assert_eq!(final_claim, rhs);
+
+    // Adversarial 1-bit tamper on round 2 c0 -> claim MUST mismatch
+    let mut bad_rounds = cpp_rounds;
+    bad_rounds[2].0 = bad_rounds[2].0 + Ext3::ONE;
+    let mut bad_verifier = FoldVerifierRounds::new(mask_sum, eps, target);
+    assert_ne!(bad_verifier.verify_rounds(&bad_rounds, &g).unwrap(), rhs);
+
+    // 4. OOD / BAT claim batching (honest YES + tamper NO)
+    let f0: Vec<Ext3> = (0..16).map(|_| det_ext3(&mut rng)).collect();
+    let f1: Vec<Ext3> = (0..16).map(|_| det_ext3(&mut rng)).collect();
+    let msg16: Vec<Ext3> = (0..16).map(|_| det_ext3(&mut rng)).collect();
+    let t0 = inner_ext3(&f0, &msg16);
+    let t1 = inner_ext3(&f1, &msg16);
+    let bat_x = det_ext3(&mut rng);
+    let (bat_form, bat_target) = bat_combine_claims(&[&f0, &f1], &[t0, t1], bat_x).unwrap();
+    assert_eq!(inner_ext3(&bat_form, &msg16), bat_target);
+    assert_ne!(inner_ext3(&bat_form, &msg16), bat_target + Ext3::ONE);
+
+    // 5. BASE Reed-Solomon query verification (honest YES + 1-bit tampers NO, 1T & 16T)
+    let main_code = RsCode { log_n: 14, ell: 64, r: 16 };
+    let mask_code = RsCode { log_n: 10, ell: 16, r: 8 };
+    let c_base: Vec<Ext3> = (0..main_code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let d_base: Vec<Ext3> = (0..mask_code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let m0: Vec<Ext3> = (0..main_code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let r0: Vec<Ext3> = (0..main_code.r).map(|_| det_ext3(&mut rng)).collect();
+    let m1: Vec<Ext3> = (0..mask_code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let r1: Vec<Ext3> = (0..mask_code.r).map(|_| det_ext3(&mut rng)).collect();
+
+    let m0_star: Vec<Ext3> = (0..main_code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let r0_star: Vec<Ext3> = (0..main_code.r).map(|_| det_ext3(&mut rng)).collect();
+    let m1_star: Vec<Ext3> = (0..mask_code.ell).map(|_| det_ext3(&mut rng)).collect();
+    let r1_star: Vec<Ext3> = (0..mask_code.r).map(|_| det_ext3(&mut rng)).collect();
+
+    let base_target = inner_ext3(&c_base, &m0) + inner_ext3(&d_base, &m1);
+    let base_target_star = inner_ext3(&c_base, &m0_star) + inner_ext3(&d_base, &m1_star);
+    let lambda = det_ext3(&mut rng);
+
+    let m0_prime: Vec<Ext3> = m0_star.iter().zip(&m0).map(|(&s, &x)| s + lambda * x).collect();
+    let r0_prime: Vec<Ext3> = r0_star.iter().zip(&r0).map(|(&s, &x)| s + lambda * x).collect();
+    let m1_prime: Vec<Ext3> = m1_star.iter().zip(&m1).map(|(&s, &x)| s + lambda * x).collect();
+    let r1_prime: Vec<Ext3> = r1_star.iter().zip(&r1).map(|(&s, &x)| s + lambda * x).collect();
+
+    let positions: Vec<u64> = (0..64).map(|i| (i * 197 + 13) % main_code.n()).collect();
+    let mut opened_star = Vec::with_capacity(positions.len() * 2);
+    let mut opened_folded = Vec::with_capacity(positions.len() * 2);
+    for &p in &positions {
+        let mp = main_code.mask_position(&mask_code, p);
+        opened_star.push(main_code.symbol_at_ext3(p, &m0_star, &r0_star));
+        opened_star.push(mask_code.symbol_at_ext3(mp, &m1_star, &r1_star));
+        opened_folded.push(main_code.symbol_at_ext3(p, &m0, &r0));
+        opened_folded.push(mask_code.symbol_at_ext3(mp, &m1, &r1));
+    }
+
+    let input = BaseVerifyInput {
+        main_code,
+        mask_code,
+        c_main: &c_base,
+        d_mask: &[&d_base],
+        target: base_target,
+        target_star: base_target_star,
+        lambda,
+        m_prime: &[&m0_prime, &m1_prime],
+        r_prime: &[&r0_prime, &r1_prime],
+        positions: &positions,
+        opened_star: &opened_star,
+        opened_folded: &opened_folded,
+    };
+    assert!(verify_base_case(&input));
+    assert!(verify_base_case_parallel(&input, 16));
+
+    // Tamper 1: flip 1 field element in opened_folded at the last query
+    let mut bad_opened = opened_folded.clone();
+    *bad_opened.last_mut().unwrap() += Ext3::ONE;
+    let bad_input = BaseVerifyInput { opened_folded: &bad_opened, ..input };
+    assert!(!verify_base_case(&bad_input));
+    assert!(!verify_base_case_parallel(&bad_input, 16));
+
+    // Tamper 2: flip target_star by 1
+    let bad_target_input = BaseVerifyInput { target_star: base_target_star + Ext3::ONE, ..input };
+    assert!(!verify_base_case(&bad_target_input));
+}
+
+#[test]
+fn diff_batched_blake2b_and_parallel_merkle_exact() {
+    use kv_prove_verify::blake2b::{compress_f, compress_f_x2, compress_f_x4, IV};
+    use kv_prove_verify::merkle::{
+        merkle_hash_leaf, verify_merkle_multiproof, verify_merkle_multiproof_parallel,
+        verify_merkle_paths_parallel, MerkleTree,
+    };
+
+    // 1. compress_f_x2 and compress_f_x4 match scalar compress_f bit-for-bit
+    let mut rng = 0x55AA_1234_9876_FEDC;
+    let mut h_scalar = [IV; 4];
+    let mut m_blocks = [[0u64; 16]; 4];
+    for lane in 0..4 {
+        for i in 0..8 {
+            h_scalar[lane][i] ^= splitmix64(&mut rng);
+        }
+        for i in 0..16 {
+            m_blocks[lane][i] = splitmix64(&mut rng);
+        }
+    }
+    let mut h_x2 = h_scalar;
+    let mut h_x4 = h_scalar;
+    for lane in 0..4 {
+        compress_f(&mut h_scalar[lane], &m_blocks[lane], 128, 7, true);
+    }
+    let (h0_s, h1_s) = h_x2.split_at_mut(1);
+    compress_f_x2(&mut h0_s[0], &mut h1_s[0], &m_blocks[0], &m_blocks[1], 128, 7, true);
+    compress_f_x4(&mut h_x4, &m_blocks, 128, 7, true);
+    assert_eq!(h_x2[0], h_scalar[0]);
+    assert_eq!(h_x2[1], h_scalar[1]);
+    assert_eq!(h_x4, h_scalar);
+
+    // 2. Parallel MerkleTree::build_parallel, verify_merkle_multiproof_parallel, verify_merkle_paths_parallel
+    let payloads: Vec<Vec<u8>> = (0..1024u32)
+        .map(|i| i.to_le_bytes().repeat(8))
+        .collect();
+    let refs: Vec<&[u8]> = payloads.iter().map(|v| v.as_slice()).collect();
+    let tree_seq = MerkleTree::build(&refs);
+    let tree_par = MerkleTree::build_parallel(&refs, 8);
+    assert_eq!(tree_seq.root(), tree_par.root());
+
+    let indices: Vec<usize> = (0..256).map(|i| (i * 3 + 5) % 1024).collect();
+    let mp = tree_seq.open_multi(&indices);
+    let leaves: Vec<(usize, [u8; 32])> = indices
+        .iter()
+        .map(|&idx| (idx, merkle_hash_leaf(idx as u64, &payloads[idx])))
+        .collect();
+    assert!(verify_merkle_multiproof(&tree_seq.root(), &leaves, &mp));
+    assert!(verify_merkle_multiproof_parallel(&tree_seq.root(), &leaves, &mp, 8));
+
+    // Tamper 1 bit in a leaf -> MUST reject
+    let mut bad_leaves = leaves.clone();
+    bad_leaves[17].1[0] ^= 1;
+    assert!(!verify_merkle_multiproof(&tree_seq.root(), &bad_leaves, &mp));
+    assert!(!verify_merkle_multiproof_parallel(&tree_seq.root(), &bad_leaves, &mp, 8));
+
+    // Batch paths parallel check
+    let paths: Vec<([u8; 32], _)> = indices
+        .iter()
+        .map(|&idx| (merkle_hash_leaf(idx as u64, &payloads[idx]), tree_seq.open_col(idx)))
+        .collect();
+    assert!(verify_merkle_paths_parallel(&tree_seq.root(), &paths, 8));
+    let mut bad_paths = paths.clone();
+    bad_paths[100].0[31] ^= 0x80;
+    assert!(!verify_merkle_paths_parallel(&tree_seq.root(), &bad_paths, 8));
+}
