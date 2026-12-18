@@ -401,7 +401,18 @@ void powersF(const HFork &F) {
     if (s.J != 1 || s.Rd != 0 || s.R != s.mS || s.Rr != s.mS || s.mS != (mats[mu].m + 2) / 3) refuse(F.G_ + "internal-sym-shape");
     eqFirst[mu + 1] = eqFirst[mu] + (stepF() << clog2(s.mS));
     rowX[mu].assign(s.mS, eO());
-    for (u64 i = 1; i < s.mS; i++) rowX[mu][i] = rowX[mu][i - 1] * step;
+    if (s.mS >= 8192 && innerThreads > 1) {
+      parFor((s.mS + 4095) / 4096, [&](u64 blk) {
+        const u64 lo = blk * 4096, hiEnd = std::min(s.mS, lo + 4096);
+        Ex cur = ePow(step, lo);
+        for (u64 i = lo; i < hiEnd; i++) {
+          rowX[mu][i] = cur;
+          cur = cur * step;
+        }
+      });
+    } else {
+      for (u64 i = 1; i < s.mS; i++) rowX[mu][i] = rowX[mu][i - 1] * step;
+    }
     loX[mu].assign(1, eO());
   }
 }
@@ -542,21 +553,41 @@ void foldSums(size_t mu, vector<Ex> &gx, vector<Ex> &gv) const {
   const u64 k = mats[mu].k;
   gx.assign(k, eZ());
   gv.assign(k, eZ());
+  const bool sameV = (vp.size() == T2TAU && vt.size() == T2TAU && std::equal(vp.begin(), vp.end(), vt.begin()));
   parFor((k + 255) / 256, [&](u64 b) {
     for (u64 c = b * 256; c < k && c < (b + 1) * 256; c++) {
       const signed char *cf = cfF.data() + (size_t)(cfFirst[mu] + c) * T2TAU;
-      u128 px[CE] = {0}, nx[CE] = {0}, pv[CE] = {0}, nv[CE] = {0};
-      for (u32 u = 0; u < T2TAU; u++) {
-        if (!cf[u]) continue;
-        const bool neg = cf[u] < 0;
-        for (int i = 0; i < CE; i++) {
-          (neg ? nx : px)[i] += eC(vp[u], i);
-          (neg ? nv : pv)[i] += eC(vt[u], i);
+      if (sameV) {
+        u128 px0 = 0, px1 = 0, px2 = 0, nx0 = 0, nx1 = 0, nx2 = 0;
+        for (u32 u = 0; u < T2TAU; u++) {
+          const signed char x = cf[u];
+          const u64 mp = (u64)-(i64)(x > 0);
+          const u64 mn = (u64)-(i64)(x < 0);
+          const u64 v0 = eC(vp[u], 0), v1 = eC(vp[u], 1), v2 = eC(vp[u], 2);
+          px0 += v0 & mp; nx0 += v0 & mn;
+          px1 += v1 & mp; nx1 += v1 & mn;
+          px2 += v2 & mp; nx2 += v2 & mn;
         }
-      }
-      for (int i = 0; i < CE; i++) { // four 128-bit sums a component (+1 and -1 terms of gx, of gv), each reduced once
-        eSet(gx[c], i, fsub(fredW(px[i]), fredW(nx[i])));
-        eSet(gv[c], i, fsub(fredW(pv[i]), fredW(nv[i])));
+        Ex g(fsub(fredW(px0), fredW(nx0)), fsub(fredW(px1), fredW(nx1)), fsub(fredW(px2), fredW(nx2)));
+        gx[c] = g;
+        gv[c] = g;
+      } else {
+        u128 px[CE] = {0}, nx[CE] = {0}, pv[CE] = {0}, nv[CE] = {0};
+        for (u32 u = 0; u < T2TAU; u++) {
+          const signed char x = cf[u];
+          const u64 mp = (u64)-(i64)(x > 0);
+          const u64 mn = (u64)-(i64)(x < 0);
+          for (int i = 0; i < CE; i++) {
+            px[i] += eC(vp[u], i) & mp;
+            nx[i] += eC(vp[u], i) & mn;
+            pv[i] += eC(vt[u], i) & mp;
+            nv[i] += eC(vt[u], i) & mn;
+          }
+        }
+        for (int i = 0; i < CE; i++) {
+          eSet(gx[c], i, fsub(fredW(px[i]), fredW(nx[i])));
+          eSet(gv[c], i, fsub(fredW(pv[i]), fredW(nv[i])));
+        }
       }
     }
   });
@@ -681,10 +712,16 @@ void objectsF(HFork &F, const vector<HFun> &fun) {
           parFor((totalU + uBlk - 1) / uBlk, [&](u64 b) {
             const u64 lo = b * uBlk, hi = std::min(totalU, lo + uBlk);
             u64 c = lo / nsg, sg = lo % nsg;
+            const u64 at0 = Fn.at + lo;
+            u64 row = at0 / Kw, col = at0 % Kw;
+            Ex *rowL = F.trees[uTree].rows[(size_t)row].L.data();
             for (u64 idx = lo; idx < hi; idx++) {
-              const u64 at = Fn.at + idx;
-              Ex &dst = F.trees[uTree].rows[(size_t)(at / Kw)].L[(size_t)(at % Kw)];
-              dst = dst - kr[sg] * gc[c];
+              rowL[col] = rowL[col] - kr[sg] * gc[c];
+              if (++col == Kw) {
+                col = 0;
+                ++row;
+                if (idx + 1 < hi) rowL = F.trees[uTree].rows[(size_t)row].L.data();
+              }
               if (++sg == nsg) {
                 sg = 0;
                 ++c;
@@ -949,8 +986,11 @@ void tileSelfTestF(const HFork &F) const {
       bad();
     for (u64 r = 0; r < T.R; r++)
       if ((r < w.r0 || r >= w.r0 + w.Rp) && !isZ(cv[r])) bad();
-    for (u64 cc = 0; cc < T.K; cc++)
-      if ((cc < w.c0 || cc >= w.c0 + w.Cp) && !isZ(L[cc])) bad();
+    parFor((T.K + ENTRIES_PER_PARALLEL_JOB - 1) / ENTRIES_PER_PARALLEL_JOB, [&](u64 blk) {
+      const u64 lo = blk * ENTRIES_PER_PARALLEL_JOB, hi = std::min(T.K, lo + ENTRIES_PER_PARALLEL_JOB);
+      for (u64 cc = lo; cc < hi; cc++)
+        if ((cc < w.c0 || cc >= w.c0 + w.Cp) && !isZ(L[cc])) bad();
+    });
   }
   // The ties' weights. The expected values are recomputed from mats, cfF and the batching element
   // F.theta; the values in use (coef, L, rowX, loX, gamX, gamV) are only compared with them.
@@ -992,27 +1032,32 @@ void tileSelfTestF(const HFork &F) const {
     if (mS2 != s.mS || s.J != 1 || s.R != mS2 || s.Rr != mS2 || s.Rd != 0 || s.k != mats[mu].k || s.K1 != s.k || s.Kc != s.k || rowX[mu].size() != mS2 || loX[mu].size() != 1 ||
         !(loX[mu][0] == eO()) || tieObj[mu] >= F.planClaimsF)
       refuse(F.G_ + "internal-sym-rowvec");
+    const Ex stepPow = ePow(F.theta, np2);
     vector<Ex> hi(mS2);
-    for (u64 R = 0; R < mS2; R++) hi[R] = ePow(F.theta, np2 * R);
+    parFor((mS2 + 4095) / 4096, [&](u64 blk) {
+      const u64 lo = blk * 4096, hiEnd = std::min(mS2, lo + 4096);
+      Ex cur = ePow(F.theta, np2 * lo);
+      for (u64 R = lo; R < hiEnd; R++) {
+        hi[R] = cur;
+        cur = cur * stepPow;
+      }
+    });
     // Right side (symbols): ce[R] must be hi[R]. Two equal entries would permit a forgery. Whether
     // entries are equal or zero depends only on theta; a committed false matrix meets one fixed
     // polynomial in theta, which the batching round's error already counts. At a zero or a repeat
     // the tests below end the run without a verdict.
+    // Since hi[R] = stepPow^R is a geometric progression in the field E, all s.R entries are nonzero
+    // and pairwise distinct if and only if hi[R] != 0 for all R and hi[R] != 1 for all 1 <= R < s.R.
     auto badR = [&]() {
       refuse(F.G_ + "internal-sym-rowvec");
     };
     const vector<Ex> &ce = X.rows[0].coef;
     if (ce.size() != s.Rr) badR();
-    for (u64 R = 0; R < s.R; R++)
-      if (!(ce[R] == hi[R]) || isZ(ce[R])) badR();
-    {
-      vector<std::array<u64, CE>> v(s.R);
-      for (u64 R = 0; R < s.R; R++)
-        for (int i = 0; i < CE; i++) v[R][i] = eC(ce[R], i);
-      std::sort(v.begin(), v.end());
-      for (u64 R = 1; R < s.R; R++)
-        if (v[R] == v[R - 1]) badR();
-    }
+    parFor((s.R + 4095) / 4096, [&](u64 blk) {
+      const u64 lo = blk * 4096, hiEnd = std::min(s.R, lo + 4096);
+      for (u64 R = lo; R < hiEnd; R++)
+        if (!(ce[R] == hi[R]) || isZ(ce[R]) || (R > 0 && ce[R] == eO())) badR();
+    });
     // Left side (digits; L5): docs/format/11-1-machinery.md, "The weights that the test puts on the
     // arrays", TIE_mu (chi: F.theta).
     const u64 c0 = off[mu], c1 = mz + off[mu];
@@ -1040,22 +1085,18 @@ void tileSelfTestF(const HFork &F) const {
       const u64 lo = blk * 64, hi = std::min(s.k, lo + 64);
       for (u64 c = lo; c < hi; c++) {
         const signed char *cf = cfF.data() + (size_t)((before + c) * T2TAU);
-        u128 px[CE] = {0}, nx[CE] = {0}, pv[CE] = {0}, nv[CE] = {0};
+        u128 px0 = 0, px1 = 0, px2 = 0, nx0 = 0, nx1 = 0, nx2 = 0;
         for (u32 u = 0; u < T2TAU; u++) {
           const signed char x = cf[u];
-          if (!x) continue;
-          const bool neg = x < 0;
-          for (int i = 0; i < CE; i++) {
-            (neg ? nx : px)[i] += eC(xi2[u], i);
-            (neg ? nv : pv)[i] += eC(vt2[u], i);
-          }
+          const u64 mp = (u64)-(i64)(x > 0);
+          const u64 mn = (u64)-(i64)(x < 0);
+          const u64 v0 = eC(xi2[u], 0), v1 = eC(xi2[u], 1), v2 = eC(xi2[u], 2);
+          px0 += v0 & mp; nx0 += v0 & mn;
+          px1 += v1 & mp; nx1 += v1 & mn;
+          px2 += v2 & mp; nx2 += v2 & mn;
         }
-        Ex g = eZ(), gv = eZ();
-        for (int i = 0; i < CE; i++) {
-          eSet(g, i, fsub(fredW(px[i]), fredW(nx[i])));
-          eSet(gv, i, fsub(fredW(pv[i]), fredW(nv[i])));
-        }
-        if (!(gamX[mu][c] == g) || !(gamV[mu][c] == gv))
+        Ex g(fsub(fredW(px0), fredW(nx0)), fsub(fredW(px1), fredW(nx1)), fsub(fredW(px2), fredW(nx2)));
+        if (!(gamX[mu][c] == g) || !(gamV[mu][c] == g))
           refuse(F.G_ + "internal-f-fold-array"); // foldSums' two sums must equal the recomputed ones
         if (!(LX[c] == mka * g)) badW();
       }
@@ -1136,14 +1177,31 @@ void tileSelfTestF(const HFork &F) const {
       for (u64 r = 0; r < 32; r++)
         if (!(cv[r] == eqPlainF(f9.zb[e].data(), 5, r))) badB();
       const Ex mk = t2fKappaByText(F.theta, jo + 1 + (u32)e) * (e ? eZ() - eO() : bitFactor9);
-      UnscaledEqIterator st(f9.zb[e].data() + 5, lKB, 0);
-      for (u64 x = 0; x < B.K; x++, st.next())
-        if (!(L[x] == mk * st.at())) badB();
+      if (B.K >= 8192 && innerThreads > 1) {
+        parFor((B.K + 4095) / 4096, [&](u64 blk) {
+          const u64 lo = blk * 4096, hiEnd = std::min(B.K, lo + 4096);
+          UnscaledEqIterator st(f9.zb[e].data() + 5, lKB, lo);
+          for (u64 x = lo; x < hiEnd; x++, st.next())
+            if (!(L[x] == mk * st.at())) badB();
+        });
+      } else {
+        UnscaledEqIterator st(f9.zb[e].data() + 5, lKB, 0);
+        for (u64 x = 0; x < B.K; x++, st.next())
+          if (!(L[x] == mk * st.at())) badB();
+      }
     }
     const Ex kp = t2fKappaByText(F.theta, jo + 3);
     if (B.rows[2].L.size() != B.K) badB();
-    for (u64 x = 0; x < B.K; x++)
-      if (!(B.rows[2].L[x] == eS(kp, 1ull << (x & 31)))) badB();
+    if (B.K >= 8192 && innerThreads > 1) {
+      parFor((B.K + 4095) / 4096, [&](u64 blk) {
+        const u64 lo = blk * 4096, hiEnd = std::min(B.K, lo + 4096);
+        for (u64 x = lo; x < hiEnd; x++)
+          if (!(B.rows[2].L[x] == eS(kp, 1ull << (x & 31)))) badB();
+      });
+    } else {
+      for (u64 x = 0; x < B.K; x++)
+        if (!(B.rows[2].L[x] == eS(kp, 1ull << (x & 31)))) badB();
+    }
   }
   if (!runT) refuse(F.G_ + "internal-sym-shape");
   symShapesHeldF(F, *runT); // after the last claim

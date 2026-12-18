@@ -284,7 +284,26 @@ public:
       const auto &q = query_;
       const u64 nonce = nonce_;
       parallel_for_range(full_calls, 16, [&](size_t lo, size_t hi) {
-        for (size_t b = lo; b < hi; b++) {
+        size_t b = lo;
+        if constexpr (Fn::SIMD_LANES >= 4) {
+          for (; b + 4 <= hi; b += 4) {
+            ChainCall c[4];
+            chain_call_x4(q, nonce, base_call + b, c);
+            for (int lane = 0; lane < 4; lane++)
+              for (int i = 0; i < 8; i++) out[pos + (b + (size_t)lane) * 8 + i] = c[lane].w[i];
+          }
+        }
+        if constexpr (Fn::SIMD_LANES >= 2) {
+          for (; b + 2 <= hi; b += 2) {
+            ChainCall c0, c1;
+            chain_call_x2(q, nonce, base_call + b, base_call + b + 1, c0, c1);
+            for (int i = 0; i < 8; i++) {
+              out[pos + b * 8 + i] = c0.w[i];
+              out[pos + (b + 1) * 8 + i] = c1.w[i];
+            }
+          }
+        }
+        for (; b < hi; b++) {
           const ChainCall c = chain_call(q, nonce, base_call + b);
           for (int i = 0; i < 8; i++) out[pos + b * 8 + i] = c.w[i];
         }

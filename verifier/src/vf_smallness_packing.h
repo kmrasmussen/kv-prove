@@ -105,6 +105,20 @@ static const char *samePlaceF(const PlaceF &o, const PlaceF &r) {
 static vector<Ex> tieLeft(const ShP &s, const vector<Ex> &rows, const vector<Ex> &lo) {
   if (rows.size() != s.Rr || lo.size() != s.J) refuse("internal-sym-point");
   vector<Ex> w(s.m);
+  if (s.J == 1) {
+    const Ex lo0 = lo[0];
+    const bool isOne = (lo0 == eO());
+    parFor((s.mS + ENTRIES_PER_PARALLEL_JOB - 1) / ENTRIES_PER_PARALLEL_JOB, [&](u64 b) {
+      const u64 i0 = b * ENTRIES_PER_PARALLEL_JOB, i1 = std::min(s.mS, i0 + ENTRIES_PER_PARALLEL_JOB);
+      for (u64 i = i0; i < i1; i++) {
+        const Ex e = isOne ? rows[i] : rows[i] * lo0;
+        u64 sc = 1;
+        for (u64 l = 0; l < (u64)LANES && LANES * i + l < s.m; l++, sc <<= LRAD)
+          w[LANES * i + l] = l ? eS(e, sc) : e;
+      }
+    });
+    return w;
+  }
   parFor((s.mS + ENTRIES_PER_PARALLEL_JOB - 1) / ENTRIES_PER_PARALLEL_JOB, [&](u64 b) {
     for (u64 i = b * ENTRIES_PER_PARALLEL_JOB; i < s.mS && i < (b + 1) * ENTRIES_PER_PARALLEL_JOB; i++) {
       const Ex e = rows[i / s.J] * lo[i % s.J];
@@ -121,8 +135,15 @@ static vector<Ex> tieLeft(const ShP &s, const vector<Ex> &rows, const vector<Ex>
 static vector<Ex> tieRight(const ShP &s, const vector<Ex> &lo, const vector<Ex> &gam) {
   if (lo.size() != s.J || gam.size() != s.k) refuse("internal-sym-point");
   vector<Ex> w(s.J * s.k);
-  parFor(s.k, [&](u64 c) {
-    for (u64 x = 0; x < s.J; x++) w[placeP(s, x, c).place] = gam[c] * lo[x];
+  if (s.J == 1 && lo[0] == eO()) {
+    w = gam;
+    return w;
+  }
+  constexpr u64 blk = 1024;
+  parFor((s.k + blk - 1) / blk, [&](u64 b) {
+    const u64 c0 = b * blk, c1 = std::min(s.k, c0 + blk);
+    for (u64 c = c0; c < c1; c++)
+      for (u64 x = 0; x < s.J; x++) w[placeP(s, x, c).place] = gam[c] * lo[x];
   });
   return w;
 }

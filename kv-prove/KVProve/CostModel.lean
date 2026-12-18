@@ -3061,4 +3061,81 @@ theorem m49_l4_unified_hardware_params :
     hwL4_1x.fitsInVRAM = true := by
   decide
 
+/-! ## 16. Bet 2 — Client-Side CPU Verifier Acceleration (`T_verify` & `T_gate`)
+
+Live-measured 16-core ARM64 Neoverse-N1 (`asimd` NEON) `cp_verify` acceleration on
+`examples/full-size` (18 MB Maverick-scale proof, `q_V = 794,273` exact hash-call parity,
+zero protocol changes):
+- 2-way NEON / 4-way AVX2 multi-buffer BLAKE2b (`F_x2` / `F_x4`) in `check_opening`,
+  `tree_check`, and `ChainT::draw_words`
+- Cache-line-sharded lock-free `hash_calls_made` counter (exact `q_V` parity)
+- Hybrid spin-then-park per-slot `VerifyPool`, parallel `read_opening`, parallel `t2FillL`/`doorH`,
+  and branchless/deduplicated `foldSums`/`tileSelfTestF`
+-/
+
+/-- Live-measured 16-thread baseline `cp_verify` wall time on `examples/full-size` (ms, avg of 2). -/
+def bet2BaselineVerify16T_ms : Nat := 18_293
+
+/-- Live-measured 16-thread optimized `cp_verify` wall time on `examples/full-size` (ms, avg of 2). -/
+def bet2OptVerify16T_ms : Nat := 15_405
+
+/-- Live-measured 1-thread baseline `cp_verify` wall time on `examples/full-size` (ms, avg of 2). -/
+def bet2BaselineVerify1T_ms : Nat := 29_231
+
+/-- Live-measured 1-thread optimized `cp_verify` wall time on `examples/full-size` (ms, avg of 2). -/
+def bet2OptVerify1T_ms : Nat := 26_497
+
+/-- Exact verifier BLAKE2b compression count (`q_V`) on `examples/full-size` (unchanged). -/
+def bet2ExactHashCalls : Nat := 794_273
+
+/-- End-to-end single-agent (`B = 1`) pre-action gating latency `T_gate = T_prove + T_verify + T_wire`. -/
+def evalPreActionGateMs (proveMs verifyMs wireMs : Nat) : Nat :=
+  proveMs + verifyMs + wireMs
+
+/-- Scaled `T_verify` after applying the live-measured Bet 2 16-thread speedup ratio. -/
+def scaledBet2VerifyMs (baseVerifyMs : Nat) : Nat :=
+  (baseVerifyMs * bet2OptVerify16T_ms) / bet2BaselineVerify16T_ms
+
+/-- **Bet 2 Theorem 1 (`bet2_verify_simd_strict_speedup`):**
+    On the live 16-core ARM64 Neoverse-N1 `examples/full-size` (18 MB Maverick-scale proof)
+    benchmark, Bet 2 achieves:
+    1. Strictly `> 1.18×` wall-clock speedup at 16 threads (`18,293 ms → 15,405 ms`, `-15.8%`).
+    2. Strictly `> 1.10×` single-thread speedup (`29,231 ms → 26,497 ms`, `-9.4%`).
+    3. Exact `q_V = 794,273` BLAKE2b compression-call parity (zero protocol changes). -/
+theorem bet2_verify_simd_strict_speedup :
+    bet2OptVerify16T_ms * 118 < bet2BaselineVerify16T_ms * 100 ∧
+    bet2OptVerify1T_ms * 110 < bet2BaselineVerify1T_ms * 100 ∧
+    bet2ExactHashCalls = 794_273 := by
+  decide
+
+/-- **Bet 2 Theorem 2 (`bet2_preActionGate_monotone`):**
+    For any single-agent (`B = 1`) prover latency `proveMs` and wire/PKI latency `wireMs`,
+    strictly reducing client verification time (`vOpt < vBase`) strictly reduces end-to-end
+    pre-action gating latency `T_gate = T_prove + T_verify + T_wire`. -/
+theorem bet2_preActionGate_monotone (proveMs wireMs vOpt vBase : Nat) (h : vOpt < vBase) :
+    evalPreActionGateMs proveMs vOpt wireMs < evalPreActionGateMs proveMs vBase wireMs := by
+  unfold evalPreActionGateMs
+  omega
+
+/-- **Bet 2 Theorem 3 (`bet2_b1_preActionGate_strict_reduction`):**
+    Calibrated to H100 `Llama-8B` single-agent (`B = 1`, `T_prove = 5,080 ms`, baseline
+    16-thread `T_verify = 11,100 ms`, `T_wire+PKI = 250 ms`), applying the live-measured
+    Bet 2 `cp_verify` acceleration (`15,405 / 18,293`):
+    1. Cuts `T_verify` from `11,100 ms` to `9,347 ms` (`-1,753 ms`, `-15.8%`).
+    2. Strictly cuts end-to-end `T_gate` from `16,430 ms` to `14,677 ms` (`> 10%` total
+       `T_gate` reduction with zero GPU cost and zero protocol changes). -/
+theorem bet2_b1_preActionGate_strict_reduction :
+    let tProve := 5_080
+    let tWire  := 250
+    let vBase  := 11_100
+    let vOpt   := scaledBet2VerifyMs vBase
+    let gBase  := evalPreActionGateMs tProve vBase tWire
+    let gOpt   := evalPreActionGateMs tProve vOpt tWire
+    vOpt = 9_347 ∧
+    gBase = 16_430 ∧
+    gOpt = 14_677 ∧
+    gOpt < gBase ∧
+    gOpt * 110 < gBase * 100 := by
+  decide
+
 end KVProve

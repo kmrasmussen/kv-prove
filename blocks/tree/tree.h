@@ -155,7 +155,7 @@ inline size_t tree_given_count(const TreeShape &s, const PositionList &list) {
   if (clash) *clash = false;
   if (leaves.size() != list.size()) return false;
   const unsigned nt = threads ? detail::clamp_verify_threads(threads) : verify_threads();
-  if (nt <= 1 || list.size() < 32) {
+  if ((nt <= 1 && HashFn::SIMD_LANES < 2) || list.size() < 8) {
     struct Check {
       using Value = Digest;
       const TreeShape &shape;
@@ -225,9 +225,25 @@ inline size_t tree_given_count(const TreeShape &s, const PositionList &list) {
     }
     if (!walk_ok) break;
     out_digests.resize(tasks.size());
-    parallel_for(
+    parallel_for_range(
         tasks.size(), 16,
-        [&](size_t k) { out_digests[k] = vertex(tag, tasks[k].left, tasks[k].right); },
+        [&](size_t lo, size_t hi) {
+          size_t k = lo;
+          if constexpr (HashFn::SIMD_LANES >= 4) {
+            for (; k + 4 <= hi; k += 4) {
+              const Digest l[4] = {tasks[k].left, tasks[k + 1].left, tasks[k + 2].left, tasks[k + 3].left};
+              const Digest r[4] = {tasks[k].right, tasks[k + 1].right, tasks[k + 2].right, tasks[k + 3].right};
+              vertex_x4(tag, l, r, &out_digests[k]);
+            }
+          }
+          if constexpr (HashFn::SIMD_LANES >= 2) {
+            for (; k + 2 <= hi; k += 2) {
+              vertex_x2(tag, tasks[k].left, tasks[k].right, tasks[k + 1].left, tasks[k + 1].right, out_digests[k],
+                        out_digests[k + 1]);
+            }
+          }
+          for (; k < hi; k++) out_digests[k] = vertex(tag, tasks[k].left, tasks[k].right);
+        },
         nt);
     next.resize(tasks.size());
     for (size_t k = 0; k < tasks.size(); k++) {
