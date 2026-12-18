@@ -361,6 +361,11 @@ def GeneralMultiTurnSoundness
 
 /-! ## 3. Negative (Bug-Catching!) Theorems — Old Buggy Versions CANNOT Satisfy the Spec! -/
 
+/-- The OLD buggy pre-patch LSM mask budget `r_ℓ = 2^ℓ * q` (superseded by
+    `lsmLevelMaskBudget ℓ q = (2^ℓ + 2) * q` in PR #18). Retained explicitly here so
+    Negative Theorem 1 continues to witness why the old `2^ℓ * q` budget fails `GeneralAdaptiveMultiTurnZK`. -/
+def old2PowLMaskBudget (ℓ q : Nat) : Nat := 2 ^ ℓ * q
+
 /-- Concrete 2-turn LSM compaction trace under the OLD buggy `r_ℓ = 2^ℓ * q` budget:
     - Turn 1: creates level-0 block `0` with `budget = 1 * q`, `birthOpenings = q`, weight open.
     - Turn 2: opens block `0` (`+q`), creates level-0 block `1` (`birthOpenings = q`),
@@ -368,11 +373,11 @@ def GeneralMultiTurnSoundness
       retires `(0, 1) → 2` charging `q` to `0`, `q` to `1`, and `q` to `2`.
     Block `0` accumulates `3 * q` actual openings against a budget of `1 * q`! -/
 def old2TurnBuggyTrace (q qOn : Nat) : List ProtocolEvent :=
-  [ .createBlock 0 0 (lsmLevelMaskBudget 0 q) q
+  [ .createBlock 0 0 (old2PowLMaskBudget 0 q) q
   , .weightOpen 0 qOn
   , .openBlock 0 q
-  , .createBlock 1 0 (lsmLevelMaskBudget 0 q) q
-  , .createBlock 2 1 (lsmLevelMaskBudget 1 q) 0
+  , .createBlock 1 0 (old2PowLMaskBudget 0 q) q
+  , .createBlock 2 1 (old2PowLMaskBudget 1 q) 0
   , .retireMerge 0 1 2 q q q
   , .weightOpen 0 qOn ]
 
@@ -399,23 +404,23 @@ def oldBudgetProtocol (q : Nat) : AdaptiveProtocol where
     attention turn + retirement merge). -/
 theorem old_2powl_budget_fails_general_zk (q : Nat) (hq : 1 ≤ q) :
     actualBlockOpenings (old2TurnBuggyTrace q flashProveOnlineBatchQueries) 0 = 3 * q ∧
-    lsmLevelMaskBudget 0 q < actualBlockOpenings (old2TurnBuggyTrace q flashProveOnlineBatchQueries) 0 ∧
+    old2PowLMaskBudget 0 q < actualBlockOpenings (old2TurnBuggyTrace q flashProveOnlineBatchQueries) 0 ∧
     ¬ GeneralAdaptiveMultiTurnZK (oldBudgetProtocol q) 2 := by
   have hActual :
       actualBlockOpenings (old2TurnBuggyTrace q flashProveOnlineBatchQueries) 0 = 3 * q := by
     simp [old2TurnBuggyTrace, actualBlockOpenings, eventBlockOpenings]
     omega
-  have hGt : lsmLevelMaskBudget 0 q <
+  have hGt : old2PowLMaskBudget 0 q <
       actualBlockOpenings (old2TurnBuggyTrace q flashProveOnlineBatchQueries) 0 := by
     rw [hActual]
-    simp [lsmLevelMaskBudget]
+    simp [old2PowLMaskBudget]
     omega
   refine ⟨hActual, hGt, ?_⟩
   intro hZK
   let A : AdaptiveAdversary := fun _ =>
     { externalInput := [0], admissible := true, leafId := 0, cap := 0 }
   have h2 := hZK A 2 (Nat.le_refl 2)
-  have hBlock := h2.1 0 0 (lsmLevelMaskBudget 0 q) q (by
+  have hBlock := h2.1 0 0 (old2PowLMaskBudget 0 q) q (by
     simp [oldBudgetProtocol, old2TurnBuggyTrace])
   simp only [oldBudgetProtocol, beq_self_eq_true, ↓reduceIte] at hBlock
   omega
