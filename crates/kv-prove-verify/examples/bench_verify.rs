@@ -17,6 +17,7 @@ use std::time::Instant;
 use kv_prove_verify::blake2b::{
     compress_f, compress_f_x2, compress_f_x4, hash_two_32, hash_two_32_x2, Blake2b256, IV,
 };
+use kv_prove_verify::chain::{Chain, ChainKind, FirstQuery};
 use kv_prove_verify::checkpoint::{
     kv_pack_first_bind, kv_pack_second_bind, kv_state_hash, parse_kv_checkpoint,
     serialize_kv_checkpoint, verify_kv_turn_chain, TurnChainBinding,
@@ -24,6 +25,7 @@ use kv_prove_verify::checkpoint::{
 use kv_prove_verify::field::{
     sumcheck_round_poly, verify_sumcheck, Ext3, Fp, GOLDILOCKS_P,
 };
+use kv_prove_verify::frame::{layout_read, Reader, Writer, LABEL_FIRST_CHAIN};
 use kv_prove_verify::iop::{
     fold_low, inner_ext3, verify_base_case, verify_base_case_parallel, BaseVerifyInput,
     FoldVerifierRounds, RsCode,
@@ -31,6 +33,10 @@ use kv_prove_verify::iop::{
 use kv_prove_verify::merkle::{
     merkle_hash_leaf, verify_merkle_multiproof, verify_merkle_multiproofs_parallel,
     verify_merkle_paths_batch, verify_merkle_paths_parallel, MerkleTree,
+};
+use kv_prove_verify::opening::{
+    check_opening_parallel, read_opening, read_opening_parallel, write_opening, FlashMerkleTree,
+    Opening, OracleTreeShape, PositionList,
 };
 use kv_prove_verify::pki::{
     parse_utc_iso8601, verify_trust_chain, ModelManifest, ProviderCert, RootCATrustStore,
@@ -842,6 +848,163 @@ fn bench_checkpoint_pki_receipt() {
     );
 }
 
+fn bench_chain_opening_frame() {
+    // 1. Chain::draw_words (262,144 words = 2 MB) 1T & 16T
+    let mut params = [0u8; 32];
+    for i in 0..8 {
+        let w = 0x1111_1111u32 * (i as u32 + 1);
+        params[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    let q = FirstQuery {
+        label: LABEL_FIRST_CHAIN,
+        parameters: params,
+        statement: b"bench".to_vec(),
+        record: Vec::new(),
+        salted: false,
+        salt_in_proof: false,
+        salt: [0u8; 32],
+    };
+    let n_words = 262_144usize;
+    let mut buf = vec![0u64; n_words];
+    let iters = 20usize;
+    let mut sink = 0u64;
+
+    let ms_chain_1t = time_ms(|| {
+        for _ in 0..iters {
+            let mut c = Chain::new(&q);
+            c.round_empty(ChainKind::Bits);
+            c.draw_words(&mut buf);
+            sink ^= black_box(buf[n_words - 1]);
+        }
+    }) / iters as f64;
+
+    let ms_chain_16t = time_ms(|| {
+        for _ in 0..iters {
+            let mut c = Chain::new(&q);
+            c.round_empty(ChainKind::Bits);
+            c.draw_words_parallel(&mut buf, 16);
+            sink ^= black_box(buf[n_words - 1]);
+        }
+    }) / iters as f64;
+
+    println!(
+        "[Chain::draw_words 262k (2 MB)]   1T  : {:7.3} ms ({:7.1} MB/s)",
+        ms_chain_1t,
+        (n_words as f64 * 8.0 / 1e6) / (ms_chain_1t / 1e3)
+    );
+    println!(
+        "[Chain::draw_words 262k (2 MB)]   16T : {:7.3} ms ({:7.1} MB/s)",
+        ms_chain_16t,
+        (n_words as f64 * 8.0 / 1e6) / (ms_chain_16t / 1e3)
+    );
+
+    // 2. read_opening + check_opening (log_n=12, width=32, 256q) 1T & 16T
+    let mut run_d = [0u8; 32];
+    let mut par_d = [0u8; 32];
+    for i in 0..8 {
+        run_d[4 * i..4 * i + 4].copy_from_slice(&(0x3333_3333u32 * (i as u32 + 1)).to_le_bytes());
+        par_d[4 * i..4 * i + 4].copy_from_slice(&(0x4444_4444u32 * (i as u32 + 1)).to_le_bytes());
+    }
+    let os = OracleTreeShape {
+        log_n: 12,
+        log_n_zk: 10,
+        main_symbols: vec![24],
+        mask_symbols: vec![8],
+        tree_number: 1,
+        salt_bytes: 40,
+        stored: false,
+        run: run_d,
+        parameters: par_d,
+    };
+    let n_leaves = 1usize << os.log_n;
+    let mut cols = vec![vec![Fp::ZERO; os.width()]; n_leaves];
+    let mut salts = vec![vec![0u8; os.salt_bytes]; n_leaves];
+    let mut leaves = vec![[0u8; 32]; n_leaves];
+    let mut rng = 0x1234_ABCD_5678_EF01u64;
+    for x in 0..n_leaves {
+        for j in 0..os.width() {
+            cols[x][j] = det_fp(&mut rng);
+        }
+        for j in 0..os.salt_bytes {
+            salts[x][j] = ((x + j) & 0xFF) as u8;
+        }
+        leaves[x] = os.hash_leaf(x as u64, &cols[x], &salts[x]);
+    }
+    let tree = FlashMerkleTree::build(os.tree(), leaves);
+    let root = tree.root();
+    let draws: Vec<u64> = (0..256)
+        .map(|i| ((i * 157 + 13) & (n_leaves - 1)) as u64)
+        .collect();
+    let plist = PositionList::from_draws(draws, os.log_n);
+    let mut op = Opening {
+        columns: Vec::new(),
+        salts: Vec::new(),
+        given: tree.open(&plist),
+        main_width: os.main_width(),
+        mask_width: os.mask_width(),
+    };
+    for &x in plist.all() {
+        op.columns.extend_from_slice(&cols[x as usize]);
+        op.salts.extend_from_slice(&salts[x as usize]);
+    }
+    let mut wr = Writer::new();
+    write_opening(&mut wr, &os, &plist, &op);
+    let wire = wr.into_bytes();
+
+    let op_iters = 30usize;
+    let ms_op_1t = time_ms(|| {
+        for _ in 0..op_iters {
+            let mut rd = Reader::new(&wire);
+            let dec = read_opening(&mut rd, &os, &plist).expect("read");
+            assert!(black_box(check_opening_parallel(
+                &root, &os, &plist, &dec, None, None, 1
+            )));
+        }
+    }) / op_iters as f64;
+
+    let ms_op_16t = time_ms(|| {
+        for _ in 0..op_iters {
+            let mut rd = Reader::new(&wire);
+            let dec = read_opening_parallel(&mut rd, &os, &plist, 16).expect("read");
+            assert!(black_box(check_opening_parallel(
+                &root, &os, &plist, &dec, None, None, 16
+            )));
+        }
+    }) / op_iters as f64;
+
+    println!(
+        "[Opening read+check 4k/w32/256q]  1T  : {:7.3} ms ({:7.1} us)",
+        ms_op_1t,
+        ms_op_1t * 1000.0
+    );
+    println!(
+        "[Opening read+check 4k/w32/256q]  16T : {:7.3} ms ({:7.1} us)",
+        ms_op_16t,
+        ms_op_16t * 1000.0
+    );
+
+    // 3. Proof-frame parsing (layout_read on real 27 KB examples/accepted-proof/config/layout.txt) 1T
+    let layout_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/accepted-proof/config/layout.txt"
+    );
+    if let Ok(layout_txt) = std::fs::read_to_string(layout_path) {
+        let lay_iters = 200usize;
+        let ms_lay = time_ms(|| {
+            for _ in 0..lay_iters {
+                let parsed = layout_read(&layout_txt).expect("layout_read");
+                sink ^= black_box((parsed.blocks.len() + parsed.groups.len()) as u64);
+            }
+        }) / lay_iters as f64;
+        println!(
+            "[Frame layout_read (27 KB real)]  1T  : {:7.3} ms ({:7.1} us)",
+            ms_lay,
+            ms_lay * 1000.0
+        );
+    }
+    black_box(sink);
+}
+
 fn main() {
     println!("=== Rust kv-prove-verify Head-to-Head Benchmarks (zero-unsafe, release LTO) ===");
     bench_blake2b();
@@ -849,4 +1012,5 @@ fn main() {
     bench_field_and_sumcheck();
     bench_iop();
     bench_checkpoint_pki_receipt();
+    bench_chain_opening_frame();
 }

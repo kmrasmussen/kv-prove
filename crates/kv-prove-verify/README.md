@@ -32,6 +32,11 @@ Measured on a **16-core ARM64 Neoverse-N1** (`aarch64`, `rustc 1.91.1` with `opt
 | **IOP BASE RS `symbol_at` 2048q (`ell=512, r=64`)** | 1T | **10.868 ms** (`5.31 µs/q`) | 15.318 ms (`7.48 µs/q`) | **1.41× faster** |
 | **IOP BASE RS `symbol_at` 2048q (`ell=512, r=64`)** | 16T | **2.964 ms** (`1.45 µs/q`) | 3.967 ms (`1.94 µs/q`) | **1.34× faster** |
 | **IOP FOLD `2^14` `Ext3` table (14 rounds)** | 1T | 0.584 ms (`583.6 µs`) | 0.537 ms (`536.9 µs`) | **0.92×** |
+| **Fiat-Shamir `Chain::draw_words` 262k (2 MB)** | 1T | 6.435 ms (`325.9 MB/s`) | 5.158 ms (`406.5 MB/s`) | **0.80×** |
+| **Fiat-Shamir `Chain::draw_words` 262k (2 MB)** | 16T | 2.700 ms (`776.7 MB/s`) | 0.967 ms (`2,168.9 MB/s`) | 0.36× (`std::thread::scope` vs persistent pool) |
+| **Merkle `read_opening + check_opening` (`4k/w32/256q`)** | 1T | 0.457 ms (`457.2 µs`) | 0.376 ms (`375.7 µs`) | **0.82×** |
+| **Merkle `read_opening + check_opening` (`4k/w32/256q`)** | 16T | **0.440 ms** (`440.1 µs`) | 2.714 ms (`2,713.6 µs`) | **6.17× faster** (adaptive threshold) |
+| **Proof-Frame `layout_read` (27 KB real `layout.txt`)** | 1T | **0.126 ms** (`125.9 µs`) | 0.628 ms (`627.9 µs`) | **4.99× faster** |
 
 ### 2. Full Rust Verifier Primitives (End-to-End Turn & Proof Verification)
 
@@ -49,14 +54,17 @@ Measured on a **16-core ARM64 Neoverse-N1** (`aarch64`, `rustc 1.91.1` with `opt
 
 > **Why Rust beats C++ on IOP BASE RS queries (1.41× 1T / 1.34× 16T):** `RsCode::symbol_at_ext3` evaluates `sum_j c[j] * z^j` via zero-allocation 4-way unrolled Horner with `Ext3::mul_fp` (3 `Fp` muls per term), eliminating the heap `std::vector` allocation and `log(ell)` folding passes in C++ `blocks/field/mle.h::product_dot` while remaining 100% bit-for-bit identical in exact Goldilocks arithmetic.
 
-## Shipped Modules (Phase 1 + Phase 2A)
+## Shipped Modules (Phase 1 + Phase 2A + Phase 2B)
 
-All modules are differentially tested bit-for-bit against C++ (`blocks/`), CUDA (`sm_89`), Lean 4 (`KVProve/`), and Python (`kv-prove/harness/`) with adversarial 1-bit tamper controls:
+All modules are differentially tested bit-for-bit against C++ (`blocks/`), CUDA (`sm_89`), Lean 4 (`KVProve/`), Python (`kv-prove/harness/`), and the real `examples/accepted-proof/` proof/key/config files with exhaustive adversarial 1-bit tamper controls:
 
 | Module | Scope | Reference Parity |
 |---|---|---|
 | `field.rs` | Goldilocks `Fp` ($p = 2^{64} - 2^{32} + 1$), cubic extension `Ext3` ($F_p[X]/(X^3 - 2)$), `eval_mle`, degree-2 `sumcheck_round_poly` & `verify_sumcheck` | `blocks/field/gl64.h`, `blocks/field/field.h`, `lean/OnBytes/Field/Ext.lean`, `kv-prove/KVProve/Sumcheck.lean` |
 | `blake2b.rs` | Pure-Rust RFC 7693 BLAKE2b-256 (unkeyed, keyed MAC, personalized/salted) + unrolled `compress_f`, 2-way `compress_f_x2`, 4-way `compress_f_x4` | `blocks/hash/blake2b_f.h`, `blocks/frame/kv_checkpoint.h`, `lean/Fmt/Blake2bFast.lean` |
+| `chain.rs` | FlashProve tweaked BLAKE2b-256 (`Domain`, `Tag`, `Hasher`, `run_value`, `vertex`/`vertex_x2`, `leaf`/`leaf_x2`), Fiat-Shamir `Chain` (`FirstQuery`, `ChainKind`, `draw_words`, `draw_words_parallel`, `draw_fp`, `draw_ext3`, `draw_ext3_nonzero`, `draw_position`, `draw_trits`, PoW `step`/`search_nonce`, `record_seeds`), exact `q_V` compression counting (`hash_calls_counted`) | `blocks/hash/hash.h`, `blocks/chain/chain.h`, `blocks/chain/rounds.h` |
+| `opening.rs` | FlashProve compressed Merkle opening reader & verifier (`PositionList`, `TreeShape`, `TreeValues` cross-opening clash detection, `tree_check`, `OracleTreeShape`, `Opening`, `read_opening`, `read_opening_parallel`, `check_opening`, `check_opening_parallel`, `FlashMerkleTree`) with 2-way `compress_f_x2` batching | `blocks/tree/positions.h`, `blocks/tree/tree.h`, `blocks/tree/opening.h` |
+| `frame.rs` | Canonical little-endian `Reader`/`Writer`, format version (`H821`), file headers (`TAG_KEY`/`TAG_ENTRY`/`TAG_PROOF`, `read_proof_header`, `read_key_table_unproved`), `configuration_digest`, `index_name`, `published_id` (verified bit-for-bit against `examples/accepted-proof/ID.txt`), `layout_read` (`layout.txt`), and smallness packing/tie (`ShP`, `PlaceF`, `same_place_f`, `tie_left`, `tie_right`, `eq_plain_f`) | `blocks/iop/message.h`, `blocks/frame/version.h`, `blocks/frame/heads.h`, `blocks/frame/req_frame.h`, `blocks/iop/foldeq.h`, `verifier/src/vf_smallness_packing.h` |
 | `transcript.rs` | Domain-separated BLAKE2b-256 Fiat-Shamir transcript (`KVProve/Init`, `Absorb`, `Chal`, `Next`, `Seal`) | `kv-prove/KVProve/Crypto.lean`, `prover/tests/cuda_lean_diff_vectors.cu` |
 | `merkle.rs` | Column-oriented BLAKE2b Merkle tree (`merkle_hash_leaf`, `merkle_hash_node`, 2-way batched `merkle_hash_node_x2`, flat double-buffered `verify_merkle_multiproof`, subtree-parallel `build_parallel`, `verify_merkle_multiproofs_parallel`, `verify_merkle_paths_parallel`) | `kv-prove/KVProve/Crypto.lean`, `blocks/tree/tree.h` |
 | `iop.rs` | Goldilocks coset Reed-Solomon (`RsCode`, `gl64_point`, 4-way Horner `symbol_at_fp`/`symbol_at_ext3`), WHIR/IOPP fold algebra (`fold_low_once`, `fold_low`, `pair_products`, `fold_mask_table`, `fold_mask_weights`, `fold_mask_form`), `FoldVerifierRounds`, OOD claim batching (`bat_combine_claims`), and parallel BASE query verification (`verify_base_case`, `verify_base_case_parallel`) | `blocks/code/cosets.h`, `blocks/code/code.h`, `blocks/iop/fold_algebra.h`, `blocks/iop/fold_rounds.h`, `blocks/iop/bat.h`, `blocks/iop/base_case.h` |

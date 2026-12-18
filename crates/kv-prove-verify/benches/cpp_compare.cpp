@@ -17,16 +17,24 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "chain/chain.h"
+#include "chain/rounds.h"
 #include "code/code.h"
 #include "field/field.h"
+#include "frame/heads.h"
+#include "frame/req_frame.h"
 #include "hash/blake2b_f.h"
 #include "iop/fold_algebra.h"
 #include "iop/fold_rounds.h"
+#include "iop/foldeq.h"
+#include "tree/opening.h"
 
 using namespace blk;
 
@@ -135,6 +143,127 @@ static void dump_vectors() {
   if (!(verifier.claim() == final_rhs)) {
     std::fprintf(stderr, "FATAL: C++ fold self-check mismatch!\n");
     std::exit(1);
+  }
+
+  // 4. Phase 2B: ChainT + PoW + draw_words + draw_trits + exact q_V hash-call count
+  {
+    auto print_digest = [](const char *lbl, const Digest &d) {
+      u8 b[32];
+      digest_to_bytes(d, b);
+      std::printf("%s = ", lbl);
+      for (int i = 0; i < 32; i++) std::printf("%02x", b[i]);
+      std::printf("\n");
+    };
+#if BLK_COUNT_HASH_CALLS
+    reset_hash_calls();
+#endif
+    FirstQuery q;
+    q.label = LABEL_FIRST_CHAIN;
+    for (int i = 0; i < 8; i++) q.parameters.w[i] = 0x11111111u * (u32)(i + 1);
+    q.statement = {'k', 'v', '-', 'p', 'r', 'o', 'v', 'e', '-', '2', 'b'};
+    q.record = {1, 2, 3, 4};
+    q.salted = true;
+    q.salt_in_proof = true;
+    for (int i = 0; i < 8; i++) q.salt.w[i] = 0x22222222u * (u32)(i + 1);
+    Chain c(q);
+    print_digest("chain_rho0", c.value());
+#if BLK_COUNT_HASH_CALLS
+    std::printf("chain_qV_after_init = %llu\n", (unsigned long long)hash_calls_counted());
+#endif
+
+    // Round 1 (no PoW)
+    ChainAbsorb m1 = c.message();
+    m1.push_u64(0x1122334455667788ULL);
+    m1.push(E::from(F{7}, F{8}, F{9}));
+    c.close(m1, ChainKind::ALGEBRAIC);
+    print_digest("chain_rho1", c.value());
+    u64 w1[12];
+    c.draw_words(w1, 12);
+    std::printf("chain_w1_0 = %llu, chain_w1_11 = %llu\n", (unsigned long long)w1[0], (unsigned long long)w1[11]);
+    F f1 = c.draw_F();
+    E e1 = c.draw_E();
+    E e1_nz = c.draw_E_nonzero();
+    u64 p1 = c.draw_position(16);
+    std::printf("chain_f1 = %llu, chain_p1 = %llu\n", (unsigned long long)f1.v, (unsigned long long)p1);
+    print_ext3("chain_e1", e1);
+    print_ext3("chain_e1_nz", e1_nz);
+#if BLK_COUNT_HASH_CALLS
+    std::printf("chain_qV_after_r1 = %llu\n", (unsigned long long)hash_calls_counted());
+#endif
+
+    // Round 2 (with 8-bit PoW)
+    ChainAbsorb m2 = c.message();
+    m2.push_u64(0xCAFEBABEDEADBEEFULL);
+    ChainPrefix p2 = Chain::prefix(m2, ChainKind::BITS, 8);
+    u64 nonce = search_nonce(p2, 8);
+#if BLK_COUNT_HASH_CALLS
+    reset_hash_calls();
+#endif
+    bool step_ok = c.step(p2, nonce, 8);
+    if (!step_ok) std::exit(2);
+    print_digest("chain_rho2", c.value());
+    std::printf("chain_r2_nonce = %llu\n", (unsigned long long)nonce);
+    // Draw 40 trits (2 words)
+    u64 tw[2];
+    c.draw_words(tw, 2);
+    std::printf("chain_r2_trits_first16 =");
+    for (int i = 0; i < 16; i++) {
+      u64 w = tw[0] >> (2 * i);
+      int tr = (int)(w & 1) - (int)(w & (w << 1) & 2);
+      std::printf(" %d", tr);
+    }
+    std::printf("\n");
+#if BLK_COUNT_HASH_CALLS
+    std::printf("chain_qV_r2_verify = %llu\n", (unsigned long long)hash_calls_counted());
+#endif
+
+    // 5. Phase 2B: OracleTree + read_opening / check_opening + exact q_V
+    OracleTreeShape os;
+    os.log_n = 8;
+    os.log_n_zk = 6;
+    os.main_symbols = {6};
+    os.mask_symbols = {2};
+    os.tree_number = 3;
+    os.salt_bytes = 40;
+    os.stored = false;
+    os.run = c.value();
+    os.parameters = q.parameters;
+    std::vector<Digest> leaves(1u << os.log_n);
+    std::vector<std::vector<F>> cols(1u << os.log_n, std::vector<F>(os.width()));
+    std::vector<std::vector<u8>> salts(1u << os.log_n, std::vector<u8>(os.salt_bytes));
+    uint64_t orng = 0x5555AAAA12345678ULL;
+    LeafHash lh(os);
+    for (size_t x = 0; x < leaves.size(); x++) {
+      for (size_t j = 0; j < os.width(); j++) cols[x][j] = det_fp(orng);
+      for (size_t j = 0; j < os.salt_bytes; j++) salts[x][j] = (u8)((x * 31 + j * 17) & 0xFF);
+      leaves[x] = lh(x, cols[x].data(), os.width(), salts[x].data());
+    }
+    Tree tree(os.tree(), leaves);
+    print_digest("opening_root", tree.root());
+    PositionList plist = PositionList::from_draws({3, 17, 17, 42, 128, 255}, os.log_n);
+    Opening op;
+    op.main_width = os.main_width();
+    op.mask_width = os.mask_width();
+    for (size_t i = 0; i < plist.size(); i++) {
+      u64 x = plist[i];
+      op.columns.insert(op.columns.end(), cols[x].begin(), cols[x].end());
+      op.salts.insert(op.salts.end(), salts[x].begin(), salts[x].end());
+    }
+    op.given = tree.open(plist);
+    Writer wr;
+    write_opening(wr, os, plist, op);
+    std::printf("opening_given = %zu, opening_bytes = %zu\n", op.given.size(), wr.size());
+#if BLK_COUNT_HASH_CALLS
+    reset_hash_calls();
+#endif
+    Reader rd(wr.data(), wr.size());
+    Opening op2;
+    bool ok_r = read_opening(rd, os, plist, op2);
+    bool ok_c = check_opening(tree.root(), os, plist, op2, nullptr, nullptr, 1);
+    if (!ok_r || !ok_c || !rd.at_end()) std::exit(3);
+#if BLK_COUNT_HASH_CALLS
+    std::printf("opening_qV_check = %llu\n", (unsigned long long)hash_calls_counted());
+#endif
   }
 }
 
@@ -457,6 +586,143 @@ static void run_benchmarks() {
     std::printf("[IOP FOLD 2^14 Ext3 (14 rounds)]  1T  : %7.3f ms (%7.1f us)\n",
                 ms_fold, ms_fold * 1000.0);
     (void)sink;
+  }
+
+  // ------------------------------------------------------------------------
+  // 6. Phase 2B: ChainT::draw_words (262,144 words = 2 MB) 1T & 16T
+  // ------------------------------------------------------------------------
+  {
+    FirstQuery q;
+    q.label = LABEL_FIRST_CHAIN;
+    for (int i = 0; i < 8; i++) q.parameters.w[i] = 0x11111111u * (u32)(i + 1);
+    q.statement = {'b', 'e', 'n', 'c', 'h'};
+    q.salted = false;
+    const size_t n_words = 262144; // 2 MB
+    std::vector<u64> buf(n_words);
+    const int iters = 20;
+    volatile uint64_t sink = 0;
+
+    set_verify_threads(1);
+    double ms_1t = time_ms([&]() {
+      for (int it = 0; it < iters; it++) {
+        Chain c(q);
+        c.round(ChainKind::BITS);
+        c.draw_words(buf.data(), n_words);
+        sink ^= buf[n_words - 1];
+      }
+    }) / iters;
+
+    set_verify_threads(16);
+    double ms_16t = time_ms([&]() {
+      for (int it = 0; it < iters; it++) {
+        Chain c(q);
+        c.round(ChainKind::BITS);
+        c.draw_words(buf.data(), n_words);
+        sink ^= buf[n_words - 1];
+      }
+    }) / iters;
+    set_verify_threads(1);
+
+    std::printf("[Chain::draw_words 262k (2 MB)]   1T  : %7.3f ms (%7.1f MB/s)\n",
+                ms_1t, (double(n_words * 8) / 1e6) / (ms_1t / 1e3));
+    std::printf("[Chain::draw_words 262k (2 MB)]   16T : %7.3f ms (%7.1f MB/s)\n",
+                ms_16t, (double(n_words * 8) / 1e6) / (ms_16t / 1e3));
+    (void)sink;
+  }
+
+  // ------------------------------------------------------------------------
+  // 7. Phase 2B: read_opening + check_opening (log_n=12, width=32, 256q) 1T & 16T
+  // ------------------------------------------------------------------------
+  {
+    OracleTreeShape os;
+    os.log_n = 12;
+    os.log_n_zk = 10;
+    os.main_symbols = {24};
+    os.mask_symbols = {8};
+    os.tree_number = 1;
+    os.salt_bytes = 40;
+    os.stored = false;
+    for (int i = 0; i < 8; i++) {
+      os.run.w[i] = 0x33333333u * (u32)(i + 1);
+      os.parameters.w[i] = 0x44444444u * (u32)(i + 1);
+    }
+    const size_t n_leaves = 1u << os.log_n;
+    std::vector<Digest> leaves(n_leaves);
+    std::vector<std::vector<F>> cols(n_leaves, std::vector<F>(os.width()));
+    std::vector<std::vector<u8>> salts(n_leaves, std::vector<u8>(os.salt_bytes));
+    uint64_t rng = 0x1234ABCD5678EF01ULL;
+    LeafHash lh(os);
+    for (size_t x = 0; x < n_leaves; x++) {
+      for (size_t j = 0; j < os.width(); j++) cols[x][j] = det_fp(rng);
+      for (size_t j = 0; j < os.salt_bytes; j++) salts[x][j] = (u8)((x + j) & 0xFF);
+      leaves[x] = lh(x, cols[x].data(), os.width(), salts[x].data());
+    }
+    Tree tree(os.tree(), leaves);
+    std::vector<u64> draws(256);
+    for (size_t i = 0; i < 256; i++) draws[i] = (i * 157 + 13) & (n_leaves - 1);
+    PositionList plist = PositionList::from_draws(draws, os.log_n);
+    Opening op;
+    op.main_width = os.main_width();
+    op.mask_width = os.mask_width();
+    for (size_t i = 0; i < plist.size(); i++) {
+      u64 x = plist[i];
+      op.columns.insert(op.columns.end(), cols[x].begin(), cols[x].end());
+      op.salts.insert(op.salts.end(), salts[x].begin(), salts[x].end());
+    }
+    op.given = tree.open(plist);
+    Writer wr;
+    write_opening(wr, os, plist, op);
+
+    const int iters = 30;
+    volatile int sink = 0;
+    set_verify_threads(1);
+    double ms_1t = time_ms([&]() {
+      for (int it = 0; it < iters; it++) {
+        Reader rd(wr.data(), wr.size());
+        Opening dec;
+        bool ok = read_opening(rd, os, plist, dec) && check_opening(tree.root(), os, plist, dec, nullptr, nullptr, 1);
+        sink ^= (int)ok;
+      }
+    }) / iters;
+
+    set_verify_threads(16);
+    double ms_16t = time_ms([&]() {
+      for (int it = 0; it < iters; it++) {
+        Reader rd(wr.data(), wr.size());
+        Opening dec;
+        bool ok = read_opening(rd, os, plist, dec) && check_opening(tree.root(), os, plist, dec, nullptr, nullptr, 16);
+        sink ^= (int)ok;
+      }
+    }) / iters;
+    set_verify_threads(1);
+
+    std::printf("[Opening read+check 4k/w32/256q]  1T  : %7.3f ms (%7.1f us)\n", ms_1t, ms_1t * 1000.0);
+    std::printf("[Opening read+check 4k/w32/256q]  16T : %7.3f ms (%7.1f us)\n", ms_16t, ms_16t * 1000.0);
+    (void)sink;
+  }
+
+  // ------------------------------------------------------------------------
+  // 8. Phase 2B: Proof-Frame Parsing (layout_read on real layout.txt) 1T
+  // ------------------------------------------------------------------------
+  {
+    std::ifstream lf("../../examples/accepted-proof/config/layout.txt", std::ios::binary);
+    if (lf) {
+      std::ostringstream ss;
+      ss << lf.rdbuf();
+      std::string layout_txt = ss.str();
+      const int iters = 200;
+      volatile size_t sink = 0;
+      double ms_lay = time_ms([&]() {
+        for (int it = 0; it < iters; it++) {
+          LayoutLines lines;
+          const char *err = layout_read(layout_txt, lines);
+          if (err) std::exit(4);
+          sink ^= lines.blocks.size() + lines.groups.size();
+        }
+      }) / iters;
+      std::printf("[Frame layout_read (27 KB real)]  1T  : %7.3f ms (%7.1f us)\n", ms_lay, ms_lay * 1000.0);
+      (void)sink;
+    }
   }
 }
 
