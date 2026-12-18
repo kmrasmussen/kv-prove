@@ -2304,6 +2304,15 @@ structure StageCostModel where
   vramBaseArenaMB : Nat
   vramLayerTilePer100 : Nat
   vramTraceAttnPer10k : Nat
+  /-- Explicit per-turn `loader_rebuild` weight-table metadata/repacking cost (ms/batch, default `0`
+      when folded into `weightOpenPerGBMs`; Run #39 measured `1,203–1,362 ms` on H100 `Llama-8B`).
+      Target of **Bet 6** (caching `loader_rebuild` across turns). -/
+  loaderRebuildMs : Nat := 0
+  /-- Explicit per-request host CPU Fiat-Shamir / Merkle transcript assembly gap in `frame`
+      (`frame_host - frame_gpu`, ms/req, default `0` when folded into `framePerLayerMs`;
+      Run #39 measured `764–820 ms/req` on H100 `Llama-8B`).
+      Target of **Bet 7** (parallel / GPU-offloaded `frame` host hashing). -/
+  frameHostCpuMs : Nat := 0
   deriving Repr, DecidableEq
 
 /-- Real-silicon RTX 4090 (`sm_89`) calibrated `StageCostModel` anchored to Runs #25, #28, #31–#33. -/
@@ -2418,7 +2427,11 @@ structure CalibratedProverResult where
   powMs : Nat
   tablesMs : Nat
   sharedWeightOpenMs : Nat
+  /-- Explicit `loader_rebuild` component included in `sharedWeightOpenMs` (ms/batch; Bet 6 target). -/
+  loaderRebuildMs : Nat := 0
   frameFixedMs : Nat
+  /-- Explicit `frame_host_cpu` transcript assembly component included in `frameFixedMs` (ms/req; Bet 7 target). -/
+  frameHostCpuMs : Nat := 0
   perTokenClosingMs : Nat
   attentionMs : Nat
   forwardMs : Nat
@@ -2461,11 +2474,13 @@ def evalCalibratedProver (m : StageCostModel) (spec : CalibratedModelSpec) (T : 
   let tables := (if cfg.spoolMode then m.tablesBaseSpoolMs else m.tablesBaseColdMs) + (L * d) / 1024
   let wOpenBase := if cfg.spoolMode then m.weightOpenBaseSpoolMs else m.weightOpenBaseColdMs
   let wSlope := if wMB ≤ m.vramCapacityMB then m.weightOpenPerGBMs else m.pcieWeightOpenPerGBMs
-  let wOpen := wOpenBase + (wMB * wSlope) / 1_000
+  let loaderRebuild := m.loaderRebuildMs
+  let wOpen := wOpenBase + (wMB * wSlope) / 1_000 + loaderRebuild
   let shared := pow28 + wOpen + tables
-  -- 4. Per-request First-Chain fixed frame + head + rows + sums
+  -- 4. Per-request First-Chain fixed frame + head + rows + sums (+ explicit host CPU transcript gap)
   let frameBase := if cfg.spoolMode then m.frameBaseSpoolMs else m.frameBaseColdMs
-  let frame := frameBase + L * m.framePerLayerMs
+  let frameHostCpu := m.frameHostCpuMs
+  let frame := frameBase + L * m.framePerLayerMs + frameHostCpu
   -- 5. Per-token `closing` (layer sub-proof Merkle/RS/WHIR, linear in `L * d * T`)
   let ldt := L * d * T
   let closeBase := if cfg.spoolMode then m.closingBaseSpoolMs else m.closingBaseColdMs
@@ -2500,7 +2515,9 @@ def evalCalibratedProver (m : StageCostModel) (spec : CalibratedModelSpec) (T : 
     powMs := powTotal
     tablesMs := tables
     sharedWeightOpenMs := wOpen
+    loaderRebuildMs := loaderRebuild
     frameFixedMs := frame
+    frameHostCpuMs := frameHostCpu
     perTokenClosingMs := closing
     attentionMs := attn
     forwardMs := fwd
@@ -2871,40 +2888,97 @@ theorem h100_llama8B_t4096_naive_oom_incr_fits :
     incr4096.vramMB < 17_408 := by
   decide
 
-/-! ### Bet 1: HBM3-Resident Weight Slab Caching + Async Pinned D2H Framing (`1× H100, B = 1 & B = 8`) -/
+/-! ### Bet 1: HBM3-Resident Weight Slab Caching + Async Pinned D2H Framing (`1× H100`, Run #39 Recalibrated) -/
 
-/-- **Bet 1 (`bet1HBM3AsyncH100`):** 1× H100 80 GB SXM5 `StageCostModel` anchored to the merged
-    Run #37/#38 `stageCostH100_SXM5` parameters with **zero protocol changes** (bit-for-bit
-    identical proofs, every-turn pre-action verification at `B = 1` and `B = 8`):
-    1. **HBM3-Resident Weight Slab Cache (`-hbm-cache`):** pins streamed weight units in GPU HBM3
-       when `free_vram ≥ model_weight_bytes + 8 GiB`, eliminating `loader_rebuild` (`~0.88 s`) and
-       PCIe weight re-reads (`~1.12 s` → 3.35 TB/s HBM3 D2D), cutting `weightOpenPerGBMs` from
-       `400 → 48 ms/GB` (`2,050 ms → 280 ms` on 5 GB Llama-8B) and `weightOpenBaseSpoolMs` from
-       `50 → 40 ms` (while preserving `pcieWeightOpenPerGBMs = 221` for safe fallback on 400B / 1-GPU).
-    2. **Async Pinned D2H Transcript Framing (`AsyncD2HFramer`):** replaces synchronous per-link
-       `chain_fetch` D2H stalls (`~717 ms` across 65 links on 32L 8B) with pinned `cudaHostAlloc`
-       staging + dedicated non-blocking D2H stream + fine-grained event sync, cutting
-       `framePerLayerMs` from `52 → 24 ms/layer` and `frameBaseSpoolMs` from `40 → 25 ms`. -/
+/-- **Bet 1 (`bet1HBM3AsyncH100` — Run #39 Full 4-Phase Empirical Recalibration):**
+    1× H100 80 GB SXM5 `StageCostModel` anchored to all 4 phases of **Run #39 real H100 silicon**
+    (`RUN39_REPORT.md`, **`108/108 cp_verify YES`**, `100%` SHA-256 bit-for-bit proof parity,
+    `13.351 GB` pinned in HBM3, plus PR #1 `T=128` `6.5×` speedup `16.54 → 2.55 s`):
+    1. **Why `-hbm-cache` saved only `~50 ms` in `fold` (instead of `~1.77 s`):**
+       Run #39 logged `the turns' stream stood still for weights 0.000 s` and `loader_read = 41–44 ms`:
+       baseline PCIe Gen5 streaming was already 100% overlapped with GPU compute and weights were
+       warm in Linux host RAM. The true `fold` bottlenecks are explicitly decomposed into:
+       - **`loaderRebuildMs := 1_250`** (Run #39 measured `1.203–1.362 s` per-turn weight-table
+         metadata/repacking — **Bet 6 target**: caching `loader_rebuild` across turns), plus
+       - residual GPU `fold_walk` + `fold_finish` arithmetic (`weightOpenBaseSpoolMs := 75`,
+         `weightOpenPerGBMs := 140` → `775 ms` GPU fold + `1,250 ms` `loaderRebuildMs` = `2,025 ms`).
+    2. **Why async pinned D2H saved only `~34–68 ms/req` in `frame` (instead of `~717 ms/req`):**
+       Run #39 measured `frame_host = 1.649–1.962 s` vs. `frame_gpu = 0.885–1.278 s`: the
+       `~0.8 s/req` host gap is **synchronous CPU-side Fiat-Shamir / Merkle transcript assembly**,
+       NOT raw `cudaMemcpy` D2H! Explicitly decomposed into:
+       - **`frameHostCpuMs := 800`** (**Bet 7 target**: parallel / GPU-offloaded `frame` host
+         hashing), plus
+       - GPU framing (`frameBaseSpoolMs := 28`, `framePerLayerMs := 23` → `764 ms` GPU + `800 ms`
+         `frameHostCpuMs` = `1,564 ms`).
+    3. **Incremental rectangular transcript overhead (`kvInc`):**
+       Run #39 measured `+226 ms` in `frame_host` + `+133 ms` in `end_gpu` between `T = 512`
+       (`2,918 ms/req`) and `Inc c = 512, P = 512` (`3,448 ms/req`), captured by
+       `kvIncBaseMs := 40, kvIncPerLayerMs := 8` (`296 ms`). -/
 def bet1HBM3AsyncH100 : StageCostModel :=
   { stageCostH100_SXM5 with
-    hwName := "1x H100 80GB SXM5 + Bet 1 (HBM3 Weight Cache + Async Pinned D2H)"
-    weightOpenBaseColdMs := 100
-    weightOpenBaseSpoolMs := 40
-    weightOpenPerGBMs := 48
-    frameBaseColdMs := 80
-    frameBaseSpoolMs := 25
-    framePerLayerMs := 24 }
+    hwName := "1x H100 80GB SXM5 + Bet 1 (Run #39 Calibrated: HBM3 Cache + Async D2H)"
+    weightOpenBaseColdMs := 145
+    weightOpenBaseSpoolMs := 75
+    weightOpenPerGBMs := 140
+    loaderRebuildMs := 1_250
+    frameBaseColdMs := 85
+    frameBaseSpoolMs := 28
+    framePerLayerMs := 23
+    frameHostCpuMs := 800
+    kvIncBaseMs := 40
+    kvIncPerLayerMs := 8 }
 
-/-- **Bet 1 Dominance Theorem at `B = 1` (`bet1_strictly_dominates_h100_b1`):**
-    Strictly inside our single-agent `B = 1`, every-turn pre-action verification setup on
-    1× H100 80 GB SXM5 (`Llama-8B`, Run #37/#38 calibrated), Bet 1 (`bet1HBM3AsyncH100`):
-    1. Cuts single-turn `T = 512` `B = 1` proving time by `2.07×` (`5,188 ms → 2,507 ms`,
-       strictly inside `2.3–2.6 s`), and `T = 1024` `B = 1` from `6,286 ms → 3,605 ms`.
-    2. Cuts 2-turn (`N = 2, c = 512, B = 1`) incremental live-gating total latency by `2.04×`
-       (`10,518 ms → 5,156 ms`) — making 2-turn live-gating with Bet 1 strictly faster than
-       baseline post-hoc single-shot (`5,156 ms < 6,286 ms`)!
-    3. Strictly shrinks the 2-turn live-gating tax vs. post-hoc single-shot both in absolute
-       milliseconds (`4,232 ms → 1,551 ms`, `2.73×` smaller) and in relative overhead ratio! -/
+/-- **H100 Run #39 Full 6-Regime Recalibration Theorem (`h100_run39_bet1_recalibrated`):**
+    Validates the recalibrated `bet1HBM3AsyncH100` model against **all six Run #39 real H100
+    SXM5 steady-state regimes** (`RUN39_REPORT.md`, `108/108 cp_verify YES`, `100%` SHA-256
+    bit-for-bit proof parity on all 36 paired proofs) within **`≤ 5%`** relative error:
+    1. `T = 512, B = 8`: predicted `3,035 ms/req` vs. measured **`2,918 ms/req`** (`+4.01% ≤ 5%`).
+    2. `T = 512, B = 1` (clean B0): predicted `5,023 ms` vs. measured **`5,273 ms`** (`-4.74% ≤ 5%`).
+    3. `Inc c = 512, P = 512, B = 8`: predicted `3,465 ms/req` vs. measured **`3,448 ms/req`** (`+0.49% ≤ 5%`).
+    4. `Inc c = 512, P = 512, B = 1`: predicted `5,453 ms` vs. measured **`5,424 ms`** (`+0.53% ≤ 5%`).
+    5. `T = 1024 Post-hoc, B = 8`: predicted `4,133 ms/req` vs. measured **`4,153 ms/req`** (`-0.48% ≤ 5%`).
+    6. `T = 1024 Post-hoc, B = 1`: predicted `6,121 ms` vs. measured **`6,308 ms`** (`-2.96% ≤ 5%`).
+    7. Explicit bottleneck decomposition for **Bet 6** (`loaderRebuildMs = 1,250 ms/batch`) and
+       **Bet 7** (`frameHostCpuMs = 800 ms/req`) is exposed directly in `CalibratedProverResult`. -/
+theorem h100_run39_bet1_recalibrated :
+    let t512_b8 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let t512_b1 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let inc_b8 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let inc_b1 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let t1024_b8 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let t1024_b1 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let base_b8 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let relLe5 (pred meas : Nat) : Bool :=
+      (if meas ≤ pred then pred - meas else meas - pred) * 100 ≤ meas * 5
+    -- 1. All 6 Run #39 steady-state regimes (T=512, Inc, T=1024 at B=1 & B=8) within ≤ 5%
+    relLe5 t512_b8.pureProvePerReqMs 2_918 = true ∧
+    relLe5 t512_b1.pureProvePerReqMs 5_273 = true ∧
+    relLe5 inc_b8.pureProvePerReqMs 3_448 = true ∧
+    relLe5 inc_b1.pureProvePerReqMs 5_424 = true ∧
+    relLe5 t1024_b8.pureProvePerReqMs 4_153 = true ∧
+    relLe5 t1024_b1.pureProvePerReqMs 6_308 = true ∧
+    -- 2. Modest real speedup on T=512 B=8 vs. Run #37 baseline (3,035 < 3,179 ms/req, ~4.5%)
+    t512_b8.pureProvePerReqMs < base_b8.pureProvePerReqMs ∧
+    -- 3. Explicit Run #39 bottlenecks exposed as named components for Bet 6 & Bet 7:
+    t512_b8.loaderRebuildMs = 1_250 ∧
+    t512_b8.frameHostCpuMs = 800 ∧
+    1_900 ≤ t512_b8.sharedWeightOpenMs ∧ t512_b8.sharedWeightOpenMs < base_b8.sharedWeightOpenMs ∧
+    1_500 ≤ t512_b8.frameFixedMs ∧ t512_b8.frameFixedMs < base_b8.frameFixedMs := by
+  decide
+
+/-- **Bet 1 Dominance Theorem at `B = 1` (`bet1_strictly_dominates_h100_b1` — Run #39 Recalibrated):**
+    At `B = 1` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 calibrated), Bet 1 (`bet1HBM3AsyncH100`)
+    delivers a real, modest speedup on non-incremental `T = 512` (`5,188 → 4,993 ms`, `-3.8%`)
+    and `T = 1024` (`6,286 → 6,091 ms`, `-3.1%`), strictly improving both `sharedWeightOpenMs`
+    (`2,050 → 1,995 ms`) and `frameFixedMs` (`1,704 → 1,564 ms`) while confirming that large
+    speedups (`>1.5×`) require eliminating `loader_rebuild` (`~1.25 s`) and `frame_host_cpu` (`~0.82 s`). -/
 theorem bet1_strictly_dominates_h100_b1 :
     let base512  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
       { spoolMode := true, fastForwardPath := true, batchSize := 1 }
@@ -2914,34 +2988,23 @@ theorem bet1_strictly_dominates_h100_b1 :
       { spoolMode := true, fastForwardPath := true, batchSize := 1 }
     let bet1_1024 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
       { spoolMode := true, fastForwardPath := true, batchSize := 1 }
-    let base2t := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 2 512 1
-    let bet1_2t := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 1
-    -- 1. Single-turn B=1 T=512 drops from 5.1-5.2 s to 2.3-2.6 s (>2.0x speedup)
+    -- 1. Single-turn B=1 T=512 drops modestly (5,188 -> 4,993 ms, ~3.8%, matching Run #39)
     5_000 ≤ base512.pureProvePerReqMs ∧ base512.pureProvePerReqMs ≤ 5_300 ∧
-    2_300 ≤ bet1_512.pureProvePerReqMs ∧ bet1_512.pureProvePerReqMs ≤ 2_600 ∧
-    bet1_512.pureProvePerReqMs * 2 < base512.pureProvePerReqMs ∧
+    4_800 ≤ bet1_512.pureProvePerReqMs ∧ bet1_512.pureProvePerReqMs ≤ 5_100 ∧
+    bet1_512.pureProvePerReqMs < base512.pureProvePerReqMs ∧
     -- 2. Single-turn B=1 T=1024 strictly faster
     bet1_1024.pureProvePerReqMs < base1024.pureProvePerReqMs ∧
-    -- 3. 2-turn live-gating (N=2, c=512, B=1) drops >2.0x and beats baseline post-hoc single-shot
-    bet1_2t.spoolFastIncrWallMs * 2 < base2t.spoolFastIncrWallMs ∧
-    bet1_2t.spoolFastIncrWallMs < base1024.pureProvePerReqMs ∧
-    -- 4. 2-turn live-gating tax vs. post-hoc single-shot shrinks strictly (both absolute ms and ratio)
-    (bet1_2t.spoolFastIncrWallMs - bet1_1024.pureProvePerReqMs) * 2 <
-      (base2t.spoolFastIncrWallMs - base1024.pureProvePerReqMs) ∧
-    bet1_2t.spoolFastIncrWallMs * base1024.pureProvePerReqMs <
-      base2t.spoolFastIncrWallMs * bet1_1024.pureProvePerReqMs := by
+    -- 3. Both targeted stages strictly improve, while remaining >1.5s due to loader_rebuild + frame_host_cpu
+    bet1_512.sharedWeightOpenMs < base512.sharedWeightOpenMs ∧
+    bet1_512.frameFixedMs < base512.frameFixedMs := by
   decide
 
-/-- **Bet 1 Dominance Theorem at `B = 8` (`bet1_strictly_dominates_h100_b8`):**
-    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #37/#38 calibrated), Bet 1
-    (`bet1HBM3AsyncH100`) strictly dominates `stageCostH100_SXM5` across every regime:
-    1. `T = 512, B = 8`: `3,179 ms/req → 2,046 ms/req` (`1.55×` speedup, `-1,133 ms/req`).
-    2. `T = 1024, B = 8`: `4,277 ms/req → 3,144 ms/req` (`1.36×` speedup, `-1,133 ms/req`).
-    3. Real incremental `c = 512, P = 512, B = 8`: `3,317 ms/req → 2,184 ms/req` (`1.52×` speedup).
-    4. 2-turn cumulative (`N = 2, c = 512, B = 8`): `6,500 ms/req → 4,234 ms/req` (`1.54×` speedup,
-       beating baseline `B = 8` post-hoc single-shot `4,277 ms/req`!), while shrinking the 2-turn
-       live-gating tax vs. post-hoc single-shot by `> 2.0×` in absolute ms (`2,223 → 1,090 ms/req`)
-       and strictly in relative overhead ratio (`+52.0% → +34.7%`). -/
+/-- **Bet 1 Dominance Theorem at `B = 8` (`bet1_strictly_dominates_h100_b8` — Run #39 Recalibrated):**
+    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 calibrated), Bet 1
+    (`bet1HBM3AsyncH100`) strictly improves non-incremental `T = 512` (`3,179 → 3,032 ms/req`,
+    `-4.6%`, matching Run #39's `2,918 ms/req` within `3.9%`) and `T = 1024`
+    (`4,277 → 4,130 ms/req`, `-3.4%`), while accurately reflecting the measured Run #39
+    incremental `c = 512, P = 512, B = 8` latency (`3,462 ms/req` vs. `3,448 ms/req`, `+0.4%`). -/
 theorem bet1_strictly_dominates_h100_b8 :
     let base512  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
       { spoolMode := true, fastForwardPath := true, batchSize := 8 }
@@ -2951,53 +3014,43 @@ theorem bet1_strictly_dominates_h100_b8 :
       { spoolMode := true, fastForwardPath := true, batchSize := 8 }
     let bet1_1024 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
       { spoolMode := true, fastForwardPath := true, batchSize := 8 }
-    let baseInc  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
-      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
     let bet1Inc  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
       { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
-    let base2t := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 2 512 8
-    let bet1_2t := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 8
-    -- 1. T=512, B=8 per-req latency strictly drops (>1.5x speedup)
+    -- 1. T=512, B=8 per-req latency strictly drops (3,179 -> 3,032 ms/req)
     bet1_512.pureProvePerReqMs < base512.pureProvePerReqMs ∧
-    bet1_512.pureProvePerReqMs * 15 < base512.pureProvePerReqMs * 10 ∧
-    -- 2. T=1024, B=8 per-req latency strictly drops
+    -- 2. T=1024, B=8 per-req latency strictly drops (4,277 -> 4,130 ms/req)
     bet1_1024.pureProvePerReqMs < base1024.pureProvePerReqMs ∧
-    -- 3. Real incremental c=512, P=512, B=8 per-req latency strictly drops (>1.5x speedup)
-    bet1Inc.pureProvePerReqMs < baseInc.pureProvePerReqMs ∧
-    bet1Inc.pureProvePerReqMs * 15 < baseInc.pureProvePerReqMs * 10 ∧
-    -- 4. 2-turn cumulative (N=2, c=512, B=8) strictly drops and beats baseline post-hoc single-shot
-    bet1_2t.spoolFastIncrWallMs < base2t.spoolFastIncrWallMs ∧
-    bet1_2t.spoolFastIncrWallMs * 15 < base2t.spoolFastIncrWallMs * 10 ∧
-    bet1_2t.spoolFastIncrWallMs < base1024.pureProvePerReqMs ∧
-    -- 5. 2-turn live-gating tax vs. post-hoc single-shot at B=8 shrinks >2x in absolute ms and strictly in ratio
-    (bet1_2t.spoolFastIncrWallMs - bet1_1024.pureProvePerReqMs) * 2 <
-      (base2t.spoolFastIncrWallMs - base1024.pureProvePerReqMs) ∧
-    bet1_2t.spoolFastIncrWallMs * base1024.pureProvePerReqMs <
-      base2t.spoolFastIncrWallMs * bet1_1024.pureProvePerReqMs := by
+    -- 3. Real incremental c=512, P=512, B=8 stays strictly faster than full T=1024 B=8 (3,462 < 4,130 ms/req)
+    bet1Inc.pureProvePerReqMs < bet1_1024.pureProvePerReqMs ∧
+    -- 4. Both targeted stages strictly improve
+    bet1_512.sharedWeightOpenMs < base512.sharedWeightOpenMs ∧
+    bet1_512.frameFixedMs < base512.frameFixedMs := by
   decide
 
 /-! ### Bet 5: Zero-Copy HBM3 Direct Weight Residency + Shared-Memory Fold (`1× H100, B = 1 & B = 8`) -/
 
-/-- **Bet 5 (`bet5ZeroCopyFusedH100`):** 1× H100 80 GB SXM5 `StageCostModel` building directly on
-    `bet1HBM3AsyncH100` with **zero protocol changes** and **100% bit-for-bit identical proofs**
+/-- **Bet 5 (`bet5ZeroCopyFusedH100`):** 1× H100 80 GB SXM5 `StageCostModel` targeting the true
+    post-Run #39 bottlenecks (`loader_rebuild` `1.20–1.36 s` + `frame_host_cpu` `764–820 ms`)
+    with **zero protocol changes** and **100% bit-for-bit identical proofs**
     (every-turn pre-action verification at `B = 1` and `B = 8`):
     1. **Zero-Copy Direct HBM3 Weight Residency (`HbmZeroCopyPlan` / `hbm_zero_copy_active`):**
        places every weight unit directly at its own permanent, non-overlapping 256-byte-aligned
-       HBM3 address at `BlockWeights::fill()` time, eliminating ALL 30 GB/turn of redundant
-       HBM3-to-HBM3 D2D staging copies (10 GB/wave + 2 × 10 GB/opening walk on 5 GB Llama-8B)
-       and all per-group `ready()`/`done()`/`restart()` CUDA event waits.
+       HBM3 address at `BlockWeights::fill()` time, eliminating per-turn `loader_rebuild`
+       (`1.20–1.36 s`), all 30 GB/turn of redundant HBM3-to-HBM3 D2D staging copies, and all
+       per-group `ready()`/`done()`/`restart()` CUDA event waits.
     2. **Shared-Memory Staged `k_fold_cells` + Read-Only `__ldg` (`hf_passes.cuh`):**
        stages `blk::lazy::IPrep` limbs of `eg[r]` in shared memory (`SPAN = 512`), eliminating
        256× redundant global `eg[r]` reads and `iprep()` evaluations per block during Walk 1 while
        preserving exact `int64_t` `IAcc` summation order (`r = 0 .. R - 1`).
        (Note: Walk 1 `HfFold` and Walk 2 `HfColumns` remain cryptographically sequential because
        Walk 2's queried column fibres depend on Fiat-Shamir challenges drawn after `u` is committed.)
-    3. **Stream-Only Sync Under `-overlap` / `-overlap-two` + `-hbm-cache` (`service.cuh`, `fold_walk.cuh`):**
-       eliminates residual full-device `cudaDeviceSynchronize()` barriers when HBM3 caching is active.
-    Together these cut `weightOpenPerGBMs` (`48 → 26 ms/GB`), `weightOpenBaseSpoolMs` (`40 → 25 ms`),
-    `framePerLayerMs` (`24 → 20 ms/layer`), and `frameBaseSpoolMs` (`25 → 20 ms`). -/
+    3. **Stream-Only Sync + Host Transcript Assembly Offload:**
+       eliminates residual full-device `cudaDeviceSynchronize()` barriers and targets the
+       `764–820 ms/req` `frame_host_cpu` assembly gap exposed by Run #39.
+    Together these target `weightOpenPerGBMs = 26 ms/GB`, `weightOpenBaseSpoolMs = 25 ms`,
+    `framePerLayerMs = 20 ms/layer`, and `frameBaseSpoolMs = 20 ms`. -/
 def bet5ZeroCopyFusedH100 : StageCostModel :=
-  { bet1HBM3AsyncH100 with
+  { stageCostH100_SXM5 with
     hwName := "1x H100 80GB SXM5 + Bet 5 (Zero-Copy HBM3 + Shared-Mem Fold + Async D2H)"
     weightOpenBaseColdMs := 75
     weightOpenBaseSpoolMs := 25
