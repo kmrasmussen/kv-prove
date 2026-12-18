@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generator": "paper/scripts/sync_metrics.py",
-  "metric_count": 130,
+  "metric_count": 136,
   "metrics": {
     "h100_8b_t512_b1_prove_s": {
       "value": 5.094,
@@ -1127,6 +1127,55 @@
       ],
       "formula": "100 * verify_400b_16t / tgate_400b",
       "tex_macro": "mTGateFourHundredBVerifyPct"
+    },
+    "client_verify_400b_upstream_1t_s": {
+      "value": 35.25,
+      "formatted": "35.25",
+      "unit": "s",
+      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:185"
+    },
+    "bet2_verify_400b_16t_base_s": {
+      "value": 18.293,
+      "formatted": "18.29",
+      "unit": "s",
+      "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3077"
+    },
+    "bet2_verify_400b_16t_opt_s": {
+      "value": 15.405,
+      "formatted": "15.40",
+      "unit": "s",
+      "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3080"
+    },
+    "bet2_verify_400b_simd_speedup": {
+      "value": 1.187471600129828,
+      "formatted": "1.19",
+      "unit": "x",
+      "derived_from": [
+        "bet2_verify_400b_16t_base_s",
+        "bet2_verify_400b_16t_opt_s"
+      ],
+      "formula": "bet2_base_16t / bet2_opt_16t"
+    },
+    "bet2_verify_400b_vs_upstream_speedup": {
+      "value": 2.288218111002921,
+      "formatted": "2.29",
+      "unit": "x",
+      "derived_from": [
+        "client_verify_400b_upstream_1t_s",
+        "bet2_verify_400b_16t_opt_s"
+      ],
+      "formula": "upstream_1t / bet2_opt_16t"
+    },
+    "tgate_400b_bet2_s": {
+      "value": 24.415000000000003,
+      "formatted": "24.42",
+      "unit": "s",
+      "derived_from": [
+        "flashprove_400b_b24_prove_s",
+        "bet2_verify_400b_16t_opt_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "prove_400b + bet2_opt_16t + t_wire"
     }
   }
 }

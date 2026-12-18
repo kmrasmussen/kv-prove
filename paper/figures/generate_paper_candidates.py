@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Generate 3 new publication-grade paper-focused figure candidates (Figs 6, 7, 8)
+"""Generate 5 publication-grade paper-focused figure candidates (Figs 6, 7, 8, 9, 10)
 for the KV-Prove Tailscale Figure Gallery (paper/figures/index.html).
+
+100% of measured numerical values are loaded from paper/generated_metrics.json
+(produced by paper/scripts/sync_metrics.py) with zero hardcoded metrics.
 
 Outputs (vector PDF + high-DPI PNG):
   - fig6_agent_api_loop.pdf / .png
   - fig7_safety_tax_breakdown.pdf / .png
   - fig8_h100_llama8b_real.pdf / .png
+  - fig9_vram_feasibility_wall.pdf / .png
+  - fig10_tgate_and_batch_scaling.pdf / .png
 """
 
 import json
@@ -287,11 +292,14 @@ def make_fig7_safety_tax_breakdown(metrics: dict):
     ax.barh(y, t_verify, left=t_fwd + t_prove, height=bar_h, color=OI_BLUE, edgecolor="white", linewidth=0.6,
             label=r"+ Client CPU Verify ($T_{\mathrm{verify}}$)", zorder=3)
 
-    # Render T_wire (0.01 s) with a crisp visible hairline cap at the right edge
+    # Render T_wire with a crisp visible hairline cap at the right edge
     left_wire = t_fwd + t_prove + t_verify
+    max_wire_pct = float(np.max(100.0 * t_wire / totals))
+    wire_bound_pct = max(0.2, np.ceil(max_wire_pct * 10.0) / 10.0)
+    min_crypto_pct = float(np.min(100.0 * (t_prove + t_verify) / totals))
     ax.barh(y, np.maximum(t_wire, 0.06), left=left_wire, height=bar_h,
             color=OI_PURPLE, edgecolor=OI_PURPLE, linewidth=0.4,
-            label=r"+ HTTP / PQ-PKI Gating ($T_{\mathrm{wire}} = 0.01\,\mathrm{s}$, $<0.2\%$)", zorder=4)
+            label=rf"+ HTTP / PQ-PKI Gating ($T_{{\mathrm{{wire}}}} = {t_wire_val:.2f}\,\mathrm{{s}}$, $<{wire_bound_pct:.1f}\%$)", zorder=4)
 
     # In-bar segment value labels + two-line right-hand total (zero overlap)
     for yi, fw, pr, ve, tot in zip(y, t_fwd, t_prove, t_verify, totals):
@@ -308,7 +316,7 @@ def make_fig7_safety_tax_breakdown(metrics: dict):
 
     # Clean callout for unverified GPU forward baseline (left sliver)
     ax.annotate(
-        "Unverified baseline:\n~0.04 s (1B) / ~0.19 s (8B)",
+        f"Unverified baseline:\n~{t_fwd[0]:.2f} s (1B) / ~{t_fwd[1]:.2f} s (8B)",
         xy=(0.08, y[0] + bar_h / 2),
         xytext=(1.15, y[0] + 0.56),
         ha="left", va="center", fontsize=6.7, color="#00664B", fontweight="bold",
@@ -319,7 +327,7 @@ def make_fig7_safety_tax_breakdown(metrics: dict):
 
     # Clean callout for HTTP / PQ-PKI gating sliver (right edge of top bar)
     ax.annotate(
-        r"HTTP / PQ-PKI gating: $\mathbf{0.01\,\mathrm{s}}$ ($<0.2\%$)",
+        rf"HTTP / PQ-PKI gating: $\mathbf{{{t_wire_val:.2f}\,\mathrm{{s}}}}$ ($<{wire_bound_pct:.1f}\%$)",
         xy=(totals[0] + 0.03, y[0] + bar_h / 2 + 0.03),
         xytext=(9.10, y[0] + 0.60),
         ha="left", va="center", fontsize=6.8, color="#7A3059", fontweight="bold",
@@ -331,7 +339,7 @@ def make_fig7_safety_tax_breakdown(metrics: dict):
     # Transparent takeaway note in open right whitespace next to top bar
     ax.text(
         13.20, y[0] - 0.04,
-        "Takeaway: Proving + CPU verify\naccount for >98.6% of total cost;\nAPI/PKI gating is negligible.",
+        f"Takeaway: Proving + CPU verify\naccount for >{min_crypto_pct - 0.05:.1f}% of total cost;\nAPI/PKI gating is negligible.",
         ha="left", va="center", fontsize=6.8, color=C_INK, style="italic",
         linespacing=1.38,
         bbox=dict(boxstyle="round,pad=0.28", fc="#F8FAFC", ec="#CBD5E1", lw=0.75),
@@ -530,8 +538,391 @@ def make_fig8_h100_llama8b_real(metrics: dict):
     save_both(fig, "fig8_h100_llama8b_real")
 
 
+# ==============================================================================
+# Fig 9: Peak GPU VRAM Feasibility Wall (T = 512 to 100k, 8B-Scale on 80 GB H100)
+# ==============================================================================
+def make_fig9_vram_feasibility_wall(metrics: dict):
+    # Measured 1x H100 SXM5 8B-scale VRAM anchors from paper/generated_metrics.json
+    v512 = mval(metrics, "h100_8b_t512_b1_vram_gb")       # 21.119 GB
+    v1024 = mval(metrics, "h100_8b_t1024_b1_vram_gb")     # 29.831 GB
+    v2048 = mval(metrics, "h100_8b_t2048_b1_vram_gb")     # 48.655 GB (status=14)
+    v_kv_active = mval(metrics, "h100_8b_inc_p512_b8_vram_gb")  # 22.820 GB (c=512, B=8)
+    h100_limit_gb = 80.0
+
+    # Calibrated superlinear trajectory derived strictly from the 3 measured H100 anchors:
+    # V_static = 2*V(512) - V(1024) (~12.41 GB weights + runtime floor)
+    # V_full(T) = V_static + (V(1024) - V_static) * (T / 1024)^p, exact at T=1024 & T=2048
+    v_static = 2.0 * v512 - v1024
+    dv_1024 = v1024 - v_static
+    dv_2048 = v2048 - v_static
+    p_exp = np.log2(dv_2048 / dv_1024)
+
+    def v_full_model(t_arr):
+        return v_static + dv_1024 * (np.asarray(t_arr, dtype=float) / 1024.0) ** p_exp
+
+    # KV-Prove (c=512): constant active witness (v_kv_active) + 12-bit packed KV prefix
+    # Llama-3-8B GQA: 32 layers * 8 KV heads * 128 head_dim * 2 (K,V) * 1.5 bytes (12-bit) = 98,304 B/tok
+    kv_bytes_per_tok_12bit = 32 * 8 * 128 * 2 * 1.5
+
+    def v_kv_model(t_arr):
+        t_arr = np.asarray(t_arr, dtype=float)
+        prefix_toks = np.maximum(0.0, t_arr - 512.0)
+        return v_kv_active + (prefix_toks * kv_bytes_per_tok_12bit) / 1e9
+
+    T_meas = np.array([512.0, 1024.0, 2048.0])
+    V_meas = np.array([v512, v1024, v2048])
+
+    T_extrap = np.geomspace(2048.0, 100000.0, 200)
+    V_full_extrap = v_full_model(T_extrap)
+
+    T_kv_grid = np.geomspace(512.0, 100000.0, 240)
+    V_kv_total = v_kv_model(T_kv_grid)
+    V_kv_base = np.full_like(T_kv_grid, v_kv_active)
+
+    v_full_4k = float(v_full_model(4096.0))
+    v_full_100k = float(v_full_model(100000.0))
+    v_kv_100k = float(v_kv_model(100000.0))
+    kv_prefix_100k_gb = v_kv_100k - v_kv_active
+
+    fig, ax = plt.subplots(figsize=(7.15, 3.85), dpi=300)
+
+    # Infeasible OOM region shading above 80 GB H100 ceiling
+    ax.axhspan(h100_limit_gb, 4500.0, color="#FDECEA", alpha=0.55, zorder=0)
+    ax.axhline(h100_limit_gb, color="#B91C1C", lw=1.4, ls="--", zorder=2)
+    ax.text(
+        115000.0, h100_limit_gb * 1.15,
+        "80 GB H100 SXM5 OOM Wall (Infeasible on 1× GPU)",
+        fontsize=7.2, fontweight="bold", color="#991B1B", ha="right", va="bottom", zorder=4,
+    )
+
+    # Vertical protocol ceiling at T=1024 (FlashProve standard-form l_T <= 10)
+    ax.axvline(1024.0, color="#94A3B8", lw=0.95, ls=":", zorder=1)
+    ax.text(
+        1024.0 * 1.07, 13.0,
+        r"Standard-form cap" + "\n" + r"($\ell_T \leq 10$, $T{=}1024$)",
+        fontsize=6.3, color=C_MUTED, ha="left", va="bottom", style="italic", zorder=3,
+    )
+
+    # KV-Prove active witness + 12-bit KV prefix band
+    ax.fill_between(
+        T_kv_grid, V_kv_base, V_kv_total,
+        color=OI_SKY, alpha=0.28, zorder=2,
+        label=r"12-bit KV prefix cache ($96\,\mathrm{KiB/tok}$)",
+    )
+    ax.plot(
+        T_kv_grid, V_kv_base, color=OI_BLUE, lw=1.0, ls=":", alpha=0.75, zorder=3,
+        label=rf"KV-Prove active witness ($c{{=}}512$, flat ${v_kv_active:.1f}\,\mathrm{{GB}}$)",
+    )
+    ax.plot(
+        T_kv_grid, V_kv_total, color=OI_BLUE, lw=2.2, zorder=5,
+        label=r"KV-Prove total VRAM ($c{=}512$ + 12-bit KV)",
+    )
+    # Measured KV-Prove anchor at T=1024 (P=512, c=512, B=8)
+    ax.scatter(
+        [1024.0], [v_kv_active], s=44, marker="s", color=OI_BLUE,
+        edgecolor="white", linewidth=0.9, zorder=7,
+    )
+
+    # Post-hoc single-shot / Naive re-proving: measured solid + calibrated dashed
+    ax.plot(
+        T_meas, V_meas, color=OI_VERMILION, lw=2.2, zorder=5,
+        label="Post-hoc / Naive full-context (measured H100)",
+    )
+    ax.plot(
+        T_extrap, V_full_extrap, color=OI_VERMILION, lw=1.9, ls="--", zorder=4,
+        label="Post-hoc / Naive trajectory (3-anchor fit)",
+    )
+    # Measured valid points (T=512, 1024)
+    ax.scatter(
+        T_meas[:2], V_meas[:2], s=46, marker="o", color=OI_VERMILION,
+        edgecolor="white", linewidth=0.9, zorder=7,
+    )
+    # Measured refused point (T=2048, status=14)
+    ax.scatter(
+        [2048.0], [v2048], s=58, marker="o", facecolor="white",
+        edgecolor=OI_VERMILION, linewidth=1.7, zorder=8,
+    )
+    # Extrapolated OOM point at T=4096 and 100k
+    ax.scatter(
+        [4096.0, 100000.0], [v_full_4k, v_full_100k],
+        s=52, marker="X", color="#991B1B", edgecolor="white", linewidth=0.6, zorder=8,
+    )
+
+    # Clean, non-overlapping annotations
+    ax.annotate(
+        f"Measured:\n{v512:.1f} GB",
+        xy=(512.0, v512), xytext=(512.0, 38.0),
+        ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#9E4100",
+        arrowprops=dict(arrowstyle="->", color=OI_VERMILION, lw=0.85),
+        zorder=7,
+    )
+    ax.annotate(
+        f"{v1024:.1f} GB",
+        xy=(1024.0, v1024), xytext=(800.0, 56.0),
+        ha="center", va="bottom", fontsize=6.6, fontweight="bold", color="#9E4100",
+        arrowprops=dict(arrowstyle="->", color=OI_VERMILION, lw=0.85),
+        zorder=7,
+    )
+    ax.annotate(
+        f"{v2048:.1f} GB\n(Refused, status=14)",
+        xy=(2048.0, v2048), xytext=(3200.0, 42.0),
+        ha="left", va="center", fontsize=6.3, fontweight="bold", color="#9E4100",
+        bbox=dict(boxstyle="round,pad=0.18", fc="#FFF7ED", ec=OI_VERMILION, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_VERMILION, lw=0.9),
+        zorder=7,
+    )
+    ax.annotate(
+        f"Crosses 80 GB wall:\nT=4096 → {v_full_4k:.1f} GB (OOM)",
+        xy=(4096.0, v_full_4k), xytext=(2200.0, 210.0),
+        ha="center", va="bottom", fontsize=6.8, fontweight="bold", color="#991B1B",
+        bbox=dict(boxstyle="round,pad=0.22", fc="#FEF2F2", ec="#DC2626", lw=0.8),
+        arrowprops=dict(arrowstyle="->", color="#DC2626", lw=1.0),
+        zorder=8,
+    )
+    ax.annotate(
+        f"T=100k: ~{v_full_100k / 1000.0:.1f} TB\n({v_full_100k / h100_limit_gb:.0f}× over H100!)",
+        xy=(100000.0, v_full_100k), xytext=(26000.0, 1450.0),
+        ha="center", va="center", fontsize=7.0, fontweight="bold", color="#991B1B",
+        bbox=dict(boxstyle="round,pad=0.24", fc="#FEF2F2", ec="#DC2626", lw=0.8),
+        arrowprops=dict(arrowstyle="->", color="#DC2626", lw=1.0),
+        zorder=8,
+    )
+    ax.annotate(
+        f"KV-Prove @ 100k: {v_kv_100k:.1f} GB\n"
+        f"({v_kv_active:.1f} GB active + {kv_prefix_100k_gb:.1f} GB 12-bit KV)\n"
+        f"Cleanly below 80 GB ({h100_limit_gb / v_kv_100k:.1f}× headroom)",
+        xy=(100000.0, v_kv_100k * 1.05), xytext=(46000.0, 52.0),
+        ha="center", va="center", fontsize=6.4, fontweight="bold", color="#004C78",
+        bbox=dict(boxstyle="round,pad=0.22", fc="#EBF5FB", ec=OI_BLUE, lw=0.8),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=1.0, connectionstyle="arc3,rad=-0.14"),
+        zorder=8,
+    )
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(420.0, 145000.0)
+    ax.set_ylim(11.5, 4200.0)
+
+    xtick_vals = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 100000]
+    xtick_lbls = ["512", "1k", "2k", "4k", "8k", "16k", "32k", "64k", "100k"]
+    ax.set_xticks(xtick_vals)
+    ax.set_xticklabels(xtick_lbls, fontsize=7.6)
+    ax.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+
+    ytick_vals = [15, 20, 40, 80, 200, 500, 1000, 2000]
+    ytick_lbls = ["15 GB", "20 GB", "40 GB", "80 GB", "200 GB", "500 GB", "1 TB", "2 TB"]
+    ax.set_yticks(ytick_vals)
+    ax.set_yticklabels(ytick_lbls, fontsize=7.6)
+    ax.yaxis.set_minor_locator(mpl.ticker.NullLocator())
+
+    ax.set_xlabel("Context Horizon $T$ (tokens, log scale)", fontweight="bold")
+    ax.set_ylabel("Peak GPU HBM3 VRAM (log scale)", fontweight="bold")
+    ax.set_title("Peak GPU VRAM Feasibility Wall: 8B-Scale on 1× 80 GB H100 SXM5", pad=38)
+    ax.grid(True, which="major", linestyle="--", color=C_GRID, zorder=0)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    ax.legend(
+        loc="upper center", bbox_to_anchor=(0.50, 1.19),
+        ncol=2, frameon=False, columnspacing=1.2, handlelength=1.8, fontsize=6.8,
+    )
+
+    save_both(fig, "fig9_vram_feasibility_wall")
+
+
+# ==============================================================================
+# Fig 10: Practitioner Figure — (a) Batch Scaling & (b) End-to-End T_gate Budget
+# ==============================================================================
+def make_fig10_tgate_and_batch_scaling(metrics: dict):
+    # --- Panel A data (100% from generated_metrics.json) ---
+    lat_posthoc = np.array([
+        mval(metrics, "h100_8b_t1024_b1_prove_s"),
+        mval(metrics, "h100_8b_t1024_b8_prove_s"),
+    ])
+    lat_kv_t1 = np.array([
+        mval(metrics, "h100_8b_t512_b1_prove_s"),
+        mval(metrics, "h100_8b_t512_b8_prove_s"),
+    ])
+    lat_kv_cum = np.array([
+        mval(metrics, "h100_8b_inc_cum_b1_s"),
+        mval(metrics, "h100_8b_inc_cum_b8_s"),
+    ])
+    lat_naive_cum = np.array([
+        mval(metrics, "h100_8b_naive_cum_b1_s"),
+        mval(metrics, "h100_8b_naive_cum_b8_s"),
+    ])
+    tax_b1 = mval(metrics, "h100_8b_tax_b1")
+    tax_b8 = mval(metrics, "h100_8b_tax_b8")
+    batch_cut_pct = mval(metrics, "h100_8b_batch_cut_pct")
+
+    # --- Panel B data (100% from generated_metrics.json) ---
+    targets = [
+        "1B\n(4090, c=64)",
+        "8B\n(H100, B=8)",
+        "8B\n(H100, B=1)",
+        "400B\n(8×H100, B=24)",
+    ]
+    t_prove = np.array([
+        mval(metrics, "rtx_1b_inc_per_turn_s"),
+        mval(metrics, "h100_8b_inc_p512_b8_prove_s"),
+        mval(metrics, "h100_8b_inc_p512_b1_prove_s"),
+        mval(metrics, "flashprove_400b_b24_prove_s"),
+    ])
+    t_verify = np.array([
+        mval(metrics, "client_verify_1b_16t_s"),
+        mval(metrics, "h100_8b_inc_p512_b8_verify_s"),
+        mval(metrics, "h100_8b_inc_p512_b1_verify_s"),
+        mval(metrics, "client_verify_400b_16t_s"),
+    ])
+    t_wire_val = mval(metrics, "t_wire_pki_s")
+    t_wire = np.full(4, t_wire_val)
+    t_gate = t_prove + t_verify + t_wire
+    ver_pcts = 100.0 * t_verify / t_gate
+
+    bet2_opt_400b = mval(metrics, "bet2_verify_400b_16t_opt_s")
+    bet2_up_speedup = mval(metrics, "bet2_verify_400b_vs_upstream_speedup")
+    t_gate_400b_bet2 = mval(metrics, "tgate_400b_bet2_s")
+
+    C_POSTHOC = "#2C7A7B"
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(8.05, 3.40), dpi=300,
+        gridspec_kw={"width_ratios": [0.95, 1.30], "wspace": 0.44},
+    )
+
+    # ------------------------------------------------------------------
+    # Panel (a): Batch Size B=1 vs B=8 on H100 8B (2 turns, c=512 -> T=1024)
+    # ------------------------------------------------------------------
+    x = np.arange(2)
+    w = 0.25
+    b_post = ax1.bar(x - w, lat_posthoc, width=w, color=C_POSTHOC, edgecolor="white",
+                     lw=0.7, label="Post-hoc single-shot", zorder=3)
+    b_kv = ax1.bar(x, lat_kv_cum, width=w, color=OI_BLUE, edgecolor="white",
+                   lw=0.7, label="KV-Prove (ours)", zorder=3)
+    b_naive = ax1.bar(x + w, lat_naive_cum, width=w, color=OI_VERMILION, edgecolor="white",
+                      lw=0.7, alpha=0.84, label="Naive re-proving", zorder=3)
+
+    for xi, t1 in zip(x, lat_kv_t1):
+        ax1.plot([xi - w / 2 + 0.02, xi + w / 2 - 0.02], [t1, t1],
+                 color="white", lw=0.95, ls="--", zorder=4)
+
+    for rect, val in zip(b_post, lat_posthoc):
+        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.18, f"{val:.2f}s",
+                 ha="center", va="bottom", fontsize=6.4, fontweight="bold", color="#1D5B5C")
+    for rect, val in zip(b_kv, lat_kv_cum):
+        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.18, f"{val:.2f}s",
+                 ha="center", va="bottom", fontsize=6.4, fontweight="bold", color="#004C78")
+    for rect, val in zip(b_naive, lat_naive_cum):
+        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.18, f"{val:.2f}s",
+                 ha="center", va="bottom", fontsize=6.4, fontweight="bold", color="#9E4100")
+
+    # Tax badges at B=1 and B=8
+    ax1.annotate(
+        rf"$\mathbf{{{tax_b1:.2f}\times}}$ tax",
+        xy=(x[0], lat_kv_cum[0] + 1.05), xytext=(x[0] - 0.18, 12.6),
+        ha="center", va="center", fontsize=6.5, fontweight="bold", color="#004C78",
+        bbox=dict(boxstyle="round,pad=0.18", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.85),
+        zorder=6,
+    )
+    ax1.annotate(
+        rf"$\mathbf{{{tax_b8:.2f}\times}}$ tax" + "\n" + f"(−{batch_cut_pct:.0f}% Turn-2)",
+        xy=(x[1], lat_kv_cum[1] + 1.05), xytext=(x[1], 10.65),
+        ha="center", va="center", fontsize=6.4, fontweight="bold", color="#004C78",
+        bbox=dict(boxstyle="round,pad=0.20", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.9),
+        zorder=6,
+    )
+
+    ax1.set_title(r"(a) Batch Scaling: H100 8B ($2{\times}512 \to T{=}1024$)", pad=8)
+    ax1.set_ylabel("Cumulative 2-Turn Prove (s / req)", fontweight="bold")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(["B = 1\n(Single Req)", "B = 8\n(Batched)"], fontsize=7.6)
+    ax1.set_ylim(0, 14.3)
+    ax1.grid(True, axis="y", linestyle="--", color=C_GRID, zorder=0)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+    ax1.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="#E2E8F0",
+               fontsize=6.3, handlelength=1.2, borderpad=0.35)
+
+    # ------------------------------------------------------------------
+    # Panel (b): End-to-End Pre-Action Wait T_gate = T_prove + T_verify + T_wire+PKI
+    # ------------------------------------------------------------------
+    y = np.arange(len(targets))[::-1]
+    bh = 0.52
+
+    ax2.barh(y, t_prove, height=bh, color=OI_ORANGE, edgecolor="white", lw=0.6,
+             label=r"$T_{\mathrm{prove}}$ (GPU)", zorder=3)
+    ax2.barh(y, t_verify, left=t_prove, height=bh, color=OI_BLUE, edgecolor="white", lw=0.6,
+             label=r"$T_{\mathrm{verify}}$ (16t CPU)", zorder=3)
+    ax2.barh(y, np.maximum(t_wire, 0.14), left=t_prove + t_verify, height=bh,
+             color=OI_PURPLE, edgecolor=OI_PURPLE, lw=0.4,
+             label=rf"$T_{{\mathrm{{wire+PKI}}}}$ ({t_wire_val:.2f} s, $<0.3\%$)", zorder=4)
+
+    # Overlay Bet 2 SIMD verify reduction slice on the 400B bar (y[3] == 0)
+    y_400b = y[3]
+    bet2_save = t_verify[3] - bet2_opt_400b
+    if bet2_save > 0:
+        ax2.barh(
+            y_400b, bet2_save, left=t_prove[3] + bet2_opt_400b, height=bh,
+            color="#93C5FD", edgecolor="#1E40AF", lw=0.75, hatch="////", zorder=4,
+        )
+        ax2.plot(
+            [t_gate_400b_bet2, t_gate_400b_bet2],
+            [y_400b - bh / 2 - 0.05, y_400b + bh / 2 + 0.05],
+            color="#1E3A8A", lw=1.3, ls="-", zorder=6,
+        )
+
+    for yi, pr, ve, tot, vpct in zip(y, t_prove, t_verify, t_gate, ver_pcts):
+        if pr >= 2.8:
+            ax2.text(pr / 2, yi, f"{pr:.2f}s" if pr < 8.9 else f"{pr:.1f}s",
+                     ha="center", va="center", fontsize=6.5, fontweight="bold", color=C_INK, zorder=5)
+        if ve >= 4.0:
+            lbl_x = pr + (bet2_opt_400b / 2 if yi == y_400b else ve / 2)
+            ax2.text(lbl_x, yi, f"{ve:.2f}s ({vpct:.0f}%)",
+                     ha="center", va="center", fontsize=6.5, fontweight="bold", color="white", zorder=5)
+        ax2.text(tot + 0.45, yi, f"{tot:.1f} s",
+                 ha="left", va="center", fontsize=7.4, fontweight="bold", color=C_INK, zorder=5)
+
+    # Callout for 1B verify % (since bar is narrow)
+    ax2.text(
+        t_gate[0] + 4.3, y[0],
+        f"({ver_pcts[0]:.0f}% CPU verify)",
+        ha="left", va="center", fontsize=6.4, color=C_MUTED, style="italic", zorder=5,
+    )
+
+    # Bet 2 SIMD verify callout for 400B (placed cleanly in open right whitespace)
+    bet2_opt_str = f"{np.floor(bet2_opt_400b * 100 + 0.5) / 100:.2f}"
+    ax2.annotate(
+        f"Bet 2 SIMD verify:\n{t_verify[3]:.2f} → {bet2_opt_str} s ({bet2_up_speedup:.2f}× vs. 1t)",
+        xy=(t_prove[3] + bet2_opt_400b + bet2_save / 2, y_400b + bh / 2 + 0.03),
+        xytext=(21.4, y[1] - 0.22),
+        ha="left", va="center", fontsize=6.2, fontweight="bold", color="#1E3A8A",
+        bbox=dict(boxstyle="round,pad=0.22", fc="#EFF6FF", ec="#2563EB", lw=0.75),
+        arrowprops=dict(arrowstyle="->", color="#2563EB", lw=0.95, connectionstyle="arc3,rad=-0.16"),
+        zorder=7,
+    )
+
+    ax2.set_title(r"(b) End-to-End Wait $T_{\mathrm{gate}} = T_{\mathrm{prove}} + T_{\mathrm{verify}} + T_{\mathrm{wire+PKI}}$", pad=8)
+    ax2.set_xlabel("Pre-Action Wait per Turn (seconds)", fontweight="bold")
+    ax2.set_yticks(y)
+    ax2.set_yticklabels(targets, fontsize=7.2, fontweight="bold", color=C_INK)
+    ax2.set_xlim(0, 40.5)
+    ax2.set_ylim(-0.55, 3.65)
+    ax2.grid(True, axis="x", linestyle="--", color=C_GRID, zorder=0)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+    ax2.legend(
+        loc="upper right", frameon=True, facecolor="white", edgecolor="#E2E8F0",
+        fontsize=6.3, handlelength=1.2, borderpad=0.35,
+    )
+
+    save_both(fig, "fig10_tgate_and_batch_scaling")
+
+
 if __name__ == "__main__":
     _metrics = load_metrics()
     make_fig6_agent_api_loop()
     make_fig7_safety_tax_breakdown(_metrics)
     make_fig8_h100_llama8b_real(_metrics)
+    make_fig9_vram_feasibility_wall(_metrics)
+    make_fig10_tgate_and_batch_scaling(_metrics)

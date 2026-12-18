@@ -145,6 +145,17 @@
     color: var(--muted);
   }
   .card-body p { margin: 0 0 10px; }
+  .sync-note {
+    font-size: 0.74rem;
+    color: var(--green);
+    background: #eafaf1;
+    border: 1px solid #c3e6cb;
+    border-radius: 5px;
+    padding: 3px 7px;
+    display: inline-block;
+    margin-bottom: 10px;
+    font-weight: 500;
+  }
   .actions {
     display: flex;
     gap: 10px;
@@ -202,8 +213,8 @@
 </header>
 
 <section class="section-bar">
-  <h2>New Paper-Focused Candidates (6, 7, 8)</h2>
-  <span>Pending approval — not yet embedded in <code>main.pdf</code></span>
+  <h2>Paper-Ready Candidates (Auto-Synced from <code>generated_metrics.json</code>)</h2>
+  <span>Figs 6–10 — pending approval, 0 figures embedded in <code>main.pdf</code></span>
 </section>
 
 <main>
@@ -217,6 +228,7 @@
       <img src="fig6_agent_api_loop.png" alt="Figure 6: Local Agent to Remote API Pre-Action Gating" />
     </div>
     <div class="card-body">
+      <div class="sync-note">Auto-synced pipeline · <code>generate_paper_candidates.py</code></div>
       <p>Clean system &amp; trust boundary diagram showing the real-world OpenAI-SDK deployment: Local Agent (pinned Root CA + <code>weight_merkle_root</code> + compact KV root <code>C_KV^(t-1)</code>) ↔ Untrusted Remote Inference API (Transformer + <code>KV-Prove</code> <code>O(c)</code> trace &amp; rectangular <code>c×(P+c)</code> attention) with numbered steps (1)–(4a/4b) through the local <code>cp_verify</code> pre-action gate (gating every turn live, unlike post-hoc single-shot).</p>
       <div class="actions">
         <a href="fig6_agent_api_loop.pdf" target="_blank">Vector PDF</a>
@@ -235,6 +247,7 @@
       <img src="fig7_safety_tax_breakdown.png" alt="Figure 7: Total Pre-Action Safety Tax vs Unverified API Inference" />
     </div>
     <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
       <p>Horizontal stacked comparison of exact measured per-turn <code>KV-Prove</code> pre-action latency across RTX 4090 <code>1B-scale</code> (<code>c=64</code>: <code>6.27 s</code>) and 1× H100 SXM5 <code>8B-scale</code> (<code>c=512</code>, <code>B=1</code>: <code>16.33 s</code>; <code>B=8</code>: <code>14.38 s</code>). Transparently shows proving + client CPU verify dominate (<code>&gt;98.6%</code>), while HTTP / PQ-PKI gating is negligible (<code>0.01 s</code>, <code>&lt;0.2%</code>).</p>
       <div class="actions">
         <a href="fig7_safety_tax_breakdown.pdf" target="_blank">Vector PDF</a>
@@ -253,10 +266,49 @@
       <img src="fig8_h100_llama8b_real.png" alt="Figure 8: Measured 1x H100 SXM5 8B-Scale Three-Regime Comparison" />
     </div>
     <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
       <p>100% measured H100 80 GB SXM5 results (Runs #37–#38) over 2 turns of <code>c=512 → T=1024</code>: (a) <strong>KV-Prove</strong> vs. <strong>Post-hoc single-shot</strong> cumulative latency (<code>6.25 vs. 4.08 s/req</code>, honest <code>1.53×</code> live-gating tax at <code>B=8</code>; <code>10.17 vs. 6.01 s</code>, <code>1.69×</code> tax at <code>B=1</code>; vs. <strong>Naive re-proving</strong> at <code>7.26 s/req</code> / <code>11.11 s</code>); (b) peak HBM3 VRAM (<code>22.82 vs. 31.14 GB</code>, <code>-26.7%</code> at <code>B=8</code>; <code>21.48 vs. 29.83 GB</code>, <code>-28.0%</code> at <code>B=1</code>).</p>
       <div class="actions">
         <a href="fig8_h100_llama8b_real.pdf" target="_blank">Vector PDF</a>
         <a href="fig8_h100_llama8b_real.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 9 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">9</span> Peak GPU VRAM Feasibility Wall (512 → 100k Tokens)</div>
+      <span class="tag tag-new">New Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig9_vram_feasibility_wall.png')">
+      <img src="fig9_vram_feasibility_wall.png" alt="Figure 9: Peak GPU VRAM Feasibility Wall on 80 GB H100 SXM5" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
+      <p>Log-log 8B-scale peak HBM3 VRAM trajectory on 1× 80 GB H100 SXM5: measured full-context anchors (<code>T=512: 21.1 GB</code>, <code>T=1024: 29.8 GB</code>, <code>T=2048: 48.7 GB</code> refused <code>status=14</code>) cross the <strong>80 GB OOM wall</strong> at <code>T=4096</code> (<code>87.8 GB</code>) and explode to <code>~2.2 TB</code> at <code>T=100k</code> (<code>28×</code> over H100), while <strong>KV-Prove (<code>c=512</code>)</strong> stays cleanly below 80 GB (<code>22.8 GB</code> active witness + <code>9.8 GB</code> 12-bit KV prefix = <code>32.6 GB</code> at <code>100k</code>, <code>2.5×</code> headroom).</p>
+      <div class="actions">
+        <a href="fig9_vram_feasibility_wall.pdf" target="_blank">Vector PDF</a>
+        <a href="fig9_vram_feasibility_wall.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 10 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">10</span> Batch Scaling &amp; End-to-End <code>T_gate</code> Budget</div>
+      <span class="tag tag-new">New Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig10_tgate_and_batch_scaling.png')">
+      <img src="fig10_tgate_and_batch_scaling.png" alt="Figure 10: Batch Scaling and End-to-End Pre-Action Wait T_gate" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
+      <p>Two-panel practitioner view: (a) H100 8B batching (<code>B=1</code> vs. <code>B=8</code>, <code>2×512 → T=1024</code>) shrinks both cumulative latency (<code>10.17 → 6.25 s/req</code>) and the live-gating tax (<code>1.69× → 1.53×</code>); (b) end-to-end pre-action wait <code>T_gate = T_prove + T_verify + T_wire+PKI</code> across 1B (<code>4.0 s</code>), 8B <code>B=8</code> (<code>14.2 s</code>), 8B <code>B=1</code> (<code>16.1 s</code>), and 400B (<code>26.4 s</code>), showing 16-thread CPU verify dominates (<code>58%–78%</code>), <code>T_wire+PKI</code> is <code>0.01 s</code> (<code>&lt;0.3%</code>), and Bet 2 SIMD cuts 400B verify from <code>17.42 → 15.41 s</code> (<code>2.29×</code> vs. upstream 1t).</p>
+      <div class="actions">
+        <a href="fig10_tgate_and_batch_scaling.pdf" target="_blank">Vector PDF</a>
+        <a href="fig10_tgate_and_batch_scaling.png" target="_blank">High-DPI PNG</a>
       </div>
     </div>
   </article>

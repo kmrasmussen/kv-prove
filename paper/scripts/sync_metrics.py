@@ -836,6 +836,59 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
         "{:.0f}",
     )
 
+    # =========================================================================
+    # 5. Bet 2 SIMD CPU Verifier Acceleration (400B 16-thread ARM64 Neoverse-N1)
+    # =========================================================================
+    eval_tex = PAPER_DIR / "sections" / "evaluation.tex"
+    upstream_400b_ver_val, upstream_400b_ver_src = parse_regex_in_file(
+        eval_tex, r"cuts 400B Maverick verification from \$(\d+\.\d+)\\text\{ s\}\$"
+    )
+    t_ver_400b_up = add_raw(
+        "client_verify_400b_upstream_1t_s",
+        upstream_400b_ver_val,
+        upstream_400b_ver_src,
+        "s",
+    )
+
+    bet2_costmodel = ZK_ROOT / "wt-bet2-verify-simd" / "kv-prove" / "KVProve" / "CostModel.lean"
+    if bet2_costmodel.exists():
+        b2_base_ms, b2_base_src = parse_regex_in_file(
+            bet2_costmodel, r"def bet2BaselineVerify16T_ms : Nat := (\d[\d_]*)"
+        )
+        b2_opt_ms, b2_opt_src = parse_regex_in_file(
+            bet2_costmodel, r"def bet2OptVerify16T_ms : Nat := (\d[\d_]*)"
+        )
+        t_ver_400b_b2_base = add_raw(
+            "bet2_verify_400b_16t_base_s", b2_base_ms / 1000.0, b2_base_src, "s", tex_fmt="{:.2f}"
+        )
+        t_ver_400b_b2_opt = add_raw(
+            "bet2_verify_400b_16t_opt_s", b2_opt_ms / 1000.0, b2_opt_src, "s", tex_fmt="{:.2f}"
+        )
+        add_derived(
+            "bet2_verify_400b_simd_speedup",
+            t_ver_400b_b2_base / t_ver_400b_b2_opt,
+            ["bet2_verify_400b_16t_base_s", "bet2_verify_400b_16t_opt_s"],
+            "bet2_base_16t / bet2_opt_16t",
+            "x",
+            tex_fmt="{:.2f}",
+        )
+        add_derived(
+            "bet2_verify_400b_vs_upstream_speedup",
+            t_ver_400b_up / t_ver_400b_b2_opt,
+            ["client_verify_400b_upstream_1t_s", "bet2_verify_400b_16t_opt_s"],
+            "upstream_1t / bet2_opt_16t",
+            "x",
+            tex_fmt="{:.2f}",
+        )
+        add_derived(
+            "tgate_400b_bet2_s",
+            t_prove_400b + t_ver_400b_b2_opt + t_wire,
+            ["flashprove_400b_b24_prove_s", "bet2_verify_400b_16t_opt_s", "t_wire_pki_s"],
+            "prove_400b + bet2_opt_16t + t_wire",
+            "s",
+            tex_fmt="{:.2f}",
+        )
+
     # Optional Run #39 hook (if future logs appear in /home/kasper/zk-inference/h100_run39/logs/)
     r39_logs = H100_RUN39_DIR / "logs"
     if r39_logs.exists():
