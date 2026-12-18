@@ -1,0 +1,175 @@
+name: Build Prebuilt CUDA Binaries
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "prover/**"
+      - "verifier/**"
+      - "blocks/**"
+      - ".github/workflows/build-cuda-binaries.yml"
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Target CUDA architecture to build"
+        required: false
+        default: "sm_90a"
+        type: choice
+        options:
+          - sm_90a
+          - sm_89
+          - all
+      target:
+        description: "prover/build.sh target (serving = production, tests = test-enabled + make_model)"
+        required: false
+        default: "serving"
+        type: choice
+        options:
+          - serving
+          - tests
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-cuda-binaries-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }} (${{ inputs.target || 'serving' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Official NVIDIA CUDA devel container on Ubuntu 24.04:
+    # - Pre-baked CUDA 13.3.1 (nvcc >= 13.2.86, cuBLAS, cublasLt, libcuda.so stubs) — zero manual toolkit install.
+    # - Ubuntu 24.04 ships gcc/g++ 13 natively, required by verifier/build.sh and prover/build.sh.
+    # - Note: prover/check_nvcc_version.sh strictly rejects nvcc < 13.2.86 (CUDA 12.8..13.2.0 compiler bug).
+    container:
+      image: nvidia/cuda:13.3.1-devel-ubuntu24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: sm_90a
+            artifact_name: prebuilt-sm90a
+          - arch: sm_89
+            artifact_name: prebuilt-sm89
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.arch == 'all' ||
+      inputs.arch == matrix.arch
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends -qq \
+            build-essential \
+            binutils \
+            python3 \
+            util-linux
+          echo "=== Toolchain versions ==="
+          nvcc --version
+          g++ --version | head -n 1
+          ld --version | head -n 1
+
+      - name: Build CPU verifier (cp_verify)
+        run: |
+          set -euo pipefail
+          ./verifier/build.sh --field 2
+          ls -lh bin/cp_verify
+
+      - name: Build CUDA prover & committer (${{ matrix.arch }})
+        env:
+          BUILD_TARGET: ${{ inputs.target || 'serving' }}
+          BUILD_ARCH: ${{ matrix.arch }}
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          set -euo pipefail
+          OUT_DIR="/tmp/build-${BUILD_ARCH}"
+          mkdir -p "$OUT_DIR"
+          chmod go-w "$OUT_DIR"
+
+          if [ "$BUILD_ARCH" = "sm_90a" ]; then
+            if [ "$BUILD_TARGET" = "serving" ]; then
+              OUT="$OUT_DIR" ./prover/build.sh serving "${GITHUB_SHA}"
+            else
+              OUT="$OUT_DIR" ./prover/build.sh "$BUILD_TARGET"
+            fi
+          elif [ "$BUILD_ARCH" = "sm_89" ]; then
+            if [ "$BUILD_TARGET" = "serving" ]; then
+              OUT="$OUT_DIR" ./prover/build_sm89.sh serving "${GITHUB_SHA}"
+            else
+              OUT="$OUT_DIR" ./prover/build_sm89.sh "$BUILD_TARGET"
+            fi
+          else
+            echo "Unsupported arch: $BUILD_ARCH" >&2
+            exit 1
+          fi
+
+      - name: Stage binaries and generate SHA256SUMS
+        env:
+          BUILD_TARGET: ${{ inputs.target || 'serving' }}
+          BUILD_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="/tmp/build-${BUILD_ARCH}"
+          STAGE_DIR="/tmp/stage-${BUILD_ARCH}"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR/bin"
+
+          if [ "$BUILD_TARGET" = "serving" ]; then
+            SRC_DIR="$OUT_DIR/hc"
+          else
+            SRC_DIR="$OUT_DIR/hc/test_build"
+          fi
+
+          cp -p "$SRC_DIR/cp_commit" "$STAGE_DIR/bin/cp_commit"
+          cp -p "$SRC_DIR/cp_prove"  "$STAGE_DIR/bin/cp_prove"
+          cp -p "$SRC_DIR/cp_verify" "$STAGE_DIR/bin/cp_verify"
+
+          if [ -f "$SRC_DIR/cp_commit.build" ]; then
+            cp -p "$SRC_DIR/cp_commit.build" "$STAGE_DIR/bin/cp_commit.build"
+          fi
+          if [ -f "$SRC_DIR/cp_prove.build" ]; then
+            cp -p "$SRC_DIR/cp_prove.build" "$STAGE_DIR/bin/cp_prove.build"
+          fi
+          if [ -f "$OUT_DIR/make_model" ]; then
+            cp -p "$OUT_DIR/make_model" "$STAGE_DIR/bin/make_model"
+          fi
+
+          chmod +x "$STAGE_DIR/bin/cp_commit" "$STAGE_DIR/bin/cp_prove" "$STAGE_DIR/bin/cp_verify"
+
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "ref=${GITHUB_REF}"
+            echo "arch=${BUILD_ARCH}"
+            echo "target=${BUILD_TARGET}"
+            echo "nvcc=$(nvcc --version | sed -n 's/^Cuda compilation tools, //p')"
+            echo "gxx=$(g++ --version | head -n 1)"
+            echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$STAGE_DIR/BUILD_INFO.txt"
+
+          (
+            cd "$STAGE_DIR"
+            sha256sum bin/* > SHA256SUMS
+          )
+
+          echo "=== Staged artifact contents ==="
+          ls -lh "$STAGE_DIR/bin"
+          cat "$STAGE_DIR/BUILD_INFO.txt"
+          cat "$STAGE_DIR/SHA256SUMS"
+
+      - name: Upload ${{ matrix.artifact_name }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: /tmp/stage-${{ matrix.arch }}
+          retention-days: 30
+          if-no-files-found: error

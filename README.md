@@ -33,7 +33,20 @@ cd kv-prove && uv run python harness/test_wire_protocol.py
 ./verifier/build.sh
 ```
 
-### 4. Build the CUDA prover for RTX 4090 / `sm_89` (`prover/`)
+### 4. Download prebuilt CUDA binaries (recommended — `$0` CI builds)
+
+Building `cp_commit` and `cp_prove` takes ~30 minutes of CPU time and needs no GPU. Download prebuilt `sm_90a` (H100) or `sm_89` (RTX 4090 / L4) binaries from [`.github/workflows/build-cuda-binaries.yml`](.github/workflows/build-cuda-binaries.yml) instead of compiling on a rented GPU:
+
+```sh
+# Download latest H100 (sm_90a) or RTX 4090 / L4 (sm_89) binaries + SHA256SUMS:
+gh run download --repo kmrasmussen/kv-prove -n prebuilt-sm90a -D ./prebuilt/sm90a
+gh run download --repo kmrasmussen/kv-prove -n prebuilt-sm89  -D ./prebuilt/sm89
+
+# Or trigger a fresh $0 GitHub Actions build on demand:
+gh workflow run build-cuda-binaries.yml --repo kmrasmussen/kv-prove -f arch=sm_90a
+```
+
+### 5. Build the CUDA prover locally for RTX 4090 / `sm_89` (`prover/`)
 
 ```sh
 ./prover/build_sm89.sh
