@@ -1,7 +1,22 @@
 \section{Background and Related Work}
 \label{sec:background}
 
-\subsection{Background: Exact Integer Transformers and Hash-Based IOPs}
+\subsection{Preliminaries: Autoregressive Transformers and Hash-Based IOPs}
+\label{sec:bg-preliminaries}
+
+\paragraph{Autoregressive Transformers and the KV Cache.}
+A modern decoder-only Transformer generates text one token (or short chunk) at a time by passing each token's embedding through a stack of $L$ identical layers and then through a final vocabulary projection head to predict the next token.
+Inside each layer, the token representation is normalized (RMSNorm), linearly projected into \emph{query} ($Q$), \emph{key} ($K$), and \emph{value} ($V$) vectors, tagged with its sequence position via rotary positional embeddings (RoPE), and mixed with earlier tokens through \emph{causal self-attention}, followed by a position-wise feed-forward or Mixture-of-Experts (FFN/MoE) block.
+Crucially, every operation except self-attention acts independently on each token, and causal self-attention only lets a new token's query $Q$ attend to the keys $K$ and values $V$ of earlier tokens.
+Storing those past $(K, V)$ vectors across all $L$ layers forms the \emph{KV cache}: it is the sole cross-token state carried forward across turns in a multi-turn conversation or agent session, allowing each new turn to process only its new tokens rather than recomputing the entire conversation history from scratch.
+
+\paragraph{Commit-and-Prove IOPs, Sumcheck, and LogUp.}
+A hash-based Interactive Oracle Proof (IOP)~\cite{bensasson2016iop} lets a prover convince a verifier that a computation was executed faithfully on secret inputs---here, proprietary model weights and private intermediate activations---using only collision-resistant hash functions and finite-field arithmetic.
+In a \emph{commit-and-prove} workflow, the prover first commits to secret weight and activation matrices by encoding their rows as Reed--Solomon codewords and hashing the resulting columns into a Merkle tree; the succinct Merkle root binds the prover to those matrices while random blinding symbols hide their contents.
+The prover then verifies the model's linear algebra (matrix multiplications and inner products) via the \emph{multilinear sumcheck} protocol~\cite{lund1992algebraic,thaler2022proofs}, which reduces a high-dimensional sum over a Boolean hypercube to a single random-point evaluation, and proves non-linear operations (such as normalization, activations, and range checks) via \emph{LogUp} lookup arguments~\cite{habock2022logup}, which check that every intermediate value appears in a precomputed truth table.
+Applying the Fiat--Shamir transform derives the verifier's random challenges from a cryptographic hash of the transcript, turning the interaction into a short, non-interactive proof that anyone can verify without learning the weights or activations.
+
+\subsection{The \FlashProve{} Exact-Integer IOP Stack}
 \label{sec:bg-foundations}
 
 \paragraph{Exact Integer Transformer Specification.}
@@ -10,8 +25,7 @@ The architecture parameters $s$ specify layer count $L$, model width $d$, query 
 Every linear projection, RMSNorm, RoPE rotation, attention softmax, and gated FFN/MoE block is defined over exact bounded integers using fixed lookup tables ($\mathrm{tables}$) and clamped intermediate invariants.
 
 \paragraph{Fields, Hash-Based Commitments, and ZK-RS Encoding.}
-\FlashProve{} builds on the interactive oracle proof (IOP) paradigm~\cite{bensasson2016iop} and hash-based polynomial commitment schemes (PCS)~\cite{ames2017ligero,bensasson2018fri,golovnev2023brakedown,arnon2025whir,chiesa2026zkiopp} in the Random Oracle Model (ROM).
-It operates over the 64-bit Goldilocks prime field $\Fp$ with $\pGold = 2^{64} - 2^{32} + 1$ and its cubic extension $\Ext = \Fp[X]/(X^3 - 2)$ ($|\Ext| = \pGold^3 \approx 2^{192}$).
+\FlashProve{} instantiates the hash-based polynomial commitment (PCS) paradigm~\cite{ames2017ligero,bensasson2018fri,golovnev2023brakedown,arnon2025whir,chiesa2026zkiopp} in the Random Oracle Model (ROM) over the 64-bit Goldilocks prime field $\Fp$ with $\pGold = 2^{64} - 2^{32} + 1$ and its cubic extension $\Ext = \Fp[X]/(X^3 - 2)$ ($|\Ext| = \pGold^3 \approx 2^{192}$).
 Matrices (weights $W$ or execution traces) are committed using BLAKE2b-256 over canonical little-endian byte serialization:
 \begin{enumerate}[leftmargin=*,nosep]
   \item Each matrix row of $k$ field elements is augmented with $r$ uniform random \emph{mask symbols} along the column axis to ensure zero-knowledge against up to $b \le r$ column openings.
@@ -22,8 +36,8 @@ Matrices (weights $W$ or execution traces) are committed using BLAKE2b-256 over 
 By the MDS property of Reed--Solomon codes, any subset of $b \le r$ opened columns is distributed uniformly over $\Fp^{S \times R}$ independently of secret weights or activations, provided total queries across openings never exceed the blinding budget $r$.
 
 \paragraph{Masked Sumcheck, LogUp, and Three Security Pillars.}
-Matrix multiplications and inner products over the Boolean hypercube $\{0,1\}^v$ are reduced via the multilinear sumcheck protocol~\cite{lund1992algebraic,goldwasser2015delegating,thaler2022proofs}, where the prover blinds each round polynomial with a committed random mask polynomial so zero information leaks beyond the claimed sum.
-Non-linear integer operations (range bounds, integer square roots, SiLU/exponential tables, and clamping) are proved via LogUp~\cite{habock2022logup}, which reduces multiset inclusion $\{a_i\} \subseteq T$ to a rational-function identity
+Matrix multiplications and inner products over the Boolean hypercube $\{0,1\}^v$ are reduced via a masked multilinear sumcheck~\cite{goldwasser2015delegating}, where the prover blinds each round polynomial with a committed random mask polynomial so zero information leaks beyond the claimed sum.
+Non-linear integer operations (range bounds, integer square roots, SiLU/exponential tables, and clamping) are proved via LogUp, reducing multiset inclusion $\{a_i\} \subseteq T$ to the rational-function identity
 \begin{equation}
 \label{eq:logup}
   \sum_{i} \frac{1}{\beta + a_i} \;=\; \sum_{j \in T} \frac{m_j}{\beta + T_j}
