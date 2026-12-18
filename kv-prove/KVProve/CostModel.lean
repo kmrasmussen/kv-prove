@@ -3507,4 +3507,106 @@ theorem bet4_h100_8B_8turn_t4096_fits_while_single_shot_ooms :
     mt_b8.spoolFastIncrWallMs < mt_b8.spoolFastNaiveWallMs := by
   decide
 
+/-! ### Bet 6: Persistent `loader_rebuild` Merkle-Tree Node Caching Across `-spool` Turns -/
+
+/-- **Bet 6 (`bet6LoaderCacheH100` — Persistent `loader_rebuild` Caching on Run #39 Calibrated H100):**
+    Builds directly on the Run #39 recalibrated `bet1HBM3AsyncH100` (`108/108 cp_verify YES`),
+    eliminating redundant per-turn `hcnodes.bin` reads + 16-thread CPU `hf::kept_rebuild()`
+    (`loaderRebuildMs: 1_250 → 50`, conservative residual O(1) `stat()` + root-check + cursor
+    reset budget) by caching the verified immutable leaf-table Merkle heap in `rf::Unit` across
+    `-spool` turns (`prover/hash_commitment/hf_nodes_cache.h`, `hf_keeper.cu`).
+    Keeps `frameHostCpuMs := 800` completely untouched (honest decomposition for Bet 7). -/
+def bet6LoaderCacheH100 : StageCostModel :=
+  { bet1HBM3AsyncH100 with
+    hwName := "1x H100 80GB SXM5 + Bet 6 (Run #39 Calibrated + Persistent loader_rebuild Cache)"
+    loaderRebuildMs := 50 }
+
+/-- **Bet 6 Dominance Theorem at `B = 1` (`bet6_strictly_dominates_run39_h100_b1`):**
+    At single-agent `B = 1` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 recalibrated), Bet 6
+    (`bet6LoaderCacheH100`, `loaderRebuildMs := 50`, `frameHostCpuMs := 800`) strictly dominates
+    Run #39 (`bet1HBM3AsyncH100`, `loaderRebuildMs := 1_250`) across every regime:
+    1. `T = 512, B = 1`: `3,823 ms < 5,023 ms` (`-1,200 ms`, `-23.9%`, `> 1.31×` speedup).
+    2. `Inc c = 512, P = 512, B = 1`: `4,253 ms < 5,453 ms` (`-1,200 ms`, `-22.0%`).
+    3. `T = 1024 Post-hoc, B = 1`: `4,921 ms < 6,121 ms` (`-1,200 ms`, `-19.6%`).
+    4. 2-turn cumulative (`N = 2, c = 512, B = 1`): `8,372 ms < 10,772 ms` (`-2,400 ms`, `-22.3%`),
+       strictly shrinking the 2-turn live-gating tax vs. post-hoc single-shot in both absolute ms
+       (`3,451 ms < 4,651 ms`) and relative tax factor (`1.701× < 1.759×`; `1.368×` vs. Run #39
+       post-hoc `6,121 ms`).
+    5. Preserves honest `frameHostCpuMs = 800` (Bet 7 target) while cutting `loaderRebuildMs`
+       by `25×` (`1,250 → 50 ms`). -/
+theorem bet6_strictly_dominates_run39_h100_b1 :
+    let r39_512  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet6_512 := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let r39_inc  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let bet6_inc := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let r39_1024  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet6_1024 := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let r39_2t  := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 1
+    let bet6_2t := evalPreRegisteredMultiTurn bet6LoaderCacheH100 specH100Llama8B 2 512 1
+    -- 1. Strict speedup on T=512 (>1.31x), Inc c=512 P=512, and T=1024 post-hoc
+    bet6_512.pureProvePerReqMs < r39_512.pureProvePerReqMs ∧
+    bet6_512.pureProvePerReqMs * 131 < r39_512.pureProvePerReqMs * 100 ∧
+    bet6_inc.pureProvePerReqMs < r39_inc.pureProvePerReqMs ∧
+    bet6_1024.pureProvePerReqMs < r39_1024.pureProvePerReqMs ∧
+    -- 2. Strict 2-turn cumulative speedup (-2,400 ms) and tax shrinkage (both absolute ms and ratio)
+    bet6_2t.spoolFastIncrWallMs < r39_2t.spoolFastIncrWallMs ∧
+    (bet6_2t.spoolFastIncrWallMs - bet6_1024.pureProvePerReqMs) <
+      (r39_2t.spoolFastIncrWallMs - r39_1024.pureProvePerReqMs) ∧
+    bet6_2t.spoolFastIncrWallMs * r39_1024.pureProvePerReqMs <
+      r39_2t.spoolFastIncrWallMs * bet6_1024.pureProvePerReqMs ∧
+    -- 3. Honest decomposition: loaderRebuildMs cut 1,250 -> 50, frameHostCpuMs kept at 800
+    bet6_512.loaderRebuildMs = 50 ∧
+    bet6_512.frameHostCpuMs = 800 := by
+  decide
+
+/-- **Bet 6 Dominance Theorem at `B = 8` (`bet6_strictly_dominates_run39_h100_b8`):**
+    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 recalibrated), Bet 6
+    (`bet6LoaderCacheH100`, `loaderRebuildMs := 50`, `frameHostCpuMs := 800`) strictly dominates
+    Run #39 (`bet1HBM3AsyncH100`, `loaderRebuildMs := 1_250`) across every regime:
+    1. `T = 512, B = 8`: `2,885 ms/req < 3,035 ms/req` (`-150 ms/req`, `-1,200 ms` batch wall).
+    2. `Inc c = 512, P = 512, B = 8`: `3,315 ms/req < 3,465 ms/req` (`-150 ms/req`).
+    3. `T = 1024 Post-hoc, B = 8`: `3,983 ms/req < 4,133 ms/req` (`-150 ms/req`).
+    4. 2-turn cumulative (`N = 2, c = 512, B = 8`): `6,496 ms/req < 6,796 ms/req` (`-300 ms/req`,
+       `-2,400 ms` batch wall), strictly shrinking the 2-turn live-gating tax vs. post-hoc
+       single-shot in both absolute ms (`2,513 ms/req < 2,663 ms/req`) and relative tax factor
+       (`1.631× < 1.644×`; `1.572×` vs. Run #39 post-hoc `4,133 ms/req`, and `1.500×` on
+       Turn 1 non-inc + Turn 2 inc `6,200 / 4,133`).
+    5. Preserves honest `frameHostCpuMs = 800` (Bet 7 target) while cutting `loaderRebuildMs`
+       by `25×` (`1,250 → 50 ms`). -/
+theorem bet6_strictly_dominates_run39_h100_b8 :
+    let r39_512  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet6_512 := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let r39_inc  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet6_inc := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let r39_1024  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet6_1024 := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let r39_2t  := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 8
+    let bet6_2t := evalPreRegisteredMultiTurn bet6LoaderCacheH100 specH100Llama8B 2 512 8
+    -- 1. Strict speedup on T=512, Inc c=512 P=512, and T=1024 post-hoc at B=8
+    bet6_512.pureProvePerReqMs < r39_512.pureProvePerReqMs ∧
+    bet6_inc.pureProvePerReqMs < r39_inc.pureProvePerReqMs ∧
+    bet6_1024.pureProvePerReqMs < r39_1024.pureProvePerReqMs ∧
+    -- 2. Strict 2-turn cumulative speedup and tax shrinkage (both absolute ms and ratio)
+    bet6_2t.spoolFastIncrWallMs < r39_2t.spoolFastIncrWallMs ∧
+    (bet6_2t.spoolFastIncrWallMs - bet6_1024.pureProvePerReqMs) <
+      (r39_2t.spoolFastIncrWallMs - r39_1024.pureProvePerReqMs) ∧
+    bet6_2t.spoolFastIncrWallMs * r39_1024.pureProvePerReqMs <
+      r39_2t.spoolFastIncrWallMs * bet6_1024.pureProvePerReqMs ∧
+    -- 3. Honest decomposition: loaderRebuildMs cut 1,250 -> 50, frameHostCpuMs kept at 800
+    bet6_512.loaderRebuildMs = 50 ∧
+    bet6_512.frameHostCpuMs = 800 := by
+  decide
+
 end KVProve
