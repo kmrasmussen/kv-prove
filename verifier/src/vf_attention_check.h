@@ -23,6 +23,7 @@
 #include "vf_subproof_engine.h"
 #include "vf_smallness_test.h"
 #include "attn/plan_rounds.h" // prover/attn/plan_rounds.h: one source for prover and verifier
+#include "frame/kv_lsm_reblind.h" // KVPRV002 blinded ZK-RS KV commitments & LSM re-blinding
 #include <functional>
 #include <map>
 
@@ -137,8 +138,12 @@ struct AttentionSubProofInputs {
   // hb: for the arrays' placement records. gid: A_g's number. ktO, col0Q, aO: AttentionSeam::shape().
   // midQ: qa_g's TMat::aId. Next, TMat::wp by matrix: no parameter-file line sets it, so all are 0.
   u32 wpS = 0, wph = 0, wpo = 0, wpbA = 0, wpq = 0;
-  // KV-Prove: verified prefix K, V for this layer group (Lam * P * dkv int16_t each), bound to H_kv_in.
+  // KV-Prove KVPRV001 (legacy clear-tensor checkpoint): verified prefix K, V for this layer group (Lam * P * dkv int16_t each).
   const int16_t *kvPrefK = nullptr, *kvPrefV = nullptr;
+  // KV-Prove KVPRV002 (blinded ZK-RS commitment, 0 B clear K/V): public Merkle roots + blinded opening proofs.
+  const blk::KvBlindedCheckpoint *kvBlindedIn = nullptr;
+  const blk::KvBlindedTurnProof *kvBlindedProof = nullptr;
+  u64 kvGroupLayerBase = 0; // g * Lam (global layer offset for this layer group)
 };
 struct AttentionSubProof {
   AFork A;
@@ -749,13 +754,42 @@ struct AttentionSubProof {
         for (u64 g = 0; g < G; g++) affAdd(s, f(g), eg[g]);
         return s;
       };
-      // Public MLE evaluation of verified KV-cache prefix X (K_prefix or V_prefix), bound via H_kv_in.
-      auto prefEval = [&](const int16_t *X, u64 lam, const vector<Ex> &tokW, const Ex *zg, const Ex *zc) -> Ex {
-        if (!P_pref || !X || tokW.empty()) return eZ();
+      // Prefix MLE evaluation:
+      // - KVPRV002 mode (in.kvBlindedIn != nullptr): 0 B clear K/V; verifies blinded ZK-RS Merkle opening proof.
+      // - KVPRV001 mode (legacy): public MLE evaluation over clear int16_t prefix tensor bound via H_kv_in.
+      size_t kvBlindedCursor = 0;
+      auto prefEval = [&](bool isV, const int16_t *X, u64 lam, const vector<Ex> &tokW, const Ex *zg, const Ex *zc) -> Ex {
+        if (!P_pref || tokW.empty()) return eZ();
         const vector<Ex> eg = eqTab(zg, lgk), ec = eqTab(zc, ldh);
         vector<Ex> gcW(G * dh);
         for (u64 g = 0; g < G; g++)
           for (u64 c = 0; c < dh; c++) gcW[g * dh + c] = eg[g] * ec[c];
+        if (in.kvBlindedIn) {
+          if (!in.kvBlindedProof) refuse(G_ + "kv-blinded-proof-missing");
+          const blk::u32 globalLam = (blk::u32)(in.kvGroupLayerBase + lam);
+          // Find the matching blinded opening proof at or after cursor.
+          size_t idx = kvBlindedCursor;
+          while (idx < in.kvBlindedProof->pref_evals.size() &&
+                 (in.kvBlindedProof->pref_evals[idx].layer != globalLam ||
+                  in.kvBlindedProof->pref_evals[idx].is_v != isV)) {
+            idx++;
+          }
+          if (idx >= in.kvBlindedProof->pref_evals.size()) refuse(G_ + "kv-blinded-pref-eval-missing");
+          kvBlindedCursor = idx + 1;
+          vector<blk::E> tokW_E(tokW.size()), gcW_E(gcW.size());
+          for (size_t i = 0; i < tokW.size(); i++)
+            tokW_E[i] = blk::E::from(blk::F{eC(tokW[i], 0)}, blk::F{eC(tokW[i], 1)}, blk::F{eC(tokW[i], 2)});
+          for (size_t i = 0; i < gcW.size(); i++)
+            gcW_E[i] = blk::E::from(blk::F{eC(gcW[i], 0)}, blk::F{eC(gcW[i], 1)}, blk::F{eC(gcW[i], 2)});
+          vector<blk::KvBlindedBlockDesc> pubBlocks = in.kvBlindedIn->blocks;
+          blk::E verifiedE = blk::E::zero();
+          string kvErr;
+          if (!blk::kv_blinded_verify_pref_eval(pubBlocks, globalLam, isV, tokW_E, gcW_E,
+                                                in.kvBlindedProof->pref_evals[idx], verifiedE, kvErr))
+            refuse(G_ + "kv-blinded-pref-eval");
+          return Ex(verifiedE.c[0].v, verifiedE.c[1].v, verifiedE.c[2].v);
+        }
+        if (!X) return eZ();
         const u64 dkv = A.dkv;
         const int16_t *base = X + lam * P_pref * dkv;
         Ex sum = eZ();
@@ -827,7 +861,7 @@ struct AttentionSubProof {
               vector<Ex> prefKByLam(Lam, eZ());
               if (k.seg == sFM && P_pref > 0)
                 for (u64 lam = 0; lam < Lam; lam++)
-                  prefKByLam[lam] = prefEval(in.kvPrefK, lam, k.tokKPref, rgK, rcK);
+                  prefKByLam[lam] = prefEval(false, in.kvPrefK, lam, k.tokKPref, rgK, rcK);
               for (size_t b = 0; b < k.pw.size(); b++) {
                 const PW &w = k.pw[b];
                 F.lin(sc3A(k.sc, b) - overG(rgK, [&](u64 g) { return XL(k.tQ, A.atQ, w.lam, g * HA + w.a, rcK); }));
@@ -972,7 +1006,7 @@ struct AttentionSubProof {
       F.lin(vpm.rowU);
       vector<Ex> prefVByLam(Lam, eZ());
       if (P_pref > 0)
-        for (u64 lam = 0; lam < Lam; lam++) prefVByLam[lam] = prefEval(in.kvPrefV, lam, tokVPref, vpm.r.data(), zcW);
+        for (u64 lam = 0; lam < Lam; lam++) prefVByLam[lam] = prefEval(true, in.kvPrefV, lam, tokVPref, vpm.r.data(), zcW);
       for (size_t b = 0; b < NP; b++) {
         const PW &w = pwW[b];
         F.lin(sc3A(vpm, b) - (plane(tVM, 3, w.lam, w.a, ptM, false) + affC(eI(128)) +
@@ -1009,7 +1043,7 @@ struct AttentionSubProof {
       {
         F.lin(scd.rowU);
         for (u64 lam = 0; lam < Lam; lam++) {
-          const Ex prefK = P_pref > 0 ? prefEval(in.kvPrefK, lam, epjPref, pg, rc) : eZ();
+          const Ex prefK = P_pref > 0 ? prefEval(false, in.kvPrefK, lam, epjPref, pg, rc) : eZ();
           F.lin(S_(sKC + (u32)lam) - affC(prefK) - overG(pg, [&](u64 g) { return XL(qKx, A.atK, lam, g, rc); }));
         }
         for (size_t b = 0; b < NP; b++) {

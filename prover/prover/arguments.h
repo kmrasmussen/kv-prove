@@ -104,6 +104,8 @@ struct Arguments {
   int pos_offset = 0;
   std::string kv_in;
   std::string kv_out;
+  std::string kv_proof;
+  bool kv_blinded = false; // Emit KVPRV002 blinded ZK-RS checkpoint (0 B clear K/V) + algebraic kv_out proof
 
   // A name for a list of -memory keywords.
   struct Preset {
@@ -278,6 +280,7 @@ struct Arguments {
                          : a == "-overlap-two"    ? &overlap_two
                          : a == "-huge-pages"     ? &huge_pages
                          : a == "-hbm-cache"      ? &hbm_cache
+                         : a == "-kv-blinded"     ? &kv_blinded
                          SERVING_OR(, : a == "-test-no-requests" ? &test_no_requests)
                                                   : nullptr;
       if (flag) {
@@ -291,6 +294,7 @@ struct Arguments {
                                 : a == "-memory"     ? &memory
                                 : a == "-kv-in"      ? &kv_in
                                 : a == "-kv-out"     ? &kv_out
+                                : a == "-kv-proof"   ? &kv_proof
                                 SERVING_OR(: a == "-public-weights" ? &public_weights, )
                                 SERVING_OR(, : a == "-test-coins" ? &test_coins)
                                                      : nullptr;

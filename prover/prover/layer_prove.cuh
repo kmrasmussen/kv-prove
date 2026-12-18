@@ -608,30 +608,76 @@ inline void Prover::copy_qkv_for_attention(int g) {
     CK(cudaMemcpyAsync(kv_new_v.data() + off, Av, grp_elems * sizeof(int16_t), cudaMemcpyDeviceToHost, cudaStreamPerThread));
     if (g == NGr - 1) {
       CK(cudaStreamSynchronize(cudaStreamPerThread));
-      blk::KvCheckpoint out_ckpt;
-      out_ckpt.L = (blk::u32)Lr;
-      out_ckpt.dkv = (blk::u32)dkv;
       const blk::u32 P_in = kv_has_in ? kv_in_ckpt.P : (blk::u32)args.pos_offset;
-      out_ckpt.P = P_in + (blk::u32)NT;
-      out_ckpt.K.resize((size_t)Lr * out_ckpt.P * dkv, 0);
-      out_ckpt.V.resize((size_t)Lr * out_ckpt.P * dkv, 0);
-      for (int l = 0; l < Lr; l++) {
-        int16_t *k_dst = out_ckpt.K.data() + (size_t)l * out_ckpt.P * dkv;
-        int16_t *v_dst = out_ckpt.V.data() + (size_t)l * out_ckpt.P * dkv;
-        if (kv_has_in && P_in > 0) {
-          std::memcpy(k_dst, kv_in_ckpt.K.data() + (size_t)l * P_in * dkv, (size_t)P_in * dkv * sizeof(int16_t));
-          std::memcpy(v_dst, kv_in_ckpt.V.data() + (size_t)l * P_in * dkv, (size_t)P_in * dkv * sizeof(int16_t));
+      if (args.kv_blinded) {
+        // KVPRV002 blinded mode: commit clamped 12-bit (K_new, V_new) into a freshly blinded
+        // ZK-RS level-0 block (0 B clear K/V in serialized public checkpoint) + algebraic kv_out binding.
+        blk::u8 turn_seed[32] = {0};
+        blk::KvBlake2b256 sh;
+        sh.update("kv-prove-seed-v2", 16);
+        sh.update(isk_seed, 32);
+        sh.update_u32((blk::u32)P_in);
+        sh.update_u32((blk::u32)NT);
+        sh.finish(turn_seed);
+        constexpr blk::u32 KV_Q = 16;
+        blk::KvBlindedProverBlock new_blk = blk::kv_blinded_commit_turn_slab(
+            (blk::u32)Lr, (blk::u32)dkv, (blk::u32)NT,
+            kv_new_k.data(), kv_new_v.data(),
+            0u, P_in, KV_Q, turn_seed);
+        blk::u8 h_kv_in[32] = {0};
+        if (kv_has_in) std::memcpy(h_kv_in, kv_in_ckpt.H_kv, 32);
+        blk::KvBlindedTurnProof tp;
+        tp.has_out_binding = true;
+        std::string kv_err;
+        if (!blk::kv_prove_out_algebraic_binding(h_kv_in, new_blk, (blk::u32)Lr, (blk::u32)dkv, (blk::u32)NT,
+                                                 kv_new_k.data(), kv_new_v.data(), tp.out_binding, kv_err)) {
+          fprintf(stderr, "cp_prove: %s\n", kv_err.c_str());
+          exit(1);
         }
-        std::memcpy(k_dst + (size_t)P_in * dkv, kv_new_k.data() + (size_t)l * NT * dkv, (size_t)NT * dkv * sizeof(int16_t));
-        std::memcpy(v_dst + (size_t)P_in * dkv, kv_new_v.data() + (size_t)l * NT * dkv, (size_t)NT * dkv * sizeof(int16_t));
+        blk::KvBlindedCheckpoint blinded_out;
+        blinded_out.L = (blk::u32)Lr;
+        blinded_out.dkv = (blk::u32)dkv;
+        blinded_out.P = (blk::u32)NT;
+        blinded_out.total_turns = 1u;
+        blinded_out.queries_per_turn = KV_Q;
+        blinded_out.blocks.push_back(new_blk.desc);
+        if (!blk::kv_blinded_checkpoint_write(args.kv_out, blinded_out, kv_err)) {
+          fprintf(stderr, "cp_prove: %s\n", kv_err.c_str());
+          exit(1);
+        }
+        std::memcpy(tp.expected_H_kv_out, blinded_out.H_kv, 32);
+        if (!args.kv_proof.empty() && !blk::kv_blinded_turn_proof_write(args.kv_proof, tp, kv_err)) {
+          fprintf(stderr, "cp_prove: %s\n", kv_err.c_str());
+          exit(1);
+        }
+        kv_out_bind = blk::kv_pack_second_bind(blinded_out.H_kv);
+        fprintf(stderr, "measure: kv_out_blinded(KVPRV002) P=%u blocks=%zu hash=%s\n",
+                (unsigned)blinded_out.P, blinded_out.blocks.size(), blk::kv_format_hex32(blinded_out.H_kv).c_str());
+      } else {
+        blk::KvCheckpoint out_ckpt;
+        out_ckpt.L = (blk::u32)Lr;
+        out_ckpt.dkv = (blk::u32)dkv;
+        out_ckpt.P = P_in + (blk::u32)NT;
+        out_ckpt.K.resize((size_t)Lr * out_ckpt.P * dkv, 0);
+        out_ckpt.V.resize((size_t)Lr * out_ckpt.P * dkv, 0);
+        for (int l = 0; l < Lr; l++) {
+          int16_t *k_dst = out_ckpt.K.data() + (size_t)l * out_ckpt.P * dkv;
+          int16_t *v_dst = out_ckpt.V.data() + (size_t)l * out_ckpt.P * dkv;
+          if (kv_has_in && P_in > 0) {
+            std::memcpy(k_dst, kv_in_ckpt.K.data() + (size_t)l * P_in * dkv, (size_t)P_in * dkv * sizeof(int16_t));
+            std::memcpy(v_dst, kv_in_ckpt.V.data() + (size_t)l * P_in * dkv, (size_t)P_in * dkv * sizeof(int16_t));
+          }
+          std::memcpy(k_dst + (size_t)P_in * dkv, kv_new_k.data() + (size_t)l * NT * dkv, (size_t)NT * dkv * sizeof(int16_t));
+          std::memcpy(v_dst + (size_t)P_in * dkv, kv_new_v.data() + (size_t)l * NT * dkv, (size_t)NT * dkv * sizeof(int16_t));
+        }
+        std::string kv_err;
+        if (!blk::kv_checkpoint_write(args.kv_out, out_ckpt, kv_err)) {
+          fprintf(stderr, "cp_prove: %s\n", kv_err.c_str());
+          exit(1);
+        }
+        kv_out_bind = blk::kv_pack_second_bind(out_ckpt.H_kv);
+        fprintf(stderr, "measure: kv_out P=%u hash=%s\n", (unsigned)out_ckpt.P, blk::kv_format_hex32(out_ckpt.H_kv).c_str());
       }
-      std::string kv_err;
-      if (!blk::kv_checkpoint_write(args.kv_out, out_ckpt, kv_err)) {
-        fprintf(stderr, "cp_prove: %s\n", kv_err.c_str());
-        exit(1);
-      }
-      kv_out_bind = blk::kv_pack_second_bind(out_ckpt.H_kv);
-      fprintf(stderr, "measure: kv_out P=%u hash=%s\n", (unsigned)out_ckpt.P, blk::kv_format_hex32(out_ckpt.H_kv).c_str());
     }
   }
 }
