@@ -1,7 +1,7 @@
 \begin{abstract}
 Static verifiable LLM inference (e.g., \FlashProve{}) cannot cryptographically gate live multi-turn agentic tool calls, while naive per-turn re-proving incurs $\Theta(N^2 c)$ activation and $\Theta(N^3 c^2)$ attention blowup across $N$ turns of $c$ tokens.
 We present \KVProve{}, an incremental multi-turn protocol over \FlashProve{} that proves each turn live against blinded, append-only KV-cache commitments without recursive SNARKs or TEEs, matching optimal $\Theta(Nc)$ activation and $\Theta(N^2 c^2)$ attention bounds.
-\KVProve{} combines binary LSM KV compaction with explicit re-blinding for $O(1)$ mask overhead over unbounded horizons, cross-layer batched sumchecks and KV openings, virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp, and post-quantum hash-based session binding.
+\KVProve{} combines binary LSM KV compaction with explicit re-blinding for $O(1)$ mask overhead over unbounded horizons, cross-layer batched sumchecks and KV openings, and virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp.
 We machine-check our protocol's equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge in Lean~4 (1{,}144 theorems, zero admitted lemmas).
-Real-silicon NVIDIA RTX~4090 benchmarks prove and verify end-to-end from Small ($L=8$, $T=64\dots 512$) through 1.8B ($L=24$) models in $0.94$--$3.85$\,s ($3.96$--$9.87$\,MiB proofs, $4.88$--$9.17$\,GB VRAM), and our post-quantum agentic harness enforces physical pre-action tool blocking across all tested adversarial scenarios.
+Real-silicon NVIDIA RTX~4090 benchmarks prove and verify end-to-end from Small ($L=8$, $T=64\dots 512$) through 1.8B ($L=24$) models in $0.94$--$3.85$\,s ($3.96$--$9.87$\,MiB proofs, $4.88$--$9.17$\,GB VRAM), and a proof-of-concept agentic harness demonstrates how per-turn proofs physically gate tool calls before execution.
 \end{abstract}

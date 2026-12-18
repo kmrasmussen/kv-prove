@@ -1,7 +1,7 @@
 \section{The \KVProve{} Protocol}
 \label{sec:method}
 
-We now present \KVProve{} as a unified incremental multi-turn protocol over \FlashProve{}, covering cross-turn state isolation and span-adaptive policies (\S\ref{sec:method-state}), append-only KV commitments with unbounded LSM re-blinding (\S\ref{sec:method-lsm}), cross-layer batching and trace reduction (\S\ref{sec:method-opt}), and post-quantum agentic session binding (\S\ref{sec:method-pq}).
+We now present \KVProve{} as a unified incremental multi-turn protocol over \FlashProve{}, covering cross-turn state isolation and span-adaptive policies (\S\ref{sec:method-state}), append-only KV commitments with unbounded LSM re-blinding (\S\ref{sec:method-lsm}), cross-layer batching and trace reduction (\S\ref{sec:method-opt}), and a proof-of-concept agentic gating harness (\S\ref{sec:method-pq}).
 
 \subsection{Multi-Turn State Isolation and Span-Adaptive Policies}
 \label{sec:method-state}
@@ -74,11 +74,9 @@ Because every INT8, INT16, and INT32 activation or weight satisfies $|x| < \pGol
 Moreover, we pool all range and non-linear lookups across all $L$ layers into \textbf{4 canonical global tables} (16-bit range, fractional clamp, floor/shift, and exponential/SiLU; $196{,}864$ static entries total) checked via a single pole-cancellation argument per global table (Appendix~\ref{app:m48}).
 Combined with virtualized residuals, this reduces committed per-token trace elements by $47.9\%$--$48.6\%$ across 8B, 70B, and 400B models ($239{,}616 \to 124{,}928$ on 8B; $473{,}088 \to 245{,}760$ on 70B; $319{,}488 \to 164{,}352$ on 400B).
 
-\subsection{Post-Quantum Agentic Session Binding}
+\subsection{Proof-of-Concept Agentic Gating Harness}
 \label{sec:method-pq}
 
-To preserve \KVProve{}'s post-quantum hash-only security posture across the full agentic loop, we bind provider identity and external tool outputs using an XMSS-style Merkle-WOTS+ signature scheme~\cite{hulsing2013wots,rfc8391} over domain-separated BLAKE2b-256 (with a drop-in NIST FIPS~205 SLH-DSA~\cite{bernstein2019sphincs,nist2024fips205} interface; details in Appendix~\ref{app:harness}):
-(1)~\emph{Outset provider manifest handshake}: before Turn~0, the client verifies a signed provider manifest binding the provider's public key to the offline weight commitment $\CM$;
-(2)~\emph{BPE-boundary-safe span tagging}: a deterministic tokenizer tags tool-call spans as exact-match ($\mathrm{cap}=0$) even when BPE merges straddle delimiter boundaries, preventing delimiter-smuggling attacks;
-(3)~\emph{Physical pre-action gate}: Turn $t$ is proved and verified \emph{before} any sandboxed tool executes, so an empty 0-byte refusal physically blocks execution and leaves session state unchanged; and
-(4)~\emph{Signed input receipts and offline audit}: executed tools emit signed input receipts binding the turn index, argument digest, and output bytes to the prior verified turn, and export a self-contained audit bundle verifiable offline using only public keys.
+To demonstrate how per-turn \KVProve{} proofs gate external tool calls in practice, we implement a proof-of-concept agentic harness around the prover and verifier.
+The harness enforces a physical pre-action gate---proving and verifying Turn~$t$ before any sandboxed tool executes, so an empty 0-byte refusal blocks execution and leaves session state unchanged---while tagging tool-call spans as exact-match ($\mathrm{cap}=0$) across BPE delimiter boundaries and exporting signed tool-input receipts for offline audit.
+Using hash-based signatures (e.g., Merkle-WOTS+ or SLH-DSA~\cite{hulsing2013wots,nist2024fips205}) to bind the provider's model-ID manifest (associating its public key with $\CM$) and tool receipts preserves \FlashProve{}'s hash-only post-quantum assumptions; full harness and signature details are deferred to Appendix~\ref{app:harness}.

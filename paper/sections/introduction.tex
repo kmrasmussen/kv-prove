@@ -13,7 +13,7 @@ Multi-turn agentic workloads violate this static model in two fundamental ways:
 \end{enumerate}
 
 \paragraph{Key Insight.}
-In autoregressive decoding, the cross-turn data dependency of an exact integer Transformer is remarkably narrow.
+In autoregressive decoding, the cross-turn data dependency of an exact integer Transformer is narrow.
 Auditing \FlashProve{}'s exact integer Transformer semantics~\cite{flashprove2026} shows that projections depend solely on the current token and its absolute RoPE offset, while causal attention at position $i$ reads past positions $j < i$ \emph{exclusively} through clamped 12-bit key--value vectors $(K, V)$ of width $d_{\mathrm{kv}} = H_{\mathrm{kv}} \cdot d_{\mathrm{head}}$.
 Under Grouped-Query Attention (GQA)~\cite{ainslie2023gqa}, $(K,V)$ accounts for only $1.2\%$--$2.4\%$ of the per-token layer trace across both dense GQA and Mixture-of-Experts (MoE) layers.
 By persisting blinded, append-only commitments to past $(K, V)$ blocks across turns and proving each new $c$-token chunk against those commitments, we eliminate cross-turn re-computation while preserving soundness, completeness, and zero-knowledge without recursive SNARKs or IVC.
@@ -25,8 +25,10 @@ We design, implement, and formally verify \KVProve{}, an end-to-end incremental 
   We isolate the minimal $(K,V)$ cross-turn state, prove bit-for-bit equivalence between incremental chunk execution and full-prefix execution across dense GQA and MoE architectures, and decouple acceptance policies (exact greedy argmax on high-stakes tool-call spans versus clipped-gap tolerance on prose) from cryptographic binding.
   \item \textbf{Unbounded-Horizon LSM Re-Blinding and Cross-Layer Optimizations (\S\ref{sec:method-lsm}--\S\ref{sec:method-opt}).}
   We combine: (a) binary LSM-tree KV-block compaction with \emph{explicit re-blinding}, achieving $O(\log t)$ active roots per turn and constant $O(1)$ mask-to-data overhead for unbounded horizons $N \to \infty$; (b) virtualized residual additions and $(K,V)$ cross-commitment trace deduplication; (c) cross-layer batched masked sumchecks and cross-layer batched KV polynomial commitment openings (collapsing $L$ openings to $1$ per turn and cutting multi-GPU barriers by $32\times$--$80\times$); and (d) native single-limb Goldilocks ($\Fp$) packing with global 4-table pooled LogUp (reducing committed per-token trace elements by $47.9\%$--$48.6\%$).
-  \item \textbf{Post-Quantum Session Binding and Machine-Checked Security (\S\ref{sec:method-pq}, \S\ref{sec:security}).}
-  We bind provider weight commitments and external tool receipts with post-quantum hash-based signatures (Merkle-WOTS+ over BLAKE2b-256) and enforce physical pre-action tool blocking on refusal. We machine-check our end-to-end equivalence, ROM soundness, and unbounded-horizon zero-knowledge theorems in Lean~4 (1{,}144 theorems, zero admitted lemmas, strictly standard axioms).
-  \item \textbf{Proven Asymptotics and Empirical Evaluation (\S\ref{sec:eval}).}
-  We prove optimal multi-turn activation ($\Theta(Nc)$) and attention ($\Theta(N^2 c^2)$) bounds alongside $O(\log t)$ active roots and $O(1)$ unbounded-horizon mask overhead, report real-silicon RTX~4090 end-to-end benchmarks across Small ($T=64\dots 512$) through 125M, 500M, Llama-1B, and 1.8B models ($0.94$--$3.85\text{ s}$, $3.96$--$9.87\text{ MiB}$ proofs, $4.88$--$9.17\text{ GB}$ VRAM, all verified), and validate physical pre-action tool blocking in an end-to-end post-quantum agentic harness.
+  \item \textbf{Machine-Checked Security in Lean~4 (\S\ref{sec:security}).}
+  We machine-check our end-to-end equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge theorems in Lean~4 (1{,}144 theorems, zero admitted lemmas, strictly standard axioms).
+  \item \textbf{Proven Asymptotics and Real-Silicon Evaluation (\S\ref{sec:eval-asymptotics}--\S\ref{sec:eval-silicon}).}
+  We prove optimal multi-turn activation ($\Theta(Nc)$) and attention ($\Theta(N^2 c^2)$) bounds alongside $O(\log t)$ active roots and $O(1)$ unbounded-horizon mask overhead, and report real-silicon RTX~4090 end-to-end benchmarks across Small ($T=64\dots 512$) through 125M, 500M, Llama-1B, and 1.8B models ($0.94$--$3.85\text{ s}$, $3.96$--$9.87\text{ MiB}$ proofs, $4.88$--$9.17\text{ GB}$ VRAM, all verified).
+  \item \textbf{Proof-of-Concept Agentic Gating Harness (\S\ref{sec:method-pq}, \S\ref{sec:eval-harness}).}
+  We provide a proof-of-concept harness demonstrating how per-turn proofs physically gate external tool calls before execution.
 \end{itemize}
