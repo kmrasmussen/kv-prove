@@ -785,6 +785,9 @@ inline int Prover::run(int argc, char **argv) {
   if (int rc = read_the_counts()) return rc; // uses the shared chain's number of columns per batch
   hold_the_close_to_its_room(); // the GPU scratch memory (the slab) grows here if it must, not after the first batch pass
   if (int rc = set_up_the_seats()) return rc;
+  // Bet 1 (-hbm-cache): pin streamed weight units in GPU HBM3 when >= 8 GiB VRAM headroom remains,
+  // before fork_memory.plan_repeats() snapshots baseline GPU memory. Safe fallback if VRAM is tight.
+  if (args.stream_weights && args.hbm_cache) weight_stream.enable_hbm_cache((size_t)8 << 30);
   fork_memory.plan_repeats();
   stop_if_asked();
   fork_memory.report("before the first batch");

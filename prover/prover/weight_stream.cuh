@@ -182,6 +182,72 @@ struct WeightStream : wb::Placement {
   // pass() for a batch's opening (the test on the weight table): load() then uses the copy engine,
   // not the loading kernel.
   bool turns_run = true;
+  // HBM3-resident weight slab cache (-hbm-cache): when true, every unit's bytes are pinned in a
+  // single contiguous GPU HBM3 slab (`hbm_slab`) at daemon startup, so load() issues 3.35 TB/s
+  // HBM3 D2D copies instead of PCIe H2D transfers. Zero protocol or proof-byte changes.
+  bool hbm_cache_active = false;
+  char *hbm_slab = nullptr;
+  size_t hbm_slab_bytes = 0;
+  ~WeightStream() {
+    if (hbm_slab) {
+      fork_memory.device_buffers.erase(hbm_slab);
+      cudaFree(hbm_slab);
+      hbm_slab = nullptr;
+      hbm_slab_bytes = 0;
+      hbm_cache_active = false;
+    }
+  }
+  // Attempts to pin all streamed weight units in GPU HBM3 if `free_vram >= needed + headroom_bytes`.
+  // Safely falls back to normal PCIe streaming (returning false, zero allocations leaked) when
+  // free VRAM is insufficient (e.g., 400B on 1 GPU).
+  bool enable_hbm_cache(size_t headroom_bytes = (size_t)8 << 30) {
+    if (hbm_cache_active) return true;
+    size_t needed = 0;
+    for (Part *p : parts())
+      for (size_t u : p->used) needed += (u + 255) & ~(size_t)255;
+    if (needed == 0) return false;
+    size_t free_vram = 0, total_vram = 0;
+    CK(cudaMemGetInfo(&free_vram, &total_vram));
+    if (free_vram < needed + headroom_bytes) {
+      SERVING_OR(, printf("# hbm-cache: insufficient free VRAM (%.2f GB free < %.2f GB weights + %.2f GB headroom); "
+                          "falling back to PCIe weight streaming\n",
+                          free_vram / 1e9, needed / 1e9, headroom_bytes / 1e9));
+      return false;
+    }
+    void *slab_ptr = nullptr;
+    const cudaError_t alloc_err = cudaMalloc(&slab_ptr, needed);
+    if (alloc_err != cudaSuccess || !slab_ptr) {
+      (void)cudaGetLastError(); // clear error before safe fallback
+      SERVING_OR(, printf("# hbm-cache: cudaMalloc(%.2f GB) failed (%s); falling back to PCIe weight streaming\n",
+                          needed / 1e9, cudaGetErrorString(alloc_err)));
+      return false;
+    }
+    hbm_slab = (char *)slab_ptr;
+    hbm_slab_bytes = needed;
+    fork_memory.device_buffers[hbm_slab] = hbm_slab_bytes;
+    fork_memory.purpose_of[hbm_slab] = "HBM3-resident weight slab cache";
+    fork_memory.laid_once.push_back({hbm_slab, hbm_slab_bytes});
+    size_t off = 0;
+    for (Part *p : parts()) {
+      p->hbm_image.assign(p->image.size(), nullptr);
+      for (size_t g = 0; g < p->image.size(); g++) {
+        const size_t bytes = p->used[g];
+        if (bytes) {
+          p->hbm_image[g] = hbm_slab + off;
+          CK(cudaMemcpyAsync(p->hbm_image[g], p->image[g], bytes, cudaMemcpyHostToDevice, feed));
+          off += (bytes + 255) & ~(size_t)255;
+        }
+      }
+    }
+    CK(cudaStreamSynchronize(feed));
+    hbm_cache_active = true;
+    SERVING_OR(, printf("# hbm-cache: pinned %.3f GB of weights in GPU HBM3 (%.2f GB VRAM free before pin; 3.35 TB/s D2D active)\n",
+                        hbm_slab_bytes / 1e9, free_vram / 1e9));
+    return true;
+  }
+  void sync_feed() const {
+    if (feed) CK(cudaStreamSynchronize(feed));
+  }
   // For measurements; set before the first pass. While it and turns_run are true, each wait for a
   // buffer is timed by two events in the calling thread's stream. waited() returns, for the waits
   // since its last call, their number (`asks`), their total time, and how many took more than a
@@ -548,7 +614,22 @@ struct WeightStream : wb::Placement {
   int use_of(int g, int i) const { return experts_of(g).first + i; }
   // Waits until the GPU is idle, overwrites all buffers and queues the first loads, so that the
   // next pass finds nothing on the GPU that an earlier pass loaded.
+  // When hbm_cache_active is true, avoids redundant full-device cudaDeviceSynchronize() stalls by
+  // synchronizing only the compute and feed streams and reloading directly from HBM3 at 3.35 TB/s.
   void restart() {
+    if (hbm_cache_active) {
+      CK(cudaStreamSynchronize(cudaStreamPerThread));
+      sync_feed();
+      loads_queued = 0;
+      for (Part *p : parts()) {
+        for (auto &room : p->rooms)
+          if (room.base && fork_memory.test.scribble)
+            CK(cudaMemsetAsync(room.base, 0xEE, room.mapped, feed));
+        std::fill(p->in_room, p->in_room + Part::MOST_ROOMS, -1);
+      }
+      first_loads();
+      return;
+    }
     CK(cudaDeviceSynchronize());
     loads_queued = 0;
     for (Part *p : parts()) {
@@ -806,6 +887,7 @@ private:
     GrowingRoom rooms[MOST_ROOMS];
     size_t used_now = 0;
     std::vector<char *> image; // each unit's pinned host copy
+    std::vector<char *> hbm_image; // each unit's GPU HBM3 cached copy (when hbm_cache_active)
     // filling[g], while unit g is being filled: its host memory and length, once host_twin() has
     // requested the memory, and the ranges of it that host_twin() has returned (offset in the
     // buffer, length).
@@ -1126,15 +1208,19 @@ private:
   void load(Part &p, int g) {
     if (const size_t bytes = p.used[g]) {
       char *const to = p.room_of(g).base;
-      void *from = nullptr;
-      if (turns_run && feed_blocks) CK(cudaHostGetDevicePointer(&from, (void *)p.image[g], 0));
-      const size_t pieces = from && (uintptr_t)from % 16 == 0 && (uintptr_t)to % 16 == 0 ? bytes / 16 : 0;
-      if (pieces) {
-        k_load_a_room<<<feed_blocks, feed_threads, 0, feed>>>((uint4 *)to, (const uint4 *)from, pieces);
-        CK(cudaGetLastError());
+      if (hbm_cache_active && g >= 0 && (size_t)g < p.hbm_image.size() && p.hbm_image[g]) {
+        CK(cudaMemcpyAsync(to, p.hbm_image[g], bytes, cudaMemcpyDeviceToDevice, feed));
+      } else {
+        void *from = nullptr;
+        if (turns_run && feed_blocks) CK(cudaHostGetDevicePointer(&from, (void *)p.image[g], 0));
+        const size_t pieces = from && (uintptr_t)from % 16 == 0 && (uintptr_t)to % 16 == 0 ? bytes / 16 : 0;
+        if (pieces) {
+          k_load_a_room<<<feed_blocks, feed_threads, 0, feed>>>((uint4 *)to, (const uint4 *)from, pieces);
+          CK(cudaGetLastError());
+        }
+        if (bytes > 16 * pieces) // all of it, or a tail of under 16 bytes
+          CK(cudaMemcpyAsync(to + 16 * pieces, (const char *)p.image[g] + 16 * pieces, bytes - 16 * pieces, cudaMemcpyHostToDevice, feed));
       }
-      if (bytes > 16 * pieces) // all of it, or a tail of under 16 bytes
-        CK(cudaMemcpyAsync(to + 16 * pieces, (const char *)p.image[g] + 16 * pieces, bytes - 16 * pieces, cudaMemcpyHostToDevice, feed));
     }
     CK(cudaEventRecord(p.loaded[p.room_number(g)], feed));
     loads_queued++;

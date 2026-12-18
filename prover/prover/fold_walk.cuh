@@ -29,8 +29,15 @@
 // (`g_end_wipe`) skips that owner's forget() and counts its memory as not zeroed. See also
 // docs/limits-all-rows.tsv, row R7.5.
 inline int Prover::lend_the_slab() {
-  // Waits for all GPU work, including weight loads that are still queued.
-  CK(cudaDeviceSynchronize());
+  // Waits for GPU work, including weight loads that are still queued.
+  // When HBM3 weight caching is active, synchronize only the active compute and feed streams
+  // instead of issuing a full-device cudaDeviceSynchronize() barrier.
+  if (weight_stream.hbm_cache_active) {
+    CK(cudaStreamSynchronize(cudaStreamPerThread));
+    weight_stream.sync_feed();
+  } else {
+    CK(cudaDeviceSynchronize());
+  }
   const auto top = slab_for_the_library();
   InsideTheCloseLibrary inside;
   if (!top.first || closer->lend_slab(top.first, top.second)) {
@@ -218,7 +225,12 @@ inline int Prover::fold_walks() {
 // while a later batch's requests are being proved. free_at_the_batchs_close() (close_memory.cuh)
 // then omits `chain_dying_stretch`; nothing sets it, so the same memory is lent either way.
 inline int Prover::fold_rest(bool in_a_pass) {
-  CK(cudaDeviceSynchronize());
+  if (weight_stream.hbm_cache_active) {
+    CK(cudaStreamSynchronize(cudaStreamPerThread));
+    weight_stream.sync_feed();
+  } else {
+    CK(cudaDeviceSynchronize());
+  }
   stop_if_asked();
   lend_for_the_opening(in_a_pass);
   InsideTheCloseLibrary inside;

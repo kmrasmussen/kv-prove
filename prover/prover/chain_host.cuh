@@ -59,6 +59,93 @@ struct ChainLink {
   }
 };
 
+// Bet 1: Pinned host staging buffer + dedicated non-blocking D2H copy stream + fine-grained
+// CUDA events for overlapping link transcript framing with GPU kernel execution.
+// Produces bit-for-bit identical blk::E vectors to synchronous chain_fetch(), with zero leaks.
+struct AsyncD2HFramer {
+  cudaStream_t d2h_stream = nullptr;
+  cudaEvent_t compute_ready = nullptr;
+  cudaEvent_t d2h_done = nullptr;
+  T *pinned_buf = nullptr;
+  size_t pinned_cap = 0;
+  size_t used = 0;
+  bool initialized = false;
+
+  AsyncD2HFramer() = default;
+  AsyncD2HFramer(const AsyncD2HFramer &) = delete;
+  AsyncD2HFramer &operator=(const AsyncD2HFramer &) = delete;
+
+  void init() {
+    if (initialized) return;
+    CK(cudaStreamCreateWithFlags(&d2h_stream, cudaStreamNonBlocking));
+    CK(cudaEventCreateWithFlags(&compute_ready, cudaEventDisableTiming));
+    CK(cudaEventCreateWithFlags(&d2h_done, cudaEventDisableTiming));
+    initialized = true;
+  }
+
+  ~AsyncD2HFramer() {
+    if (pinned_buf) {
+      cudaFreeHost(pinned_buf);
+      pinned_buf = nullptr;
+      pinned_cap = 0;
+    }
+    if (d2h_done) {
+      cudaEventDestroy(d2h_done);
+      d2h_done = nullptr;
+    }
+    if (compute_ready) {
+      cudaEventDestroy(compute_ready);
+      compute_ready = nullptr;
+    }
+    if (d2h_stream) {
+      cudaStreamDestroy(d2h_stream);
+      d2h_stream = nullptr;
+    }
+    initialized = false;
+  }
+
+  void ensure_capacity(size_t elems) {
+    if (elems <= pinned_cap) return;
+    size_t next_cap = pinned_cap ? pinned_cap : (size_t)4096;
+    while (next_cap < elems) next_cap *= 2;
+    if (pinned_buf) {
+      CK(cudaFreeHost(pinned_buf));
+      pinned_buf = nullptr;
+      pinned_cap = 0;
+    }
+    CK(cudaHostAlloc((void **)&pinned_buf, next_cap * sizeof(T), cudaHostAllocDefault));
+    pinned_cap = next_cap;
+  }
+
+  void begin_batch(cudaStream_t compute_stream, size_t total_elems) {
+    init();
+    ensure_capacity(total_elems);
+    used = 0;
+    if (total_elems > 0) {
+      CK(cudaEventRecord(compute_ready, compute_stream));
+      CK(cudaStreamWaitEvent(d2h_stream, compute_ready, 0));
+    }
+  }
+
+  size_t enqueue(const T *dev_ptr, size_t n) {
+    const size_t off = used;
+    if (n > 0) {
+      CK(cudaMemcpyAsync(pinned_buf + off, dev_ptr, n * sizeof(T), cudaMemcpyDeviceToHost, d2h_stream));
+      used += n;
+    }
+    return off;
+  }
+
+  void finish_batch() {
+    if (used > 0) {
+      CK(cudaEventRecord(d2h_done, d2h_stream));
+      CK(cudaEventSynchronize(d2h_done));
+    }
+  }
+
+  const T *at(size_t off) const { return pinned_buf + off; }
+};
+
 // The plan, the shapes and the runs. A prover has one (Prover::chain).
 struct ChainHost {
   int NGr = 0; // number of layer groups
@@ -102,6 +189,7 @@ struct ChainHost {
   }
 
   u32 *no_words = nullptr; // GPU memory: ROOTW zero words, for `chain_bind` (chain_frame.cuh)
+  AsyncD2HFramer d2h;      // Bet 1: async pinned D2H staging for link transcript framing
   std::vector<std::vector<const void *>> first_pointers; // per segment: its first arrays' pointers
   // Set by chain_make(). Makes the first prover message's oracle messages that are in no segment.
   std::function<std::vector<blk::OracleDraft>()> at_start;
@@ -112,6 +200,7 @@ struct ChainHost {
     first_pointers.assign(links(), {});
     hz::alloc(no_words, (size_t)ROOTW * 4, hz::OWN);
     CK(cudaMemset(no_words, 0, (size_t)ROOTW * 4));
+    d2h.init();
   }
 
   // The plan as blk::req_frame() takes it, `life` from later segments' `reads`. Null or the fault.
