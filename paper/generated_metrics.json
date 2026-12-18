@@ -1138,13 +1138,13 @@
       "value": 18.293,
       "formatted": "18.29",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3398"
+      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3544"
     },
     "bet2_verify_400b_16t_opt_s": {
       "value": 15.405,
       "formatted": "15.405",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3401"
+      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3547"
     },
     "bet2_verify_400b_16t_opt_s_2dp": {
       "value": 15.41,
@@ -1160,7 +1160,7 @@
       "value": 794273.0,
       "formatted": "794,273",
       "unit": "hashes",
-      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3410",
+      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3556",
       "tex_macro": "mBetTwoExactHashes"
     },
     "bet2_verify_400b_simd_speedup": {
