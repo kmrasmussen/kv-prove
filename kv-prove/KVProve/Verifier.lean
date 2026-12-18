@@ -782,7 +782,7 @@ def verifyTurnM32 (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionStateM
         proof.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         proof.newKVCommit.encoding.rsBlowup == 4 &&
         proof.layerProofs.size == s.layers &&
-        proof.embOpenings.size == m &&
+        proof.embOpenings.size == 1 &&
         isValidPartition spans.toList turn.modelOutput.size
       if !headerOk then
         (false, st)
@@ -814,24 +814,22 @@ def verifyTurnM32 (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionStateM
             |>.absorbBytes "turn.newKVRoot" proof.newKVCommit.merkleRoot
             |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
             |>.absorbBytes "turn.choices" (natArrayToBytes proof.publicChoices)
-          -- 2. Verify ZK-RS embedding openings against `wc.embCommit`
+          -- 2. Verify SINGLE batched per-turn ZK-RS embedding opening against `wc.embCommit`
+          --    (1 transcript draw of `q` columns covering all `m` token rows together,
+          --     consuming 1 weight opening per turn rather than `m`).
           let embCwW := wc.embCommit.encoding.codewordWidth
-          let embRes : Option Transcript :=
-            (List.range m).foldl (fun accOpt u =>
-              match accOpt with
-              | none => none
-              | some tr =>
-                let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-                let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-                let op := proof.embOpenings.getD u default
-                if op.colIndices == expectedSorted && zkrsVerifyColOpening wc.embCommit op then
-                  some tr'
-                else
-                  none)
-              (some tr0)
-          match embRes with
-          | none => (false, st)
-          | some tr1 =>
+          let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+          let expectedEmbSorted := (sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := proof.embOpenings.getD 0 default
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            zkrsVerifyColOpening wc.embCommit embOp &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            (false, st)
+          else
             -- 3. Verify all transformer layers (dense GQA and/or hidden MoE)
             let layersRes : Option Transcript :=
               (List.range s.layers).foldl (fun accOpt l =>
@@ -937,7 +935,7 @@ def verifyTurnM46 (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionStateM
         proof.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         proof.newKVCommit.encoding.rsBlowup == 4 &&
         proof.layerSummaries.size == s.layers &&
-        proof.embOpenings.size == m &&
+        proof.embOpenings.size == 1 &&
         isValidPartition spans.toList turn.modelOutput.size
       if !headerOk then
         (false, st)
@@ -968,24 +966,22 @@ def verifyTurnM46 (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionStateM
             |>.absorbBytes "turn.newKVRoot" proof.newKVCommit.merkleRoot
             |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
             |>.absorbBytes "turn.choices" (natArrayToBytes proof.publicChoices)
-          -- 2. Verify ZK-RS embedding openings against `wc.embCommit`
+          -- 2. Verify SINGLE batched per-turn ZK-RS embedding opening against `wc.embCommit`
+          --    (1 transcript draw of `q` columns covering all `m` token rows together,
+          --     consuming 1 weight opening per turn rather than `m`).
           let embCwW := wc.embCommit.encoding.codewordWidth
-          let embRes : Option Transcript :=
-            (List.range m).foldl (fun accOpt u =>
-              match accOpt with
-              | none => none
-              | some tr =>
-                let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-                let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-                let op := proof.embOpenings.getD u default
-                if op.colIndices == expectedSorted && zkrsVerifyColOpening wc.embCommit op then
-                  some tr'
-                else
-                  none)
-              (some tr0)
-          match embRes with
-          | none => (false, st)
-          | some tr1 =>
+          let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+          let expectedEmbSorted := (sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := proof.embOpenings.getD 0 default
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            zkrsVerifyColOpening wc.embCommit embOp &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            (false, st)
+          else
             -- 3. Verify per-layer metadata, weight-slot binding, and folded past-KV openings
             let kvColVars := dimVars s.keyValueWidth
             let layersRes : Option Transcript :=
@@ -1104,6 +1100,16 @@ def SessionStateM47a.activeKVCommits (st : SessionStateM47a) : Array ZKRSRowComm
 def SessionStateM47a.allBlocksWithinMaskBudget (st : SessionStateM47a) : Bool :=
   st.lsmState.blocks.all fun b => decide (b.usedQueries + b.queriesPerTurn ≤ b.maskBudget)
 
+/-- Whether every currently active re-blinded LSM KV block has remaining column-axis mask budget
+    accounting for unbatched per-layer openings (`L * q` per turn) plus birth/retirement merges
+    (`2 * q`): `usedQueries + L * q + 2 * q ≤ maskBudget ≤ maskSymbolsPerRow`. -/
+def SessionStateM47a.allBlocksWithinMaskBudgetForLayers (st : SessionStateM47a)
+    (numLayers : Nat) : Bool :=
+  let L := max 1 numLayers
+  st.lsmState.blocks.all fun b =>
+    decide (b.usedQueries + L * b.queriesPerTurn + 2 * b.queriesPerTurn ≤ b.maskBudget &&
+            b.maskBudget ≤ b.commitment.encoding.maskSymbolsPerRow)
+
 /-- **Milestone 4.7a Live Verifier (`verifyTurnM47a`):**
     Strict every-turn, full 3-pillar FlashProve ZK-RS security with **unbounded-horizon**
     explicit LSM re-blinding (`N → ∞`), taking **ONLY**
@@ -1125,7 +1131,7 @@ def verifyTurnM47a (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionState
   match verdict with
   | .refusedEmpty => (false, st)
   | .accepted proof =>
-    if !(st.withinLeafBudget && st.allBlocksWithinMaskBudget) then
+    if !(st.withinLeafBudget && st.allBlocksWithinMaskBudgetForLayers s.layers) then
       (false, st)
     else
       let core := proof.coreProof
@@ -1153,13 +1159,13 @@ def verifyTurnM47a (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionState
         core.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         core.newKVCommit.encoding.rsBlowup == 4 &&
         core.layerSummaries.size == s.layers &&
-        core.embOpenings.size == m &&
+        core.embOpenings.size == 1 &&
         proof.newLevel0Block.level == 0 &&
         proof.newLevel0Block.turnSpan == 1 &&
         proof.newLevel0Block.startTurn == st.turnsVerified &&
         proof.newLevel0Block.queriesPerTurn == q &&
         proof.newLevel0Block.usedQueries == 0 &&
-        proof.newLevel0Block.maskBudget == lsmLevelMaskBudget 0 q &&
+        proof.newLevel0Block.maskBudget == lsmUnbatchedLevelMaskBudget 0 s.layers q &&
         proof.newLevel0Block.maskBudget ≤
           proof.newLevel0Block.commitment.encoding.maskSymbolsPerRow &&
         proof.newLevel0Block.commitment.merkleRoot == core.newKVCommit.merkleRoot &&
@@ -1194,24 +1200,22 @@ def verifyTurnM47a (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionState
             |>.absorbBytes "turn.newKVRoot" core.newKVCommit.merkleRoot
             |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
             |>.absorbBytes "turn.choices" (natArrayToBytes core.publicChoices)
-          -- 2. Verify ZK-RS embedding openings against `wc.embCommit`
+          -- 2. Verify SINGLE batched per-turn ZK-RS embedding opening against `wc.embCommit`
+          --    (1 transcript draw of `q` columns covering all `m` token rows together,
+          --     consuming 1 weight opening per turn rather than `m`).
           let embCwW := wc.embCommit.encoding.codewordWidth
-          let embRes : Option Transcript :=
-            (List.range m).foldl (fun accOpt u =>
-              match accOpt with
-              | none => none
-              | some tr =>
-                let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-                let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-                let op := core.embOpenings.getD u default
-                if op.colIndices == expectedSorted && zkrsVerifyColOpening wc.embCommit op then
-                  some tr'
-                else
-                  none)
-              (some tr0)
-          match embRes with
-          | none => (false, st)
-          | some tr1 =>
+          let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+          let expectedEmbSorted := (sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := core.embOpenings.getD 0 default
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            zkrsVerifyColOpening wc.embCommit embOp &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            (false, st)
+          else
             -- 3. Verify per-layer metadata, weight-slot binding, and re-blinded LSM past-KV openings
             let kvColVars := dimVars s.keyValueWidth
             let activeCommits := st.activeKVCommits
@@ -1274,8 +1278,9 @@ def verifyTurnM47a (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionState
                       | none => (false, st)
                       | some tr8 =>
                         -- 7. Verify EVERY binary-LSM re-blinding merge proof in this turn's carry-chain
-                        match verifyAndReblindLSM tr8 st.lsmState proof.newLevel0Block
-                                proof.lsmMergeProofs numQueries with
+                        --    using the unbatched per-layer budget `(2^ℓ * L + 2) * q`
+                        match verifyAndReblindLSMUnbatched tr8 st.lsmState proof.newLevel0Block
+                                proof.lsmMergeProofs s.layers numQueries with
                         | none => (false, st)
                         | some (nextLSM, tr9) =>
                           let expectedLevels := nextLSM.blocks.map (·.level)
@@ -1386,7 +1391,7 @@ def verifyTurnM47b (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionState
         proof.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         proof.newKVCommit.encoding.rsBlowup == 4 &&
         proof.layerSummaries.size == s.layers &&
-        proof.embOpenings.size == m &&
+        proof.embOpenings.size == 1 &&
         isValidPartition spans.toList turn.modelOutput.size
       if !headerOk then
         (false, st)
@@ -1417,24 +1422,22 @@ def verifyTurnM47b (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionState
             |>.absorbBytes "turn.newKVRoot" proof.newKVCommit.merkleRoot
             |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
             |>.absorbBytes "turn.choices" (natArrayToBytes proof.publicChoices)
-          -- 2. Verify ZK-RS embedding openings against `wc.embCommit`
+          -- 2. Verify SINGLE batched per-turn ZK-RS embedding opening against `wc.embCommit`
+          --    (1 transcript draw of `q` columns covering all `m` token rows together,
+          --     consuming 1 weight opening per turn rather than `m`).
           let embCwW := wc.embCommit.encoding.codewordWidth
-          let embRes : Option Transcript :=
-            (List.range m).foldl (fun accOpt u =>
-              match accOpt with
-              | none => none
-              | some tr =>
-                let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-                let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-                let op := proof.embOpenings.getD u default
-                if op.colIndices == expectedSorted && zkrsVerifyColOpening wc.embCommit op then
-                  some tr'
-                else
-                  none)
-              (some tr0)
-          match embRes with
-          | none => (false, st)
-          | some tr1 =>
+          let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+          let expectedEmbSorted := (sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := proof.embOpenings.getD 0 default
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            zkrsVerifyColOpening wc.embCommit embOp &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            (false, st)
+          else
             -- 3. Verify per-layer metadata, weight-slot binding, folded past-KV openings, and
             --    cross-commitment `(K, V)` openings against `proof.newKVCommit` (`C_KV^(t)`)
             let kvColVars := dimVars s.keyValueWidth
@@ -1618,8 +1621,10 @@ def verifyTurnM48 (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionStateM
         proof.traceCommit.chunkLen == m &&
         proof.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         proof.newKVCommit.encoding.rsBlowup == 4 &&
+        st.budget.queriesPerTurn == max 1 numQueries &&
+        st.budget.kvBlockMaskBudget ≤ proof.newKVCommit.encoding.maskSymbolsPerRow &&
         proof.layerSummaries.size == s.layers &&
-        proof.embOpenings.size == m &&
+        proof.embOpenings.size == 1 &&
         isValidPartition spans.toList turn.modelOutput.size
       if !headerOk then
         (false, st)
@@ -1650,24 +1655,22 @@ def verifyTurnM48 (s : Settings) (wc : ZKRSWeightCommitment) (st : SessionStateM
             |>.absorbBytes "turn.newKVRoot" proof.newKVCommit.merkleRoot
             |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
             |>.absorbBytes "turn.choices" (natArrayToBytes proof.publicChoices)
-          -- 2. Verify ZK-RS embedding openings against `wc.embCommit`
+          -- 2. Verify SINGLE batched per-turn ZK-RS embedding opening against `wc.embCommit`
+          --    (1 transcript draw of `q` columns covering all `m` token rows together,
+          --     consuming 1 weight opening per turn rather than `m`).
           let embCwW := wc.embCommit.encoding.codewordWidth
-          let embRes : Option Transcript :=
-            (List.range m).foldl (fun accOpt u =>
-              match accOpt with
-              | none => none
-              | some tr =>
-                let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-                let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-                let op := proof.embOpenings.getD u default
-                if op.colIndices == expectedSorted && zkrsVerifyColOpening wc.embCommit op then
-                  some tr'
-                else
-                  none)
-              (some tr0)
-          match embRes with
-          | none => (false, st)
-          | some tr1 =>
+          let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+          let expectedEmbSorted := (sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := proof.embOpenings.getD 0 default
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            zkrsVerifyColOpening wc.embCommit embOp &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            (false, st)
+          else
             -- 3. Verify per-layer metadata & weight-slot binding (NO per-layer KV openings!)
             let layersRes : Option Transcript :=
               (List.range s.layers).foldl (fun accOpt l =>

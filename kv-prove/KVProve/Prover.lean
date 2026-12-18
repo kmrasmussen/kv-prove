@@ -412,16 +412,12 @@ def proveTurnM32 (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeigh
           |>.absorbBytes "turn.newKVRoot" newKVCommit.merkleRoot
           |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
           |>.absorbBytes "turn.choices" (natArrayToBytes choices)
-        -- 5. Prove ZK-RS embedding openings against `pw.embTable`
+        -- 5. Prove SINGLE batched per-turn ZK-RS embedding opening against `pw.embTable`
+        --    (1 transcript draw of `q` columns covering all `m` token rows together,
+        --     consuming 1 weight opening per turn rather than `m`).
         let embCwW := pw.commitment.embCommit.encoding.codewordWidth
-        let (embOpenings, tr1) := Id.run do
-          let mut ops : Array ZKRSColOpening := #[]
-          let mut tr := tr0
-          for _ in List.range m do
-            let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-            ops := ops.push (pw.embTable.openCols qIdxs)
-            tr := tr'
-          return (ops, tr)
+        let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+        let embOpenings : Array ZKRSColOpening := #[pw.embTable.openCols qEmbIdxs]
         -- 6. Prove all transformer layers (dense GQA and/or hidden MoE)
         let (layerProofs, tr2) := Id.run do
           let mut lps : Array SuccinctLayerTurnProof := #[]
@@ -593,16 +589,12 @@ def proveTurnM46 (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeigh
           |>.absorbBytes "turn.newKVRoot" newKVCommit.merkleRoot
           |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
           |>.absorbBytes "turn.choices" (natArrayToBytes choices)
-        -- 5. Prove ZK-RS embedding openings against `pw.embTable`
+        -- 5. Prove SINGLE batched per-turn ZK-RS embedding opening against `pw.embTable`
+        --    (1 transcript draw of `q` columns covering all `m` token rows together,
+        --     consuming 1 weight opening per turn rather than `m`).
         let embCwW := pw.commitment.embCommit.encoding.codewordWidth
-        let (embOpenings, tr1) := Id.run do
-          let mut ops : Array ZKRSColOpening := #[]
-          let mut tr := tr0
-          for _ in List.range m do
-            let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-            ops := ops.push (pw.embTable.openCols qIdxs)
-            tr := tr'
-          return (ops, tr)
+        let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+        let embOpenings : Array ZKRSColOpening := #[pw.embTable.openCols qEmbIdxs]
         -- 6. Collect per-layer witnesses, weight-slot bindings, and folded past-KV openings
         let kvColVars := dimVars s.keyValueWidth
         let (layerSummaries, layerWitnesses, tr2) := Id.run do
@@ -761,8 +753,8 @@ def proveTurnM47a (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeig
     (numQueries : Nat := 8) : TurnVerdictM47a × ProverStateM47a :=
   let st := ps.session
   let q := max 1 numQueries
-  -- Hard Budget Gate (leaf-table cap + per-block re-blinded LSM mask budget; NO Turn-1 N_max cap!)
-  if !(st.withinLeafBudget && st.allBlocksWithinMaskBudget && st.queriesPerTurn == q) then
+  -- Hard Budget Gate (leaf-table cap + per-block unbatched LSM mask budget `(2^ℓ * L + 2) * q`)
+  if !(st.withinLeafBudget && st.allBlocksWithinMaskBudgetForLayers s.layers && st.queriesPerTurn == q) then
     (.refusedEmpty, ps)
   else
     let tokens := turn.tokens
@@ -818,11 +810,11 @@ def proveTurnM47a (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeig
         let (tb7, turnMaskSlice) := tb6.addIntVec .sumcheckMaskPoly s.layers #[0]
         let (traceCommit, pt) :=
           commitTrace st.turnsVerified m numQueries tb7 (blake2bHash "KVProve/TrSeed47a" turnSeed)
-        -- 3. Commit new level-0 re-blinded LSM KV block (`r_0 = q`, NO static `(N_max - 1) * q`!)
+        -- 3. Commit new level-0 re-blinded LSM KV block (`r_0^(M4.7a) = (1 * L + 2) * q`)
         let kvRows := flattenLayerKVRows newBlocks s.keyValueWidth
         let d0 := max 1 st.lsmState.payloadElemsPerTurn
         let (newLvl0Pub, newLvl0Warm) :=
-          commitReblindedLevel0Block kvRows st.turnsVerified s.keyValueWidth d0 q
+          commitReblindedLevel0BlockUnbatched kvRows st.turnsVerified s.keyValueWidth d0 s.layers q
             (blake2bHash "KVProve/KVSeed47a" turnSeed)
         let newKVCommit := newLvl0Pub.commitment
         -- 4. Initialize Fiat–Shamir transcript (`"KVProve.FullTurn.M47a.v1"`)
@@ -833,16 +825,12 @@ def proveTurnM47a (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeig
           |>.absorbBytes "turn.newKVRoot" newKVCommit.merkleRoot
           |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
           |>.absorbBytes "turn.choices" (natArrayToBytes choices)
-        -- 5. Prove ZK-RS embedding openings against `pw.embTable`
+        -- 5. Prove SINGLE batched per-turn ZK-RS embedding opening against `pw.embTable`
+        --    (1 transcript draw of `q` columns covering all `m` token rows together,
+        --     consuming 1 weight opening per turn rather than `m`).
         let embCwW := pw.commitment.embCommit.encoding.codewordWidth
-        let (embOpenings, tr1) := Id.run do
-          let mut ops : Array ZKRSColOpening := #[]
-          let mut tr := tr0
-          for _ in List.range m do
-            let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-            ops := ops.push (pw.embTable.openCols qIdxs)
-            tr := tr'
-          return (ops, tr)
+        let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+        let embOpenings : Array ZKRSColOpening := #[pw.embTable.openCols qEmbIdxs]
         -- 6. Collect per-layer witnesses, weight-slot bindings, and re-blinded LSM past-KV openings
         let kvColVars := dimVars s.keyValueWidth
         let (layerSummaries, layerWitnesses, tr2) := Id.run do
@@ -917,9 +905,9 @@ def proveTurnM47a (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeig
           collectAllTurnSlicesM46 embSlice fnInSlice fnQuotSlice fnOutSlice logitsSlice
             layerSummaries
         let (batchedTraceOpen, tr8) := proveTraceOpening tr7 pt allSlices rBatch numQueries
-        -- 10. Cascade binary LSM merges with brand-new uniform RS randomness (`appendAndReblindLSM`)
+        -- 10. Cascade binary LSM merges with brand-new uniform RS randomness (`(2^ℓ * L + 2) * q`)
         let (nextWarmLSM, nextLSMState, mergeProofs, tr9) :=
-          appendAndReblindLSM tr8 ps.warmLSMBlocks st.lsmState newLvl0Warm numQueries turnSeed
+          appendAndReblindLSMUnbatched tr8 ps.warmLSMBlocks st.lsmState newLvl0Warm s.layers numQueries turnSeed
         let sealVal := tr9.seal
         let activeLevels := nextLSMState.blocks.map (·.level)
         let kvMaskSyms :=
@@ -1062,16 +1050,12 @@ def proveTurnM47b (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeig
           |>.absorbBytes "turn.newKVRoot" newKVCommit.merkleRoot
           |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
           |>.absorbBytes "turn.choices" (natArrayToBytes choices)
-        -- 5. Prove ZK-RS embedding openings against `pw.embTable`
+        -- 5. Prove SINGLE batched per-turn ZK-RS embedding opening against `pw.embTable`
+        --    (1 transcript draw of `q` columns covering all `m` token rows together,
+        --     consuming 1 weight opening per turn rather than `m`).
         let embCwW := pw.commitment.embCommit.encoding.codewordWidth
-        let (embOpenings, tr1) := Id.run do
-          let mut ops : Array ZKRSColOpening := #[]
-          let mut tr := tr0
-          for _ in List.range m do
-            let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-            ops := ops.push (pw.embTable.openCols qIdxs)
-            tr := tr'
-          return (ops, tr)
+        let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+        let embOpenings : Array ZKRSColOpening := #[pw.embTable.openCols qEmbIdxs]
         -- 6. Collect per-layer witnesses, weight-slot bindings, folded past-KV openings, and
         --    cross-commitment `(K, V)` openings directly against `newKVCommit`!
         let kvColVars := dimVars s.keyValueWidth
@@ -1332,16 +1316,12 @@ def proveTurnM48 (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeigh
           |>.absorbBytes "turn.newKVRoot" newKVCommit.merkleRoot
           |>.absorbBytes "turn.tokens" (natArrayToBytes tokens)
           |>.absorbBytes "turn.choices" (natArrayToBytes choices)
-        -- 5. Prove ZK-RS embedding openings against `pw.embTable`
+        -- 5. Prove SINGLE batched per-turn ZK-RS embedding opening against `pw.embTable`
+        --    (1 transcript draw of `q` columns covering all `m` token rows together,
+        --     consuming 1 weight opening per turn rather than `m`).
         let embCwW := pw.commitment.embCommit.encoding.codewordWidth
-        let (embOpenings, tr1) := Id.run do
-          let mut ops : Array ZKRSColOpening := #[]
-          let mut tr := tr0
-          for _ in List.range m do
-            let (qIdxs, tr') := deriveZKRSQueryCols tr embCwW numQueries
-            ops := ops.push (pw.embTable.openCols qIdxs)
-            tr := tr'
-          return (ops, tr)
+        let (qEmbIdxs, tr1) := deriveZKRSQueryCols tr0 embCwW numQueries
+        let embOpenings : Array ZKRSColOpening := #[pw.embTable.openCols qEmbIdxs]
         -- 6. Collect per-layer witnesses & weight-slot bindings (NO per-layer KV openings!)
         let (layerClaims, layerWitnesses, tr2) := Id.run do
           let mut claims : Array LayerSumcheckClaim := #[]

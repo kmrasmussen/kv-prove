@@ -62,6 +62,17 @@ def reblindedLevelParams (baseRowWidth queriesPerTurn level : Nat) : ZKRSEncodin
     foldedMaskRows := 1
     packingMode := .lsmReblinded (max 1 baseRowWidth) }
 
+/-- Level-scaled ZK-RS encoding parameters for an unbatched per-layer M4.7a level-`ℓ` LSM KV block:
+    `ρ⁻¹ = 4`, message width `k = max 1 baseRowWidth`, column-axis mask symbols
+    `r_ℓ^(M4.7a) = max 1 ((2^ℓ * L + 2) * q)`, and `1` folded mask row. -/
+def reblindedUnbatchedLevelParams (baseRowWidth numLayers queriesPerTurn level : Nat) :
+    ZKRSEncodingParams :=
+  { rsBlowup := 4
+    messageWidth := max 1 baseRowWidth
+    maskSymbolsPerRow := max 1 (lsmUnbatchedLevelMaskBudget level numLayers queriesPerTurn)
+    foldedMaskRows := 1
+    packingMode := .lsmReblinded (max 1 baseRowWidth) }
+
 /-- Public verifier-side descriptor for one active level-`ℓ` re-blinded ZK-RS LSM KV block. -/
 structure ReblindedLSMBlock where
   /-- Public ZK-RS table commitment (`ρ⁻¹ = 4`, fresh column-axis masks `r_ℓ = 2^ℓ * q`,
@@ -87,6 +98,12 @@ structure ReblindedLSMBlock where
 /-- Record one turn's `queriesPerTurn` column queries against an active `ReblindedLSMBlock`. -/
 def ReblindedLSMBlock.recordTurnQuery (b : ReblindedLSMBlock) : ReblindedLSMBlock :=
   { b with usedQueries := b.usedQueries + b.queriesPerTurn }
+
+/-- Record one turn's unbatched per-layer `(max 1 numLayers) * queriesPerTurn` column queries
+    against an active `ReblindedLSMBlock` (used by M4.7a unbatched per-layer KV openings). -/
+def ReblindedLSMBlock.recordTurnQueryForLayers (b : ReblindedLSMBlock) (numLayers : Nat) :
+    ReblindedLSMBlock :=
+  { b with usedQueries := b.usedQueries + max 1 numLayers * b.queriesPerTurn }
 
 /-- Compacted stack of active re-blinded ZK-RS LSM KV blocks held by the live verifier.
     Active blocks are stored in strictly decreasing level order (`blocks.size = popcount totalTurns`). -/
@@ -117,6 +134,12 @@ structure ProverReblindedLSMBlock where
 def ProverReblindedLSMBlock.recordTurnQuery (pb : ProverReblindedLSMBlock) :
     ProverReblindedLSMBlock :=
   { pb with block := pb.block.recordTurnQuery }
+
+/-- Record one turn's unbatched per-layer `(max 1 numLayers) * queriesPerTurn` column queries
+    on Alice's warm prover block. -/
+def ProverReblindedLSMBlock.recordTurnQueryForLayers (pb : ProverReblindedLSMBlock)
+    (numLayers : Nat) : ProverReblindedLSMBlock :=
+  { pb with block := pb.block.recordTurnQueryForLayers numLayers }
 
 /-- Re-blinded binary LSM merge proof emitted whenever two level-`ℓ` blocks `(left, right)`
     merge into a freshly re-blinded level-`(ℓ + 1)` block `mergedBlock` with `usedQueries = 0`
@@ -510,6 +533,320 @@ def verifyAndReblindLSM (tr : Transcript)
           if h : mIdx < mergeProofs.size then
             let mp := mergeProofs[mIdx]'h
             match verifyLSMReblindMerge t top cur cur.level numQueries mp with
+            | none => none
+            | some t' => go rest mp.mergedBlock (mIdx + 1) t'
+          else
+            none
+        else
+          some (cur :: top :: rest, mIdx, t)
+    match go queriedBlocks.toList.reverse newBlk 0 tr with
+    | none => none
+    | some (nextRev, usedMerges, tr') =>
+      if usedMerges != mergeProofs.size then
+        none
+      else
+        some ({ totalTurns := st.totalTurns + 1
+                queriesPerTurn := st.queriesPerTurn
+                payloadElemsPerTurn := st.payloadElemsPerTurn
+                blocks := nextRev.reverse.toArray }, tr')
+
+/-! ### Unbatched Per-Layer M4.7a LSM Re-Blinding (`(2^ℓ * L + 2) * q` Mask Budget) -/
+
+/-- Commit one turn's KV rows (`realRows`) into a fresh level-0 `ReblindedLSMBlock` for
+    unbatched per-layer M4.7a with column-axis mask budget
+    `r_0^(M4.7a) = (1 * L + 2) * q` and `usedQueries = 0`. -/
+def commitReblindedLevel0BlockUnbatched (realRows : Array (Array F))
+    (turnIndex baseRowWidth payloadElemsPerTurn numLayers queriesPerTurn : Nat)
+    (turnSeed : ByteArray) : ReblindedLSMBlock × ProverReblindedLSMBlock :=
+  let params := reblindedUnbatchedLevelParams baseRowWidth numLayers queriesPerTurn 0
+  let (commit, pt) := commitZKRSTable realRows params turnSeed
+  let blk : ReblindedLSMBlock :=
+    { commitment := commit
+      level := 0
+      turnSpan := 1
+      startTurn := turnIndex
+      payloadElemsPerTurn := payloadElemsPerTurn
+      queriesPerTurn := queriesPerTurn
+      maskBudget := lsmUnbatchedLevelMaskBudget 0 numLayers queriesPerTurn
+      usedQueries := 0 }
+  (blk, { block := blk, realRows := realRows, zkrsTable := pt })
+
+/-- **Prover (`proveLSMReblindMergeUnbatched`):**
+    Merge two equal-level `ProverReblindedLSMBlock`s `(leftBlk, rightBlk)` at level `ℓ` into a
+    freshly re-blinded level-`(ℓ + 1)` block provisioned with unbatched per-layer mask budget
+    `r_{ℓ+1}^(M4.7a) = (2^(ℓ+1) * L + 2) * q` and `usedQueries := 0`. -/
+def proveLSMReblindMergeUnbatched (tr : Transcript)
+    (leftBlk rightBlk : ProverReblindedLSMBlock)
+    (numLayers numQueries : Nat) (mergeSeed : ByteArray) :
+    ProverReblindedLSMBlock × ReblindMergeProof × Transcript :=
+  let lvl := leftBlk.block.level
+  let q := leftBlk.block.queriesPerTurn
+  let k := leftBlk.block.commitment.encoding.messageWidth
+  let mergedRealRows := leftBlk.realRows ++ rightBlk.realRows
+  let mergedParams := reblindedUnbatchedLevelParams k numLayers q (lvl + 1)
+  let (mergedCommit, mergedTable) := commitZKRSTable mergedRealRows mergedParams mergeSeed
+  let mergedBlock : ReblindedLSMBlock :=
+    { commitment := mergedCommit
+      level := lvl + 1
+      turnSpan := 2 ^ (lvl + 1)
+      startTurn := leftBlk.block.startTurn
+      payloadElemsPerTurn := leftBlk.block.payloadElemsPerTurn
+      queriesPerTurn := q
+      maskBudget := lsmUnbatchedLevelMaskBudget (lvl + 1) numLayers q
+      usedQueries := 0 }
+  let mergedProver : ProverReblindedLSMBlock :=
+    { block := mergedBlock
+      realRows := mergedRealRows
+      zkrsTable := mergedTable }
+  let leftMaskRow := leftBlk.zkrsTable.encodedRows.getD 0 #[]
+  let rightMaskRow := rightBlk.zkrsTable.encodedRows.getD 0 #[]
+  let mergedMaskRow := mergedTable.encodedRows.getD 0 #[]
+  let leftMaskCommit := blake2bHash "KVProve/RBMsk" (fArrayToBytes leftMaskRow)
+  let rightMaskCommit := blake2bHash "KVProve/RBMsk" (fArrayToBytes rightMaskRow)
+  let mergedMaskCommit := blake2bHash "KVProve/RBMsk" (fArrayToBytes mergedMaskRow)
+  let tr1 := tr
+    |>.absorbBytes "lsm.rb.lvl" (u64ToLEBytes lvl.toUInt64)
+    |>.absorbBytes "lsm.rb.left" leftBlk.block.commitment.merkleRoot
+    |>.absorbBytes "lsm.rb.right" rightBlk.block.commitment.merkleRoot
+    |>.absorbBytes "lsm.rb.merged" mergedCommit.merkleRoot
+    |>.absorbBytes "lsm.rb.mL" leftMaskCommit
+    |>.absorbBytes "lsm.rb.mR" rightMaskCommit
+    |>.absorbBytes "lsm.rb.mM" mergedMaskCommit
+  let (gamma, tr2) := tr1.challengeE "lsm.rb.gamma"
+  let (delta, tr3) := tr2.challengeE "lsm.rb.delta"
+  let (alpha, tr4) := tr3.challengeE "lsm.rb.alpha"
+  let leftReal := leftBlk.block.commitment.numRealRows
+  let rightReal := rightBlk.block.commitment.numRealRows
+  let leftMaskEval := reblindRowEvalE delta leftMaskRow k
+  let rightMaskEval := reblindRowEvalE delta rightMaskRow k
+  let mergedMaskEval := reblindRowEvalE delta mergedMaskRow k
+  let leftPayload := reblindRowsSliceEvalE gamma delta leftBlk.realRows k 0 leftReal
+  let rightPayload := reblindRowsSliceEvalE gamma delta rightBlk.realRows k 0 rightReal
+  let mergedPayload :=
+    addE (reblindRowsSliceEvalE gamma delta mergedRealRows k 0 leftReal)
+         (mulE (reblindRowsSliceEvalE gamma delta mergedRealRows k leftReal rightReal) alpha)
+  let maskedEvalLeft := addE leftPayload leftMaskEval
+  let maskedEvalRight := addE rightPayload rightMaskEval
+  let maskedEvalMerged := addE mergedPayload mergedMaskEval
+  let maskedCwLeft := buildSingleBlockMaskedCodeword leftBlk.zkrsTable gamma
+  let maskedCwRight := buildSingleBlockMaskedCodeword rightBlk.zkrsTable gamma
+  let maskedCwMerged := buildMergedBlockMaskedCodeword mergedTable leftReal rightReal gamma alpha
+  let tr5 := tr4
+    |>.absorbE "lsm.rb.eL" maskedEvalLeft
+    |>.absorbE "lsm.rb.eR" maskedEvalRight
+    |>.absorbE "lsm.rb.eM" maskedEvalMerged
+    |>.absorbE "lsm.rb.meL" leftMaskEval
+    |>.absorbE "lsm.rb.meR" rightMaskEval
+    |>.absorbE "lsm.rb.meM" mergedMaskEval
+    |>.absorbBytes "lsm.rb.cwL" (eArrayToBytes maskedCwLeft)
+    |>.absorbBytes "lsm.rb.cwR" (eArrayToBytes maskedCwRight)
+    |>.absorbBytes "lsm.rb.cwM" (eArrayToBytes maskedCwMerged)
+  let (qLeft, tr6) :=
+    deriveReblindQueryCols tr5 "lsm.rb.qL" leftBlk.block.commitment.encoding.codewordWidth numQueries
+  let (qRight, tr7) :=
+    deriveReblindQueryCols tr6 "lsm.rb.qR" rightBlk.block.commitment.encoding.codewordWidth numQueries
+  let (qMerged, tr8) :=
+    deriveReblindQueryCols tr7 "lsm.rb.qM" mergedCommit.encoding.codewordWidth numQueries
+  let proof : ReblindMergeProof :=
+    { level := lvl
+      leftBlock := leftBlk.block
+      rightBlock := rightBlk.block
+      mergedBlock := mergedBlock
+      leftMaskRowCommit := leftMaskCommit
+      rightMaskRowCommit := rightMaskCommit
+      mergedMaskRowCommit := mergedMaskCommit
+      leftMaskEval := leftMaskEval
+      rightMaskEval := rightMaskEval
+      mergedMaskEval := mergedMaskEval
+      maskedEvalLeft := maskedEvalLeft
+      maskedEvalRight := maskedEvalRight
+      maskedEvalMerged := maskedEvalMerged
+      maskedCodewordLeft := maskedCwLeft
+      maskedCodewordRight := maskedCwRight
+      maskedCodewordMerged := maskedCwMerged
+      leftOpening := leftBlk.zkrsTable.openCols qLeft
+      rightOpening := rightBlk.zkrsTable.openCols qRight
+      mergedOpening := mergedTable.openCols qMerged }
+  (mergedProver, proof, tr8)
+
+/-- **Verifier (`verifyLSMReblindMergeUnbatched`):**
+    Verify a `ReblindMergeProof` for unbatched per-layer M4.7a against `(leftBlk, rightBlk)`,
+    enforcing the layer-scaled mask budget
+    `r_{ℓ+1}^(M4.7a) = (2^(ℓ+1) * L + 2) * q ≤ mergedBlock.commitment.encoding.maskSymbolsPerRow`
+    together with all blinded payload and ZK-RS Merkle/codeword checks. -/
+def verifyLSMReblindMergeUnbatched (tr : Transcript)
+    (leftBlk rightBlk : ReblindedLSMBlock)
+    (expectedLevel numLayers numQueries : Nat)
+    (proof : ReblindMergeProof) : Option Transcript :=
+  let lc := leftBlk.commitment
+  let rc := rightBlk.commitment
+  let mc := proof.mergedBlock.commitment
+  let q := leftBlk.queriesPerTurn
+  let cwL := lc.encoding.codewordWidth
+  let cwR := rc.encoding.codewordWidth
+  let cwM := mc.encoding.codewordWidth
+  let leftReal := lc.numRealRows
+  let rightReal := rc.numRealRows
+  if proof.level != expectedLevel ||
+     leftBlk.level != expectedLevel ||
+     rightBlk.level != expectedLevel ||
+     proof.leftBlock.commitment.merkleRoot != lc.merkleRoot ||
+     proof.rightBlock.commitment.merkleRoot != rc.merkleRoot ||
+     proof.mergedBlock.level != expectedLevel + 1 ||
+     proof.mergedBlock.turnSpan != 2 ^ (expectedLevel + 1) ||
+     proof.mergedBlock.startTurn != leftBlk.startTurn ||
+     proof.mergedBlock.queriesPerTurn != q ||
+     proof.mergedBlock.usedQueries != 0 ||
+     proof.mergedBlock.maskBudget != lsmUnbatchedLevelMaskBudget (expectedLevel + 1) numLayers q ||
+     mc.encoding.maskSymbolsPerRow < proof.mergedBlock.maskBudget ||
+     mc.numRealRows != leftReal + rightReal ||
+     mc.encoding.messageWidth != lc.encoding.messageWidth ||
+     proof.maskedCodewordLeft.size != cwL ||
+     proof.maskedCodewordRight.size != cwR ||
+     proof.maskedCodewordMerged.size != cwM ||
+     cwL == 0 || cwR == 0 || cwM == 0 then
+    none
+  else
+    let tr1 := tr
+      |>.absorbBytes "lsm.rb.lvl" (u64ToLEBytes expectedLevel.toUInt64)
+      |>.absorbBytes "lsm.rb.left" lc.merkleRoot
+      |>.absorbBytes "lsm.rb.right" rc.merkleRoot
+      |>.absorbBytes "lsm.rb.merged" mc.merkleRoot
+      |>.absorbBytes "lsm.rb.mL" proof.leftMaskRowCommit
+      |>.absorbBytes "lsm.rb.mR" proof.rightMaskRowCommit
+      |>.absorbBytes "lsm.rb.mM" proof.mergedMaskRowCommit
+    let (gamma, tr2) := tr1.challengeE "lsm.rb.gamma"
+    let (_delta, tr3) := tr2.challengeE "lsm.rb.delta"
+    let (alpha, tr4) := tr3.challengeE "lsm.rb.alpha"
+    let lhsPayload :=
+      addE proof.maskedEvalMerged (addE proof.leftMaskEval (mulE proof.rightMaskEval alpha))
+    let rhsPayload :=
+      addE proof.mergedMaskEval (addE proof.maskedEvalLeft (mulE proof.maskedEvalRight alpha))
+    if lhsPayload != rhsPayload then
+      none
+    else
+      let tr5 := tr4
+        |>.absorbE "lsm.rb.eL" proof.maskedEvalLeft
+        |>.absorbE "lsm.rb.eR" proof.maskedEvalRight
+        |>.absorbE "lsm.rb.eM" proof.maskedEvalMerged
+        |>.absorbE "lsm.rb.meL" proof.leftMaskEval
+        |>.absorbE "lsm.rb.meR" proof.rightMaskEval
+        |>.absorbE "lsm.rb.meM" proof.mergedMaskEval
+        |>.absorbBytes "lsm.rb.cwL" (eArrayToBytes proof.maskedCodewordLeft)
+        |>.absorbBytes "lsm.rb.cwR" (eArrayToBytes proof.maskedCodewordRight)
+        |>.absorbBytes "lsm.rb.cwM" (eArrayToBytes proof.maskedCodewordMerged)
+      let (qLeft, tr6) := deriveReblindQueryCols tr5 "lsm.rb.qL" cwL numQueries
+      let (qRight, tr7) := deriveReblindQueryCols tr6 "lsm.rb.qR" cwR numQueries
+      let (qMerged, tr8) := deriveReblindQueryCols tr7 "lsm.rb.qM" cwM numQueries
+      let expL := (sortDedupNat qLeft.toList).toArray
+      let expR := (sortDedupNat qRight.toList).toArray
+      let expM := (sortDedupNat qMerged.toList).toArray
+      if proof.leftOpening.colIndices != expL ||
+         proof.rightOpening.colIndices != expR ||
+         proof.mergedOpening.colIndices != expM ||
+         !zkrsVerifyColOpening lc proof.leftOpening ||
+         !zkrsVerifyColOpening rc proof.rightOpening ||
+         !zkrsVerifyColOpening mc proof.mergedOpening then
+        none
+      else
+        let leftOk := (List.range expL.size).all fun i =>
+          let colIdx := expL.getD i 0
+          let col := proof.leftOpening.codewordColLeaves.getD i #[]
+          let maskVal := ofF (col.getD 0 0)
+          let realVals := Array.ofFn (n := leftReal) fun ⟨r, _⟩ =>
+            ofF (col.getD (lc.encoding.foldedMaskRows + r) 0)
+          proof.maskedCodewordLeft.getD colIdx zeroE == addE maskVal (foldPowersE gamma realVals)
+        let rightOk := (List.range expR.size).all fun i =>
+          let colIdx := expR.getD i 0
+          let col := proof.rightOpening.codewordColLeaves.getD i #[]
+          let maskVal := ofF (col.getD 0 0)
+          let realVals := Array.ofFn (n := rightReal) fun ⟨r, _⟩ =>
+            ofF (col.getD (rc.encoding.foldedMaskRows + r) 0)
+          proof.maskedCodewordRight.getD colIdx zeroE == addE maskVal (foldPowersE gamma realVals)
+        let mergedOk := (List.range expM.size).all fun i =>
+          let colIdx := expM.getD i 0
+          let col := proof.mergedOpening.codewordColLeaves.getD i #[]
+          let maskVal := ofF (col.getD 0 0)
+          let lVals := Array.ofFn (n := leftReal) fun ⟨r, _⟩ =>
+            ofF (col.getD (mc.encoding.foldedMaskRows + r) 0)
+          let rVals := Array.ofFn (n := rightReal) fun ⟨r, _⟩ =>
+            ofF (col.getD (mc.encoding.foldedMaskRows + leftReal + r) 0)
+          let combined := addE (foldPowersE gamma lVals) (mulE (foldPowersE gamma rVals) alpha)
+          proof.maskedCodewordMerged.getD colIdx zeroE == addE maskVal combined
+        if leftOk && rightOk && mergedOk then some tr8 else none
+
+/-- **Prover (`appendAndReblindLSMUnbatched`):**
+    Execute one full turn of the unbatched per-layer M4.7a re-blinded binary LSM state machine:
+    1. Records this turn's `(max 1 numLayers) * q` column queries on every active past block.
+    2. Appends Turn `st.totalTurns`'s fresh level-0 block (`maskBudget = (L + 2) * q`).
+    3. Cascades equal-level binary merges via `proveLSMReblindMergeUnbatched`. -/
+def appendAndReblindLSMUnbatched (tr : Transcript)
+    (warmBlocks : Array ProverReblindedLSMBlock)
+    (st : ReblindedLSMState)
+    (newBlk : ProverReblindedLSMBlock)
+    (numLayers numQueries : Nat) (baseSeed : ByteArray) :
+    Array ProverReblindedLSMBlock × ReblindedLSMState × Array ReblindMergeProof × Transcript :=
+  let queriedWarm := warmBlocks.map (·.recordTurnQueryForLayers numLayers)
+  let rec go (revStack : List ProverReblindedLSMBlock) (cur : ProverReblindedLSMBlock)
+      (merges : Array ReblindMergeProof) (t : Transcript) :
+      List ProverReblindedLSMBlock × Array ReblindMergeProof × Transcript :=
+    match revStack with
+    | [] => ([cur], merges, t)
+    | top :: rest =>
+      if top.block.level == cur.block.level then
+        let mergeSeed := blake2bHash "KVProve/RBMerge"
+          (baseSeed ++ u64ToLEBytes st.totalTurns.toUInt64 ++
+           u64ToLEBytes cur.block.level.toUInt64)
+        let (merged, mProof, t') :=
+          proveLSMReblindMergeUnbatched t top cur numLayers numQueries mergeSeed
+        go rest merged (merges.push mProof) t'
+      else
+        (cur :: top :: rest, merges, t)
+  let (nextRev, mergeProofs, tr') := go queriedWarm.toList.reverse newBlk #[] tr
+  let nextWarm := nextRev.reverse.toArray
+  let nextState : ReblindedLSMState :=
+    { totalTurns := st.totalTurns + 1
+      queriesPerTurn := st.queriesPerTurn
+      payloadElemsPerTurn := st.payloadElemsPerTurn
+      blocks := nextWarm.map (·.block) }
+  (nextWarm, nextState, mergeProofs, tr')
+
+/-- **Verifier (`verifyAndReblindLSMUnbatched`):**
+    Verify one full turn of the unbatched per-layer M4.7a re-blinded binary LSM state machine:
+    1. Enforces that every currently active past block has remaining mask budget covering
+       `L * q` unbatched per-layer openings plus `2 * q` birth/retirement merge openings:
+       `b.usedQueries + (max 1 numLayers) * b.queriesPerTurn + 2 * b.queriesPerTurn ≤ b.maskBudget`
+       and `b.maskBudget ≤ b.commitment.encoding.maskSymbolsPerRow`.
+    2. Enforces `newBlk` has level `0`, `usedQueries == 0`, and
+       `maskBudget == lsmUnbatchedLevelMaskBudget 0 numLayers q ≤ maskSymbolsPerRow`.
+    3. Records `+ L * q` queries on active past blocks and verifies every cascading
+       `ReblindMergeProof` via `verifyLSMReblindMergeUnbatched`. -/
+def verifyAndReblindLSMUnbatched (tr : Transcript)
+    (st : ReblindedLSMState)
+    (newBlk : ReblindedLSMBlock)
+    (mergeProofs : Array ReblindMergeProof)
+    (numLayers numQueries : Nat) : Option (ReblindedLSMState × Transcript) :=
+  let L := max 1 numLayers
+  let q := max 1 numQueries
+  let budgetsOk := st.blocks.all fun b =>
+    b.usedQueries + L * b.queriesPerTurn + 2 * b.queriesPerTurn ≤ b.maskBudget &&
+    b.maskBudget ≤ b.commitment.encoding.maskSymbolsPerRow
+  if !budgetsOk || newBlk.level != 0 || newBlk.usedQueries != 0 ||
+     newBlk.maskBudget != lsmUnbatchedLevelMaskBudget 0 numLayers q ||
+     newBlk.commitment.encoding.maskSymbolsPerRow < newBlk.maskBudget then
+    none
+  else
+    let queriedBlocks := st.blocks.map (·.recordTurnQueryForLayers numLayers)
+    let rec go (revStack : List ReblindedLSMBlock) (cur : ReblindedLSMBlock)
+        (mIdx : Nat) (t : Transcript) :
+        Option (List ReblindedLSMBlock × Nat × Transcript) :=
+      match revStack with
+      | [] => some ([cur], mIdx, t)
+      | top :: rest =>
+        if top.level == cur.level then
+          if h : mIdx < mergeProofs.size then
+            let mp := mergeProofs[mIdx]'h
+            match verifyLSMReblindMergeUnbatched t top cur cur.level numLayers numQueries mp with
             | none => none
             | some t' => go rest mp.mergedBlock (mIdx + 1) t'
           else
