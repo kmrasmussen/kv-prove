@@ -49,7 +49,7 @@ Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \t
 \end{table}
 
 \paragraph{Differential Validation and Formalization Note.}
-Our CUDA$\leftrightarrow$Lean differential test suite executes on an NVIDIA L4 (\texttt{sm\_89}) GPU and archives 52/52 compile-time Lean \texttt{decide} checks across 7 categories (Goldilocks $\Fp$ arithmetic, $\Ext$ multiplication/folding, 16-element MLE, sumcheck round-0 polynomial, BLAKE2b-256 transcript sealing, 16-leaf Merkle trees, and 5 negative 1-bit tamper controls) with zero bit divergence.
+Our CUDA$\leftrightarrow$Lean differential test suite executes on an NVIDIA L4 (\texttt{sm\_89}) GPU and archives 52/52 compile-time Lean \texttt{decide} checks across 7 categories (Goldilocks $\Fp$ arithmetic, $\Ext$ multiplication/folding, 16-element MLE, sumcheck round-0 polynomial, BLAKE2b-256 transcript hashing, 16-leaf Merkle trees, and 5 negative 1-bit tamper controls) with zero bit divergence.
 During formalization of \texttt{MultiTurnSound.lean}, attempting to discharge \texttt{singleTurnStepSound\_of\_primitives} revealed that an early prototype verifier checked argmax policy compliance on raw \texttt{Int} logits while the final-head sumcheck bound logits only modulo $\pGold$; adding mandatory $(-\pGold/2, \pGold/2)$ range checks and proving \texttt{intToE\_injective\_of\_abs\_lt} closed the wraparound vector (base \FlashProve{} is unaffected because its Second Chain range-checks all tensors).
 
 \section{Calibrated Analytical Cost Model Projections}
@@ -148,7 +148,7 @@ Our post-quantum signature scheme (\texttt{pq\_hash\_sig}, \texttt{kv-prove/harn
 Every session executes four cryptographically linked phases:
 (1)~Outset verification of the \texttt{pq\_hash\_sig}-signed $\ProviderManifest$ against $\CM$;
 (2)~BPE-boundary-safe tagging of \texttt{\textless{}tool\_call\textgreater{}} spans to \texttt{.exact} ($\mathrm{cap} = 0$) and prose to \texttt{.clippedGap};
-(3)~Pre-action verification of Turn $t$ before dispatching any sandboxed tool (\texttt{file\_search}, \texttt{calculator}, \texttt{kv\_store\_get/put}), physically blocking execution on \texttt{refusedEmpty}; and
+(3)~Pre-action verification of Turn $t$ before dispatching any sandboxed tool (\texttt{file\_search}, \texttt{calculator}, \texttt{kv\_store\_get/put}), blocking execution on \texttt{refusedEmpty}; and
 (4)~Signing of $\InputReceipt$ binding \texttt{(turn\_id, args\_hash, result\_bytes)} into Turn $t+1$ and exporting \texttt{session\_bundle.json} for offline third-party public-key auditing.
 
 \section{Complete 13-Site Ada Lovelace (\texttt{sm\_89}) SMEM Audit}

@@ -4,5 +4,5 @@ However, stateless re-proving of the growing context from scratch incurs quadrat
 We present \KVProve{}, an incremental prover extending \FlashProve{}'s exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings, reducing per-turn cost to $\Theta(c)$ trace, $\Theta(N c^2)$ attention, and $O(1)$ mask overhead over unbounded horizons.
 We formally verify the protocol in Lean for soundness, completeness, zero-knowledge, and bit-for-bit equivalence to full-prefix inference.
 On an NVIDIA RTX~4090 (Llama-1B, 128-bit security), \KVProve{} verifies full rectangular $c \times (P{+}c)$ attention sumchecks across turns, achieving $2.92\times$ faster per-turn proving ($1.669$ vs.\ $4.878\text{ s}$), $1.84\times$ faster 8-turn cumulative proving, $2.45\times$ lower peak VRAM ($6.98$ vs.\ $17.09\text{ GB}$), and $2.07\times$ smaller proofs ($7.29$ vs.\ $15.09\text{ MiB}$) at $T{=}512$ compared to re-proving the full context from scratch.
-We also demonstrate pre-action tool gating in a proof-of-concept agentic harness; code will be released in the \KVProve{} repository.
+We also demonstrate pre-action tool gating in a proof-of-concept agentic harness; code is publicly available at \url{https://github.com/kmrasmussen/kv-prove}.
 \end{abstract}

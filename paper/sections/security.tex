@@ -26,7 +26,6 @@ With explicit LSM re-blinding, every level-$\ell$ KV block carries $r_\ell = 2^\
 
 \paragraph{Machine-Checked Formalization.}
 We formalize Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} together with completeness, canonical little-endian byte-stream verification in the ROM, and extrinsic prover-to-cost dominance bounds in Lean, importing \FlashProve{}'s compiled security library with no additional coding-theory conjectures.
-Formalizing Theorem~\ref{thm:multiturn-sound} also surfaced and eliminated a subtle modulo-$\pGold$ logit-wraparound forgery vector in an early prototype verifier by enforcing mandatory $(-\pGold/2, \pGold/2)$ range bounds on proved logits.
 We further validate our CUDA prover implementation against our executable Lean specification on randomized test vectors across field, sumcheck, transcript, and Merkle primitives (full module inventory and artifact mapping in Appendix~\ref{app:artifact}).
 
 \paragraph{Threat Model and Scope Boundaries.}
