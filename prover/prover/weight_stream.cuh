@@ -252,6 +252,7 @@ struct WeightStream : wb::Placement {
                         "(%.2f GB VRAM free before pin; 0 B/turn D2D copy active)\n",
                         hbm_slab_bytes / 1e9, free_vram / 1e9));
   }
+  struct Part;
   char *hbm_direct_base(const Part &p, int number, bool allow_missing = false) const {
     char *ptr = hbm_plan.ptr_for(hbm_slab, &p == &experts ? 1 : 0, number);
     if (!ptr && !allow_missing) {

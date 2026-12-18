@@ -1906,6 +1906,262 @@ theorem romVerifyAndReblindLSM_runEager (tr : KVProve.Transcript)
       · simp only [hm, ↓reduceIte]; rfl
       · simp only [hm, Bool.false_eq_true, ↓reduceIte]; rfl
 
+/-- ROM-lifted `verifyLSMReblindMergeUnbatched` (unbatched per-layer budget `(2^ℓ * L + 2) * q`). -/
+def romVerifyLSMReblindMergeUnbatched (tr : KVProve.Transcript)
+    (leftBlk rightBlk : KVProve.ReblindedLSMBlock)
+    (expectedLevel numLayers numQueries : Nat)
+    (proof : KVProve.ReblindMergeProof) : Rom.OComp kvRomSpec (Option KVProve.Transcript) :=
+  let lc := leftBlk.commitment
+  let rc := rightBlk.commitment
+  let mc := proof.mergedBlock.commitment
+  let q := leftBlk.queriesPerTurn
+  let cwL := lc.encoding.codewordWidth
+  let cwR := rc.encoding.codewordWidth
+  let cwM := mc.encoding.codewordWidth
+  let leftReal := lc.numRealRows
+  let rightReal := rc.numRealRows
+  if proof.level != expectedLevel ||
+     leftBlk.level != expectedLevel ||
+     rightBlk.level != expectedLevel ||
+     proof.leftBlock.commitment.merkleRoot != lc.merkleRoot ||
+     proof.rightBlock.commitment.merkleRoot != rc.merkleRoot ||
+     proof.mergedBlock.level != expectedLevel + 1 ||
+     proof.mergedBlock.turnSpan != 2 ^ (expectedLevel + 1) ||
+     proof.mergedBlock.startTurn != leftBlk.startTurn ||
+     proof.mergedBlock.queriesPerTurn != q ||
+     proof.mergedBlock.usedQueries != 0 ||
+     proof.mergedBlock.maskBudget != KVProve.lsmUnbatchedLevelMaskBudget (expectedLevel + 1) numLayers q ||
+     mc.encoding.maskSymbolsPerRow < proof.mergedBlock.maskBudget ||
+     mc.numRealRows != leftReal + rightReal ||
+     mc.encoding.messageWidth != lc.encoding.messageWidth ||
+     proof.maskedCodewordLeft.size != cwL ||
+     proof.maskedCodewordRight.size != cwR ||
+     proof.maskedCodewordMerged.size != cwM ||
+     cwL == 0 || cwR == 0 || cwM == 0 then
+    Rom.OComp.pure none
+  else
+    (romTranscriptAbsorbBytes tr "lsm.rb.lvl" (KVProve.u64ToLEBytes expectedLevel.toUInt64)).bind fun tr1a =>
+    (romTranscriptAbsorbBytes tr1a "lsm.rb.left" lc.merkleRoot).bind fun tr1b =>
+    (romTranscriptAbsorbBytes tr1b "lsm.rb.right" rc.merkleRoot).bind fun tr1c =>
+    (romTranscriptAbsorbBytes tr1c "lsm.rb.merged" mc.merkleRoot).bind fun tr1d =>
+    (romTranscriptAbsorbBytes tr1d "lsm.rb.mL" proof.leftMaskRowCommit).bind fun tr1e =>
+    (romTranscriptAbsorbBytes tr1e "lsm.rb.mR" proof.rightMaskRowCommit).bind fun tr1f =>
+    (romTranscriptAbsorbBytes tr1f "lsm.rb.mM" proof.mergedMaskRowCommit).bind fun tr1 =>
+    (romTranscriptChallengeE tr1 "lsm.rb.gamma").bind fun (gamma, tr2) =>
+    (romTranscriptChallengeE tr2 "lsm.rb.delta").bind fun (_, tr3) =>
+    (romTranscriptChallengeE tr3 "lsm.rb.alpha").bind fun (alpha, tr4) =>
+    let lhsPayload :=
+      OnBytes.addE proof.maskedEvalMerged (OnBytes.addE proof.leftMaskEval (OnBytes.mulE proof.rightMaskEval alpha))
+    let rhsPayload :=
+      OnBytes.addE proof.mergedMaskEval (OnBytes.addE proof.maskedEvalLeft (OnBytes.mulE proof.maskedEvalRight alpha))
+    if lhsPayload != rhsPayload then
+      Rom.OComp.pure none
+    else
+      (romTranscriptAbsorbE tr4 "lsm.rb.eL" proof.maskedEvalLeft).bind fun tr5a =>
+      (romTranscriptAbsorbE tr5a "lsm.rb.eR" proof.maskedEvalRight).bind fun tr5b =>
+      (romTranscriptAbsorbE tr5b "lsm.rb.eM" proof.maskedEvalMerged).bind fun tr5c =>
+      (romTranscriptAbsorbE tr5c "lsm.rb.meL" proof.leftMaskEval).bind fun tr5d =>
+      (romTranscriptAbsorbE tr5d "lsm.rb.meR" proof.rightMaskEval).bind fun tr5e =>
+      (romTranscriptAbsorbE tr5e "lsm.rb.meM" proof.mergedMaskEval).bind fun tr5f =>
+      (romTranscriptAbsorbBytes tr5f "lsm.rb.cwL" (KVProve.eArrayToBytes proof.maskedCodewordLeft)).bind fun tr5g =>
+      (romTranscriptAbsorbBytes tr5g "lsm.rb.cwR" (KVProve.eArrayToBytes proof.maskedCodewordRight)).bind fun tr5h =>
+      (romTranscriptAbsorbBytes tr5h "lsm.rb.cwM" (KVProve.eArrayToBytes proof.maskedCodewordMerged)).bind fun tr5 =>
+      (romDeriveReblindQueryCols tr5 "lsm.rb.qL" cwL numQueries).bind fun (qLeft, tr6) =>
+      (romDeriveReblindQueryCols tr6 "lsm.rb.qR" cwR numQueries).bind fun (qRight, tr7) =>
+      (romDeriveReblindQueryCols tr7 "lsm.rb.qM" cwM numQueries).bind fun (qMerged, tr8) =>
+      let expL := (KVProve.sortDedupNat qLeft.toList).toArray
+      let expR := (KVProve.sortDedupNat qRight.toList).toArray
+      let expM := (KVProve.sortDedupNat qMerged.toList).toArray
+      (romZKRSVerifyColOpening lc proof.leftOpening).bind fun okL =>
+      (romZKRSVerifyColOpening rc proof.rightOpening).bind fun okR =>
+      (romZKRSVerifyColOpening mc proof.mergedOpening).bind fun okM =>
+      if proof.leftOpening.colIndices != expL ||
+         proof.rightOpening.colIndices != expR ||
+         proof.mergedOpening.colIndices != expM ||
+         !okL || !okR || !okM then
+        Rom.OComp.pure none
+      else
+        let leftOk := (List.range expL.size).all fun i =>
+          let colIdx := expL.getD i 0
+          let col := proof.leftOpening.codewordColLeaves.getD i #[]
+          let maskVal := OnBytes.ofF (col.getD 0 0)
+          let realVals := Array.ofFn (n := leftReal) fun ⟨r, _⟩ =>
+            OnBytes.ofF (col.getD (lc.encoding.foldedMaskRows + r) 0)
+          proof.maskedCodewordLeft.getD colIdx OnBytes.zeroE ==
+            OnBytes.addE maskVal (KVProve.foldPowersE gamma realVals)
+        let rightOk := (List.range expR.size).all fun i =>
+          let colIdx := expR.getD i 0
+          let col := proof.rightOpening.codewordColLeaves.getD i #[]
+          let maskVal := OnBytes.ofF (col.getD 0 0)
+          let realVals := Array.ofFn (n := rightReal) fun ⟨r, _⟩ =>
+            OnBytes.ofF (col.getD (rc.encoding.foldedMaskRows + r) 0)
+          proof.maskedCodewordRight.getD colIdx OnBytes.zeroE ==
+            OnBytes.addE maskVal (KVProve.foldPowersE gamma realVals)
+        let mergedOk := (List.range expM.size).all fun i =>
+          let colIdx := expM.getD i 0
+          let col := proof.mergedOpening.codewordColLeaves.getD i #[]
+          let maskVal := OnBytes.ofF (col.getD 0 0)
+          let lVals := Array.ofFn (n := leftReal) fun ⟨r, _⟩ =>
+            OnBytes.ofF (col.getD (mc.encoding.foldedMaskRows + r) 0)
+          let rVals := Array.ofFn (n := rightReal) fun ⟨r, _⟩ =>
+            OnBytes.ofF (col.getD (mc.encoding.foldedMaskRows + leftReal + r) 0)
+          let combined := OnBytes.addE (KVProve.foldPowersE gamma lVals)
+            (OnBytes.mulE (KVProve.foldPowersE gamma rVals) alpha)
+          proof.maskedCodewordMerged.getD colIdx OnBytes.zeroE == OnBytes.addE maskVal combined
+        if leftOk && rightOk && mergedOk then Rom.OComp.pure (some tr8) else Rom.OComp.pure none
+
+theorem romVerifyLSMReblindMergeUnbatched_runEager (tr : KVProve.Transcript)
+    (leftBlk rightBlk : KVProve.ReblindedLSMBlock)
+    (expectedLevel numLayers numQueries : Nat)
+    (proof : KVProve.ReblindMergeProof) :
+    (romVerifyLSMReblindMergeUnbatched tr leftBlk rightBlk expectedLevel numLayers numQueries proof).runEager blake2bFam =
+      PMF.pure (KVProve.verifyLSMReblindMergeUnbatched tr leftBlk rightBlk expectedLevel numLayers numQueries proof) := by
+  unfold romVerifyLSMReblindMergeUnbatched KVProve.verifyLSMReblindMergeUnbatched
+  dsimp only
+  split
+  · rfl
+  · rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptChallengeE_runEager _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptChallengeE_runEager _ _)]
+    rw [runEager_bind_pure _ _ _ _ (romTranscriptChallengeE_runEager _ _)]
+    split
+    · rfl
+    · rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbE_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbE_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbE_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbE_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbE_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbE_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romDeriveReblindQueryCols_runEager _ _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romDeriveReblindQueryCols_runEager _ _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romDeriveReblindQueryCols_runEager _ _ _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager _ _)]
+      rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager _ _)]
+      split
+      · rfl
+      · split <;> rfl
+
+/-- ROM-lifted `verifyAndReblindLSMUnbatched.go`. -/
+def romVerifyAndReblindLSMUnbatchedGo (mergeProofs : Array KVProve.ReblindMergeProof)
+    (numLayers numQueries : Nat) :
+    List KVProve.ReblindedLSMBlock → KVProve.ReblindedLSMBlock → Nat → KVProve.Transcript →
+    Rom.OComp kvRomSpec (Option (List KVProve.ReblindedLSMBlock × Nat × KVProve.Transcript))
+  | [], cur, mIdx, t => Rom.OComp.pure (some ([cur], mIdx, t))
+  | top :: rest, cur, mIdx, t =>
+    if top.level == cur.level then
+      if h : mIdx < mergeProofs.size then
+        let mp := mergeProofs[mIdx]'h
+        (romVerifyLSMReblindMergeUnbatched t top cur cur.level numLayers numQueries mp).bind fun
+          | none => Rom.OComp.pure none
+          | some t' => romVerifyAndReblindLSMUnbatchedGo mergeProofs numLayers numQueries rest mp.mergedBlock (mIdx + 1) t'
+      else
+        Rom.OComp.pure none
+    else
+      Rom.OComp.pure (some (cur :: top :: rest, mIdx, t))
+
+/-- ROM-lifted `verifyAndReblindLSMUnbatched`. -/
+def romVerifyAndReblindLSMUnbatched (tr : KVProve.Transcript)
+    (st : KVProve.ReblindedLSMState)
+    (newBlk : KVProve.ReblindedLSMBlock)
+    (mergeProofs : Array KVProve.ReblindMergeProof)
+    (numLayers numQueries : Nat) :
+    Rom.OComp kvRomSpec (Option (KVProve.ReblindedLSMState × KVProve.Transcript)) :=
+  let L := max 1 numLayers
+  let q := max 1 numQueries
+  let budgetsOk := st.blocks.all fun b =>
+    b.usedQueries + L * b.queriesPerTurn + 2 * b.queriesPerTurn ≤ b.maskBudget &&
+    b.maskBudget ≤ b.commitment.encoding.maskSymbolsPerRow
+  if !budgetsOk || newBlk.level != 0 || newBlk.usedQueries != 0 ||
+     newBlk.maskBudget != KVProve.lsmUnbatchedLevelMaskBudget 0 numLayers q ||
+     newBlk.commitment.encoding.maskSymbolsPerRow < newBlk.maskBudget then
+    Rom.OComp.pure none
+  else
+    let queriedBlocks := st.blocks.map (·.recordTurnQueryForLayers numLayers)
+    (romVerifyAndReblindLSMUnbatchedGo mergeProofs numLayers numQueries queriedBlocks.toList.reverse newBlk 0 tr).bind fun
+      | none => Rom.OComp.pure none
+      | some (nextRev, usedMerges, tr') =>
+        if usedMerges != mergeProofs.size then
+          Rom.OComp.pure none
+        else
+          Rom.OComp.pure (some ({ totalTurns := st.totalTurns + 1
+                                  queriesPerTurn := st.queriesPerTurn
+                                  payloadElemsPerTurn := st.payloadElemsPerTurn
+                                  blocks := nextRev.reverse.toArray }, tr'))
+
+private theorem romVerifyAndReblindLSMUnbatchedGo_runEager
+    (mergeProofs : Array KVProve.ReblindMergeProof) (numLayers numQueries : Nat) :
+    ∀ (revStack : List KVProve.ReblindedLSMBlock) (cur : KVProve.ReblindedLSMBlock)
+      (mIdx : Nat) (t : KVProve.Transcript),
+    (romVerifyAndReblindLSMUnbatchedGo mergeProofs numLayers numQueries revStack cur mIdx t).runEager blake2bFam =
+      PMF.pure (KVProve.verifyAndReblindLSMUnbatched.go mergeProofs numLayers numQueries revStack cur mIdx t)
+  | [], _, _, _ => rfl
+  | top :: rest, cur, mIdx, t => by
+    change
+      (if top.level == cur.level then
+        if h : mIdx < mergeProofs.size then
+          let mp := mergeProofs[mIdx]'h
+          (romVerifyLSMReblindMergeUnbatched t top cur cur.level numLayers numQueries mp).bind fun
+            | none => Rom.OComp.pure none
+            | some t' => romVerifyAndReblindLSMUnbatchedGo mergeProofs numLayers numQueries rest mp.mergedBlock (mIdx + 1) t'
+        else
+          Rom.OComp.pure none
+      else
+        Rom.OComp.pure (some (cur :: top :: rest, mIdx, t))).runEager blake2bFam =
+      PMF.pure
+        (if top.level == cur.level then
+          if h : mIdx < mergeProofs.size then
+            let mp := mergeProofs[mIdx]'h
+            match KVProve.verifyLSMReblindMergeUnbatched t top cur cur.level numLayers numQueries mp with
+            | none => none
+            | some t' => KVProve.verifyAndReblindLSMUnbatched.go mergeProofs numLayers numQueries rest mp.mergedBlock (mIdx + 1) t'
+          else
+            none
+        else
+          some (cur :: top :: rest, mIdx, t))
+    by_cases hl : (top.level == cur.level) = true
+    · simp only [hl, ↓reduceIte]
+      by_cases hlt : mIdx < mergeProofs.size
+      · simp only [hlt, ↓reduceDIte]
+        rw [runEager_bind_pure _ _ _ _ (romVerifyLSMReblindMergeUnbatched_runEager t top cur cur.level numLayers numQueries (mergeProofs[mIdx]'hlt))]
+        generalize KVProve.verifyLSMReblindMergeUnbatched t top cur cur.level numLayers numQueries (mergeProofs[mIdx]'hlt) = mRes
+        cases mRes with
+        | none => rfl
+        | some t' => exact romVerifyAndReblindLSMUnbatchedGo_runEager mergeProofs numLayers numQueries rest _ _ _
+      · simp only [hlt, ↓reduceDIte]; rfl
+    · simp only [hl, Bool.false_eq_true, ↓reduceIte]; rfl
+
+theorem romVerifyAndReblindLSMUnbatched_runEager (tr : KVProve.Transcript)
+    (st : KVProve.ReblindedLSMState)
+    (newBlk : KVProve.ReblindedLSMBlock)
+    (mergeProofs : Array KVProve.ReblindMergeProof)
+    (numLayers numQueries : Nat) :
+    (romVerifyAndReblindLSMUnbatched tr st newBlk mergeProofs numLayers numQueries).runEager blake2bFam =
+      PMF.pure (KVProve.verifyAndReblindLSMUnbatched tr st newBlk mergeProofs numLayers numQueries) := by
+  unfold romVerifyAndReblindLSMUnbatched KVProve.verifyAndReblindLSMUnbatched
+  dsimp only
+  split
+  · rfl
+  · rw [runEager_bind_pure _ _ _ _ (romVerifyAndReblindLSMUnbatchedGo_runEager _ _ _ _ _ _ _)]
+    cases KVProve.verifyAndReblindLSMUnbatched.go mergeProofs numLayers numQueries
+        (st.blocks.map (·.recordTurnQueryForLayers numLayers)).toList.reverse newBlk 0 tr with
+    | none => rfl
+    | some res =>
+      rcases res with ⟨nextRev, usedMerges, tr'⟩
+      dsimp only
+      by_cases hm : (usedMerges != mergeProofs.size) = true
+      · simp only [hm, ↓reduceIte]; rfl
+      · simp only [hm, Bool.false_eq_true, ↓reduceIte]; rfl
+
 /-- ROM-lifted `SessionStateM47a.init`. -/
 def romSessionStateM47aInit (weightRoot : KVProve.Digest) (payloadElemsPerTurn : Nat := 64)
     (numQueries : Nat := 8) (leafTableMaxBatches : Nat := 688127) :
@@ -1939,7 +2195,7 @@ def verifyTurnM47aStructROM (s : Settings) (wc : KVProve.ZKRSWeightCommitment)
   match verdict with
   | .refusedEmpty => Rom.OComp.pure (false, st)
   | .accepted proof =>
-    if !(st.withinLeafBudget && st.allBlocksWithinMaskBudget) then
+    if !(st.withinLeafBudget && st.allBlocksWithinMaskBudgetForLayers s.layers) then
       Rom.OComp.pure (false, st)
     else
       let core := proof.coreProof
@@ -1967,13 +2223,13 @@ def verifyTurnM47aStructROM (s : Settings) (wc : KVProve.ZKRSWeightCommitment)
         core.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         core.newKVCommit.encoding.rsBlowup == 4 &&
         core.layerSummaries.size == s.layers &&
-        core.embOpenings.size == m &&
+        core.embOpenings.size == 1 &&
         proof.newLevel0Block.level == 0 &&
         proof.newLevel0Block.turnSpan == 1 &&
         proof.newLevel0Block.startTurn == st.turnsVerified &&
         proof.newLevel0Block.queriesPerTurn == q &&
         proof.newLevel0Block.usedQueries == 0 &&
-        proof.newLevel0Block.maskBudget == KVProve.lsmLevelMaskBudget 0 q &&
+        proof.newLevel0Block.maskBudget == KVProve.lsmUnbatchedLevelMaskBudget 0 s.layers q &&
         proof.newLevel0Block.maskBudget ≤
           proof.newLevel0Block.commitment.encoding.maskSymbolsPerRow &&
         proof.newLevel0Block.commitment.merkleRoot == core.newKVCommit.merkleRoot &&
@@ -2011,21 +2267,19 @@ def verifyTurnM47aStructROM (s : Settings) (wc : KVProve.ZKRSWeightCommitment)
           (romTranscriptAbsorbBytes tr0e "turn.tokens" (KVProve.natArrayToBytes tokens)).bind fun tr0f =>
           (romTranscriptAbsorbBytes tr0f "turn.choices" (KVProve.natArrayToBytes core.publicChoices)).bind fun tr0 =>
           let embCwW := wc.embCommit.encoding.codewordWidth
-          (romFoldl (fun accOpt u =>
-            match accOpt with
-            | none => Rom.OComp.pure none
-            | some tr =>
-              (romDeriveZKRSQueryCols tr embCwW numQueries).bind fun (qIdxs, tr') =>
-              let expectedSorted := (KVProve.sortDedupNat qIdxs.toList).toArray
-              let op := core.embOpenings.getD u default
-              if op.colIndices == expectedSorted then
-                (romZKRSVerifyColOpening wc.embCommit op).bind fun ok =>
-                  Rom.OComp.pure (if ok then some tr' else none)
-              else
-                Rom.OComp.pure none)
-            (some tr0) (List.range m)).bind fun
-            | none => Rom.OComp.pure (false, st)
-            | some tr1 =>
+          (romDeriveZKRSQueryCols tr0 embCwW numQueries).bind fun (qEmbIdxs, tr1) =>
+          let expectedEmbSorted := (KVProve.sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := core.embOpenings.getD 0 default
+          (romZKRSVerifyColOpening wc.embCommit embOp).bind fun embVerifyOk =>
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            embVerifyOk &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            Rom.OComp.pure (false, st)
+          else
               let kvColVars := KVProve.dimVars s.keyValueWidth
               let activeCommits := st.activeKVCommits
               (romFoldl (fun accOpt l =>
@@ -2080,8 +2334,8 @@ def verifyTurnM47aStructROM (s : Settings) (wc : KVProve.ZKRSWeightCommitment)
                                 (romVerifyTraceOpening tr7 core.traceCommit numQueries core.batchedTraceOpening).bind fun
                                   | none => Rom.OComp.pure (false, st)
                                   | some tr8 =>
-                                    (romVerifyAndReblindLSM tr8 st.lsmState proof.newLevel0Block
-                                        proof.lsmMergeProofs numQueries).bind fun
+                                    (romVerifyAndReblindLSMUnbatched tr8 st.lsmState proof.newLevel0Block
+                                        proof.lsmMergeProofs s.layers numQueries).bind fun
                                       | none => Rom.OComp.pure (false, st)
                                       | some (nextLSM, tr9) =>
                                         let expectedLevels := nextLSM.blocks.map (·.level)
@@ -2159,52 +2413,17 @@ theorem verifyTurnM47aStructROM_runEager (s : Settings) (wc : KVProve.ZKRSWeight
         step_prod_m47a (romTranscriptAbsorbBytes_runEager _ _ _)
         step_prod_m47a (romTranscriptAbsorbBytes_runEager _ _ _)
         step_prod_m47a (romTranscriptAbsorbBytes_runEager _ _ _)
-        -- Embedding openings loop
-        have hEmb := romFoldl_runEager blake2bFam
-          (fun accOpt u =>
-            match accOpt with
-            | none => Rom.OComp.pure none
-            | some tr =>
-              (romDeriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries).bind fun (qIdxs, tr') =>
-              let expectedSorted := (KVProve.sortDedupNat qIdxs.toList).toArray
-              let op := proof.coreProof.embOpenings.getD u default
-              if op.colIndices == expectedSorted then
-                (romZKRSVerifyColOpening wc.embCommit op).bind fun ok =>
-                  Rom.OComp.pure (if ok then some tr' else none)
-              else
-                Rom.OComp.pure none)
-          (fun accOpt u =>
-            match accOpt with
-            | none => none
-            | some tr =>
-              let (qIdxs, tr') := KVProve.deriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries
-              let expectedSorted := (KVProve.sortDedupNat qIdxs.toList).toArray
-              let op := proof.coreProof.embOpenings.getD u default
-              if op.colIndices == expectedSorted && KVProve.zkrsVerifyColOpening wc.embCommit op then
-                some tr'
-              else
-                none)
-          (fun accOpt u => by
-            cases accOpt with
-            | none => rfl
-            | some tr =>
-              dsimp only
-              step_prod_m47a (romDeriveZKRSQueryCols_runEager tr wc.embCommit.encoding.codewordWidth numQueries)
-              by_cases hci : ((proof.coreProof.embOpenings.getD u default).colIndices ==
-                  (KVProve.sortDedupNat (KVProve.deriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries).1.toList).toArray) = true
-              · simp only [hci, ↓reduceIte, Bool.true_and]
-                rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager wc.embCommit _)]
-                rfl
-              · simp only [hci, Bool.false_eq_true, ↓reduceIte, Bool.false_and]; rfl)
-          (some ((((((KVProve.Transcript.init "KVProve.FullTurn.M47a.v1").absorbBytes "session.weightRoot" wc.root).absorbBytes
-            "session.prevSeal" st.transcriptSeal).absorbBytes "turn.traceRoot"
-              proof.coreProof.traceCommit.zkrsCommit.merkleRoot).absorbBytes "turn.newKVRoot"
-                proof.coreProof.newKVCommit.merkleRoot).absorbBytes "turn.tokens"
-                  (KVProve.natArrayToBytes turn.tokens) |>.absorbBytes "turn.choices"
-                    (KVProve.natArrayToBytes proof.coreProof.publicChoices)))
-          (List.range turn.tokens.size)
-        step_opt_m47a hEmb
-        rename_i tr1
+        -- Single batched per-turn embedding opening
+        step_prod_m47a (romDeriveZKRSQueryCols_runEager _ _ _)
+        rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager wc.embCommit _)]
+        apply hIf
+        let tr0 := (((((KVProve.Transcript.init "KVProve.FullTurn.M47a.v1").absorbBytes "session.weightRoot" wc.root).absorbBytes
+          "session.prevSeal" st.transcriptSeal).absorbBytes "turn.traceRoot"
+            proof.coreProof.traceCommit.zkrsCommit.merkleRoot).absorbBytes "turn.newKVRoot"
+              proof.coreProof.newKVCommit.merkleRoot).absorbBytes "turn.tokens"
+                (KVProve.natArrayToBytes turn.tokens) |>.absorbBytes "turn.choices"
+                  (KVProve.natArrayToBytes proof.coreProof.publicChoices)
+        let tr1 := (KVProve.deriveZKRSQueryCols tr0 wc.embCommit.encoding.codewordWidth numQueries).2
         -- Per-layer metadata + re-blinded LSM past-KV opening loop
         have hLayers := romFoldl_runEager blake2bFam
           (fun accOpt l =>
@@ -2281,7 +2500,7 @@ theorem verifyTurnM47aStructROM_runEager (s : Settings) (wc : KVProve.ZKRSWeight
         split
         · rfl
         · step_opt_m47a (romVerifyTraceOpening_runEager _ _ _ _)
-          step_opt_m47a (romVerifyAndReblindLSM_runEager _ _ _ _ _)
+          step_opt_m47a (romVerifyAndReblindLSMUnbatched_runEager _ _ _ _ _ _)
           rw [runEager_bind_pure _ _ _ _ (romTranscriptSeal_runEager _)]
           split <;> rfl
 

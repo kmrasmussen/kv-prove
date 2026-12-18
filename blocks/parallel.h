@@ -20,6 +20,7 @@
 #include <new>
 #include <system_error>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #if defined(__unix__) || defined(__APPLE__)
@@ -256,7 +257,7 @@ inline void parallel_for_range(size_t n, size_t min_per_thread, Fn &&fn, unsigne
     size_t n;
     size_t num_chunks;
     std::atomic<size_t> next_chunk{0};
-    Fn *fn;
+    std::remove_reference_t<Fn> *fn;
   } ctx{n, num_chunks, {0}, &fn};
   auto runner = [](void *raw) {
     Ctx *c = static_cast<Ctx *>(raw);

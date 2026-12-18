@@ -3036,7 +3036,7 @@ def verifyTurnM32StructROM (s : Settings) (wc : KVProve.ZKRSWeightCommitment)
         proof.traceCommit.zkrsCommit.encoding.rsBlowup == 4 &&
         proof.newKVCommit.encoding.rsBlowup == 4 &&
         proof.layerProofs.size == s.layers &&
-        proof.embOpenings.size == m &&
+        proof.embOpenings.size == 1 &&
         isValidPartition spans.toList turn.modelOutput.size
       if !headerOk then
         Rom.OComp.pure (false, st)
@@ -3070,22 +3070,20 @@ def verifyTurnM32StructROM (s : Settings) (wc : KVProve.ZKRSWeightCommitment)
           (romTranscriptAbsorbBytes tr0e "turn.tokens" (natArrayToBytes tokens)).bind fun tr0f =>
           (romTranscriptAbsorbBytes tr0f "turn.choices" (natArrayToBytes proof.publicChoices)).bind fun tr0 =>
           let embCwW := wc.embCommit.encoding.codewordWidth
-          (romFoldl (fun accOpt u =>
-            match accOpt with
-            | none => Rom.OComp.pure none
-            | some tr =>
-              (romDeriveZKRSQueryCols tr embCwW numQueries).bind fun (qIdxs, tr') =>
-              let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-              let op := proof.embOpenings.getD u default
-              if op.colIndices == expectedSorted then
-                (romZKRSVerifyColOpening wc.embCommit op).bind fun ok =>
-                  Rom.OComp.pure (if ok then some tr' else none)
-              else
-                Rom.OComp.pure none)
-            (some tr0) (List.range m)).bind fun
-            | none => Rom.OComp.pure (false, st)
-            | some tr1 =>
-              (romFoldl (fun accOpt l =>
+          (romDeriveZKRSQueryCols tr0 embCwW numQueries).bind fun (qEmbIdxs, tr1) =>
+          let expectedEmbSorted := (sortDedupNat qEmbIdxs.toList).toArray
+          let embOp := proof.embOpenings.getD 0 default
+          (romZKRSVerifyColOpening wc.embCommit embOp).bind fun embVerifyOk =>
+          let embOk :=
+            embOp.colIndices == expectedEmbSorted &&
+            embVerifyOk &&
+            tokens.all fun tok =>
+              embOp.codewordColLeaves.all fun col =>
+                wc.embCommit.encoding.foldedMaskRows + tok < col.size
+          if !embOk then
+            Rom.OComp.pure (false, st)
+          else
+            (romFoldl (fun accOpt l =>
                 match accOpt with
                 | none => Rom.OComp.pure none
                 | some tr =>
@@ -3187,50 +3185,14 @@ theorem verifyTurnM32StructROM_runEager (s : Settings) (wc : KVProve.ZKRSWeightC
         rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
         rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
         rw [runEager_bind_pure _ _ _ _ (romTranscriptAbsorbBytes_runEager _ _ _)]
+        step_prod (romDeriveZKRSQueryCols_runEager _ _ _)
+        rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager _ _)]
+        apply hIf
         let tr0 := ((((((Transcript.init "KVProve.FullTurn.M32.v1").absorbBytes "session.weightRoot" wc.root).absorbBytes
           "session.prevSeal" st.transcriptSeal).absorbBytes "turn.traceRoot" proof.traceCommit.zkrsCommit.merkleRoot).absorbBytes
           "turn.newKVRoot" proof.newKVCommit.merkleRoot).absorbBytes "turn.tokens" (natArrayToBytes turn.tokens)).absorbBytes
           "turn.choices" (natArrayToBytes proof.publicChoices)
-        have hEmb :
-            (romFoldl (fun accOpt u =>
-              match accOpt with
-              | none => Rom.OComp.pure none
-              | some tr =>
-                (romDeriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries).bind fun (qIdxs, tr') =>
-                let expectedSorted := (sortDedupNat qIdxs.toList).toArray
-                let op := proof.embOpenings.getD u default
-                if op.colIndices == expectedSorted then
-                  (romZKRSVerifyColOpening wc.embCommit op).bind fun ok =>
-                    Rom.OComp.pure (if ok then some tr' else none)
-                else
-                  Rom.OComp.pure none)
-              (some tr0) (List.range turn.tokens.size)).runEager blake2bFam =
-            PMF.pure ((List.range turn.tokens.size).foldl (fun accOpt u =>
-              match accOpt with
-              | none => none
-              | some tr =>
-                if (proof.embOpenings.getD u default).colIndices ==
-                      (sortDedupNat (deriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries).1.toList).toArray &&
-                    zkrsVerifyColOpening wc.embCommit (proof.embOpenings.getD u default) then
-                  some (deriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries).2
-                else
-                  none) (some tr0)) := by
-          apply romFoldl_runEager
-          intro accOpt u
-          cases accOpt with
-          | none => rfl
-          | some tr =>
-            step_prod (romDeriveZKRSQueryCols_runEager _ _ _)
-            by_cases hci : ((proof.embOpenings.getD u default).colIndices ==
-                (sortDedupNat (deriveZKRSQueryCols tr wc.embCommit.encoding.codewordWidth numQueries).1.toList).toArray) = true
-            · simp only [hci, ↓reduceIte, Bool.true_and]
-              rw [runEager_bind_pure _ _ _ _ (romZKRSVerifyColOpening_runEager _ _)]
-              rfl
-            · simp only [hci, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
-              rfl
-        dsimp only [tr0] at hEmb
-        step_opt hEmb
-        rename_i tr1
+        let tr1 := (deriveZKRSQueryCols tr0 wc.embCommit.encoding.codewordWidth numQueries).2
         have hLayers :
             (romFoldl (fun accOpt l =>
               match accOpt with
