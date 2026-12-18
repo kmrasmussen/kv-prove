@@ -1,7 +1,6 @@
 \begin{abstract}
-Static verifiable LLM inference (e.g., \FlashProve{}) cannot cryptographically gate live multi-turn agentic tool calls, while naive per-turn re-proving incurs $\Theta(N^2 c)$ activation and $\Theta(N^3 c^2)$ attention blowup across $N$ turns of $c$ tokens.
-We present \KVProve{}, an incremental multi-turn protocol over \FlashProve{} that proves each turn live against blinded, append-only KV-cache commitments without recursive SNARKs or TEEs, matching optimal $\Theta(Nc)$ activation and $\Theta(N^2 c^2)$ attention bounds.
-\KVProve{} combines binary LSM KV compaction with explicit re-blinding for $O(1)$ mask overhead over unbounded horizons, cross-layer batched sumchecks and KV openings, and virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp.
-We machine-check our protocol's equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge in Lean.
-End-to-end NVIDIA RTX~4090 benchmarks prove and verify from Small ($L=8$, $T=64\dots 512$) through 1.8B ($L=24$) models in $0.94$--$3.85$\,s ($3.96$--$9.87$\,MiB proofs, $4.88$--$9.17$\,GB VRAM), and a proof-of-concept agentic harness demonstrates how per-turn proofs physically gate tool calls before execution.
+Online tool-calling LLM agents require per-turn cryptographic verification before executing external actions, yet static verifiable inference cannot gate live turns and stateless re-proving incurs quadratic $\Theta(N^2 c)$ trace and cubic $\Theta(N^3 c^2)$ attention cost across $N$ turns of $c$ tokens.
+We present \KVProve{}, an incremental multi-turn proving system that extends \FlashProve{}'s exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings without recursive SNARKs or TEEs.
+This reduces per-turn proving to $\Theta(c)$ trace and $\Theta(N c^2)$ attention with $O(1)$ mask overhead over unbounded horizons, backed by machine-checked soundness and zero-knowledge proofs in Lean.
+Across multi-turn GPU benchmarks, \KVProve{} achieves substantial speedups over naive re-proving while incurring only a small incremental overhead relative to an offline one-shot proof of the full transcript (\todo{headline multi-turn GPU speedup and incremental overhead vs.\ one-shot}), enabling cryptographic gating of live agentic tool calls.
 \end{abstract}
