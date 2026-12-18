@@ -5,6 +5,44 @@ reply passes an acceptance policy. Built from `prover/`, both run on one GPU. Cl
 on a CPU with `cp_verify`, the C++ verifier in `verifier/`. [README.md](README.md), "For agents",
 has every route with what it needs and how long it takes.
 
+## Prebuilt CUDA Binaries — NEVER Compile on Rented GPUs!
+
+Compiling `cp_commit` and `cp_prove` takes ~30 minutes of CPU time (`nvcc` host+device compilation
+needs **no GPU**). **NEVER burn H100 / RTX 4090 / L4 GPU rental minutes compiling binaries on a
+rented pod.**
+
+1. **Download the latest `$0` CI-built binaries before booting a GPU pod:**
+   The GitHub Actions workflow [`.github/workflows/build-cuda-binaries.yml`](.github/workflows/build-cuda-binaries.yml)
+   cross-compiles `bin/cp_commit`, `bin/cp_prove`, `bin/cp_verify` (plus `SHA256SUMS` and
+   `BUILD_INFO.txt`) for both **`sm_90a`** (H100) and **`sm_89`** (RTX 4090 / L4) on every push to
+   `main` that touches `prover/`, `verifier/`, or `blocks/`, and retains them for 30 days.
+
+   ```sh
+   # H100 (sm_90a):
+   gh run download --repo kmrasmussen/kv-prove -n prebuilt-sm90a -D /home/kasper/zk-inference/prebuilt/sm90a
+
+   # RTX 4090 / L4 (sm_89):
+   gh run download --repo kmrasmussen/kv-prove -n prebuilt-sm89 -D /home/kasper/zk-inference/prebuilt/sm89
+
+   # Verify integrity before uploading to the GPU pod:
+   (cd /home/kasper/zk-inference/prebuilt/sm90a && sha256sum -c SHA256SUMS)
+   ```
+
+   Also check `/home/kasper/zk-inference/prebuilt/{sm90a,sm89}/` first — a matching build for the
+   current commit may already be cached locally.
+
+2. **Trigger a fresh `$0` GitHub Actions build on demand:**
+   ```sh
+   # Default: builds sm_90a (serving). Pass -f arch=sm_89 or -f arch=all, and optionally -f target=tests.
+   gh workflow run build-cuda-binaries.yml --repo kmrasmussen/kv-prove -f arch=sm_90a
+   gh workflow run build-cuda-binaries.yml --repo kmrasmussen/kv-prove -f arch=all -f target=serving
+   ```
+
+3. **Local x86_64 fallback (offline or custom patches):**
+   If you are offline or need a custom build from an unpushed branch before pushing to CI, compile
+   on Kasper's local x86_64 ThinkPad over SSH (`CUDA_VISIBLE_DEVICES="" ./prover/build.sh` or
+   `./prover/build_sm89.sh`) and `scp` the resulting binaries to the rented GPU pod.
+
 ## Not as root
 
 Run everything here from an ordinary account, not under `sudo` or as root. The programs, scripts and
