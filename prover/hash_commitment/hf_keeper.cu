@@ -51,6 +51,7 @@ static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "a key's 32 bytes are i
 #include "hash_commitment/hf_walk.h"
 #include "hash_commitment/hf_commit_api.h"  // hf::HfKept
 #include "hash_commitment/hf_tree.cuh"      // hf::kept_rebuild()
+#include "hash_commitment/hf_nodes_cache.h" // hf::NodesCache
 #include "hash_commitment/hf_passes.cuh"
 #include "hash_commitment/hf_code.cuh"
 #include "hash_commitment/hf_open_side.cuh"
@@ -200,6 +201,7 @@ class Unit : public ::hf::HfKeeperUnit {
   ::hf::HfKept kept;
   std::thread loader;              // runs `load_the_nodes`; joined by `join_the_loader`
   std::string nodes_file;
+  ::hf::NodesCache nodes_cache;    // Bet 6: persists verified `heap` across `-spool` turns on the same leaf table
   enum NodesEnd { NODES_GOOD, NODES_FILE, NODES_ROOT };
   NodesEnd nodes_end = NODES_GOOD;
   bool nodes_end_told = false;
@@ -265,6 +267,10 @@ void Unit::load_the_nodes() {
   const Clock::time_point read = Clock::now();
   if (whole) ::hf::kept_rebuild(heap, W.P.ln, kept.s, ::hf::TreeTags(W.P.configuration, HF_NUM_F, (u32)W.P.R));
   nodes_end = !whole ? NODES_FILE : memcmp(kept.root(), root, 4 * DW) ? NODES_ROOT : NODES_GOOD;
+  if (nodes_end == NODES_GOOD)
+    nodes_cache.record(root, DW, nodes_file.c_str(), half, is);
+  else
+    nodes_cache.invalidate();
   loader_read = seconds(begun, read), loader_rebuild = seconds(read, Clock::now());
 }
 // Joins the loader's thread and prints a failed load once. A failure stops nothing here:
@@ -589,10 +595,18 @@ int Unit::leaf_begin(const uint8_t *table_root, size_t root_bytes, const blk::In
   nodes_file = nodes;
   nodes_end = NODES_GOOD, nodes_end_told = false;
   loader_read = loader_rebuild = loader_waited = 0;
-  try {
-    loader = std::thread([this] { load_the_nodes(); });
-  } catch (const std::exception &) {  // no thread can be started: the work is done here
-    load_the_nodes();
+  // Bet 6: reuse verified `heap` across `-spool` batches on the same immutable leaf table,
+  // avoiding redundant per-turn `hcnodes.bin` reads + `kept_rebuild()` (~1.25 s/batch on H100).
+  const auto cache_begun = std::chrono::steady_clock::now();
+  if (nodes_cache.is_hit(root, DW, nodes_file.c_str(), kept.bytes(W.P) / 2, kept.root())) {
+    loader_read = std::chrono::duration<double>(std::chrono::steady_clock::now() - cache_begun).count();
+  } else {
+    nodes_cache.invalidate();
+    try {
+      loader = std::thread([this] { load_the_nodes(); });
+    } catch (const std::exception &) {  // no thread can be started: the work is done here
+      load_the_nodes();
+    }
   }
   lent::begin_opening();
   walks_made = 0, abandoned = rest_done = false, state = TOWARDS_A_WALK;
@@ -679,6 +693,7 @@ void Unit::zero_u(bool plainly) {
 
 int Unit::forget() {
   forgotten = true, ready = false;
+  nodes_cache.invalidate();
   if (mask_seed) explicit_bzero(mask_seed, SEED_BYTES);
   explicit_bzero(seed_again, sizeof seed_again);
   // The wait comes before the zeroing below: add_* calls that the service has queued may still be
