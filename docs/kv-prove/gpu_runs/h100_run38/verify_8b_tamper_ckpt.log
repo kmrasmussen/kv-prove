@@ -1,0 +1,2 @@
+cp_verify: kv-in BLAKE2b hash mismatch (corrupted or tampered checkpoint)
+NO: kv-in-corrupt
