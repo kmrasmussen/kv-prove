@@ -112,6 +112,13 @@ def kvRepeatedOpeningMaskBudget (numTurns queriesPerTurn : Nat) : Nat :=
 def lsmLevelMaskBudget (level queriesPerTurn : Nat) : Nat :=
   (2 ^ level + 2) * queriesPerTurn
 
+/-- Unbatched per-layer level-`k` LSM KV block mask budget for M4.7a:
+    accounts for `1 · q` birth merge opening, up to `2^k` active turns each opening `L · q`
+    columns across `L = max 1 numLayers` unbatched layers, and `1 · q` retirement merge opening:
+    `r_k^(M4.7a) = (2^k · L + 2) · q`. -/
+def lsmUnbatchedLevelMaskBudget (level numLayers queriesPerTurn : Nat) : Nat :=
+  (2 ^ level * max 1 numLayers + 2) * queriesPerTurn
+
 /-- Zero-Knowledge column-hiding predicate (matching FlashProve `Enc.Props.hides_table`):
     opening `totalOpenedCols` RS codeword columns reveals zero information about any message row
     whenever `maskSymbolsPerRow ≥ totalOpenedCols`. -/

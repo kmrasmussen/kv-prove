@@ -1136,7 +1136,9 @@ def runM47aTests : IO UInt32 := do
     match v47 with
     | .accepted p47 =>
       let (ok47, stNext) := verifyTurnM47a s wcD st47D turn spans none macKey q v47
-      if !ok47 || m47aTurnExplicitActivationBytes p47 != 0 then
+      if !ok47 || m47aTurnExplicitActivationBytes p47 != 0 ||
+         p47.coreProof.embOpenings.size != 1 ||
+         p47.newLevel0Block.maskBudget != lsmUnbatchedLevelMaskBudget 0 s.layers q then
         IO.println s!"FAIL: Dense M4.7a verification failed on Turn {idx + 1}"
         return 1
       if idx == 1 then
@@ -1252,13 +1254,26 @@ def runM47aTests : IO UInt32 := do
   let badP4 := { savedT2Proof with lsmMergeProofs := #[] }
   let (ok13a4, st13a4) :=
     verifyTurnM47a s wcD savedT2StBefore savedT2Turn savedT2Spans none macKey q (.accepted badP4)
-  let ok13a := ok13a1 || ok13a2 || ok13a3 || ok13a4
+  -- 13a-v: Under-provisioned old `2^ℓ * q` mask budget on unbatched M4.7a merged block
+  let badMp5 := { mp0 with mergedBlock := { mp0.mergedBlock with maskBudget := lsmLevelMaskBudget 1 q } }
+  let badP5 := { savedT2Proof with lsmMergeProofs := #[badMp5] }
+  let (ok13a5, st13a5) :=
+    verifyTurnM47a s wcD savedT2StBefore savedT2Turn savedT2Spans none macKey q (.accepted badP5)
+  -- 13a-vi: Unbatched per-token duplicate embedding openings (`size != 1`) rejected
+  let badCore6 := { savedT2Proof.coreProof with
+    embOpenings := savedT2Proof.coreProof.embOpenings ++ savedT2Proof.coreProof.embOpenings }
+  let badP6 := { savedT2Proof with coreProof := badCore6 }
+  let (ok13a6, st13a6) :=
+    verifyTurnM47a s wcD savedT2StBefore savedT2Turn savedT2Spans none macKey q (.accepted badP6)
+  let ok13a := ok13a1 || ok13a2 || ok13a3 || ok13a4 || ok13a5 || ok13a6
   let unchanged13a :=
     st13a1.turnsVerified == savedT2StBefore.turnsVerified &&
     st13a2.turnsVerified == savedT2StBefore.turnsVerified &&
     st13a3.turnsVerified == savedT2StBefore.turnsVerified &&
-    st13a4.turnsVerified == savedT2StBefore.turnsVerified
-  IO.println s!"  Attack 13a (Stale-mask reuse & forged LSM merge proof): accept={ok13a} (staleMask={ok13a1}, badPayload={ok13a2}, badLeaf={ok13a3}, droppedMerge={ok13a4}), stateUnchanged={unchanged13a} -> {if !ok13a && unchanged13a then "REJECTED (PASS)" else "FAIL"}"
+    st13a4.turnsVerified == savedT2StBefore.turnsVerified &&
+    st13a5.turnsVerified == savedT2StBefore.turnsVerified &&
+    st13a6.turnsVerified == savedT2StBefore.turnsVerified
+  IO.println s!"  Attack 13a (Stale-mask reuse & forged LSM merge proof): accept={ok13a} (staleMask={ok13a1}, badPayload={ok13a2}, badLeaf={ok13a3}, droppedMerge={ok13a4}, underMaskBudget={ok13a5}, unbatchedEmb={ok13a6}), stateUnchanged={unchanged13a} -> {if !ok13a && unchanged13a then "REJECTED (PASS)" else "FAIL"}"
   if ok13a || !unchanged13a then return 1
 
   IO.println "\nALL MILESTONE 4.7a TESTS PASSED (5-Turn Dense GQA + 5-Turn Hidden MoE + Binary LSM Merges + Refusal Discipline + 13/13 Adversarial Rejections)!"
@@ -1516,7 +1531,8 @@ def runM48Tests : IO UInt32 := do
     | .accepted p47, .accepted p48 =>
       let (ok47, st47Next) := verifyTurnM47b s wcD st47D turn spans none macKey 4 v47
       let (ok48, st48Next) := verifyTurnM48 s wcD st48D turn spans none macKey 4 v48
-      if !ok47 || !ok48 then
+      if !ok47 || !ok48 || p48.embOpenings.size != 1 ||
+         p48.crossLayerKVOpening.pastBlockOpenings.size != st48D.kvCommits.size then
         IO.println s!"FAIL: Dense M4.8/M4.7b verification failed on Turn {idx + 1} (ok47={ok47}, ok48={ok48})"
         return 1
       let kv47 := m47bKVOpeningCount p47
@@ -1667,14 +1683,27 @@ def runM48Tests : IO UInt32 := do
         tableNames := #["R16", "FC", "FL", "EVIL"] } }
   let (ok14e, st14e) :=
     verifyTurnM48 s wcD savedM48StBefore savedM48Turn savedM48Spans none macKey 4 (.accepted badProof14e)
-  let ok14 := ok14a || ok14b || ok14c || ok14d || ok14e
+  -- 14-6: Unbatched per-token duplicate embedding openings (`size != 1`) rejected
+  let badProof14f : BatchedTurnProofM48 :=
+    { savedM48Proof with embOpenings := savedM48Proof.embOpenings ++ savedM48Proof.embOpenings }
+  let (ok14f, st14f) :=
+    verifyTurnM48 s wcD savedM48StBefore savedM48Turn savedM48Spans none macKey 4 (.accepted badProof14f)
+  -- 14-7: Under-masked `newKVCommit` (`maskSymbolsPerRow < kvBlockMaskBudget`) rejected
+  let badKVEnc := { savedM48Proof.newKVCommit.encoding with maskSymbolsPerRow := 1 }
+  let badProof14g : BatchedTurnProofM48 :=
+    { savedM48Proof with newKVCommit := { savedM48Proof.newKVCommit with encoding := badKVEnc } }
+  let (ok14g, st14g) :=
+    verifyTurnM48 s wcD savedM48StBefore savedM48Turn savedM48Spans none macKey 4 (.accepted badProof14g)
+  let ok14 := ok14a || ok14b || ok14c || ok14d || ok14e || ok14f || ok14g
   let unchanged14 :=
     st14a.turnsVerified == savedM48StBefore.turnsVerified &&
     st14b.turnsVerified == savedM48StBefore.turnsVerified &&
     st14c.turnsVerified == savedM48StBefore.turnsVerified &&
     st14d.turnsVerified == savedM48StBefore.turnsVerified &&
-    st14e.turnsVerified == savedM48StBefore.turnsVerified
-  IO.println s!"  Attack 14 (Cross-Layer KV RLC forgery & Global LogUp tampering): accept={ok14} (badPastKV={ok14a}, badNewKV={ok14b}, badLayerKVBind={ok14c}, badLogUpClaim={ok14d}, badLogUpTbl={ok14e}), stateUnchanged={unchanged14} -> {if !ok14 && unchanged14 then "REJECTED (PASS)" else "FAIL"}"
+    st14e.turnsVerified == savedM48StBefore.turnsVerified &&
+    st14f.turnsVerified == savedM48StBefore.turnsVerified &&
+    st14g.turnsVerified == savedM48StBefore.turnsVerified
+  IO.println s!"  Attack 14 (Cross-Layer KV RLC forgery & Global LogUp tampering): accept={ok14} (badPastKV={ok14a}, badNewKV={ok14b}, badLayerKVBind={ok14c}, badLogUpClaim={ok14d}, badLogUpTbl={ok14e}, unbatchedEmb={ok14f}, underMaskedKV={ok14g}), stateUnchanged={unchanged14} -> {if !ok14 && unchanged14 then "REJECTED (PASS)" else "FAIL"}"
   if ok14 || !unchanged14 then return 1
 
   IO.println "\nALL MILESTONE 4.8 TESTS PASSED (Live Dense GQA + Hidden MoE + Refusal Discipline + 14/14 Adversarial Rejections)!"
