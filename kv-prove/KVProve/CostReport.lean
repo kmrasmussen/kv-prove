@@ -622,20 +622,27 @@ def printH100PreRegisteredTable : IO Unit := do
     IO.println ("  " ++ padR 30 label ++
       padL 12 s!"{pred}ms" ++ padL 12 s!"{pub}ms" ++ padL 9 (fmtErrPct1 pred pub))
   IO.println ""
-  IO.println "  (b) Real H100 SXM5 Run #37 Llama-8B Calibration Scorecard (Warm -spool):"
-  IO.println ("  " ++ padR 24 "Anchor (Run #37)" ++
+  IO.println "  (b) Real H100 SXM5 Run #37 & Run #38 Calibration Scorecard (Warm -spool):"
+  IO.println ("  " ++ padR 28 "Anchor (Run #37 / #38)" ++
     padL 10 "Pred(ms)" ++ padL 10 "Real(ms)" ++ padL 8 "Err%" ++
     padL 10 "PredVRAM" ++ padL 10 "RealVRAM" ++ padL 8 "Err%")
-  let run37Anchors : List (String × Nat × Nat × Nat × Nat) :=
-    [("Llama-8B T=512  B=1",  512,  1, 5_094, 21_119),
-     ("Llama-8B T=512  B=8",  512,  8, 3_180, 22_495),
-     ("Llama-8B T=1024 B=1", 1024,  1, 6_014, 29_831),
-     ("Llama-8B T=1024 B=8", 1024,  8, 4_080, 31_139)]
-  for (label, T, B, rMs, rVram) in run37Anchors do
-    let r := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B T { spoolMode := true, fastForwardPath := true, batchSize := B }
-    IO.println ("  " ++ padR 24 label ++
+  let run3738Anchors : List (String × CalibratedModelSpec × Nat × CalibratedProverConfig × Nat × Nat) :=
+    [("R37 8B T=512  B=1",          specH100Llama8B, 512,  { spoolMode := true, fastForwardPath := true, batchSize := 1 }, 5_094, 21_119),
+     ("R37 8B T=512  B=8",          specH100Llama8B, 512,  { spoolMode := true, fastForwardPath := true, batchSize := 8 }, 3_180, 22_495),
+     ("R37 8B T=1024 B=1",          specH100Llama8B, 1024, { spoolMode := true, fastForwardPath := true, batchSize := 1 }, 6_014, 29_831),
+     ("R37 8B T=1024 B=8",          specH100Llama8B, 1024, { spoolMode := true, fastForwardPath := true, batchSize := 8 }, 4_080, 31_139),
+     ("R38 8B Inc c512,P512 B=1",   specH100Llama8B, 512,  { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }, 5_079, 21_480),
+     ("R38 8B Inc c512,P512 B=8",   specH100Llama8B, 512,  { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }, 3_071, 22_820),
+     ("R38 8B T=2048 B=1",          specH100Llama8B, 2048, { spoolMode := true, fastForwardPath := true, batchSize := 1 }, 8_808, 0),
+     ("R38 1B T=256  B=8",          specRTXLlama1B,  256,  { spoolMode := true, fastForwardPath := true, batchSize := 8 }, 961,   0),
+     ("R38 1B T=512  B=8",          specRTXLlama1B,  512,  { spoolMode := true, fastForwardPath := true, batchSize := 8 }, 1_047, 0)]
+  for (label, spec, T, cfg, rMs, rVram) in run3738Anchors do
+    let r := evalCalibratedProver stageCostH100_SXM5 spec T cfg
+    let vramRealStr := if rVram == 0 then "--" else s!"{rVram}M"
+    let vramErrStr  := if rVram == 0 then "--" else fmtErrPct1 r.vramMB rVram
+    IO.println ("  " ++ padR 28 label ++
       padL 10 s!"{r.pureProvePerReqMs}ms" ++ padL 10 s!"{rMs}ms" ++ padL 8 (fmtErrPct1 r.pureProvePerReqMs rMs) ++
-      padL 10 s!"{r.vramMB}M" ++ padL 10 s!"{rVram}M" ++ padL 8 (fmtErrPct1 r.vramMB rVram))
+      padL 10 s!"{r.vramMB}M" ++ padL 10 vramRealStr ++ padL 8 vramErrStr)
   IO.println ""
   IO.println "  (c) Calibrated Llama-8B Single-Turn Warm -spool Scaling on 1x H100 (T = 64..4096):"
   IO.println ("  " ++ padR 8 "Tokens" ++
