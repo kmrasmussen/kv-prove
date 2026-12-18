@@ -259,10 +259,29 @@
 
 <section class="section-bar">
   <h2>Paper-Ready Candidates (Auto-Synced from <code>generated_metrics.json</code>)</h2>
-  <span>Figs 6–10 — pending approval, 0 figures embedded in <code>main.pdf</code></span>
+  <span>Figs 6–11 — pending approval, 0 figures embedded in <code>main.pdf</code></span>
 </section>
 
 <main>
+  <!-- 11 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">11</span> Realistic Multi-Turn Agentic Regime Map (1× H100, 8B, B=8)</div>
+      <span class="tag tag-new">New Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig11_realistic_agentic_regime_map.png')">
+      <img src="fig11_realistic_agentic_regime_map.png" alt="Figure 11: Realistic Multi-Turn Agentic Regime Map on 1x H100 80 GB" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Calibrated to <code>CostModel.lean</code> (Run #39 &amp; Bets 6–10) + <code>generated_metrics.json</code></div>
+      <p>Honest two-panel regime map across realistic agentic horizons (<code>N = 1..100</code> turns) and chunk sizes (<code>c ∈ {64, 512, 1024, 2048}</code>) on 1× 80 GB H100 SXM5 (<code>8B-scale, B=8</code>): (a) cumulative live-gating tax vs. a hypothetical <code>∞-VRAM</code> post-hoc oracle—tiny <code>c=64</code> turns pay up to <code>11.0×</code> (OOM at <code>N=64</code>), whereas realistic reasoning turns stay tight (<code>c=512</code> peaks <code>2.08×</code> right at the <code>T=4,096</code> OOM wall <code>N=8</code> then falls to <code>1.29×</code>; <code>c=1024</code> peaks <code>1.47×</code> / OOM at <code>N=4</code>; <code>c=2048</code> peaks <code>1.19×</code> / OOM at <code>N=2</code>; Bets 6–10 keeps <code>c=512</code> at <code>≤1.30× → 1.07×</code>), anchored to our measured H100 star (<code>N=2, c=512 → 1.53×</code>); (b) per-turn proving latency to <code>64k</code> context for <code>c=512</code> (<code>4.3 vs. 14.5 s/req</code> = <code>3.4×</code> at the <code>4k</code> OOM wall; <code>20.4 vs. 1,233 s/req</code> = <code>61×</code> at <code>64k</code> while fitting cleanly inside 80 GB).</p>
+      <div class="actions">
+        <a href="fig11_realistic_agentic_regime_map.pdf" target="_blank">Vector PDF</a>
+        <a href="fig11_realistic_agentic_regime_map.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
   <!-- 6 -->
   <article class="card">
     <div class="card-head">

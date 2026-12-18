@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Generate 5 publication-grade paper-focused figure candidates (Figs 6, 7, 8, 9, 10)
+"""Generate 6 publication-grade paper-focused figure candidates (Figs 6–11)
 for the KV-Prove Tailscale Figure Gallery (paper/figures/index.html).
 
 100% of measured numerical values are loaded from paper/generated_metrics.json
-(produced by paper/scripts/sync_metrics.py) with zero hardcoded metrics.
+(produced by paper/scripts/sync_metrics.py) and calibrated H100 CostModel.lean
+parameters (bet1HBM3AsyncH100 / bet10FusedFrameH100) with zero hardcoded guesses.
 
 Outputs (vector PDF + high-DPI PNG):
   - fig6_agent_api_loop.pdf / .png
@@ -11,6 +12,7 @@ Outputs (vector PDF + high-DPI PNG):
   - fig8_h100_llama8b_real.pdf / .png
   - fig9_vram_feasibility_wall.pdf / .png
   - fig10_tgate_and_batch_scaling.pdf / .png
+  - fig11_realistic_agentic_regime_map.pdf / .png
 """
 
 import json
@@ -919,6 +921,304 @@ def make_fig10_tgate_and_batch_scaling(metrics: dict):
     save_both(fig, "fig10_tgate_and_batch_scaling")
 
 
+# ==============================================================================
+# Fig 11: Realistic Multi-Turn Agentic Regime Map (1× H100 80 GB, 8B, B=8)
+# ==============================================================================
+def make_fig11_realistic_agentic_regime_map(metrics: dict):
+    """Two-panel regime map anchored to Run #39 calibrated CostModel.lean
+    (`bet1HBM3AsyncH100`) and Bets 6–10 (`bet10FusedFrameH100` in
+    `KVProve/FusedFramePacking.lean`) + measured H100 anchors from
+    `paper/generated_metrics.json`.
+    """
+    # Exact Llama-3.1 8B dimensions (`specH100Llama8B` in CostModel.lean)
+    L, d, f, w_mb, B = 32, 4096, 14336, 5000, 8
+    flops_m = (L * (4 * d * d + 3 * d * f)) // (1024 * 1024)  # 7424
+
+    # Exact Run #39 (`bet1HBM3AsyncH100`) per-token & quadratic attention slopes:
+    # - closingPerMLdtMs = 6, attnPerMLdtMs = 8, forwardFastDivisor = 24000
+    # - Cross-attention slope at (c=512, P=512): (L*d*512*8)/4e6 = 134.22 ms for 512*512 pairs
+    #   => beta_quad = (L*d*8) / (4e6 * 512) = 5.12e-4 ms / causal (q,k) pair
+    #   Applied identically to both KV-Prove (sum_t c*t*c + c(c+1)/2) and Post-hoc (T(T+1)/2)!
+    beta_quad = (L * d * 8.0) / (4e6 * 512.0)
+    alpha_attn_lin = ((L * d * 512.0 * 8.0) / 1e6 - beta_quad * 512.0 * 513.0 / 2.0) / 512.0
+    alpha_close = (L * d * 6.0) / 1e6
+    alpha_fwd = flops_m / 24000.0
+    alpha_lin = alpha_close + alpha_fwd + alpha_attn_lin
+
+    def make_stage_model(shared_ms: float, frame_ms: float, kv_inc_ms: float) -> dict:
+        # Per-turn fixed floor F (ms/req) in -spool mode at batch size B
+        F = shared_ms / B + 2.0 + frame_ms + 40.0 + 40.0 + 10.0
+        return {"F": F, "kv_inc": kv_inc_ms}
+
+    # Exact `bet1HBM3AsyncH100` (CostModel.lean)
+    m_run39 = make_stage_model(
+        shared_ms=105.0 + (13.0 + (L * d) // 1024) + (75.0 + (w_mb * 140.0) / 1000.0 + 1250.0),
+        frame_ms=28.0 + L * 23.0 + 800.0,
+        kv_inc_ms=40.0 + L * 8.0,
+    )
+    # Exact `bet10FusedFrameH100` (FusedFramePacking.lean: Bets 6–10)
+    m_bets10 = make_stage_model(
+        shared_ms=105.0 + (8.0 + (L * d) // 1024) + (75.0 + (w_mb * 140.0) / 1000.0 + 50.0),
+        frame_ms=4.0 + L * 7.0 + 50.0,
+        kv_inc_ms=16.0 + L * 1.0,
+    )
+
+    def single_shot_ms(model: dict, T: float) -> float:
+        return model["F"] + alpha_lin * T + beta_quad * (T * (T + 1.0) / 2.0)
+
+    def kv_turn_ms(model: dict, c: int, t: int) -> float:
+        P = t * c
+        pairs = c * P + c * (c + 1.0) / 2.0
+        return model["F"] + (model["kv_inc"] if t > 0 else 0.0) + alpha_lin * c + beta_quad * pairs
+
+    def kv_tax_curve(model: dict, N_arr: np.ndarray, c: int) -> np.ndarray:
+        ratios = np.empty(len(N_arr), dtype=float)
+        cum = 0.0
+        t_cur = 0
+        for idx, N in enumerate(N_arr):
+            while t_cur < N:
+                cum += kv_turn_ms(model, c, t_cur)
+                t_cur += 1
+            ratios[idx] = cum / single_shot_ms(model, float(N * c))
+        return ratios
+
+    # Measured H100 anchors from generated_metrics.json
+    meas_tax_b8 = mval(metrics, "h100_8b_tax_b8")
+    meas_t512_b8 = mval(metrics, "h100_8b_t512_b8_prove_s")
+    meas_t1024_b8 = mval(metrics, "h100_8b_t1024_b8_prove_s")
+    meas_inc512_b8 = mval(metrics, "h100_8b_inc_p512_b8_prove_s")
+
+    # 80 GB H100 single-shot OOM wall: T_oom = 4,096 (87.7 GB > 81.6 GB HBM3)
+    T_OOM = 4096
+
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(9.25, 4.40), dpi=300,
+        gridspec_kw={"width_ratios": [1.05, 1.0], "wspace": 0.28},
+    )
+
+    # ==========================================================================
+    # Panel (a): Live-Gating Tax Ratio vs. Turn Horizon N = 1..100
+    # ==========================================================================
+    N_all = np.arange(1, 101)
+    C_PURP_DARK = "#8E3B72"
+    C_BETS10 = "#0284C7"
+
+    chunk_specs = [
+        (64, OI_VERMILION, "c = 64 (tiny chat)", 1.95),
+        (512, OI_BLUE, "c = 512 (Run #39)", 2.3),
+        (1024, OI_GREEN, "c = 1024 (medium)", 1.95),
+        (2048, C_PURP_DARK, "c = 2048 (long CoT)", 1.95),
+    ]
+
+    # Reference line: hypothetical infinite-VRAM Post-hoc Oracle = 1.0x
+    ax1.axhline(1.0, color="#64748B", lw=1.0, ls=":", zorder=1)
+    ax1.text(
+        1.02, 0.94, "∞-VRAM Oracle (1.0×)",
+        fontsize=5.8, color=C_MUTED, style="italic", ha="left", va="top", zorder=2,
+    )
+
+    for c, col, lbl, lw in chunk_specs:
+        r = kv_tax_curve(m_run39, N_all, c)
+        n_oom = T_OOM // c  # 64, 8, 4, 2
+        idx_oom = n_oom - 1  # 0-based index in N_all
+
+        # Solid up to OOM point (single-shot fits in 80 GB)
+        ax1.plot(N_all[: idx_oom + 1], r[: idx_oom + 1], color=col, lw=lw, ls="-", label=lbl, zorder=4)
+        # Dashed past OOM point (single-shot OOMs 80 GB; KV-Prove only feasible!)
+        ax1.plot(N_all[idx_oom:], r[idx_oom:], color=col, lw=lw, ls="--", alpha=0.88, zorder=4)
+        # Crisp OOM marker at exact T = 4,096 boundary
+        ax1.scatter(
+            [n_oom], [r[idx_oom]], s=40, marker="X", color="#991B1B",
+            edgecolor="white", linewidth=0.55, zorder=7,
+        )
+
+    # Bets 6–10 projected comparison curve for c = 512
+    r_b10_512 = kv_tax_curve(m_bets10, N_all, 512)
+    ax1.plot(
+        N_all, r_b10_512, color=C_BETS10, lw=1.7, ls="-.", zorder=5,
+        label="c = 512 (Bets 6–10)",
+    )
+
+    # Measured H100 anchor star: N=2, c=512, B=8 -> 1.53x
+    ax1.scatter(
+        [2], [meas_tax_b8], s=100, marker="*", color=OI_ORANGE,
+        edgecolor="#1E293B", linewidth=0.65, zorder=9,
+        label=f"Measured H100 ({meas_tax_b8:.2f}×)",
+    )
+
+    # Legend helper for OOM marker
+    ax1.scatter([], [], s=34, marker="X", color="#991B1B", edgecolor="white", lw=0.5,
+                label="Single-shot OOM (T=4k)")
+
+    # Crisp non-overlapping callouts on Panel (a)
+    ax1.annotate(
+        "c = 64: peaks 11.0×\n(OOM @ N=64)",
+        xy=(45, 10.98), xytext=(6.2, 11.2),
+        ha="center", va="center", fontsize=6.1, fontweight="bold", color="#9E4100",
+        bbox=dict(boxstyle="round,pad=0.20", fc="#FFF7ED", ec=OI_VERMILION, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_VERMILION, lw=0.9, connectionstyle="arc3,rad=-0.08"),
+        zorder=8,
+    )
+    ax1.annotate(
+        f"Measured H100\n(N=2, c=512): {meas_tax_b8:.2f}×",
+        xy=(2.0, meas_tax_b8), xytext=(1.08, 5.2),
+        ha="left", va="center", fontsize=6.0, fontweight="bold", color="#7C4A00",
+        bbox=dict(boxstyle="round,pad=0.20", fc="#FFFBEB", ec=OI_ORANGE, lw=0.75),
+        arrowprops=dict(arrowstyle="->", color="#B45309", lw=0.9, connectionstyle="arc3,rad=0.14"),
+        zorder=8,
+    )
+    ax1.annotate(
+        "c = 512 peaks 2.08×\n@ OOM (N=8) → 1.29×",
+        xy=(8.0, 2.08), xytext=(19.0, 3.85),
+        ha="left", va="center", fontsize=6.0, fontweight="bold", color="#004C78",
+        bbox=dict(boxstyle="round,pad=0.20", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.9, connectionstyle="arc3,rad=0.12"),
+        zorder=8,
+    )
+    ax1.annotate(
+        "Bets 6–10 (c=512):\n≤1.30× peak → 1.07×",
+        xy=(16.0, float(r_b10_512[15])), xytext=(24.0, 2.05),
+        ha="left", va="center", fontsize=5.9, fontweight="bold", color="#0369A1",
+        bbox=dict(boxstyle="round,pad=0.18", fc="#F0F9FF", ec=C_BETS10, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=C_BETS10, lw=0.85, connectionstyle="arc3,rad=-0.12"),
+        zorder=8,
+    )
+
+    # Compact inline style note cleanly below 1.0x reference line
+    ax1.text(
+        104.0, 0.94, "Solid = fits 80 GB  |  Dashed = Single-shot OOMs",
+        fontsize=5.65, color=C_MUTED, ha="right", va="top", zorder=7,
+    )
+
+    ax1.set_xscale("log")
+    ax1.set_yscale("log")
+    ax1.set_xlim(0.92, 114.0)
+    ax1.set_ylim(0.83, 15.8)
+    ax1.set_xticks([1, 2, 4, 8, 16, 32, 64, 100])
+    ax1.set_xticklabels(["1", "2", "4", "8", "16", "32", "64", "100"], fontsize=7.5)
+    ax1.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+    ax1.set_yticks([1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0])
+    ax1.set_yticklabels(["1.0×", "1.25×", "1.5×", "2×", "3×", "5×", "10×"], fontsize=7.5)
+    ax1.yaxis.set_minor_locator(mpl.ticker.NullLocator())
+    ax1.set_xlabel("Multi-Turn Horizon $N$ (turns, log scale)", fontweight="bold")
+    ax1.set_ylabel(r"Tax $C_{\mathrm{KV}}(N,c)\ /\ C_{\mathrm{single}}^{\infty\mathrm{VRAM}}(N,c)$", fontweight="bold")
+    ax1.set_title(r"(a) Live-Gating Tax vs. Turn Horizon (8B, $B{=}8$)", fontsize=8.8, pad=62)
+    ax1.grid(True, which="major", linestyle="--", color=C_GRID, zorder=0)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+    ax1.legend(
+        loc="upper center", bbox_to_anchor=(0.50, 1.24),
+        ncol=2, frameon=False, columnspacing=1.0, handlelength=1.5,
+        fontsize=6.1, labelspacing=0.25,
+    )
+
+    # ==========================================================================
+    # Panel (b): Per-Turn Proving Time (s/req) vs. Total Context T = N*c (c=512)
+    # ==========================================================================
+    N_b = np.arange(1, 129)  # T = 512 .. 65,536
+    T_b = N_b * 512
+    kv_r39_s = np.array([kv_turn_ms(m_run39, 512, int(n - 1)) / 1000.0 for n in N_b])
+    kv_b10_s = np.array([kv_turn_ms(m_bets10, 512, int(n - 1)) / 1000.0 for n in N_b])
+    naive_r39_s = np.array([single_shot_ms(m_run39, float(t)) / 1000.0 for t in T_b])
+
+    # Shaded OOM zone for Single-Shot / Naive past T = 4,096
+    ax2.axvspan(T_OOM, 115000.0, color="#FDECEA", alpha=0.45, zorder=0)
+    ax2.axvline(T_OOM, color="#B91C1C", lw=1.4, ls="--", zorder=2)
+    ax2.text(
+        T_OOM * 1.12, 2950.0,
+        "80 GB H100 Single-Shot OOM Wall\n(T = 4,096 — KV-Prove only feasible)",
+        fontsize=6.05, fontweight="bold", color="#991B1B", ha="left", va="top", zorder=6,
+    )
+
+    idx_4k = 7  # N=8 => T=4096
+    # Naive re-proving: solid up to 4k, dashed red past OOM wall
+    ax2.plot(
+        T_b[: idx_4k + 1], naive_r39_s[: idx_4k + 1], color=OI_VERMILION, lw=2.1, ls="-",
+        label="Naive re-proving (Run #39)", zorder=4,
+    )
+    ax2.plot(
+        T_b[idx_4k:], naive_r39_s[idx_4k:], color=OI_VERMILION, lw=1.95, ls="--", alpha=0.85,
+        label="Naive ∞-VRAM (OOMs 80 GB)", zorder=4,
+    )
+    ax2.scatter(
+        [T_OOM], [naive_r39_s[idx_4k]], s=46, marker="X", color="#991B1B",
+        edgecolor="white", lw=0.6, zorder=8,
+    )
+
+    # KV-Prove Run #39 (solid across entire 64k — stays below 80 GB!)
+    ax2.plot(
+        T_b, kv_r39_s, color=OI_BLUE, lw=2.3, ls="-",
+        label="KV-Prove c=512 (Run #39)", zorder=5,
+    )
+    # KV-Prove Bets 6–10 projected
+    ax2.plot(
+        T_b, kv_b10_s, color=C_BETS10, lw=1.75, ls="-.",
+        label="KV-Prove c=512 (Bets 6–10)", zorder=5,
+    )
+
+    # Measured H100 anchors on Panel (b)
+    ax2.scatter(
+        [512, 1024], [meas_t512_b8, meas_t1024_b8], s=36, marker="o", color=OI_VERMILION,
+        edgecolor="white", lw=0.7, zorder=8,
+    )
+    ax2.scatter(
+        [1024], [meas_inc512_b8], s=44, marker="s", color=OI_BLUE,
+        edgecolor="white", lw=0.7, zorder=8,
+    )
+
+    # Crisp non-overlapping callouts on Panel (b)
+    ratio_4k = naive_r39_s[idx_4k] / kv_r39_s[idx_4k]
+    ax2.annotate(
+        f"T=4k: {ratio_4k:.1f}× faster\n({kv_r39_s[idx_4k]:.1f} vs. {naive_r39_s[idx_4k]:.1f} s/req)",
+        xy=(T_OOM, kv_r39_s[idx_4k]), xytext=(1200.0, 42.0),
+        ha="center", va="center", fontsize=6.0, fontweight="bold", color="#004C78",
+        bbox=dict(boxstyle="round,pad=0.20", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.9, connectionstyle="arc3,rad=0.14"),
+        zorder=8,
+    )
+    ratio_64k = naive_r39_s[-1] / kv_r39_s[-1]
+    ax2.annotate(
+        f"T=64k: {ratio_64k:.0f}× faster\nKV-Prove: {kv_r39_s[-1]:.1f} s/req (fits 80 GB)\nNaive: {naive_r39_s[-1]:,.0f} s/req (OOM)",
+        xy=(65536.0, kv_r39_s[-1]), xytext=(102000.0, 56.0),
+        ha="right", va="center", fontsize=5.65, fontweight="bold", color="#004C78",
+        bbox=dict(boxstyle="round,pad=0.18", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.9, connectionstyle="arc3,rad=-0.16"),
+        zorder=8,
+    )
+    ax2.annotate(
+        f"Bets 6–10:\n{kv_b10_s[0]:.2f}→{kv_b10_s[idx_4k]:.2f} s/req\n(512→4k)",
+        xy=(2048.0, kv_b10_s[3]), xytext=(14500.0, 1.52),
+        ha="center", va="center", fontsize=5.85, fontweight="bold", color="#0369A1",
+        bbox=dict(boxstyle="round,pad=0.18", fc="#F0F9FF", ec=C_BETS10, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=C_BETS10, lw=0.85, connectionstyle="arc3,rad=0.12"),
+        zorder=8,
+    )
+
+    ax2.set_xscale("log")
+    ax2.set_yscale("log")
+    ax2.set_xlim(440.0, 108000.0)
+    ax2.set_ylim(0.92, 3600.0)
+    ax2.set_xticks([512, 1024, 2048, 4096, 8192, 16384, 32768, 65536])
+    ax2.set_xticklabels(["512", "1k", "2k", "4k", "8k", "16k", "32k", "64k"], fontsize=7.5)
+    ax2.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+    ax2.set_yticks([1, 2, 5, 10, 20, 50, 100, 500, 1000])
+    ax2.set_yticklabels(["1", "2", "5", "10", "20", "50", "100", "500", "1k"], fontsize=7.5)
+    ax2.yaxis.set_minor_locator(mpl.ticker.NullLocator())
+    ax2.set_xlabel("Total Context $T = N \\cdot c$ (tokens, $c{=}512$, log scale)", fontweight="bold")
+    ax2.set_ylabel("Per-Turn Proving Time (s / req, log scale)", fontweight="bold")
+    ax2.set_title(r"(b) Per-Turn Latency to 64k Context ($c{=}512, B{=}8$)", fontsize=8.8, pad=62)
+    ax2.grid(True, which="major", linestyle="--", color=C_GRID, zorder=0)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+    ax2.legend(
+        loc="upper center", bbox_to_anchor=(0.50, 1.18),
+        ncol=2, frameon=False, columnspacing=1.0, handlelength=1.5,
+        fontsize=6.1, labelspacing=0.25,
+    )
+
+    save_both(fig, "fig11_realistic_agentic_regime_map")
+
+
 if __name__ == "__main__":
     _metrics = load_metrics()
     make_fig6_agent_api_loop()
@@ -926,3 +1226,4 @@ if __name__ == "__main__":
     make_fig8_h100_llama8b_real(_metrics)
     make_fig9_vram_feasibility_wall(_metrics)
     make_fig10_tgate_and_batch_scaling(_metrics)
+    make_fig11_realistic_agentic_regime_map(_metrics)
