@@ -1,0 +1,21 @@
+[package]
+name = "kv-prove-verify"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Memory-safe, zero-unsafe Rust + WebAssembly (wasm32) verifier core for FlashProve / KV-Prove"
+repository = "https://github.com/kmrasmussen/kv-prove"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["std"]
+std = []
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
