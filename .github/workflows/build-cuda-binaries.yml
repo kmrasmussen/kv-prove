@@ -41,6 +41,9 @@ jobs:
     name: Build ${{ matrix.arch }} (${{ inputs.target || 'serving' }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
     # Official NVIDIA CUDA devel container on Ubuntu 24.04:
     # - Pre-baked CUDA 13.3.1 (nvcc >= 13.2.86, cuBLAS, cublasLt, libcuda.so stubs) — zero manual toolkit install.
     # - Ubuntu 24.04 ships gcc/g++ 13 natively, required by verifier/build.sh and prover/build.sh.
