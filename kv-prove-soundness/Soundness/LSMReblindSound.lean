@@ -870,16 +870,17 @@ theorem m47a_complete_on_honest
 
 /-- **Unbounded-Horizon (`N → ∞`) Re-Blinded LSM Block Hiding (`m47a_reblindedBlock_hides_unbounded`):**
     For ANY level `ℓ ≥ 0`, ANY per-turn query count `q`, and ANY turn transition `st ↦ st'`
-    (for arbitrarily large `st.totalTurns : Nat`, with **zero** `N_max` cap!):
+    (for arbitrarily large `st.totalTurns : Nat`, with **zero** `N_max` cap on the KV-cache horizon!):
     1. By `KVProve.reblindedLSM_never_exhausts_mask_budget`, `ReblindedLSMRep` is preserved,
        `st'.blocks.size = popcount st'.totalTurns`, and EVERY active level-`ℓ'` block `b ∈ st'.blocks`
-       strictly satisfies `b.usedQueries + q ≤ b.maskBudget = 2^ℓ' * q` and
-       `b.commitment.encoding.hidesQueries (b.usedQueries + q)`.
+       strictly satisfies `q + (b.usedQueries + q) + q ≤ b.maskBudget = (2^ℓ' + 2) * q` and
+       `b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q)` (explicitly budgeting
+       `q_birth` + `2^ℓ' * q` active attention turns + `q_retire`).
     2. By `Code.Enc.Props.hides_table`, any ZK-RS code `C` provisioned for level `ℓ` with fresh
-       mask budget `2^ℓ * q ≤ C.b` hides EVERY cumulative query set `Q : Finset (Fin C.n)` over
-       its entire lifetime of up to `2^ℓ` turns (`Q.card ≤ 2^ℓ * q`), yielding exact column
-       uniformity `PMF.uniformOfFintype (Q → R → F)` — never exhausting its hiding budget for
-       `N → ∞`! -/
+       mask budget `(2^ℓ + 2) * q ≤ C.b` hides EVERY cumulative query set `Q : Finset (Fin C.n)` over
+       its entire lifetime including birth and retirement merge openings (`Q.card ≤ (2^ℓ + 2) * q`),
+       yielding exact column uniformity `PMF.uniformOfFintype (Q → R → F)` — never exhausting its
+       KV-cache hiding budget for `N → ∞`! -/
 theorem m47a_reblindedBlock_hides_unbounded
     {F E R : Type} [Field F] [Fintype F] [DecidableEq F]
     [Field E] [Algebra F E] [Finite E] [Fintype R] [DecidableEq R]
@@ -913,8 +914,8 @@ theorem m47a_reblindedBlock_hides_unbounded
     st'.blocks.size = KVProve.popcount st'.totalTurns ∧
     (∀ b ∈ st'.blocks.toList,
       b.maskBudget = KVProve.lsmLevelMaskBudget b.level q ∧
-      b.usedQueries + q ≤ b.maskBudget ∧
-      b.commitment.encoding.hidesQueries (b.usedQueries + q)) := by
+      q + (b.usedQueries + q) + q ≤ b.maskBudget ∧
+      b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q)) := by
   have hLSM := KVProve.reblindedLSM_never_exhausts_mask_budget merge st newBlk q
     hRep hMergeLvl hMergeSpan hMergeQ hMergeBudget hMergeMask hMergeUsed
     hNewLvl hNewSpan hNewQ hNewBudget hNewMask hNewUsed
@@ -928,12 +929,12 @@ theorem m47a_refusedTurn_handsOutNoProof (v : KVProve.TurnVerdictM47a) :
   rw [hv]
   rfl
 
-/-- **Pillar 3 Top-Level Unbounded-Horizon Multi-Turn Zero-Knowledge (`m47a_multiTurn_zeroKnowledge`):**
+/-- **Pillar 3 Top-Level Multi-Turn Zero-Knowledge with Unbounded KV-Cache Horizon (`m47a_multiTurn_zeroKnowledge`):**
     Composes M4.6 HVZK (`m46_multiTurn_zeroKnowledge`), unbounded-horizon re-blinded LSM hiding
     (`m47a_reblindedBlock_hides_unbounded`), and refusal discipline (`refusedHandsOutNoProofM47a`)
     into full `MultiTurnHVZK` for any M4.7a prover emitting `KVProve.ReblindedTurnProofM47a` —
-    with **ZERO** Turn-1 static `(pp.maxTurns - 1) * q ≤ pp.kvMaskBudget` cap (valid for
-    arbitrarily large `pp.maxTurns : Nat`, `N → ∞`)! -/
+    with **ZERO** Turn-1 static `(pp.maxTurns - 1) * q ≤ pp.kvMaskBudget` cap on the KV-cache
+    horizon (while the static weight commitment remains bounded by `hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches`). -/
 theorem m47a_multiTurn_zeroKnowledge
     (prover : MultiTurnProver KVProve.ReblindedTurnProofM47a)
     (pp : MultiTurnPublicParams)
@@ -2773,5 +2774,313 @@ theorem multiTurnSoundBytes_m47a_spanAdaptive
     exact hFail hFull
   exact le_trans (MeasureTheory.measure_mono hSub)
     (measure_badUnion_le_m47a μ εTurn εWeight BadWeight BadTurn hWeight hTurn)
+
+/-! ## Section 5: Cross-Anchor Weight-Commitment Rotation Soundness (`C_M1 → C_M2`)
+
+When an operator rotates from weight anchor `C_M1` (`wc1`) to a freshly committed weight anchor
+`C_M2` (`wc2`) mid-session, preserving multi-turn soundness (`SessionKVBound`) requires a valid
+62-column FlashProve cross-anchor link proof `π_link(C_M1, C_M2)` binding the extracted weights
+`M1 = M2` (reserving `62` columns of `C_M1`'s anchor budget). Without `π_link`, mid-session
+anchor rotation is explicitly rejected (`crossAnchorRotation_rejected_without_linkProof`) and
+operators must use graceful session draining instead. -/
+
+/-- Exact column opening budget (`q_link = 62`) of a FlashProve cross-anchor link proof
+    `π_link(C_M1, C_M2)` binding two weight anchors to identical weights `M1 = M2`. -/
+def crossAnchorLinkColumns : Nat := 62
+
+/-- Atomically update `SessionState.weightCommitRoot` from `C_M1` to `C_M2` mid-session while
+    preserving all persisted KV-block commitments, token counts, and transcript seal. -/
+def rotateSessionWeightAnchor (st : KVProve.SessionState) (newRoot : KVProve.Digest) :
+    KVProve.SessionState :=
+  { st with weightCommitRoot := newRoot }
+
+/-- Two-phase session verifier supporting a mid-session weight-anchor rotation `wc1 → wc2`
+    gated by a 62-column cross-anchor link proof `linkProofAccepted` (`π_link(C_M1, C_M2)`).
+    Without `linkProofAccepted = true`, mid-session rotation is unconditionally rejected. -/
+def verifyRotatedSession (s : Settings) (t : Tables)
+    (wc1 wc2 : KVProve.WeightCommitment)
+    (macKey : ByteArray) (numQueries : Nat)
+    (prefixSteps suffixSteps : List SessionTurnStep)
+    (linkProofAccepted : Bool) : Bool × KVProve.SessionState :=
+  let (ok1, stMid) :=
+    verifySessionSteps s t wc1 macKey numQueries (KVProve.SessionState.init wc1.root) prefixSteps
+  if ok1 && linkProofAccepted then
+    let stRot := rotateSessionWeightAnchor stMid wc2.root
+    verifySessionSteps s t wc2 macKey numQueries stRot suffixSteps
+  else
+    (false, stMid)
+
+/-- Without a valid cross-anchor link proof (`linkProofAccepted = false`), mid-session anchor
+    rotation is explicitly excluded (operators must use graceful session draining). -/
+theorem crossAnchorRotation_rejected_without_linkProof
+    (s : Settings) (t : Tables) (wc1 wc2 : KVProve.WeightCommitment)
+    (macKey : ByteArray) (numQueries : Nat)
+    (prefixSteps suffixSteps : List SessionTurnStep) :
+    (verifyRotatedSession s t wc1 wc2 macKey numQueries prefixSteps suffixSteps false).1 = false := by
+  unfold verifyRotatedSession
+  simp
+
+/-- Rotating `SessionState.weightCommitRoot` from `C_M1` to `C_M2` preserves `SessionKVBound`
+    whenever the cross-anchor link proof binds `M1 = M2`. -/
+theorem SessionKVBound.rotateWeightAnchor
+    (s : Settings) (t : Tables) (M1 M2 : Weights)
+    (st : KVProve.SessionState) (newRoot : KVProve.Digest)
+    (kv : KVProve.KVCache) (past : Array Nat)
+    (hBound : SessionKVBound s t M1 st kv past)
+    (hWeightsEq : M1 = M2) :
+    SessionKVBound s t M2 (rotateSessionWeightAnchor st newRoot) kv past := by
+  subst hWeightsEq
+  exact hBound
+
+private def runSessionKV (s : Settings) (t : Tables) (M : Weights)
+    (kv : KVProve.KVCache) : List SessionTurnStep → KVProve.KVCache
+  | [] => kv
+  | step :: rest =>
+    runSessionKV s t M (KVProve.runChunk s t M kv step.turn.tokens).nextKV rest
+
+private def appendSessionTokens (past : Array Nat) : List SessionTurnStep → Array Nat
+  | [] => past
+  | step :: rest => appendSessionTokens (past ++ step.turn.tokens) rest
+
+private theorem sessionMatchesPolicyLoop_append (s : Settings) (t : Tables) (M : Weights) :
+    ∀ (steps1 steps2 : List SessionTurnStep) (kv : KVProve.KVCache),
+      KVProve.sessionMatchesPolicyLoop s t M kv (sessionTurnSpecs steps1) = true →
+      KVProve.sessionMatchesPolicyLoop s t M (runSessionKV s t M kv steps1) (sessionTurnSpecs steps2) = true →
+      KVProve.sessionMatchesPolicyLoop s t M kv (sessionTurnSpecs (steps1 ++ steps2)) = true
+  | [], steps2, kv, _, h2 => by simpa [runSessionKV] using h2
+  | step :: rest, steps2, kv, h1, h2 => by
+    simp only [List.cons_append, sessionTurnSpecs, List.map_cons]
+    simp only [sessionTurnSpecs, List.map_cons] at h1
+    unfold KVProve.sessionMatchesPolicyLoop at h1 ⊢
+    dsimp only at h1 ⊢
+    rcases Bool.and_eq_true_iff.mp h1 with ⟨hTurn, hRest⟩
+    have hRec := sessionMatchesPolicyLoop_append s t M rest steps2
+      (KVProve.runChunk s t M kv step.turn.tokens).nextKV hRest
+      (by simpa [runSessionKV] using h2)
+    simpa [sessionTurnSpecs, hTurn] using hRec
+
+private theorem verifySessionSteps_sound_with_state
+    (s : Settings) (t : Tables) (wc : KVProve.WeightCommitment)
+    (macKey : ByteArray) (numQueries : Nat) (M : Weights) :
+    ∀ (steps : List SessionTurnStep) (st : KVProve.SessionState)
+      (kv : KVProve.KVCache) (past : Array Nat),
+      SessionKVBound s t M st kv past →
+      (verifySessionSteps s t wc macKey numQueries st steps).1 = true →
+      (∀ (st' : KVProve.SessionState) (kv' : KVProve.KVCache) (past' : Array Nat)
+          (k : Fin steps.length),
+          SingleTurnStepSound s t wc macKey numQueries M st' kv' past' steps[k]) →
+      KVProve.sessionMatchesPolicyLoop s t M kv (sessionTurnSpecs steps) = true ∧
+      SessionKVBound s t M
+        (verifySessionSteps s t wc macKey numQueries st steps).2
+        (runSessionKV s t M kv steps)
+        (appendSessionTokens past steps)
+  | [], st, kv, past, hBound, _, _ => ⟨rfl, hBound⟩
+  | step :: rest, st, kv, past, hBound, hAcc, hSteps => by
+    unfold verifySessionSteps at hAcc ⊢
+    dsimp only at hAcc ⊢
+    cases hVer : KVProve.verifyTurn s t wc st step.turn step.spans step.receipt? macKey step.proof numQueries with
+    | mk ok stNext =>
+      rw [hVer] at hAcc
+      cases ok with
+      | false => simp at hAcc
+      | true =>
+        simp only [↓reduceIte] at hAcc ⊢
+        have hStep0 : KVProve.turnMatchesPolicy s t M kv step.turn step.spans.toList = true ∧
+            SessionKVBound s t M stNext
+              (KVProve.runChunk s t M kv step.turn.tokens).nextKV
+              (past ++ step.turn.tokens) :=
+          hSteps st kv past ⟨0, Nat.zero_lt_succ _⟩ hBound stNext hVer
+        rcases hStep0 with ⟨hTurnPol, hBoundNext⟩
+        have hRest := verifySessionSteps_sound_with_state s t wc macKey numQueries M rest stNext
+          (KVProve.runChunk s t M kv step.turn.tokens).nextKV (past ++ step.turn.tokens)
+          hBoundNext hAcc (fun st' kv' past' k => hSteps st' kv' past' ⟨k.val + 1, Nat.succ_lt_succ k.isLt⟩)
+        refine ⟨?_, hRest.2⟩
+        simp only [sessionTurnSpecs, List.map_cons]
+        unfold KVProve.sessionMatchesPolicyLoop
+        dsimp only
+        change (KVProve.turnMatchesPolicy s t M kv step.turn step.spans.toList &&
+          KVProve.sessionMatchesPolicyLoop s t M (KVProve.runChunk s t M kv step.turn.tokens).nextKV
+            (sessionTurnSpecs rest)) = true
+        rw [hTurnPol, hRest.1]
+        rfl
+
+/-- **Deterministic Cross-Anchor Rotation Composition (`crossAnchorRotation_of_goodEvents`):**
+    If `verifyRotatedSession` accepts a prefix under `wc1` (`C_M1`), a 62-column cross-anchor
+    link proof `π_link(C_M1, C_M2)` binding `M1 = M2`, and a suffix under `wc2` (`C_M2`),
+    then `SessionKVBound` is preserved across the rotation boundary into the final state and the
+    entire combined session `prefixSteps ++ suffixSteps` satisfies `KVProve.sessionMatchesPolicy`
+    at the unique model weights `M1` (`= M2`). -/
+theorem crossAnchorRotation_of_goodEvents
+    (s : Settings) (t : Tables) (wc1 wc2 : KVProve.WeightCommitment)
+    (macKey : ByteArray) (numQueries : Nat) (M1 M2 : Weights)
+    (prefixSteps suffixSteps : List SessionTurnStep) (linkProofAccepted : Bool)
+    (hAccept : (verifyRotatedSession s t wc1 wc2 macKey numQueries
+        prefixSteps suffixSteps linkProofAccepted).1 = true)
+    (hLinkBind : linkProofAccepted = true → M1 = M2)
+    (hPrefixSteps :
+      ∀ (st : KVProve.SessionState) (kv : KVProve.KVCache) (past : Array Nat)
+        (k : Fin prefixSteps.length),
+        SingleTurnStepSound s t wc1 macKey numQueries M1 st kv past prefixSteps[k])
+    (hSuffixSteps :
+      ∀ (st : KVProve.SessionState) (kv : KVProve.KVCache) (past : Array Nat)
+        (k : Fin suffixSteps.length),
+        SingleTurnStepSound s t wc2 macKey numQueries M2 st kv past suffixSteps[k]) :
+    M1 = M2 ∧
+    KVProve.sessionMatchesPolicy s t M1 (sessionTurnSpecs (prefixSteps ++ suffixSteps)) = true ∧
+    SessionKVBound s t M1
+      (verifyRotatedSession s t wc1 wc2 macKey numQueries
+        prefixSteps suffixSteps linkProofAccepted).2
+      (runSessionKV s t M1 (KVProve.KVCache.empty s.layers) (prefixSteps ++ suffixSteps))
+      (appendSessionTokens #[] (prefixSteps ++ suffixSteps)) := by
+  unfold verifyRotatedSession at hAccept ⊢
+  dsimp only at hAccept ⊢
+  cases hPre : verifySessionSteps s t wc1 macKey numQueries (KVProve.SessionState.init wc1.root) prefixSteps with
+  | mk ok1 stMid =>
+    rw [hPre] at hAccept
+    cases ok1 with
+    | false => simp at hAccept
+    | true =>
+      cases linkProofAccepted with
+      | false => simp at hAccept
+      | true =>
+        simp only [Bool.and_self, ↓reduceIte] at hAccept ⊢
+        have hEqW : M1 = M2 := hLinkBind rfl
+        have hPreAcc : (verifySessionSteps s t wc1 macKey numQueries
+            (KVProve.SessionState.init wc1.root) prefixSteps).1 = true := by
+          rw [hPre]
+        have hPreRes := verifySessionSteps_sound_with_state s t wc1 macKey numQueries M1
+          prefixSteps (KVProve.SessionState.init wc1.root) (KVProve.KVCache.empty s.layers) #[]
+          (SessionKVBound.init s t M1 wc1.root) hPreAcc hPrefixSteps
+        rw [hPre] at hPreRes
+        have hRotBound : SessionKVBound s t M2
+            (rotateSessionWeightAnchor stMid wc2.root)
+            (runSessionKV s t M1 (KVProve.KVCache.empty s.layers) prefixSteps)
+            (appendSessionTokens #[] prefixSteps) :=
+          SessionKVBound.rotateWeightAnchor s t M1 M2 stMid wc2.root _ _ hPreRes.2 hEqW
+        have hSufRes := verifySessionSteps_sound_with_state s t wc2 macKey numQueries M2
+          suffixSteps (rotateSessionWeightAnchor stMid wc2.root)
+          (runSessionKV s t M1 (KVProve.KVCache.empty s.layers) prefixSteps)
+          (appendSessionTokens #[] prefixSteps)
+          hRotBound hAccept hSuffixSteps
+        have hRunAppend : ∀ (xs ys : List SessionTurnStep) (kv : KVProve.KVCache),
+            runSessionKV s t M1 kv (xs ++ ys) = runSessionKV s t M1 (runSessionKV s t M1 kv xs) ys := by
+          intro xs ys
+          induction xs with
+          | nil => intro kv; rfl
+          | cons x tl ih => intro kv; exact ih _
+        have hTokAppend : ∀ (xs ys : List SessionTurnStep) (past : Array Nat),
+            appendSessionTokens past (xs ++ ys) = appendSessionTokens (appendSessionTokens past xs) ys := by
+          intro xs ys
+          induction xs with
+          | nil => intro past; rfl
+          | cons x tl ih => intro past; exact ih _
+        refine ⟨hEqW, ?_, ?_⟩
+        · unfold KVProve.sessionMatchesPolicy
+          refine sessionMatchesPolicyLoop_append s t M1 prefixSteps suffixSteps
+            (KVProve.KVCache.empty s.layers) hPreRes.1 ?_
+          simpa [hEqW] using hSufRes.1
+        · rw [hRunAppend, hTokAppend]
+          simpa [hEqW] using hSufRes.2
+
+/-- **Cross-Anchor Weight-Commitment Rotation Soundness (`crossAnchorRotation_preserves_sessionSoundness`):**
+    If an operator rotates from weight anchor `C_M1` (`wc1`, extracted weights `M1`, binding error
+    `≤ εWeight1`) to a fresh weight anchor `C_M2` (`wc2`, extracted weights `M2`, binding error
+    `≤ εWeight2`) mid-session between `N1` prefix turns and `N2` suffix turns, gated by a valid
+    62-column cross-anchor link proof `π_link(C_M1, C_M2)` (`crossAnchorLinkColumns = 62`) with
+    link-binding error `μ BadLink ≤ εLink` (binding `M1 = M2` outside `BadLink`), then:
+    - `SessionKVBound` is preserved across the anchor rotation boundary, and
+    - the total multi-turn forgery probability across all `N1 + N2` turns is bounded by
+      `multiTurnErrorBound (N1 + N2) εTurn (εWeight1 + εWeight2) + εLink`
+      (`= (N1 + N2) * εTurn + (εWeight1 + εWeight2) + εLink`, increasing error by at most `+εLink`). -/
+theorem crossAnchorRotation_preserves_sessionSoundness
+    {Ω : Type*} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω)
+    (s : Settings) (t : Tables) (wc1 wc2 : KVProve.WeightCommitment)
+    (macKey : ByteArray) (numQueries N1 N2 : Nat)
+    (M1 M2 : Weights)
+    (prefixSteps suffixSteps : Ω → List SessionTurnStep)
+    (linkProofAccepted : Ω → Bool)
+    (hLen1 : ∀ ω, (prefixSteps ω).length = N1)
+    (hLen2 : ∀ ω, (suffixSteps ω).length = N2)
+    (εTurn εWeight1 εWeight2 εLink : ℝ≥0∞)
+    (BadWeight1 BadWeight2 BadLink : Set Ω)
+    (BadTurn1 : Fin N1 → Set Ω) (BadTurn2 : Fin N2 → Set Ω)
+    (hWeight1 : μ BadWeight1 ≤ εWeight1)
+    (hWeight2 : μ BadWeight2 ≤ εWeight2)
+    (hLink : μ BadLink ≤ εLink)
+    (hTurn1 : ∀ k : Fin N1, μ (BadTurn1 k) ≤ εTurn)
+    (hTurn2 : ∀ k : Fin N2, μ (BadTurn2 k) ≤ εTurn)
+    (hLinkSound : ∀ ω, ω ∉ BadLink → linkProofAccepted ω = true → M1 = M2)
+    (hSound1 : ∀ ω, ω ∉ BadWeight1 → ∀ (k : Fin N1), ω ∉ BadTurn1 k →
+      ∀ (st : KVProve.SessionState) (kv : KVProve.KVCache) (past : Array Nat),
+        SingleTurnStepSound s t wc1 macKey numQueries M1 st kv past
+          ((prefixSteps ω)[k.val]'(by rw [hLen1 ω]; exact k.isLt)))
+    (hSound2 : ∀ ω, ω ∉ BadWeight2 → ∀ (k : Fin N2), ω ∉ BadTurn2 k →
+      ∀ (st : KVProve.SessionState) (kv : KVProve.KVCache) (past : Array Nat),
+        SingleTurnStepSound s t wc2 macKey numQueries M2 st kv past
+          ((suffixSteps ω)[k.val]'(by rw [hLen2 ω]; exact k.isLt))) :
+    μ { ω : Ω |
+        (verifyRotatedSession s t wc1 wc2 macKey numQueries
+          (prefixSteps ω) (suffixSteps ω) (linkProofAccepted ω)).1 = true ∧
+        KVProve.sessionMatchesPolicy s t M1
+          (sessionTurnSpecs (prefixSteps ω ++ suffixSteps ω)) ≠ true } ≤
+      multiTurnErrorBound (N1 + N2) εTurn (εWeight1 + εWeight2) + εLink := by
+  have hSub :
+      { ω : Ω |
+          (verifyRotatedSession s t wc1 wc2 macKey numQueries
+            (prefixSteps ω) (suffixSteps ω) (linkProofAccepted ω)).1 = true ∧
+          KVProve.sessionMatchesPolicy s t M1
+            (sessionTurnSpecs (prefixSteps ω ++ suffixSteps ω)) ≠ true } ⊆
+      ((BadWeight1 ∪ BadWeight2) ∪ ((⋃ k : Fin N1, BadTurn1 k) ∪ (⋃ k : Fin N2, BadTurn2 k))) ∪
+        BadLink := by
+    intro ω ⟨hAcc, hFail⟩
+    by_contra hNotBad
+    simp only [Set.mem_union, Set.mem_iUnion, not_or, not_exists] at hNotBad
+    rcases hNotBad with ⟨⟨⟨hNotW1, hNotW2⟩, ⟨hNotT1, hNotT2⟩⟩, hNotLink⟩
+    have hOk := crossAnchorRotation_of_goodEvents s t wc1 wc2 macKey numQueries M1 M2
+      (prefixSteps ω) (suffixSteps ω) (linkProofAccepted ω) hAcc
+      (hLinkSound ω hNotLink)
+      (fun st kv past k => by
+        let kN : Fin N1 := ⟨k.val, by rw [← hLen1 ω]; exact k.isLt⟩
+        exact hSound1 ω hNotW1 kN (hNotT1 kN) st kv past)
+      (fun st kv past k => by
+        let kN : Fin N2 := ⟨k.val, by rw [← hLen2 ω]; exact k.isLt⟩
+        exact hSound2 ω hNotW2 kN (hNotT2 kN) st kv past)
+    exact hFail hOk.2.1
+  have hT1 : μ (⋃ k : Fin N1, BadTurn1 k) ≤ (N1 : ℝ≥0∞) * εTurn := by
+    calc μ (⋃ k : Fin N1, BadTurn1 k)
+        ≤ ∑' k : Fin N1, μ (BadTurn1 k) := MeasureTheory.measure_iUnion_le BadTurn1
+      _ = ∑ k : Fin N1, μ (BadTurn1 k) := by rw [tsum_fintype]
+      _ ≤ ∑ _k : Fin N1, εTurn := Finset.sum_le_sum fun k _ => hTurn1 k
+      _ = (N1 : ℝ≥0∞) * εTurn := by simp [Finset.sum_const, nsmul_eq_mul]
+  have hT2 : μ (⋃ k : Fin N2, BadTurn2 k) ≤ (N2 : ℝ≥0∞) * εTurn := by
+    calc μ (⋃ k : Fin N2, BadTurn2 k)
+        ≤ ∑' k : Fin N2, μ (BadTurn2 k) := MeasureTheory.measure_iUnion_le BadTurn2
+      _ = ∑ k : Fin N2, μ (BadTurn2 k) := by rw [tsum_fintype]
+      _ ≤ ∑ _k : Fin N2, εTurn := Finset.sum_le_sum fun k _ => hTurn2 k
+      _ = (N2 : ℝ≥0∞) * εTurn := by simp [Finset.sum_const, nsmul_eq_mul]
+  calc μ { ω : Ω |
+          (verifyRotatedSession s t wc1 wc2 macKey numQueries
+            (prefixSteps ω) (suffixSteps ω) (linkProofAccepted ω)).1 = true ∧
+          KVProve.sessionMatchesPolicy s t M1
+            (sessionTurnSpecs (prefixSteps ω ++ suffixSteps ω)) ≠ true }
+      ≤ μ (((BadWeight1 ∪ BadWeight2) ∪
+            ((⋃ k : Fin N1, BadTurn1 k) ∪ (⋃ k : Fin N2, BadTurn2 k))) ∪ BadLink) :=
+        MeasureTheory.measure_mono hSub
+    _ ≤ μ ((BadWeight1 ∪ BadWeight2) ∪
+            ((⋃ k : Fin N1, BadTurn1 k) ∪ (⋃ k : Fin N2, BadTurn2 k))) + μ BadLink :=
+        MeasureTheory.measure_union_le _ _
+    _ ≤ (μ (BadWeight1 ∪ BadWeight2) +
+          μ ((⋃ k : Fin N1, BadTurn1 k) ∪ (⋃ k : Fin N2, BadTurn2 k))) + μ BadLink :=
+        add_le_add (MeasureTheory.measure_union_le _ _) le_rfl
+    _ ≤ ((μ BadWeight1 + μ BadWeight2) +
+          (μ (⋃ k : Fin N1, BadTurn1 k) + μ (⋃ k : Fin N2, BadTurn2 k))) + μ BadLink :=
+        add_le_add
+          (add_le_add (MeasureTheory.measure_union_le _ _) (MeasureTheory.measure_union_le _ _))
+          le_rfl
+    _ ≤ ((εWeight1 + εWeight2) + ((N1 : ℝ≥0∞) * εTurn + (N2 : ℝ≥0∞) * εTurn)) + εLink :=
+        add_le_add (add_le_add (add_le_add hWeight1 hWeight2) (add_le_add hT1 hT2)) hLink
+    _ = multiTurnErrorBound (N1 + N2) εTurn (εWeight1 + εWeight2) + εLink := by
+        unfold multiTurnErrorBound
+        rw [Nat.cast_add, add_mul, add_comm (εWeight1 + εWeight2)]
 
 end KVProve.Soundness

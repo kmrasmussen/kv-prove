@@ -1024,21 +1024,22 @@ theorem m47a_static_kvMask_quadratic (N q : Nat) (hN : 2 ≤ N) :
     omega
 
 /-- **Asymptotic Theorem 7a.2 (`m47a_reblinded_kvMask_nlogn`):**
-    Under Milestone 4.7a Explicit LSM Re-Blinding, total KV mask symbols written across an `N`-turn
-    session satisfy the exact `O(N · q · log N)` bound `≤ N * (Nat.log2 N + 1) * q` for ALL `(N, q)`,
-    and strictly beat static `Θ(N² · q)` for every `N ≥ 5, q ≥ 1`. -/
+    Under Milestone 4.7a Explicit LSM Re-Blinding (with birth + active + retirement budget
+    `(2^ℓ + 2) * q`), total KV mask symbols written across an `N`-turn session satisfy the exact
+    `O(N · q · log N)` bound `≤ N * (Nat.log2 N + 5) * q` for ALL `(N, q)`, and strictly beat
+    static `Θ(N² · q)` for every `N ≥ 10, q ≥ 1`. -/
 theorem m47a_reblinded_kvMask_nlogn (N q : Nat) :
-    reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 1) * q ∧
-    (5 ≤ N → 1 ≤ q → reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q) :=
+    reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 5) * q ∧
+    (10 ≤ N → 1 ≤ q → reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q) :=
   ⟨(reblindedLSM_beats_static_mask_asymptotic N 0 q).2.1,
    (reblindedLSM_beats_static_mask_asymptotic N 0 q).2.2⟩
 
 /-- **Asymptotic Theorem 7a.3 (`m47a_reblinded_maskRatio_O1`):**
-    For unbounded horizon `N → ∞`, every level-`ℓ` re-blinded LSM block maintains an exact `O(1)`
-    constant mask-to-data ratio `q / D0` independent of both `ℓ` and `N`. -/
+    For unbounded horizon `N → ∞`, every level-`ℓ` re-blinded LSM block maintains a strictly `O(1)`
+    mask-to-data ratio `≤ 3q / D0` independent of both `ℓ` and `N` (since `(2^ℓ + 2) * q ≤ 3 * 2^ℓ * q`). -/
 theorem m47a_reblinded_maskRatio_O1 (ℓ q D0 scale : Nat) :
-    lsmLevelMaskBudget ℓ q * D0 = q * lsmLevelPayloadElems ℓ D0 ∧
-    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 = (scale * q) / D0 :=
+    lsmLevelMaskBudget ℓ q * D0 ≤ 3 * q * lsmLevelPayloadElems ℓ D0 ∧
+    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 ≤ (scale * (3 * q)) / D0 :=
   exec_m47a_maskRatio_const_unbounded ℓ q D0 scale
 
 open OnBytes in
@@ -1046,22 +1047,22 @@ open OnBytes in
     Direct executable composition linking the live Milestone 4.7a prover (`proveTurnM47a`) to:
     1. `0` bytes of clear intermediate activations (`m47aTurnExplicitActivationBytes p = 0`),
     2. `refusedHandsOutNoProofM47a` (`0` bytes on refusal),
-    3. `O(1)` constant mask-to-data ratio `q / D0` at every LSM level `ℓ` (unbounded `N → ∞`),
-    4. `O(N q log N)` total amortized KV mask work (`≤ N * (Nat.log2 N + 1) * q`), and
+    3. `O(1)` mask-to-data ratio `≤ 3q / D0` at every LSM level `ℓ` (unbounded `N → ∞`),
+    4. `O(N q log N)` total amortized KV mask work (`≤ N * (Nat.log2 N + 5) * q`), and
     5. strict asymptotic dominance `reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q`
-       over static `Θ(N² q)` for every `N ≥ 8, q ≥ 1`. -/
+       over static `Θ(N² q)` for every `N ≥ 10, q ≥ 1`. -/
 theorem exec_proveTurnM47a_asymptotic_composition
     (s : Settings) (t : Tables) (w : Weights) (pw : ProverZKRSWeights)
     (ps : ProverStateM47a) (turn : Turn) (spans : Array PolicySpan)
     (receipt? : Option InputReceipt) (macKey : ByteArray)
     (N ℓ q D0 scale numQueries : Nat) (p : ReblindedTurnProofM47a)
     (hAcc : (proveTurnM47a s t w pw ps turn spans receipt? macKey numQueries).1 = .accepted p)
-    (hN : 8 ≤ N) (hq : 1 ≤ q) :
+    (hN : 10 ≤ N) (hq : 1 ≤ q) :
     m47aTurnExplicitActivationBytes p = 0 ∧
     refusedHandsOutNoProofM47a
       (proveTurnM47a s t w pw ps turn spans receipt? macKey numQueries).1 ∧
-    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 = (scale * q) / D0 ∧
-    reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 1) * q ∧
+    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 ≤ (scale * (3 * q)) / D0 ∧
+    reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 5) * q ∧
     reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q :=
   ⟨proveTurnM47a_zero_clear_activations s t w pw ps turn spans receipt? macKey numQueries p hAcc,
    proveTurnM47a_refusedHandsOutNoProof s t w pw ps turn spans receipt? macKey numQueries,
