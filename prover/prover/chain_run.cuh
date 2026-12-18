@@ -138,7 +138,7 @@ public:
     context_ = std::make_unique<blk::ProverContext>(bound_.codes, *channel_, *engine_, coins);
     frame_ = std::make_unique<blk::ReqProver>(*context_, bound_.shape);
     rows_ = std::make_unique<blk::ReqRows<blk::ProverContext>>(*context_, *frame_, bound_.layout);  // it checks the layout against shape and codes
-    tables_ = std::make_unique<blk::CardTables>(*engine_, stream);
+    tables_ = std::make_unique<blk::CardTables>(*engine_, stream, &lay_plan_cache_);
   }
 
   // Sends the first prover message of the next segment: its commit point 0 (`moment` in
@@ -492,6 +492,7 @@ private:
   std::unique_ptr<blk::ProverContext> context_;
   std::unique_ptr<blk::ReqProver> frame_;
   std::unique_ptr<blk::ReqRows<blk::ProverContext>> rows_;  // makes a segment's claim from its equation (blocks/iop/req_rows.h)
+  blk::LayPlanCache lay_plan_cache_;  // Bet 8: persistent layout plan cache across -spool turns
   std::unique_ptr<blk::CardTables> tables_;
   blk::Card<blk::u64> factors_;                // take_factors()
   blk::TableId factors_table_ = blk::NO_ID;

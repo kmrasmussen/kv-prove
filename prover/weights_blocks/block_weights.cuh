@@ -431,14 +431,27 @@ inline void BlockWeights::row_pass(int kind, int group, int cut, const T *phi, T
   size_t all = 0, before = 0; // input columns of this kind in the group, counted once per expert
   for (int l = group * shape.Lam; l < (group + 1) * shape.Lam; l++)
     if (kind_in_layer(shape, kind, l)) all += (size_t)experts * shape.inputs(st, l);
+  // Bet 8: Hoist loop-invariant phi digit decomposition across layers in the same group
+  // when Q4_K/Q5_K fused row_pass_fused reads `below` read-only at the exact same scratch offset.
+  int cached_run = -1, cached_per_row = -1;
   for (int l = group * shape.Lam; l < (group + 1) * shape.Lam; l++) {
     if (!kind_in_layer(shape, kind, l)) continue;
     const Blocks &b = *blocks(st, l);
     const int per_row = b.inputs / 256, run = (int)b.rows >> cut;
-    for (int r = 0; r < (1 << cut) && (only_layer < 0 || only_layer == l); r++)
+    const bool fused_ro = (ROW_PASS_IN_ONE_KERNEL != 0) && (b.type == 0 || b.type == 1);
+    for (int r = 0; r < (1 << cut) && (only_layer < 0 || only_layer == l); r++) {
+      const bool reuse_digits = fused_ro && (run == cached_run) && (per_row == cached_per_row);
       rowpass1_q4k(b.bytes + (size_t)r * run * per_row * block_bytes(b.type), run, per_row, 0, experts * per_row, phi,
                    table + (before << cut) + r, table + ((all + before) << cut) + r, scratch, stream, b.type,
-                   (int)b.rows, 1 << cut, b.gain, b.scale);
+                   (int)b.rows, 1 << cut, b.gain, b.scale, reuse_digits);
+      if (fused_ro) {
+        cached_run = run;
+        cached_per_row = per_row;
+      } else {
+        cached_run = -1;
+        cached_per_row = -1;
+      }
+    }
     before += (size_t)experts * b.inputs;
   }
 }
