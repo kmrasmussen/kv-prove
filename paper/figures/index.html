@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KV-Prove ICLR Paper — Vector Figure Gallery</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --text: #1c2833;
+    --muted: #566573;
+    --border: #dce1e6;
+    --blue: #1b6ca8;
+    --red: #c0392b;
+    --green: #1e8449;
+    --amber: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    max-width: 1080px;
+    margin: 0 auto 20px;
+    padding: 18px 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { margin: 0 0 4px; font-size: 1.35rem; }
+  header p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .pill-btn {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--blue);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+  .pill-btn:hover { opacity: 0.92; }
+  main {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .card-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .fig-id {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .code-badge {
+    background: var(--text);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.03em;
+  }
+  .tag {
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .tag-live { background: #eafaf1; color: var(--green); border: 1px solid #a9dfbf; }
+  .tag-alt  { background: #ebf5fb; color: var(--blue);  border: 1px solid #aed6f1; }
+  .tag-new  { background: #fef9e7; color: var(--amber); border: 1px solid #f9e79f; }
+  .preview {
+    padding: 14px;
+    background: #fff;
+    cursor: zoom-in;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .preview img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 4px;
+  }
+  .card-body {
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  .card-body p { margin: 0 0 10px; }
+  .actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .actions a {
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--blue);
+    padding: 5px 10px;
+    border: 1px solid #aed6f1;
+    border-radius: 6px;
+    background: #f4f9fd;
+  }
+  .actions a:hover { background: #e3f2fd; }
+  /* Tap-to-zoom lightbox */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 32, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 999;
+    cursor: zoom-out;
+  }
+  #lightbox.open { display: flex; }
+  #lightbox img {
+    max-width: 96vw;
+    max-height: 92vh;
+    background: #fff;
+    padding: 10px;
+    border-radius: 8px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+  }
+  footer {
+    max-width: 1080px;
+    margin: 22px auto 8px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>KV-Prove Paper — Vector Figure Gallery</h1>
+    <p>Tap any figure to zoom full-screen. Reply with IDs (e.g. <strong>"use 1A, 2B, 3, and 5"</strong>) to swap into <code>main.pdf</code>.</p>
+  </div>
+  <a class="pill-btn" href="../main.pdf" target="_blank">Open Compiled Paper PDF</a>
+</header>
+
+<main>
+  <!-- 1A -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">1A</span> Llama-1B Scaling (Lines)</div>
+      <span class="tag tag-live">Embedded in Paper</span>
+    </div>
+    <div class="preview" onclick="zoom('fig1a_scaling_lines.png')">
+      <img src="fig1a_scaling_lines.png" alt="Figure 1A: Llama-1B Scaling Lines" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Side-by-side RTX 4090 warm proving time (<code>2.92×</code> faster, 8-turn cumulative <code>1.84×</code>) &amp; peak VRAM (<code>2.45×</code> lower, <code>-10.11 GB</code>) with 24 GB hardware ceiling.</p>
+      <div class="actions">
+        <a href="fig1a_scaling_lines.pdf" target="_blank">Vector PDF</a>
+        <a href="fig1a_scaling_lines.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 1B -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">1B</span> Llama-1B Scaling (Grouped Bars)</div>
+      <span class="tag tag-alt">Variation B</span>
+    </div>
+    <div class="preview" onclick="zoom('fig1b_scaling_bars.png')">
+      <img src="fig1b_scaling_bars.png" alt="Figure 1B: Llama-1B Scaling Grouped Bars" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Grouped bar alternative for RTX 4090 <code>Llama-1B</code> proving time &amp; VRAM across <code>T=64..512</code> with direct speedup and VRAM-reduction ratio badges.</p>
+      <div class="actions">
+        <a href="fig1b_scaling_bars.pdf" target="_blank">Vector PDF</a>
+        <a href="fig1b_scaling_bars.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 2A -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">2A</span> Stage Anatomy (Vertical Bars)</div>
+      <span class="tag tag-alt">Variation A</span>
+    </div>
+    <div class="preview" onclick="zoom('fig2a_stage_vertical.png')">
+      <img src="fig2a_stage_vertical.png" alt="Figure 2A: Stage Breakdown Vertical" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Stacked vertical bars of Run #35 warm <code>-spool</code> stages across <code>T=64..512</code>, showing <code>closing + attention</code> growing to <code>67.7%</code> while fold &amp; PoW stay flat.</p>
+      <div class="actions">
+        <a href="fig2a_stage_vertical.pdf" target="_blank">Vector PDF</a>
+        <a href="fig2a_stage_vertical.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 2B -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">2B</span> Stage Anatomy (Horizontal Split)</div>
+      <span class="tag tag-live">Embedded in Paper</span>
+    </div>
+    <div class="preview" onclick="zoom('fig2b_stage_horizontal.png')">
+      <img src="fig2b_stage_horizontal.png" alt="Figure 2B: Stage Breakdown Horizontal" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Compact horizontal stacked bar layout (saves vertical page space) contrasting growing per-token <code>closing + attention</code> (warm tones) against flat Shared-Chain work (cool tones).</p>
+      <div class="actions">
+        <a href="fig2b_stage_horizontal.pdf" target="_blank">Vector PDF</a>
+        <a href="fig2b_stage_horizontal.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 3 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">3</span> LSM Re-Blinding Unbounded Horizon</div>
+      <span class="tag tag-new">Method / Theory</span>
+    </div>
+    <div class="preview" onclick="zoom('fig3_lsm_reblinding.png')">
+      <img src="fig3_lsm_reblinding.png" alt="Figure 3: LSM Re-Blinding Overhead" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Log-log mask-to-data overhead across <code>N = 1..512</code> turns: static KV masking blows up to <code>99.8%</code> (<code>33.5M</code> symbols), while KV-Prove LSM re-blinding stays flat at <code>0.2%</code> (<code>511×</code> less mask).</p>
+      <div class="actions">
+        <a href="fig3_lsm_reblinding.pdf" target="_blank">Vector PDF</a>
+        <a href="fig3_lsm_reblinding.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 4 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">4</span> H100 Llama-8B Batch Pareto &amp; OOM Wall</div>
+      <span class="tag tag-new">H100 Pre-Reg Preview</span>
+    </div>
+    <div class="preview" onclick="zoom('fig4_h100_llama8b_preview.png')">
+      <img src="fig4_h100_llama8b_preview.png" alt="Figure 4: H100 Llama-8B Preview" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Pre-registered 1× H100 80 GB <code>Llama-8B</code> preview: (a) <code>-batch B=1..16</code> amortization (<code>2.31×</code> @ <code>B=8</code>) and (b) Naive hitting the <code>80 GB</code> OOM wall at <code>T=2048</code> (<code>87.5 GB</code>) vs. flat <code>12.4 GB</code> KV-Prove.</p>
+      <div class="actions">
+        <a href="fig4_h100_llama8b_preview.pdf" target="_blank">Vector PDF</a>
+        <a href="fig4_h100_llama8b_preview.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 5 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">5</span> Multi-Turn Protocol Overview</div>
+      <span class="tag tag-new">Architecture Schematic</span>
+    </div>
+    <div class="preview" onclick="zoom('fig5_protocol_overview.png')">
+      <img src="fig5_protocol_overview.png" alt="Figure 5: Protocol Overview Schematic" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Clean vector schematic of the end-to-end <code>KV-Prove</code> loop: Turn <code>t-1</code> LSM KV roots → Turn <code>t</code> <code>O(c)</code> trace + rectangular <code>c×(P+c)</code> attention → <code>cp_verify</code> pre-action tool gate.</p>
+      <div class="actions">
+        <a href="fig5_protocol_overview.pdf" target="_blank">Vector PDF</a>
+        <a href="fig5_protocol_overview.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</main>
+
+<div id="lightbox" onclick="this.classList.remove('open')">
+  <img id="lightbox-img" src="" alt="Zoomed figure preview" />
+</div>
+
+<footer>
+  Generated natively as TrueType vector PDFs (300+ DPI) + PNG previews from verified RTX 4090 Runs #35–#36 &amp; calibrated Lean 4 cost model.
+</footer>
+
+<script>
+function zoom(src) {
+  const lb = document.getElementById('lightbox');
+  document.getElementById('lightbox-img').src = src;
+  lb.classList.add('open');
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('lightbox').classList.remove('open');
+});
+</script>
+</body>
+</html>
