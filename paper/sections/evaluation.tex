@@ -3,7 +3,7 @@
 
 Our evaluation centers on three questions:
 (1)~What asymptotic complexity does \KVProve{} achieve across $N$ turns and $L$ layers compared to naive per-turn re-proving and post-hoc one-shot proving?
-(2)~Does the end-to-end CUDA prover execute natively and verify cleanly on real GPU silicon?
+(2)~Does the end-to-end CUDA prover execute natively and verify cleanly on GPU hardware?
 (3)~Does our proof-of-concept agentic harness enforce physical pre-action tool blocking in practice?
 
 \subsection{Proven Asymptotic Complexity}
@@ -40,8 +40,8 @@ Weight openings ($N$ turns) & $\Theta(N)$ & $\Theta(1)$ & $\Theta(N)$ (strict) /
 \end{tabular}}
 \end{table}
 
-\subsection{Real Silicon Benchmarks}
-\label{sec:eval-silicon}
+\subsection{End-to-End GPU Benchmarks}
+\label{sec:eval-gpu}
 
 \paragraph{Experimental Setup.}
 We evaluate the reference \FlashProve{} CUDA prover and unmodified CPU verifier on a commodity NVIDIA RTX~4090 (24\,GiB VRAM), alongside reserved slots for ongoing multi-scale RTX~4090 and H100 SXM5 sweeps.
@@ -49,8 +49,8 @@ Because \FlashProve{}'s CUDA prover targets Hopper's 227\,KiB dynamic shared mem
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Real Silicon Benchmarks:} End-to-end GPU proving and unmodified CPU verification on real NVIDIA RTX~4090 (Ada Lovelace) and H100 SXM5 (Hopper) hardware. Every completed RTX~4090 run passes end-to-end cryptographic verification (\textbf{Pass}).}
-\label{tab:silicon}
+\caption{\textbf{End-to-End GPU Benchmarks:} GPU proving and unmodified CPU verification on NVIDIA RTX~4090 (Ada Lovelace) and H100 SXM5 (Hopper) hardware. Every completed RTX~4090 run passes end-to-end cryptographic verification (\textbf{Pass}).}
+\label{tab:gpu-benchmarks}
 \footnotesize\setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l l r r r r c@{}}
@@ -75,7 +75,7 @@ H100 SXM5 (Hopper) & Llama-3.1 8B / 70B ($N$-turn) & $N{=}1\dots 10$ & \multicol
 \end{tabular}}
 \end{table}
 
-Table~\ref{tab:silicon} reports our real-silicon NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
+Table~\ref{tab:gpu-benchmarks} reports our empirical NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
 Every configuration executes natively on Ada Lovelace and passes the unmodified CPU verifier.
 Across the Small 8-layer sweep, an $8\times$ increase in sequence length ($T=64 \to 512$) adds only $+0.192\text{ s}$ ($0.991\text{ s} \to 1.183\text{ s}$, $3.96 \to 4.63\text{ MiB}$ proof, $4.88 \to 5.80\text{ GB}$ VRAM).
 At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), doubling the window from $T=64$ to $T=128$ adds $+1.010\text{ s}$ ($+36.3\%$, $2.781\text{ s} \to 3.791\text{ s}$) and $+2.25\text{ GB}$ peak VRAM ($6.92 \to 9.17\text{ GB}$); extending to $T=256$ completes in $2.801\text{ s}$ pure proving ($6.618\text{ s}$ cold wall-clock, $11.73\text{ GB}$ VRAM, $9.91\text{ MiB}$ proof, $5.093\text{ s}$ CPU verification, \textbf{Pass}), where tile alignment activates native INT8 Tensor Core matrix multiplication ($51\text{ ms}$ forward pass versus fallback kernels at $T\in\{64,128\}$).

@@ -4,7 +4,7 @@
 \paragraph{Agentic Latency and Token Economics.}
 In autonomous coding and tool-use workloads, end-to-end latency is often dominated by external tool execution rather than model forward passes~\cite{tracelab2026,cpucentric2025,openhands2024}.
 Because \KVProve{} proves each turn incrementally over only the $c$ new tokens while keeping past KV commitments warm in memory, trace proving on read-only turns can overlap with tool execution, reserving blocking cryptographic verification for irreversible tool calls.
-Quantifying exact dollar-per-million-token economics requires grounding in multi-scale real hardware throughput; we reserve \todo{RTX 4090 / H100 silicon-grounded token economics and end-to-end agent latency overhead} once our live RTX~4090 and H100 SXM5 sweeps complete (see Appendix~\ref{app:cost-model} for preliminary Roofline projections).
+Quantifying exact dollar-per-million-token economics requires grounding in multi-scale hardware throughput; we reserve \todo{RTX 4090 / H100 hardware-grounded token economics and end-to-end agent latency overhead} once our live RTX~4090 and H100 SXM5 sweeps complete (see Appendix~\ref{app:cost-model} for preliminary Roofline projections).
 
 \paragraph{Limitations and Operational Boundaries.}
 Three practical limitations remain.
@@ -22,4 +22,4 @@ Second, extending cross-session shared-prefix KV commitments to multi-agent tree
 
 We presented \KVProve{}, an incremental multi-turn verifiable LLM inference protocol over \FlashProve{} that enables live cryptographic gating of agentic tool calls without recursive SNARKs or trusted hardware.
 By isolating the narrow $(K,V)$ cross-turn state, compacting past KV commitments in a re-blinded binary LSM hierarchy, and batching sumchecks and KV openings across all $L$ layers, \KVProve{} matches optimal $\Theta(Nc)$ activation and $\Theta(N^2 c^2)$ attention bounds with $O(1)$ unbounded-horizon mask overhead.
-We machine-checked our protocol's equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge in Lean, validated end-to-end execution on real NVIDIA RTX~4090 silicon across Small through 1.8B models ($0.94$--$3.85\text{ s}$, $3.96$--$9.87\text{ MiB}$ proofs, all verified), and demonstrated physical pre-action tool blocking in a proof-of-concept agentic harness.
+We machine-checked our protocol's equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge in Lean, validated end-to-end execution on an NVIDIA RTX~4090 GPU across Small through 1.8B models ($0.94$--$3.85\text{ s}$, $3.96$--$9.87\text{ MiB}$ proofs, all verified), and demonstrated physical pre-action tool blocking in a proof-of-concept agentic harness.
