@@ -76,7 +76,7 @@ static inline u64 headFeat(const TenAt &X, u64 hd, u64 dh) {
 // T = 2^lt tokens; a block (see blockRow()) has 2^la rows. Ty: the cell bound that shape()
 // assumes. `lines`: the `callA` lines of docs/format/11-3-attention-segment.md, "The lookup calls".
 struct ACfg {
-  int lt = 0, lB = 0, lgk = 0, ldh = 0, ll = 0, S = 0, rx = 0, kFD = 0, lmS = 0, la = 0, lmb = 0, nmin = 0;
+  int lt = 0, lB = 0, lgk = 0, ldh = 0, ll = 0, S = 0, rx = 0, kFD = 0, lmS = 0, la = 0, lmb = 0, nmin = 0, iota = 0;
   u64 P = 0;
   u64 H = 0;
   vector<u32> sh; // one shift per layer; a softmax weight is Tt[(maximum - score) >> sh] or 0
@@ -142,14 +142,14 @@ struct AFork {
   ACfg cf;
   u64 T = 0, B = 0, nT = 0, hP = 0, G = 0, HA = 0, dh = 0, dq = 0, dkv = 0, Lam = 0, u0 = 0;
   u64 P = 0, Tkv = 0, nP = 0, nTkv = 0, validM = 0, nSM = 0;
-  int lnT = 0, lt_kv = 0, lnSM = 0, lslM = 0, nM = 0, nD = 0, ls = 0; // ls = cf.la - cf.lt: a block is 2^ls adjacent features
+  int lnT = 0, lt_kv = 0, lnSM = 0, lslM = 0, nM = 0, nD = 0, ls = 0, wd = 3; // ls = cf.la - cf.lt: a block is 2^ls adjacent features
   vector<u64> Tt;
   vector<ACall> calls;
   // kbA, the number of columns of matrix bA (multiplicities' bits), depends on the calls' lookup
   // forest (their product trees), so aforkShapeHid() (vf_attention_check.h) sets it after shape().
   u64 kAs = 0, kbA = 0;
   u64 featH = 0, featO = 0, featQ = 0, fillH = 0, fillO = 0, fillQ = 0;
-  u64 oMr = 0, oZr = 0, oIb = 0, oRh = 0, oRhp = 0, oQ = 0, oK = 0, oV = 0, oO = 0;
+  u64 oMr = 0, oZr = 0, oIb = 0, oRh = 0, oRhp = 0, oRh4 = 0, oRhp4 = 0, oQ = 0, oK = 0, oV = 0, oO = 0;
   TenAt atQ, atK, atV, atO; // q, kx, v, o in qa; cp_verify.cpp rejects unless qa's owner agrees
   struct ShD {
     u64 C = 0, rho = 0, nHD = 0, Om = 0;
@@ -174,7 +174,7 @@ struct AFork {
     case sWL:
       return 1 + cf.lgk + cf.lt + cf.ldh;
     case sWH:
-      return cf.lgk + cf.lt + cf.ldh;
+      return cf.lgk + cf.lt + cf.ldh + (wd == 4 ? 1 : 0);
     default:
       return cf.lgk + cf.lt;
     }
@@ -197,6 +197,9 @@ struct AFork {
     nTkv = nP + nT;
     lt_kv = (P == 0) ? lt : clog2(Tkv);
     if (lt_kv > 16) refuse("af-shape-tiles");
+    // Incremental long-context (P > 0): when Z <= Tkv * 2^S needs > 3 remainder bytes
+    // (lt_kv + S + 1 > 24, e.g. Tkv >= 4096 with S = 12), auto-upgrade to wd = 4 (32-bit remainders).
+    wd = (P > 0 && lt_kv + cf.S + 1 > 24) ? 4 : 3;
     validM = 2 * nP + nT - 1;
     lnSM = clog2(validM + 1);
     nSM = 1ull << lnSM;
@@ -211,8 +214,8 @@ struct AFork {
     if (cf.sh.size() != Lam) refuse("af-shape-sh");
     ls = cf.la - lt;
     if (ls < 0 || ls > cf.ldh || cf.la > 16) refuse("af-shape-la");
-    // Z, a row's sum of softmax weights, is at most Tkv 2^S; remainders mod 2 Z must fit three bytes.
-    if (cf.S < 1 || cf.S > 14 || cf.rx < 1 || cf.rx > 12 || lt_kv + cf.S + 1 > 24) refuse("af-policy-softmax");
+    // Z, a row's sum of softmax weights, is at most Tkv 2^S; remainders mod 2 Z must fit wd bytes.
+    if (cf.S < 1 || cf.S > 14 || cf.rx < 1 || cf.rx > 12 || lt_kv + cf.S + 1 > 8 * wd) refuse("af-policy-softmax");
     Tt.clear();
     // Rounding is to nearest, ties to even: nearbyint under the default rounding mode.
     for (u64 u = 0;; u++) {
@@ -350,8 +353,17 @@ struct AFork {
       }
     }
     // kAs, the columns of matrix `as`: docs/format/11-3-attention-segment.md, "The arrays".
+    // Incremental long-context (P > 0): auto-partition `as` into enough parts so each folded matrix
+    // stays at or below KCAP (8191) columns, matching prover/attn/fork.cuh.
     {
-      const u64 cells = 5 * Lam * HA * ((1ull << nM) + (1ull << nD)), unit = cf.NAs << cf.lmS;
+      const u64 cells = 5 * Lam * HA * ((1ull << nM) + (1ull << nD));
+      if (P > 0) {
+        const u64 m0 = 1ull << cf.lmS;
+        const u64 ktot = (cells + m0 - 1) / m0;
+        const u64 minNAs = (ktot + 8191ull - 1) / 8191ull;
+        if (cf.NAs < minNAs) cf.NAs = minNAs;
+      }
+      const u64 unit = cf.NAs << cf.lmS;
       kAs = (cells + unit - 1) / unit * cf.NAs;
     }
     oMr = 0;
@@ -360,7 +372,9 @@ struct AFork {
     featH = oIb + Lam * (u64)lt_kv * cf.H;
     oRh = 0;
     oRhp = Lam * dq;
-    featO = 2 * Lam * dq; // ao has rh, rhp: third byte less 128 of remainder rem and 2 Z - 1 - rem
+    oRh4 = 2 * Lam * dq;
+    oRhp4 = 3 * Lam * dq;
+    featO = (wd == 4 ? 4 : 2) * Lam * dq; // ao has rh, rhp (and rh4, rhp4 when wd == 4)
     oQ = 0;
     oK = 2 * Lam * dq;
     oV = oK + 2 * Lam * dkv;

@@ -3406,4 +3406,52 @@ theorem bet2_b1_preActionGate_strict_reduction :
     gOpt * 110 < gBase * 100 := by
   decide
 
+/-! ### Bet 4: Long-Context Multi-Turn Unlock (`T_kv = 4096..8192+` Past `KCAP=8191` & `lt<=10`) -/
+
+/-- **Bet 4 Long-Context Feasibility Theorem (`bet4_h100_8B_8turn_t4096_fits_while_single_shot_ooms`):**
+    On 1× NVIDIA H100 80 GB SXM5 (`81,559 MiB`, Run #37/#38 calibrated `specH100Llama8B`),
+    lifting FlashProve's `KCAP = 8191` folded-column ceiling (via auto-partitioned `NAs_eff`)
+    and 3-byte softmax-remainder ceiling (via auto-upgraded `wd = 4` when `lt_kv + S + 1 > 24`)
+    unlocks real **8-turn `c = 512 → T_kv = 4096`** incremental KV-Prove at BOTH `B = 1` and `B = 8`:
+    1. Post-hoc single-shot `T = 4096` OOMs 80 GB H100 (`fitsVRAM = false`, `> 81,559 MiB`)
+       at both `B = 1` and `B = 8` (and already fails FlashProve's `rotary-table` `lt ≤ 10`
+       served-form check at `T = 2048`).
+    2. Incremental Turn 8 (`c = 512, P = 3584 → T_kv = 4096`) fits comfortably on 1× H100
+       (`fitsVRAM = true`, `< 26,000 MiB`, `> 3×` below single-shot VRAM) at both `B = 1` and `B = 8`
+       while keeping `lt = 9 ≤ 10` (`rotary-table` met).
+    3. Full 8-turn `c = 512` incremental peak VRAM stays below `26,000 MiB` while Naive 8-turn
+       peak VRAM OOMs 80 GB H100, and 8-turn incremental wall-clock strictly beats Naive at both
+       `B = 1` and `B = 8`. -/
+theorem bet4_h100_8B_8turn_t4096_fits_while_single_shot_ooms :
+    let ss_b1 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 4096
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let ss_b8 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 4096
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let inc8_b1 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 3584 }
+    let inc8_b8 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 3584 }
+    let mt_b1 := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 8 512 1
+    let mt_b8 := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 8 512 8
+    -- 1. Post-hoc single-shot T=4096 OOMs 80 GB H100 at both B=1 and B=8
+    ss_b1.fitsVRAM = false ∧
+    stageCostH100_SXM5.vramCapacityMB < ss_b1.vramMB ∧
+    ss_b8.fitsVRAM = false ∧
+    stageCostH100_SXM5.vramCapacityMB < ss_b8.vramMB ∧
+    -- 2. Incremental Turn 8 (c=512, P=3584 -> T_kv=4096) fits comfortably (<26 GiB, >3x VRAM savings)
+    inc8_b1.fitsVRAM = true ∧
+    inc8_b1.vramMB < 26_000 ∧
+    inc8_b1.vramMB * 3 < ss_b1.vramMB ∧
+    inc8_b8.fitsVRAM = true ∧
+    inc8_b8.vramMB < 26_000 ∧
+    inc8_b8.vramMB * 3 < ss_b8.vramMB ∧
+    -- 3. 8-turn multi-turn session: Incremental fits & strictly beats Naive (which OOMs)
+    mt_b1.incrPeakVRAM_MB ≤ stageCostH100_SXM5.vramCapacityMB ∧
+    stageCostH100_SXM5.vramCapacityMB < mt_b1.naivePeakVRAM_MB ∧
+    mt_b1.spoolFastIncrWallMs < mt_b1.spoolFastNaiveWallMs ∧
+    mt_b8.incrPeakVRAM_MB ≤ stageCostH100_SXM5.vramCapacityMB ∧
+    stageCostH100_SXM5.vramCapacityMB < mt_b8.naivePeakVRAM_MB ∧
+    mt_b8.spoolFastIncrWallMs < mt_b8.spoolFastNaiveWallMs := by
+  decide
+
 end KVProve

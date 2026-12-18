@@ -174,7 +174,7 @@ struct AFront {
           P.dT, std::max(p.lmS, p.lt + p.ldh));
       exit(2);
     }
-    if (p.iota != 32 + P.dT) {
+    if (p.iota != 32 + P.dT && !(p.P > 0 && p.wd == 4 && p.iota + 1 == 32 + P.dT)) {
       printf("policy: policy-iotaA: the line iotaA_0 must be 32 + %d, the log2 of the keys of a tree of attention's "
              "look-up forest; it is %d\n",
              P.dT, p.iota);

@@ -193,6 +193,9 @@ struct APlan {
     p.nTkv = p.nP + p.nT;
     p.lt_kv = p.lt;
     while ((1 << p.lt_kv) < p.Tkv) p.lt_kv++;
+    // Incremental long-context (P > 0): when Z <= Tkv * 2^S needs > 3 remainder bytes
+    // (lt_kv + S + 1 > 24, e.g. Tkv >= 4096 with S = 12), auto-upgrade to wd = 4 (32-bit remainders).
+    if (p.P > 0 && p.wd == 3 && p.lt_kv + p.S + 1 > 24) p.wd = 4;
     p.validM = 2 * p.nP + p.nT - 1;
     p.lnSM = p.lnT;
     while ((1 << p.lnSM) <= p.validM) p.lnSM++;

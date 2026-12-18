@@ -121,6 +121,14 @@ struct AForkHid {
       exit(2);
     }
     A.plan();
+    // Incremental long-context (P > 0): auto-partition `as` into enough parts so each folded matrix
+    // stays at or below HT_KMAX (8191) columns, matching verifier/src/vf_attention_shape.h.
+    if (A.P.p.P > 0) {
+      const size_t m0 = (size_t)1 << A.P.p.lmS;
+      const size_t ktot = (A.ncell[A_AS] + m0 - 1) / m0;
+      const int minNAs = (int)((ktot + (size_t)HT_KMAX - 1) / (size_t)HT_KMAX);
+      if (NAs < minNAs) NAs = minNAs;
+    }
     layoutMatrices();
     setupTail(gid0, MIDqa0);
     countSlots();
@@ -686,8 +694,8 @@ public:
   void plan_rounds(blk::Plan &p, unsigned moment) const {
     const std::string where = "attention";
     blk::AttentionRounds x;
-    x.lt = (unsigned)A.P.p.lt, x.lt_kv = (unsigned)A.P.p.lt_kv, x.lgk = (unsigned)A.P.p.lgk, x.pairs = (unsigned)A.NI,
-    x.Lam = (unsigned)A.P.p.Lam;
+    x.lt = (unsigned)A.P.p.lt, x.lt_kv = (unsigned)A.P.p.lt_kv, x.lgk = (unsigned)A.P.p.lgk, x.wd = (unsigned)A.P.p.wd,
+    x.pairs = (unsigned)A.NI, x.Lam = (unsigned)A.P.p.Lam;
     x.plane_messages = (unsigned)A.psKR.size();
     for (const auto &s : A.psKF) x.score.push_back({(unsigned)(s.seg == A_FD ? A.nvFD : A.nvFM), (unsigned)s.cnt});
     x.e = (unsigned)A.nvE, x.value_m = (unsigned)A.nvM, x.value_d = (unsigned)A.nvD, x.attained = (unsigned)A.nvF;
