@@ -110,13 +110,13 @@ Under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhan
 \label{app:lsm-reblind}
 
 Algorithm~\ref{alg:lsm-reblind} details the explicit LSM re-blinding merge step executed whenever appending a new level-0 KV block triggers a binary carry chain in the LSM hierarchy.
-Because every level-$\ell$ block lives for at most $2^\ell$ turns before merging and carries $r_\ell = 2^\ell q$ fresh uniform RS mask symbols, its cumulative column queries never exceed $r_\ell$, yielding an unbounded-$N$ constant mask-to-data ratio.
+Because every level-$\ell$ block lives for at most $2^\ell$ active turns before merging and carries $r_\ell = (2^\ell + 2) q$ fresh uniform RS mask symbols---strictly covering its $q$ birth columns (\texttt{mergedOpening} or \texttt{newKVCommit}), up to $2^\ell q$ active-turn attention columns, and $q$ retirement columns (\texttt{leftOpening}/\texttt{rightOpening})---its cumulative column queries never exceed $r_\ell$, yielding an unbounded-$N$ constant mask-to-data ratio ($2^\ell + 2 \le 3 \cdot 2^\ell$).
 
 \begin{algorithm}[htbp]
 \caption{Explicit LSM Re-Blinding Merge (Level $\ell \to \ell+1$)}
 \label{alg:lsm-reblind}
-\KwIn{Left/right level-$\ell$ ZK-RS blocks $B_L, B_R$ (each with $2^\ell c$ payload rows, $r_\ell = 2^\ell q$ mask cols); transcript $\sigma$.}
-\KwOut{Level-$(\ell+1)$ re-blinded block $B_M$ with $r_{\ell+1} = 2^{\ell+1} q$ fresh mask cols; merge proof $\pi_{\mathrm{merge}}$.}
+\KwIn{Left/right level-$\ell$ ZK-RS blocks $B_L, B_R$ (each with $2^\ell c$ payload rows, $r_\ell = (2^\ell + 2) q$ mask cols); transcript $\sigma$.}
+\KwOut{Level-$(\ell+1)$ re-blinded block $B_M$ with $r_{\ell+1} = (2^{\ell+1} + 2) q$ fresh mask cols; merge proof $\pi_{\mathrm{merge}}$.}
 Concatenate payload rows $P_M \gets P_L \mathbin{\|} P_R$ ($2^{\ell+1} c$ rows)\;
 Sample fresh uniform mask matrix $M_M \xleftarrow{\$} \Fp^{2^{\ell+1} c \times r_{\ell+1}}$\;
 Encode $P_M \mathbin{\|} M_M$ with rate-$\frac{1}{4}$ RS code and commit via salted 8\,B $\Fp$ Merkle tree $\to C_M$\;
@@ -181,3 +181,115 @@ Table~\ref{tab:sm89-audit} lists all 13 \texttt{cudaFuncAttribute\-MaxDynamic\-S
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\section{Formal Cryptographic Definitions and Proof Sketches}
+\label{app:formal-proofs}
+
+To keep this manuscript self-contained without requiring readers to inspect the Lean source directly, we state the formal multi-turn ROM security definitions and provide concise proof sketches for Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} and Proposition~\ref{prop:completeness}, mapped directly to their machine-checked Lean theorems.
+
+\subsection{Formal Multi-Turn Security Definitions}
+
+\begin{definition}[Multi-Turn Knowledge Soundness in the ROM]
+\label{def:mt-sound}
+Fix an exact integer Transformer specification $s$, lookup tables $\mathrm{tables}$, offline weight commitment $\CM$ (with extracted weights $W$ under \FlashProve{}'s offline+link extractor), and a sequence of turn policies $\mathcal{P}^{(1)}, \dots, \mathcal{P}^{(N)}$.
+A probabilistic polynomial-time (PPT) adversary $\mathcal{A}^{H}$ making at most $Q_H$ queries to the random oracle $H$ outputs an $N$-turn transcript $\big\{(U^{(t)}, Y^{(t)}, \pi^{(t)})\big\}_{t=1}^{N}$.
+Initialize $\mathrm{st}_V^{(0)} \gets \mathsf{Init}(\CM)$.
+For $t = 1, \dots, N$, run $(b_t, \mathrm{st}_V^{(t)}) \gets \mathsf{VerifyTurn}^{H}(\mathrm{st}_V^{(t-1)}, U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \pi^{(t)})$.
+We say $\mathcal{A}$ \emph{forges} if $b_t = \mathsf{accept}$ for all $t \in [N]$, yet the exact integer evaluation of $M = (s, \mathrm{tables}, W)$ on the concatenated transcript $X = (U^{(1)}, Y^{(1)}) \mathbin{\|} \dots \mathbin{\|} (U^{(N)}, Y^{(N)})$ fails either an integer-domain validity invariant or some turn's policy $\mathcal{P}^{(t)}$.
+\KVProve{} has \emph{multi-turn knowledge soundness error} $\varepsilon_{\mathrm{sound}}(N)$ if $\Pr[\mathcal{A}^{H} \text{ forges}] \le \varepsilon_{\mathrm{sound}}(N)$.
+\end{definition}
+
+\begin{definition}[Multi-Turn Honest-Verifier Zero-Knowledge with Refusal Discipline]
+\label{def:mt-zk}
+Fix a model $M$, weight commitment $\CM$, and an $N$-turn sequence of public turn requests and outcomes $\{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \mathrm{ok}_t)\}_{t=1}^{N}$ within the static weight-commitment leaf-table budget ($N \le R_{\mathrm{leaf}}$ per leaf table), where every $\mathcal{P}^{(t)}$ enforces exact-match acceptance ($\mathrm{cap} = 0$).
+Let $\mathsf{Real}(M, \{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)})\})$ denote the joint distribution of the emitted byte transcripts $(\pi^{(1)}, \dots, \pi^{(N)})$ when $\mathsf{ProveTurn}$ runs honestly (emitting $\pi^{(t)} = \bot_{0\text{B}}$ whenever $\mathrm{ok}_t = \mathsf{false}$ or a budget check fails).
+\KVProve{} satisfies \emph{multi-turn HVZK with refusal discipline} and statistical error $\varepsilon_{\mathrm{ZK}}(N)$ if there exists a PPT simulator $\mathsf{Sim}$ that, given only public architecture metadata, $\CM$, and $\{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \mathrm{ok}_t)\}$ (with no access to weights $W$ or intermediate activations), outputs $(\tilde{\pi}^{(1)}, \dots, \tilde{\pi}^{(N)})$ such that:
+(i)~$\tilde{\pi}^{(t)} = \bot_{0\text{B}}$ whenever $\mathrm{ok}_t = \mathsf{false}$; and
+(ii)~$\mathrm{SD}\big(\mathsf{Real}, \mathsf{Sim}\big) \le \varepsilon_{\mathrm{ZK}}(N)$.
+\emph{(Adaptive extension.)} While \texttt{ZeroKnowledge.lean} currently quantifies over a fixed request list, because per-turn trace/sumcheck/LogUp masks and LSM merge masks are sampled freshly and independently of prior turns, the hybrid argument extends directly to an adaptive decision-tree observer choosing $(U^{(t)}, Y^{(t)})$ as a function of $(\pi^{(1)}, \dots, \pi^{(t-1)})$ (matching \FlashProve{}'s \texttt{EnvF}).
+\end{definition}
+
+\subsection{Proof Sketches Mapped to Lean Theorems}
+
+\paragraph{Proof Sketch of Theorem~\ref{thm:equiv} (Bit-for-Bit Equivalence; \texttt{KVProve/Equivalence.lean}: \texttt{runTurns\_eq\_model}, \texttt{stepTurn\_eq\_prefix}).}
+We proceed by strong induction on the turn index $t \ge 1$ with prefix length $p = (t-1)c$.
+The inductive hypothesis asserts that after $t-1$ turns, the persisted cache $(K_{\le t-1}, V_{\le t-1})$ equals the exact clamped 12-bit $(K,V)$ tensors produced by full-prefix execution of $M$ on $\tau^{(1)} \mathbin{\|} \dots \mathbin{\|} \tau^{(t-1)}$, and the latched validity flag equals the conjunction of all domain-validity predicates on positions $0 \dots p-1$.
+On Turn~$t$, every token-local operation (embedding, RMSNorm, $Q/K/V$ projections, RoPE at absolute position $p+u$, and gated FFN or MoE routing for both $E_{\mathrm{MoE}} = 0$ and $E_{\mathrm{MoE}} > 0$) depends solely on the current token and its absolute offset $p+u$, hence matches full-prefix evaluation bit-for-bit.
+Causal attention at position $p+u$ reads past positions $j < p$ exclusively through the clamped 12-bit $(K,V)$ prefix and current-turn positions $p \le j \le p+u$ through $(K^{(t)}, V^{(t)})$, so the resulting attention outputs, residual stream, logits, new clamped $(K^{(t)}, V^{(t)})$, and latched validity flag match full-prefix evaluation identically.
+
+\paragraph{Proof Sketch of Theorem~\ref{thm:multiturn-sound} (Multi-Turn Knowledge Soundness; Table~\ref{tab:soundness-modules}).}
+Suppose $\mathcal{A}^{H}$ makes the raw-byte verifier accept all $N$ turns.
+First, canonical little-endian codec injectivity (\texttt{decode\_encode\_roundtrip} in \texttt{OnBytesKV.lean}/\texttt{OnBytesTurn.lean}) lifts raw-byte verification inside \FlashProve{}'s $\RomOComp$ monad to structured IOP verification.
+Second, \FlashProve{}'s weight extractor recovers a single weight table $W$ bound to $\CM$ (failing with probability $\le \varepsilon_{\mathrm{weight}}$).
+Third, we induct over turns $t = 1, \dots, N$ maintaining the invariant \texttt{SessionKVBound} that the active LSM Merkle roots bind the exact clamped $(K_{\le t-1}, V_{\le t-1})$ of $M$ on turns $1 \dots t-1$:
+at Turn~$t$, Reed--Solomon proximity (\texttt{BCHKS46RowsAt}) and Merkle binding (\texttt{MerklePure}) extract codewords for $\Ctrace^{(t)}$ and active KV blocks (\texttt{kvFold\_sound}, \texttt{kvFoldBytes\_sound});
+Schwartz--Zippel bounds over $\Ext$ discharge cross-layer sumcheck RLC ($\le \frac{L-1}{|\Ext|}$, \texttt{CrossLayerSound.lean}), virtual residual linearity ($\le \frac{v}{|\Ext|}$, \texttt{VirtualTraceSound.lean}), cross-layer KV RLC ($\le \frac{2L+LB-2}{|\Ext|}$, \texttt{M48Sound.lean}), and LSM merge re-blinding ($\le \frac{\lfloor\log_2 t\rfloor+1}{|\Ext|}$, \texttt{LSMReblindSound.lean});
+4-table pooled LogUp pole cancellation ($\le \sum_{k=1}^4 \frac{|T_k|+|S_{\mathrm{out},k}|-1}{|\Ext|}$, \texttt{M48Sound.lean}) and single-limb injectivity (\texttt{intToE\_injective\_of\_abs\_lt}) lift modular field identities to exact integer inequalities;
+and \texttt{singleTurnStepSound\_of\_primitives} certifies Turn~$t$'s exact-integer transition and policy $\mathcal{P}^{(t)}$ while advancing \texttt{SessionKVBound} to Turn~$t+1$.
+Union-bounding across all $N$ turns (\texttt{multiTurnSound\_underPolicy}, \texttt{multiTurnSoundBytes\_exact}, \texttt{multiTurnSoundBytes\_spanAdaptive}) yields $\Pr[\mathrm{forge}] \le N \cdot \varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$.
+
+\paragraph{Proof Sketch of Theorem~\ref{thm:multiturn-zk} (Multi-Turn Zero-Knowledge) and Proposition~\ref{prop:completeness} (Multi-Turn Completeness; \texttt{ZeroKnowledge.lean}, \texttt{LSMReblindSound.lean}, \texttt{M48Sound.lean}).}
+For Zero-Knowledge, we construct a turn-by-turn hybrid simulator $\mathsf{Sim}$ over $t = 1, \dots, N$:
+on any refused turn ($\mathrm{ok}_t = \mathsf{false}$ or budget exceeded), \texttt{refusedHandsOutNoProof} ensures $\mathsf{Real}$ and $\mathsf{Sim}$ both output $0\text{ B}$ identically (zero statistical distance);
+on each accepted turn, fresh per-turn sumcheck masks (\texttt{Blocks.SC.Prover.masked\_sc\_on}), blinded LogUp pads (\texttt{Blocks.LookupHon}), and fresh trace/KV mask rows make the linear-combination views identically distributed to uniform, while every active level-$\ell$ LSM block carries $r_\ell = (2^\ell + 2) q$ fresh uniform RS mask columns---strictly bounding its $q$ birth, $\le 2^\ell q$ active attention, and $q$ retirement openings (\texttt{reblindedLSM\_never\_exhausts\_mask\_budget}, \texttt{m47a\_reblindedBlock\_hides\_unbounded}) so \FlashProve{}'s MDS hiding lemma (\texttt{Code.Enc.Props.hides\_table}) guarantees exact column uniformity across arbitrarily large KV horizons $N \to \infty$;
+and the static weight commitment remains within its leaf-table cap $N \le R_{\mathrm{leaf}}$ (\texttt{m47a\_multiTurn\_zeroKnowledge}, \texttt{TheSixLines.lean}).
+For Completeness (Proposition~\ref{prop:completeness}), by Theorem~\ref{thm:equiv} an honest incremental execution satisfies every algebraic identity and exact-integer domain invariant at every turn; the only failure events are \FlashProve{}'s per-turn approximate smallness range-check overflow under random $\{-1,0,+1\}$ linear combinations and negligible challenge collisions in $\Ext$ ($\le 2^{-40}$ per turn in the compiled ROM), giving acceptance probability $\ge 1 - N \cdot 2^{-40}$ by union bound across $N$ turns, with any rare failure safely emitting a $0\text{ B}$ refusal.
+
+\section{Operational Security, Query-Budget Accounting, and Side-Channel Scope}
+\label{app:operational}
+
+\subsection{Weight-Commitment Capacity, Birth/Retirement KV Accounting, and Rotation}
+\label{app:op-budget}
+
+In \FlashProve{}'s ZK-RS encoding (\texttt{ZeroKnowledgeBeforeHashing.lean}, \texttt{LifeNumberAt135.lean}), every weight table (anchor and leaf) has column-axis mask budget $b = 44{,}040{,}191$ ($= 42 \cdot 2^{20} - 1$), with $q_{\mathrm{off}} = 62$ offline columns, $q_{\mathrm{link,first}} = q_{\mathrm{link,copy}} = 62$ link-proof columns, and $q_{\mathrm{on}} = 64$ online columns per batch:
+\begin{align*}
+  62 + M_{\max} \cdot 62 &\le 44{,}040{,}191 \;\implies\; M_{\max} = 710{,}324 \text{ leaf tables per anchor }\CM,\\
+  62 + R_{\mathrm{leaf}} \cdot 64 &\le 44{,}040{,}191 \;\implies\; R_{\mathrm{leaf}} = 688{,}127 \text{ online batches per leaf table},
+\end{align*}
+yielding $R_{\mathrm{commit}} = M_{\max} \cdot R_{\mathrm{leaf}} = 488{,}793{,}123{,}148 \approx 4.89 \times 10^{11}$ batches per anchor $\CM$ (IOP statistical distance $< 2^{-135}$; single-leaf compiled-ROM statistical distance $\le 2^{-154}$).
+Table~\ref{tab:weight-budget} compares session capacity across proving regimes.
+Analogously to \FlashProve{}'s $q_{\mathrm{link,copy}} = 62$ leaf-birth cost, a level-$\ell$ LSM KV block in \KVProve{} incurs up to $Q_{\max}(\ell) = q_{\mathrm{birth}} + 2^\ell q + q_{\mathrm{retire}} = (2^\ell + 2) q$ openings over its life ($q$ at birth on \texttt{mergedOpening}/\texttt{newKVCommit}, up to $2^\ell q$ active attention openings, and $q$ at retirement on \texttt{leftOpening}/\texttt{rightOpening}); provisioning $r_\ell = (2^\ell + 2) q$ closes this boundary cleanly while maintaining $2^\ell + 2 \le 3 \cdot 2^\ell = O(2^\ell)$.
+
+\begin{table}[htbp]
+\centering
+\caption{Weight-commitment session capacity for an $N$-turn session (or $m$-barrier session) under \FlashProve{}'s exact anchor/leaf column budgets ($R_{\mathrm{leaf}} = 688{,}127$ batches/leaf, $M_{\max} = 710{,}324$ leaves/anchor).}
+\label{tab:weight-budget}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Capacity Metric} & \textbf{Post-hoc Single-Shot} & \textbf{\KVProve{} (Every-Turn)} & \textbf{\KVProve{} ($m$-Barrier)} \\
+\midrule
+Weight openings per $N$-turn session & $1$ & $N$ & $m$ ($m \ll N$) \\
+Unbatched ($B{=}1$) sessions / leaf table & $688{,}127$ & $\lfloor 688{,}127 / N \rfloor$ & $\lfloor 688{,}127 / m \rfloor$ \\
+Batched ($B{=}24$) sessions / leaf table & $16{,}515{,}048$ & $\lfloor 16{,}515{,}048 / N \rfloor$ & $\lfloor 16{,}515{,}048 / m \rfloor$ \\
+Full Anchor lifetime ($B{=}24$, $710{,}324$ leaves) & $1.17 \times 10^{13}$ & $1.17 \times 10^{13} / N$ & $1.17 \times 10^{13} / m$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Mid-Session Rotation Regimes.}
+(1)~\emph{Leaf-table rotation under the same anchor $\CM$ ($\mathrm{Leaf}_i \to \mathrm{Leaf}_{i+1}$):} seamless; both leaves carry public 62-column link proofs to the same anchor $\CM$, so the verifier's \texttt{SessionState} retains its anchor root and persisted KV blocks untouched.
+(2)~\emph{Full anchor rotation ($C_{M,1} \to C_{M,2}$ with fresh secret seed):} switching \texttt{weightCommitRoot} mid-session without linking $C_{M,1}$ and $C_{M,2}$ breaks soundness (allowing weight substitution at Turn~$k+1$). Operators must either reserve a draining buffer $R_{\mathrm{drain}} = S_{\mathrm{active}} \cdot N_{\max}$ to drain active sessions on $C_{M,1}$ while admitting new sessions on $C_{M,2}$, or reserve 62 columns of $C_{M,1}$'s anchor budget ($M_{\max}: 710{,}324 \to 710{,}323$) to emit a single public cross-anchor link proof $\pi_{\mathrm{link}}(C_{M,1}, C_{M,2})$ proving $W_1 = W_2$.
+
+\subsection{KV-State Rollback, Branching Agents, and Per-Turn Duty~6}
+\label{app:op-rollback}
+
+Multi-turn execution introduces three operational rollback and forking hazards beyond single-turn \FlashProve{}:
+(1)~\emph{Branching/speculative trajectories (tree-of-thought or retries):} reusing the same Turn-$t$ ZK-RS KV block across forked branches without charging \emph{every} branch's column openings against $r_\ell$ violates the MDS hiding bound; branching agents must either freshly re-blind forked KV blocks or account for all branch openings under a single monotonic budget.
+(2)~\emph{Provider snapshot rollback:} restoring a VM snapshot of \texttt{count.bin}, ChaCha20 seeds, or LSM re-blinding randomness is undetectable by the verifier and immediately leaks linear equations in weights or past KV tensors; operators must persist and \texttt{fsync} \texttt{count.bin} \emph{before} opening any columns (charging refused/aborted batches as well) and never roll back secret state.
+(3)~\emph{Client verifier-state persistence and per-turn Duty~6:} the client must durably persist $\mathrm{st}_V^{(t-1)}$ across turns (preventing a malicious provider from rolling back or splicing an earlier KV prefix), and the provider must run \texttt{cp\_verify} on every generated turn proof \emph{before} releasing it or advancing session state (\FlashProve{} Duty~6), because an unverified or corrupted proof can expose unmasked linear forms in weights or past KV tensors.
+
+\subsection{Declared Non-Hidden Side Channels and Adaptive Leakage}
+\label{app:op-sidechannels}
+
+Inheriting \FlashProve{}'s declared non-hidden leakage list (\texttt{docs/what-is-not-hidden.md}), the following observables lie outside the formal ROM zero-knowledge boundary: wall-clock proving time (which depends on MoE expert routing, batch size, PoW grinding, and failure paths), fitted quantization scales (\texttt{KL.bin}, $\approx 3\text{ KB}$), leaf-table index and service volume, batch-mate co-location (shared \texttt{SharedChain}), proof file lengths and PoW nonces, and the 1-bit \texttt{served}/\texttt{refused} outcome.
+Crucially, in \KVProve{} the LSM compaction schedule and carry depth at Turn~$t$ depend solely on the public turn index $t$ (specifically $\mathrm{popcount}(t-1)$ and the trailing-one run length of $t-1$), introducing \emph{zero} secret-dependent proof-size leakage.
+Under adaptive tool-output injection $U^{(t)}$, exact-match ($\mathrm{cap} = 0$) preserves proof-system ZK (leaving only black-box greedy replies and 1-bit membership, mitigated by front-end rate limiting per \FlashProve{} Rule~2), whereas span-adaptive \texttt{clippedGap} ($\mathrm{cap} > 0$ on prose, $\mathrm{cap} = 0$ on tool calls) confines logit-gap leakage to prose spans and requires \FlashProve{} Front-End Rule~5 (proving only provider-generated replies over deterministic, front-end-fixed span partitions $\mathcal{P}^{(t)}$).
+
+\subsection{Prototype Engineering Notes: Offset RoPE Rounding and $B{=}8$ Shape Bucketing}
+\label{app:op-proto}
+
+Two concrete CUDA/C++ prototype details warrant disclosure for production hardening:
+(1)~\emph{Dynamic offset RoPE at \texttt{posOffset > 0}:} in the current prototype (\texttt{cp\_verify.cpp}), when \texttt{posOffset > 0}, the verifier skips the \texttt{posOffset == 0} RoPE table digest check and both \texttt{cp\_prove} and \texttt{cp\_verify} recompute $\mathrm{round}(4096 \cdot \sin/\cos((t + P) \cdot \theta_0^{-2i/d_h}))$ from the commitment-bound $\theta_0$ in IEEE-754 \texttt{double}. Because \texttt{libm} rounding can differ by 1~ULP across platforms near half-integers, production cross-platform deployments should either use deterministic fixed-point / correctly-rounded trigonometry (e.g., CORE-MATH) or commit to a full-horizon RoPE table.
+(2)~\emph{Multi-tenant $B{=}8$ shape bucketing and per-request bindings:} because \FlashProve{}'s \texttt{ReqShape} fixes $(c, P)$ per batch, multi-tenant $B{=}8$ serving buckets concurrent sessions by $(P, c)$. While our homogeneous $B{=}8$ benchmark stores \texttt{kv\_first\_bind} and \texttt{kv\_out\_bind} at the prover level, multi-tenant production serving indexes \texttt{(kv\_first\_bind[r], kv\_out\_bind[r])} per request $r$ in \texttt{FirstQuery} and \texttt{SecondChain} so tenants' KV-chain bindings remain cryptographically independent (with batch-mate co-location still declared via \texttt{SharedChain}).

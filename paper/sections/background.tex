@@ -44,7 +44,7 @@ Non-linear integer operations (range bounds, integer square roots, SiLU/exponent
 \end{equation}
 evaluated at a random challenge $\beta \in \Ext$, where $m_j$ is the multiplicity of table entry $T_j$.
 In the ROM, \FlashProve{} establishes three formal properties:
-(1)~\emph{Completeness}: valid executions satisfying integer-domain invariants and the acceptance policy produce accepting proofs;
+(1)~\emph{Bounded-Error Completeness}: valid executions satisfying integer-domain invariants and the acceptance policy produce accepting proofs with probability at least $1 - 2^{-40}$ per proof (dominated by approximate norm/smallness range-check overflow under random $\{-1,0,+1\}$ linear combinations and rare challenge collisions in $\Ext$);
 (2)~\emph{Soundness/Binding}: cheating provers succeed with probability bounded by explicit Schwartz--Zippel, RS proximity, and Merkle collision bounds; and
 (3)~\emph{Zero-Knowledge}: under exact-match acceptance, proofs hide weights and intermediate activations (up to declared public metadata such as architecture dimensions and public outputs), and any failed check or query-budget violation triggers an \emph{empty 0-byte refusal} so no partial proof leaks secret state.
 

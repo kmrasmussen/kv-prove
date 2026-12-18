@@ -29,7 +29,7 @@ A practical incremental proving protocol for multi-turn agents must simultaneous
 \begin{enumerate}[leftmargin=*,nosep]
   \item \textbf{Online per-turn verifiability.} Turn~$t$ must be proved and verified immediately as a pre-action gate before external inputs $U^{(t+1)}$ arrive (in contrast to post-hoc single-shot proving, which verifies only after the session ends); any rejected turn halts execution without mutating verifier state.
   \item \textbf{Exact statement equivalence.} Proving our incremental turn-by-turn relation over persisted cross-turn state must not weaken the proved inference claim: incremental execution must produce bit-for-bit identical logits, integer-domain validity flags, and policy verdicts to \FlashProve{}'s full-prefix specification from token~$0$ (Theorem~\ref{thm:equiv}).
-  \item \textbf{Multi-turn completeness, soundness, and unbounded-horizon zero-knowledge.} In the Random Oracle Model (ROM), honest executions satisfying the integer-domain validity invariants verify with overwhelming probability (up to negligible challenge-collision error in $\Ext$, matching \FlashProve{}'s bounded-error completeness), forged transcripts fail with negligible soundness error across all $N$ turns (Theorem~\ref{thm:multiturn-sound}), and accepted or refused proofs must reveal no intermediate activations or weights over arbitrarily large horizons $N \to \infty$ (Theorem~\ref{thm:multiturn-zk}).
+  \item \textbf{Multi-turn completeness, soundness, and unbounded KV-horizon zero-knowledge.} In the Random Oracle Model (ROM), honest executions satisfying the integer-domain validity invariants verify with probability at least $1 - N \cdot 2^{-40}$ across $N$ turns (dominated per turn by \FlashProve{}'s $\le 2^{-40}$ approximate smallness range-check overflow plus rare challenge collisions in $\Ext$, with any rare honest rejection safely emitting a $0\text{ B}$ refusal; Proposition~\ref{prop:completeness}), forged transcripts fail with negligible soundness error across all $N$ turns (Theorem~\ref{thm:multiturn-sound}), and accepted or refused proofs must reveal no intermediate activations or weights over arbitrarily large KV-cache horizons $N \to \infty$ within the static weight-commitment budget (Theorem~\ref{thm:multiturn-zk}).
   \item \textbf{Sub-quadratic efficiency.} Per-turn committed trace width and non-attention work must scale as $\Theta(c)$ independent of prefix length, per-turn causal attention work must scale as $\Theta(Nc^2)$ (versus $\Theta(N^2c^2)$ under naive re-proving), and zero-knowledge KV masking must incur $O(1)$ amortized overhead.
 \end{enumerate}
 
@@ -56,8 +56,8 @@ We instead organize past KV commitments into a Bentley--Saxe~\cite{bentley1980de
 Static multi-turn KV commitments suffer from a zero-knowledge horizon trap: a block committed at turn~$1$ may be opened $q$ times on every subsequent turn $2, \dots, N$, forcing $r_{\mathrm{KV}} \ge (N - 1) q$ static mask symbols per row---a $\Theta(N^2 q / k)$ blowup that imposes a hard Turn-1 horizon cap $N_{\max}$.
 \KVProve{} removes this cap via \emph{explicit LSM re-blinding} (detailed in Algorithm~\ref{alg:lsm-reblind}, Appendix~\ref{app:lsm-reblind}):
 \begin{enumerate}[leftmargin=*,nosep]
-  \item Every level-$\ell$ LSM block carries $r_\ell = 2^\ell \cdot q$ fresh uniform RS mask symbols, which strictly covers its maximum lifetime of $2^\ell$ turns before it is merged and retired.
-  \item When two level-$\ell$ blocks $(B_L, B_R)$ merge into a level-$(\ell+1)$ block $B_M$, the prover samples fresh uniform masks $r_{\ell+1} = 2^{\ell+1} q$ for $B_M$ and proves a blinded linear concatenation identity:
+  \item Every level-$\ell$ LSM block carries $r_\ell = (2^\ell + 2) \cdot q$ fresh uniform RS mask symbols, strictly covering its $q$ birth columns (new-KV deduplication or merge output), up to $2^\ell q$ active-turn attention openings, and $q$ retirement-merge columns before the block is merged and retired.
+  \item When two level-$\ell$ blocks $(B_L, B_R)$ merge into a level-$(\ell+1)$ block $B_M$, the prover samples fresh uniform masks $r_{\ell+1} = (2^{\ell+1} + 2) q$ for $B_M$ and proves a blinded linear concatenation identity:
   \begin{equation}
   \label{eq:reblind}
     \hat{p}_M + (\mu_L + \alpha \mu_R) \;=\; \mu_M + (\hat{p}_L + \alpha \hat{p}_R),
@@ -65,7 +65,7 @@ Static multi-turn KV commitments suffer from a zero-knowledge horizon trap: a bl
   where $\hat{p}_X = p_X + \mu_X$ is the masked evaluation of block $X$ at verifier challenge $\alpha \in \Ext$.
 \end{enumerate}
 Algebraically, \eqref{eq:reblind} enforces $p_M = p_L + \alpha p_R$ while leaking zero unblinded payload symbols.
-Across any unbounded horizon $N \to \infty$, the total mask-to-data ratio remains strictly $O(1)$ ($0.2\%$ in production configurations versus $99.8\%$ static blowup at $N=512$).
+Because $2^\ell + 2 \le 3 \cdot 2^\ell$, the total mask-to-data ratio across any unbounded KV-cache horizon $N \to \infty$ remains strictly $O(1)$ ($\le 0.6\%$ at $\ell = 0$ and asymptotically $0.2\%$ in production configurations versus $99.8\%$ static blowup at $N=512$).
 
 \subsection{Prover and Proof-Size Optimizations}
 \label{sec:method-opt}

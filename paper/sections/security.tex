@@ -18,24 +18,42 @@ For any $N$-turn session under a sequence of span-adaptive acceptance policies (
 where $B \le \lfloor \log_2 N \rfloor + 1$ is the active LSM block count and $\varepsilon_{\mathrm{turn}}$ sums the explicit Schwartz--Zippel bounds for cross-layer RLC ($\frac{L-1}{|\Ext|}$), virtual residuals ($\frac{v}{|\Ext|}$), LSM re-blinding ($\frac{\lfloor\log_2 t\rfloor+1}{|\Ext|}$), cross-layer KV RLC ($\frac{2L+LB-2}{|\Ext|}$), 4-table pooled LogUp pole cancellation ($\sum_{k=1}^4 \frac{|T_k| + |S_{\mathrm{out},k}| - 1}{|\Ext|}$), multilinear sumcheck rounds, Reed--Solomon proximity~\cite{ben2020proximity,bensasson2026proximity}, and BLAKE2b Merkle binding.
 \end{theorem}
 
-\begin{theorem}[Unbounded-Horizon Multi-Turn Zero-Knowledge]
+In \FlashProve{}'s default parameter setting, the underlying per-turn soundness enforces a 128-bit per-round security target (including 20--28 bits of PoW; 126.2-bit whole-proof bound in \FlashProve{}, with a $2^{-101}$ formal compiled-ROM floor in its Lean soundness theorem).
+Because \KVProve{}'s newly introduced Schwartz--Zippel terms live over $|\Ext| = \pGold^3 \approx 2^{192}$, they add $< 2^{-172}$ per turn ($< 2^{-162}$ over $N = 1{,}000$ turns); however, union-bounding the per-turn soundness error across $N$ turns incurs a $\log_2 N$ multi-turn loss (e.g., $\approx 10$ bits at $N = 1{,}000$) unless compensated by $\lceil \log_2 N \rceil$ extra query or PoW bits per turn.
+
+\begin{theorem}[Multi-Turn Zero-Knowledge with Unbounded KV-Cache Horizon]
 \label{thm:multiturn-zk}
 Under exact-match acceptance and enforced query budgets, every accepted turn proof emits $0\text{ B}$ of clear intermediate activations and every refused turn emits an empty $0\text{ B}$ refusal.
-With explicit LSM re-blinding, every level-$\ell$ KV block carries $r_\ell = 2^\ell q$ fresh uniform RS mask symbols and retires after at most $2^\ell$ turns, preserving exact column uniformity for all opened queries across arbitrarily large turn horizons $N \to \infty$ with no static Turn-1 cap.
+With explicit LSM re-blinding, every level-$\ell$ KV block carries $r_\ell = (2^\ell + 2) q$ fresh uniform RS mask symbols---strictly covering its $q$ birth columns, up to $2^\ell q$ active-turn attention openings, and $q$ retirement-merge columns while preserving an $O(1)$ mask-to-data ratio ($2^\ell + 2 \le 3 \cdot 2^\ell$)---preserving exact column uniformity for all opened KV queries across arbitrarily large KV-cache horizons $N \to \infty$ with no static Turn-1 cap, for any session within the finite static weight-commitment budget ($N \le R_{\mathrm{leaf}} = 688{,}127$ batches per leaf table, or up to $4.89 \times 10^{11}$ batches across $710{,}324$ leaf tables under anchor $\CM$).
 \end{theorem}
 
+\begin{proposition}[Multi-Turn Completeness]
+\label{prop:completeness}
+For any honest $N$-turn execution of $M$ satisfying the exact-integer domain invariants and acceptance policies $\mathcal{P}^{(1)}, \dots, \mathcal{P}^{(N)}$, the \KVProve{} verifier accepts all $N$ turns with probability at least $1 - N \cdot \varepsilon_{\mathrm{comp}}$, where $\varepsilon_{\mathrm{comp}} \le 2^{-40}$ per turn is dominated by \FlashProve{}'s approximate smallness range-check overflow (random $\{-1,0,+1\}$ linear combinations exceeding the norm bound) plus negligible challenge collisions in $\Ext$.
+Any rare honest rejection triggers an empty $0\text{ B}$ refusal and leaves verifier state unchanged.
+\end{proposition}
+
 \paragraph{Machine-Checked Formalization.}
-We formalize Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} together with completeness, canonical little-endian byte-stream verification in the ROM, and extrinsic prover-to-cost dominance bounds in Lean, importing \FlashProve{}'s compiled security library with no additional coding-theory conjectures.
+We formalize Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} and Proposition~\ref{prop:completeness} together with canonical little-endian byte-stream verification in the ROM and extrinsic prover-to-cost dominance bounds in Lean, importing \FlashProve{}'s compiled security library with no additional coding-theory conjectures; formal cryptographic game definitions and human-readable proof sketches mapped directly to their Lean theorem names appear in Appendix~\ref{app:formal-proofs}.
 We further validate our CUDA prover implementation against our executable Lean specification on randomized test vectors across field, sumcheck, transcript, and Merkle primitives (full module inventory and artifact mapping in Appendix~\ref{app:artifact}).
 
 \paragraph{Threat Model and Scope Boundaries.}
 \KVProve{} relies on four explicit trust assumptions:
 (1)~the Random Oracle Model instantiated with BLAKE2b-256;
 (2)~soundness of the Lean kernel;
-(3)~honest operator enforcement of \FlashProve{}'s operational discipline (verifying proofs before release and never rolling back secret seeds or query counters); and
+(3)~honest operator enforcement of \FlashProve{}'s operational discipline (self-verifying every turn proof before release, persisting client verifier state across turns, and never rolling back secret seeds, LSM re-blinding randomness, or query counters); and
 (4)~signing-key integrity for provider manifests and input receipts when external authentication is enabled.
 Consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge holds under \emph{exact-match} acceptance; under \emph{clipped-gap} acceptance, an adaptive client can probe score gaps to leak last-layer linear maps.
 Furthermore, because exact integer inference disagrees with BF16 serving on $\approx 6.8\%$ of top tokens, long critical code-generation spans requiring $\mathrm{cap} = 0$ without false rejects should be decoded using the exact integer model.
+
+\paragraph{Finite Weight-Commitment Budgets, Rotation, and Gradual Leakage.}
+While LSM re-blinding removes any static horizon cap on \emph{KV-cache} commitments, the \emph{static weight commitment} $\CM$ retains \FlashProve{}'s finite per-table column budget ($b = 44{,}040{,}191$ mask columns: $R_{\mathrm{leaf}} = 688{,}127$ online batches per leaf table across up to $M_{\max} = 710{,}324$ leaf tables, i.e., $4.89 \times 10^{11}$ batches per anchor $\CM$, with statistical distance $< 2^{-135}$ at the IOP level and $\le 2^{-154}$ per leaf table in the ROM).
+Because strict every-turn gating consumes $N$ weight openings per $N$-turn session (or $m \ll N$ under irreversible-barrier batching) versus $1$ under post-hoc single-shot, each leaf table supports $\lfloor B \cdot 688{,}127 / N \rfloor$ batched sessions (e.g., $1.65\text{M}$ 10-turn sessions at $B = 24$).
+Mid-session \emph{leaf-table rotation} under the same anchor $\CM$ ($\mathrm{Leaf}_i \to \mathrm{Leaf}_{i+1}$) is seamless---every leaf carries a public 62-column link proof to $\CM$, preserving both the persisted KV cache and single-model soundness.
+By contrast, \emph{cross-anchor rotation} ($C_{M,1} \to C_{M,2}$ with a fresh secret seed) must never switch mid-session without linking $C_{M,1}$ and $C_{M,2}$ (otherwise a malicious prover could swap weights mid-session); operators either use \emph{graceful session draining} (admitting new sessions on $C_{M,2}$ while finishing active sessions on $C_{M,1}$) or emit a single public 62-column \emph{cross-anchor link proof} $\pi_{\mathrm{link}}(C_{M,1}, C_{M,2})$ reserving 62 columns of $C_{M,1}$'s anchor budget.
+Refused turns emit $0\text{ B}$ and leave verifier state unchanged, whereas the prover permanently increments and durably flushes its per-leaf query counter \emph{before} opening any columns so crashes can only over-count and never under-count.
+Finally, under exact-match ($\mathrm{cap} = 0$), proof-system zero-knowledge holds even against adaptive tool-output injection $U^{(t)}$ (beyond black-box greedy replies, 1-bit served/refused outcomes, and \FlashProve{}'s declared public metadata), whereas under span-adaptive clipped-gap ($\mathrm{cap} > 0$ on prose, $\mathrm{cap} = 0$ on tool calls), tool-call spans leak zero logit-gap bits while prose spans expose up to $1$ bit per adaptive probe of the cumulative clipped logit margin, requiring \FlashProve{}'s Front-End Rule~5 (proving only provider-generated replies over front-end-fixed span boundaries).
+Full budget capacity tables, KV-branching/rollback rules, and declared non-hidden side channels are detailed in Appendix~\ref{app:operational}.
 
 \paragraph{Scope of Equational Soundness and the Hollow-LLM Attack.}
 In the private-weight zero-knowledge setting, \citet{gong2026hollowllm} demonstrate the Hollow-LLM attack: a malicious provider who commits to an uninspected private checkpoint $\CM$ can craft training-free ``ghost weights'' in a Pre-LN Transformer that collapse interior layers along the residual stream while still producing valid inference proofs.
