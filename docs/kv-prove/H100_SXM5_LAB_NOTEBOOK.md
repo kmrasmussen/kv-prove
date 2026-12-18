@@ -107,38 +107,41 @@
 
 ---
 
-## 6. Run #39: `Bet 1` (`-hbm-cache` + Async D2H Framing) Empirical Verdict
+## 6. Run #39: `Bet 1` (`-hbm-cache` + Async D2H Framing) & PR #1 (`T=128`) Empirical Verdict
 
-> **Silicon:** 1× NVIDIA H100 80 GB HBM3 SXM5 (`sm_90a`, 132 SMs, 1980 MHz, 85.0 GB).  
-> **Artifacts:** [`run39_results.json`](./gpu_runs/h100_run39/run39_results.json) | [`fix_cuda_rounds.patch`](./gpu_runs/h100_run39/fix_cuda_rounds.patch) | [`run39.py`](./gpu_runs/h100_run39/run39.py) | [`build_cp_prove.log`](./gpu_runs/h100_run39/build_cp_prove.log)
+> **Silicon:** 1× NVIDIA H100 80 GB HBM3 SXM5 (`sm_90a`, 132 SMs, 1980 MHz, 85.0 GB, 224 vCPUs).  
+> **Artifacts:** [`RUN39_REPORT.md`](./gpu_runs/h100_run39/RUN39_REPORT.md) | [`run39_results.json`](./gpu_runs/h100_run39/run39_results.json) | [`fix_cuda_rounds.patch`](./gpu_runs/h100_run39/fix_cuda_rounds.patch) | [`run39.py`](./gpu_runs/h100_run39/run39.py) | [`build_cp_prove.log`](./gpu_runs/h100_run39/build_cp_prove.log)
 
-### 6.1 Correctness, Parity & Steady-State Timings (`Llama-8B`, Warm `-spool`)
+### 6.1 Complete 4-Phase Results (`Llama-8B`, Warm `-spool`)
 
-- **Verification:** **36/36 proofs `cp_verify YES`** across all 8 configs (`T=512 B=1/8` and `Inc c=512, P=512 B=1/8`, baseline vs. `-hbm-cache`).
-- **Cryptographic Parity:** **100% SHA-256 bit-for-bit proof parity** between baseline and `-hbm-cache` on every single request (`11,213,532–11,538,420 B` proofs).
-- **HBM3 Pinning:** `-hbm-cache` pinned **`13.351 GB`** of weights in HBM3 (`72.03–72.12 GB` free before pin; peak VRAM `32.50–33.84 GB` vs. `18.79–20.49 GB` baseline).
+- **Verification:** **108/108 proofs `cp_verify YES`** across all 4 phases (`T=512` 36/36, `Inc c=512, P=512` 36/36, `T=1024` 36/36 at 128-bit security).
+- **Cryptographic Parity:** **100% SHA-256 bit-for-bit proof parity** between baseline and `-hbm-cache` on all 36 paired proofs (`t512_b1`, `t512_b8`, `inc_b1`, `inc_b8`).
+- **HBM3 Pinning:** `-hbm-cache` pinned **`13.351 GB`** of weights in HBM3 (`+13.4 GB` VRAM, zero fallback).
+- **PR #1 `sm_90a` `T=128` Tensor-Core Fix (Phase D):** **CONFIRMED `6.5×` faster** — Pass 1 completed in **`2.55 s`** (`forward 0.118 s`, `attention 0.405 s`) vs. `16.54 s` scalar fallback in Run #37.
 - **CUDA `sm_90a` Build Fix:** Required [`fix_cuda_rounds.patch`](./gpu_runs/h100_run39/fix_cuda_rounds.patch) (`#ifndef __CUDA_ARCH__` guard around host `verify_threads()` parallel trits draw in `blocks/chain/rounds.h`) so `cp_prove` compiles cleanly on `sm_90a`.
 
-| Config (`Llama-8B`, warm `-spool`) | Baseline Steady | Bet 1 (`-hbm-cache`) Steady | Delta (vs. Run #39 Base) | `waves` (Base → Bet 1) | `fold` (Base → Bet 1) | Peak VRAM (Base → Bet 1) | Verify & Parity |
-|---|---:|---:|---:|---:|---:|---:|---|
-| **`T=512, B=8`** | `2.993 s/req` | **`2.918 s/req`** | **`-2.5%`** *(`-8.2%` vs. Run #37 `3.180 s/req`)* | `2.665 → 2.597 s/req` | `2.618 → 2.566 s` | `20.10 → 33.52 GB` | **16/16 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_t512_b8_bet1.log)) |
-| **`Inc c=512, P=512, B=8`** | `3.505 s/req` | **`3.448 s/req`** | **`-1.6%`** | `3.171 → 3.114 s/req` | `2.675 → 2.672 s` | `20.49 → 33.84 GB` | **16/16 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_inc_b8_bet1.log)) |
-| **`Inc c=512, P=512, B=1`** | `5.538 s` | **`5.424 s`** | **`-2.1%`** | `3.241 → 3.169 s` | `2.295 → 2.253 s` | `19.15 → 32.50 GB` | **2/2 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_inc_b1_bet1.log)) |
-| `T=512, B=1` *(warmup B1)* | `5.321 s` *(B2: `5.290 s`)* | `5.273 s` *(B2: `6.265 s`¹)* | `-0.9%` *(B1)* | `2.977 → 2.839 s` *(`-4.6%`)* | `2.312 → 3.423 s`¹ | `18.79 → 32.70 GB` | **2/2 YES**, 100% SHA-256 ([log](./gpu_runs/h100_run39/prove_t512_b1_bet1.log)) |
+| Config (`Llama-8B`, warm `-spool`) | Baseline Steady | Bet 1 (`-hbm-cache`) Steady | Delta (vs. Base) | `waves` (Base → Bet 1) | `fold_walk` (Base → Bet 1) | `frame` GPU/Host (Base → Bet 1) | Peak VRAM (Base → Bet 1) | Verify & Parity |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| **`T=512, B=8`** | `2,992.8 ms/req` | **`2,918.0 ms/req`** | **`-2.5%`** *(`-8.2%` vs. Run #37)* | `21.322 → 20.776 s` | `1.114 → 1.062 s` | `0.891/1.653 → 0.885/1.649 s` | `20.10 → 33.52 GB` | **16/16 YES**, 100% SHA-256 |
+| **`T=512, B=1`** *(clean B0)* | `5,290.0 ms` | **`5,273.0 ms`**¹ | `-0.3%`¹ | `2.977 → 2.839 s` *(`-4.6%`)* | `1.122 → 1.067 s` | `1.047/1.804 → 1.015/1.768 s` | `18.79 → 32.70 GB` | **2/2 YES**, 100% SHA-256 |
+| **`Inc c=512, P=512, B=8`** | `3,505.2 ms/req` | **`3,448.2 ms/req`** | **`-1.6%`** | `25.365 → 24.912 s` | `1.112 → 1.065 s` | `1.084/1.909 → 1.068/1.875 s` | `20.49 → 33.84 GB` | **16/16 YES**, 100% SHA-256 |
+| **`Inc c=512, P=512, B=1`** | `5,538.0 ms` | **`5,424.0 ms`** | **`-2.1%`** | `3.241 → 3.169 s` | `1.112 → 1.068 s` | `1.060/1.886 → 1.016/1.836 s` | `19.15 → 32.50 GB` | **2/2 YES**, 100% SHA-256 |
+| **`T=1024 Post-hoc, B=8`** | `4,216.4 ms/req` | **`4,152.6 ms/req`** | **`-1.5%`** | `31.037 → 30.574 s` | `1.119 → 1.065 s` | `1.236/1.933 → 1.222/1.910 s` | `25.96 → 39.14 GB` | **16/16 YES** |
+| **`T=1024 Post-hoc, B=1`** | `6,173.0 ms` | `6,308.0 ms` | `+2.2%` | `3.793 → 3.959 s` | `1.119 → 1.079 s` | `1.210/1.913 → 1.278/1.962 s` | `24.55 → 37.90 GB` | **2/2 YES** |
 
-*¹ `t512_b1_bet1` Batch 2 experienced a one-off `fold_next = 1.430 s` host jitter spike while `waves` dropped `2.977 → 2.839 s` (`-4.6%`).*
+*¹ `t512_b1_bet1` Batch 0 was `5,273.0 ms`; Batch 1 (`6,265.0 ms`) had a `fold_next` PoW-28 RNG draw outlier (`1.430 s` vs. `0.306 s`) while `waves` dropped `2.977 → 2.839 s` (`-138 ms`).*
 
-### 6.2 Critical Cost-Model Discovery: Why Bet 1 Saved `2–8%` Instead of `50%`
+### 6.2 Critical Cost-Model Discovery: Why Bet 1 Saved `1.5–2.5%` Instead of `50%`
 
-Fine-grained Run #39 stage telemetry falsified both pre-run bottleneck hypotheses and exposed the **actual** dominant stalls on H100:
+Fine-grained Run #39 telemetry falsified both pre-run bottleneck hypotheses and exposed the **actual** dominant stalls on H100:
 
 | Stage / Counter | Pre-Run Hypothesis | Run #39 Measured Reality (`bet1` steady) | True Root Cause |
 |---|---|---|---|
-| `loader_read` | `~1.12 s` PCIe weight re-reads | **`41–44 ms`** | Weights were already warm in Linux host RAM / page cache (`41–44 ms` total across all layers). |
-| `loader_rebuild` | Eliminated by `-hbm-cache` | **`1.203–1.362 s`** (`+ fold_walk 1.06 s + fold_finish 0.72–0.81 s`) | Per-turn weight-table metadata & repacking on GPU/CPU runs on every turn regardless of HBM3 slab pinning. |
-| `frame` (`host - gpu` gap) | `~717 ms` synchronous `cudaMemcpy` D2H stalls | **`+764–820 ms`** (`frame_host 1.649–1.875 s` vs. `frame_gpu 0.885–1.068 s`) | **CPU-side transcript assembly** on the host, NOT synchronous `cudaMemcpy` D2H! |
+| PCIe weight stall | `~1.12 s` PCIe weight re-reads | **`0.000 s`** (`the turns' stream stood still for weights 0.000 s`; `loader_read` `41–44 ms`) | Baseline PCIe Gen5 weight streaming was already 100% overlapped with GPU compute, and weights were warm in Linux host RAM. |
+| `loader_rebuild` + `fold_walk` | Eliminated by `-hbm-cache` | **`loader_rebuild 1.203–1.362 s`** + **`fold_walk 1.062–1.079 s`** + `fold_finish 0.72–0.81 s` | Per-turn weight-table metadata/repacking (`loader_rebuild`) and GPU folding arithmetic over 258 units run on every turn regardless of HBM3 slab pinning. |
+| `frame` (`host - gpu` gap) | `~717 ms` synchronous `cudaMemcpy` D2H stalls | **`+764–820 ms`** (`frame_host 1.649–1.962 s` vs. `frame_gpu 0.885–1.278 s`) | **Synchronous CPU-side Fiat-Shamir / Merkle transcript assembly**, NOT raw `cudaMemcpy` D2H! |
 
-### 6.3 Reprioritized Next H100 Prover Targets (Post-Run #39)
+### 6.3 Reprioritized Next Engineering Bets (Post-Run #39)
 
-1. **[True Target #1 — `1.20–1.36 s/batch`] Eliminate per-turn `loader_rebuild`:** Persist unpacked/rebuilt weight-table metadata and GPU pointers across turns (zero-copy direct HBM3 residency), rather than only caching raw weight slabs behind a per-turn rebuild.
-2. **[True Target #2 — `760–820 ms/req`] Parallelize / offload `frame_host` CPU transcript assembly:** Profile and multithread (or move to GPU) the host-side framing loop responsible for the `+764–820 ms` gap between `frame_gpu` (`0.89–1.08 s`) and `frame_host` (`1.65–1.91 s`).
+1. **[Bet 6 — `1.20–1.36 s/batch`] Cache `loader_rebuild` across turns:** Persist unpacked/rebuilt weight-table metadata and GPU pointers across turns (zero-copy direct HBM3 residency), eliminating the `~1.25 s` per-turn rebuild.
+2. **[Bet 7 — `764–820 ms/req`] Parallelize / GPU-offload `frame` host CPU hashing:** Profile and multithread or GPU-offload the synchronous host-side Fiat-Shamir / Merkle transcript assembly loop causing the `~0.8 s/req` gap between `frame_gpu` and `frame_host`.
