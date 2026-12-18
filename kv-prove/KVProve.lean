@@ -38,3 +38,4 @@ import KVProve.SparseMoEOpening
 import KVProve.GeneralSecuritySpec
 import KVProve.FusedExactServing
 import KVProve.OfflineStaticTables
+import KVProve.FusedFramePacking
