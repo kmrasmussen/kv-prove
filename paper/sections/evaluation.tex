@@ -1,93 +1,22 @@
 \section{Evaluation}
 \label{sec:eval}
 
-Our empirical evaluation benchmarks all \textbf{three proving regimes}---\KVProve{}, \emph{post-hoc single-shot} (our primary non-incremental competitor), and \emph{naive re-proving} (our secondary online baseline)---across consumer GPUs, datacenter GPUs, multi-core client CPUs, and a local tool-calling agent interacting with a remote inference API.
+Our empirical evaluation benchmarks all \textbf{three proving regimes}---\KVProve{}, \emph{post-hoc single-shot} (our primary non-incremental competitor), and \emph{naive re-proving} (our secondary online baseline)---across datacenter GPUs, consumer GPUs, multi-core client CPUs, and a local tool-calling agent interacting with a remote inference API.
 
 \paragraph{Experimental Setup.}
 All empirical GPU benchmarks evaluate \FlashProve{}'s Llama-4-Maverick-derived alternating dense and mixture-of-experts (MoE, $E_{\mathrm{MoE}}{=}2$, grouped-query attention, RoPE) exact-integer Transformer architecture~\cite{flashprove2026,grattafiori2024llama3,meta2025llama4}, scaled across six model sizes: Small ($44\text{M}$, $L{=}8$, $d{=}512$, $d_{\mathrm{ff}}{=}1024$), $125\text{M}$ ($L{=}8$, $d{=}1024$, $d_{\mathrm{ff}}{=}4096$), $500\text{M}$ ($L{=}8$, $d{=}2048$, $d_{\mathrm{ff}}{=}8192$), 1B-scale ($L{=}16$, $d{=}2048$, $d_{\mathrm{ff}}{=}8192$, $E_{\mathrm{MoE}}{=}2$), 1.8B-scale ($L{=}24$, $d{=}2048$, $d_{\mathrm{ff}}{=}8192$, $E_{\mathrm{MoE}}{=}2$), and 8B-scale ($L{=}32$, $d{=}4096$, $H{=}32$, $G{=}8$, $d_h{=}128$, $d_{\mathrm{ff}}{=}16384$, $E_{\mathrm{MoE}}{=}2$).
 We use standard-form synthetic committed weights throughout; because prover and verifier runtimes depend strictly on tensor dimensions rather than weight values, synthetic commitments reproduce exact production proving costs.
 We evaluate the CUDA prover and C++ CPU verifier across three hardware tiers:
-(1)~a consumer NVIDIA RTX~4090 (24\,GB VRAM, Ada Lovelace), compiled with a compact 96\,KiB shared-memory profile that preserves bit-for-bit identical proof bytes, Merkle roots, and verifier verdicts relative to Hopper (complete 13-kernel portability audit in Appendix~\ref{app:sm89});
-(2)~a single datacenter NVIDIA H100~80\,GB~SXM5 (Hopper) using the full 228\,KiB dynamic shared memory per block; and
+(1)~a single datacenter NVIDIA H100~80\,GB~SXM5 (Hopper) using the full 228\,KiB dynamic shared memory per block;
+(2)~a consumer NVIDIA RTX~4090 (24\,GB VRAM, Ada Lovelace), compiled with a compact 96\,KiB shared-memory profile that preserves bit-for-bit identical proof bytes, Merkle roots, and verifier verdicts relative to Hopper (full consumer-GPU evaluation in Appendix~\ref{app:rtx4090}; complete 13-kernel portability audit in Appendix~\ref{app:sm89}); and
 (3)~multi-core CPU hosts (a 16-core ARM64 client host and the H100 host CPU) for single-threaded and 16-thread proof verification and agentic harness benchmarks.
 All cryptographic runs enforce \FlashProve{}'s 128-bit per-round security target (including 20--28 bits of PoW; 126.2-bit whole-proof bound in \FlashProve{}, see \S\ref{sec:security}) with native INT8 Tensor Core matrix multiplication enabled uniformly across sequence lengths.
 
 \paragraph{Implementation Scope Note.}
 To maintain strict separation between formally verified protocol guarantees, repository-implemented C++/CUDA components, and GPU-benchmarked binaries, we distinguish three artifacts:
 (i)~our \emph{formally verified Lean protocol} (\S\ref{sec:method}--\ref{sec:security}), which models and proves end-to-end ZK-RS KV commitments with $0\text{ B}$ clear activations, explicit LSM re-blinding ($r_\ell = (2^\ell+2)q$), cross-layer batched KV openings and masked sumchecks, virtualized residuals, and 4-table pooled LogUp;
-(ii)~our \emph{GPU-benchmarked CUDA/C++ rectangular-attention binary} (\S\ref{sec:eval-gpu}--\S\ref{sec:eval-h100}), which ran under the \texttt{KVPRV001} clear-prefix checkpoint format (persisting BLAKE2b-256-hashed 16-bit integer prefix $(K,V)$ checkpoints, evaluating the prefix multilinear extension directly inside the C++ verifier, and binding the output checkpoint digest in the second transcript chain); and
+(ii)~our \emph{GPU-benchmarked CUDA/C++ rectangular-attention binary} (\S\ref{sec:eval-h100}, Appendix~\ref{app:rtx4090}), which ran under the \texttt{KVPRV001} clear-prefix checkpoint format (persisting BLAKE2b-256-hashed 16-bit integer prefix $(K,V)$ checkpoints, evaluating the prefix multilinear extension directly inside the C++ verifier, and binding the output checkpoint digest in the second transcript chain); and
 (iii)~the full \emph{blinded ZK-RS KV commitment and binary LSM re-blinding format} (\texttt{KVPRV002}: $0\text{ B}$ clear KV, $r_\ell = (2^\ell+2)q$, and algebraic output-checkpoint binding), which is now implemented and unit-tested in our C++ verifier and prover codebase (10/10 frame tests, 5/5 adversarial tamper rejections), with GPU timing benchmarks planned next, while cross-layer batching and 4-table pooled LogUp remain Lean-verified protocol optimizations not yet ported into the CUDA binary (see Limitation~4 in \S\ref{sec:discussion} and Appendix~\ref{app:operational}).
-
-\subsection{Three-Regime Comparison and Rectangular Attention Soundness (RTX~4090)}
-\label{sec:eval-gpu}
-
-\paragraph{Question.}
-On a consumer RTX~4090, what cumulative proving-time tax does \KVProve{} pay relative to \emph{post-hoc single-shot} proving to obtain live pre-action gating and lower peak VRAM, and how does it compare against \emph{naive re-proving}?
-
-\paragraph{Experimental Design.}
-We conduct three experiments on the RTX~4090 in warm persistent prover mode (keeping weights and GPU allocations resident across turns).
-First, to construct the \emph{post-hoc single-shot} and \emph{naive re-proving} baselines, we sweep static full-window proving across model scales (Small through 1.8B-scale) and sequence lengths ($T \in \{64, 128, 256, 512\}$) and profile per-stage runtimes to isolate the $\Theta(T)$ bottlenecks.
-Second, we evaluate the full end-to-end incremental \KVProve{} CUDA prover and C++ verifier, which generalizes the attention multilinear sumcheck and proximity test from square $T \times T$ to rectangular $c \times (P{+}c)$ windows with BLAKE2b-256 KV-checkpoint binding, native INT8 Tensor Core rectangular forward execution, and deterministic attention-group repacking that preserves a single weight commitment across all prefix lengths $P$.
-We run 4-turn sessions ($c{=}64$, $P \in \{0, 64, 128, 192\}$, $T_{\mathrm{kv}} = P{+}c \in \{64, 128, 192, 256\}$) on Small and 1B-scale, plus an 8-turn 1B-scale session ($8 \times c{=}64 \to T{=}512$) for the head-to-head three-regime comparison.
-Third, to test empirical soundness beyond honest completeness, we inject three single-bit adversarial tampering faults at $P{=}64, c{=}64$: flipping a bit in the prefix key tensor after checkpoint binding, flipping a bit identically in the new attention output across both layer-group and attention commitments, and flipping a bit in the serialized KV checkpoint.
-
-\begin{table}[t]
-\centering
-\caption{\textbf{Three-Regime Comparison on RTX~4090 (1B-scale, 8 turns of $c{=}64 \to T{=}512$, 128-bit per-round target with PoW, warm persistent prover):} Primary comparison of \KVProve{} against \emph{post-hoc single-shot} proving, with \emph{naive re-proving} as the secondary online baseline. Every proof passes end-to-end C++ verification. Warm persistent (\texttt{-spool}) steady-state timings exclude per-launch setup and prefix-checkpoint I/O measured in Table~\ref{tab:incremental-kv}.}
-\label{tab:gpu-benchmarks}
-\footnotesize\setlength{\tabcolsep}{4pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l l r r r r c@{}}
-\toprule
-\textbf{Regime} & \textbf{Schedule ($T{=}512$)} & \textbf{Cumulative Prove} & \textbf{Per-Turn (Turn 8)} & \textbf{Peak VRAM} & \textbf{Proof (MiB)} & \textbf{Live Gating} \\
-\midrule
-Post-hoc single-shot & $1 \times 512$ (at end) & \textbf{\mRTXOneBFullSec\,s} ($1.00\times$) & \mRTXOneBFullSec\,s (post-hoc) & \mRTXOneBFullVram\,GB & \mRTXOneBFullProof & No (0/8) \\
-\textbf{\KVProve{} (ours)} & $8 \times 64$ (online) & \mRTXOneBIncCum\,s ($\mRTXOneBTax\times$ tax) & \textbf{\mRTXOneBIncSec\,s} & \textbf{\mRTXOneBIncVram\,GB} ($\mRTXOneBVramRatio\times\downarrow$) & \textbf{\mRTXOneBIncProof} & \textbf{Yes (8/8)} \\
-\midrule
-Naive re-proving (2nd) & $8$ turns ($64 \to 512$) & \mRTXOneBNaiveCum\,s ($\mRTXOneBNaiveRatio\times$) & \mRTXOneBFullSec\,s & \mRTXOneBFullVram\,GB & \mRTXOneBFullProof & Yes (8/8) \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\begin{table}[t]
-\centering
-\caption{\textbf{End-to-End Multi-Turn Incremental \KVProve{} (RTX~4090, $c{=}64$, 128-bit per-round target with PoW):} Full rectangular $c \times (P{+}c)$ attention multilinear sumcheck and proximity test proved on GPU and verified single-threaded on CPU. All 9/9 honest runs pass, and 3/3 adversarial tampering attacks on Small ($P{=}64, c{=}64$) are rejected.}
-\label{tab:incremental-kv}
-\footnotesize\setlength{\tabcolsep}{3.5pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l r r r r r r r r r c@{}}
-\toprule
-\textbf{Model / Turn} & \textbf{$P$} & \textbf{$T_{\mathrm{kv}}$} & \textbf{Fwd (ms)} & \textbf{Attn (ms)} & \textbf{Close (ms)} & \textbf{Prove (s)} & \textbf{VRAM} & \textbf{Proof (MiB)} & \textbf{Verify (s)} & \textbf{Verdict} \\
-\midrule
-Small (compat, no KV) & 0 & 64 & 12 & 82 & 129 & 1.002 & 5.10\,GB & 3.96 & 1.770 & \textbf{Pass} \\
-Small Turn 1 & 0 & 64 & 12 & 81 & 131 & 1.074 & 5.10\,GB & 3.97 & 1.758 & \textbf{Pass} \\
-Small Turn 2 & 64 & 128 & 12 & 86 & 142 & 0.914 & 5.11\,GB & 3.97 & 1.767 & \textbf{Pass} \\
-Small Turn 3 & 128 & 192 & 11 & 87 & 133 & 0.979 & 5.11\,GB & 3.97 & 1.774 & \textbf{Pass} \\
-Small Turn 4 & 192 & 256 & 12 & 89 & 148 & 0.925 & 5.11\,GB & 3.97 & 1.780 & \textbf{Pass} \\
-\midrule
-1B-scale Turn 1 & 0 & 64 & 42 & 183 & 457 & 1.968 & 7.25\,GB & 7.28 & 4.548 & \textbf{Pass} \\
-1B-scale Turn 2 & 64 & 128 & 43 & 186 & 464 & 1.960 & 7.26\,GB & 7.33 & 4.648 & \textbf{Pass} \\
-1B-scale Turn 3 & 128 & 192 & 42 & 197 & 461 & 2.089 & 7.27\,GB & 7.37 & 4.764 & \textbf{Pass} \\
-1B-scale Turn 4 & 192 & 256 & 44 & 203 & 483 & \textbf{2.132} & \textbf{7.28\,GB} & \textbf{7.38} & 4.897 & \textbf{Pass} \\
-\midrule
-\multicolumn{11}{@{}l}{\emph{Adversarial Soundness Suite (Small, $P{=}64, c{=}64$):}} \\
-\multicolumn{9}{@{}l}{\quad 1.\ Prefix-$K$ tamper (1-bit flip in $K_{\mathrm{prefix}}$ after checkpoint binding; linear sumcheck mismatch)} & --- & \textbf{Rejected} \\
-\multicolumn{9}{@{}l}{\quad 2.\ Output-$O$ tamper (1-bit flip in $O_{\mathrm{new}}$ across both commitments; linear sumcheck mismatch)} & --- & \textbf{Rejected} \\
-\multicolumn{9}{@{}l}{\quad 3.\ Checkpoint tamper (1-bit flip in serialized KV checkpoint; BLAKE2b-256 digest mismatch)} & --- & \textbf{Rejected} \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\paragraph{Results and Takeaway.}
-Table~\ref{tab:gpu-benchmarks} presents the honest three-regime comparison on RTX~4090 over an 8-turn 1B-scale session ($c{=}64 \to T{=}512$).
-\emph{Post-hoc single-shot} achieves the lowest total GPU proving time at $\mRTXOneBFullSec\text{ s}$ because it invokes the prover only once at the end of the session, but it provides $0/8$ live pre-action gates and spikes to $\mRTXOneBFullVram\text{ GB}$ peak VRAM ($\mRTXOneBFullProof\text{ MiB}$ proof).
-\KVProve{} pays a \textbf{$\mRTXOneBTax\times$ cumulative proving-time tax ($+\mRTXOneBTaxDelta\text{ s}$, $\mRTXOneBIncCum\text{ s}$ vs.\ $\mRTXOneBFullSec\text{ s}$)} because each of the 8 turns repeats the prover's fixed per-turn floor (weight-table folding and proof-of-work grinding).
-In exchange, \KVProve{} delivers \textbf{8/8 turns gated live before tool execution}, cuts peak VRAM by \textbf{$\mRTXOneBVramRatio\times$ ($\mRTXOneBIncVram\text{ GB}$ vs.\ $\mRTXOneBFullVram\text{ GB}$, saving $\mRTXOneBVramSaveGb\text{ GB}$)}, shrinks per-turn proof size by \textbf{$\mRTXOneBProofRatio\times$ ($\mRTXOneBIncProof\text{ MiB}$ vs.\ $\mRTXOneBFullProof\text{ MiB}$)}, and verifies $\mRTXOneBVerifySpeedup\times$ faster single-threaded ($\mRTXOneBIncVerify\text{ s}$ vs.\ $\mRTXOneBFullVerify\text{ s}$).
-Relative to the secondary online baseline (\emph{naive re-proving}, which re-proves $T = 64, \dots, 512$ every turn), \KVProve{} is $\mRTXOneBCumVsNaiveSpeedup\times$ faster cumulatively ($\mRTXOneBIncCum\text{ s}$ vs.\ $\mRTXOneBNaiveCum\text{ s}$) and $\mRTXOneBPerTurnSpeedup\times$ faster on Turn~8 ($\mRTXOneBIncSec\text{ s}$ vs.\ $\mRTXOneBFullSec\text{ s}$).
-
-Across our static scale sweep on RTX~4090, every configuration passes verification: Small scales from $\mRTXSmallTSixFour\text{ s}$ ($\mRTXSmallTSixFourVram\text{ GB}$) at $T{=}64$ to $\mRTXSmallTFiveTwelve\text{ s}$ ($\mRTXSmallTFiveTwelveVram\text{ GB}$) at $T{=}512$, 125M proves in $\mRTXOneTwoFiveM\text{ s}$ ($\mRTXOneTwoFiveMVram\text{ GB}$), 500M in $\mRTXFiveHundredM\text{ s}$ ($\mRTXFiveHundredMVram\text{ GB}$), 1.8B-scale in $\mRTXOnePointEightB\text{ s}$ ($\mRTXOnePointEightBVram\text{ GB}$), and 1B-scale grows from $\mRTXOneBTSixFour\text{ s}$ ($\mRTXOneBTSixFourVram\text{ GB}$) at $T{=}64$ through $\mRTXOneBTOneTwoEight\text{ s}$ ($T{=}128$) and $\mRTXOneBTTwoFiveSix\text{ s}$ ($T{=}256$) to $\mRTXOneBFullSec\text{ s}$ ($\mRTXOneBFullVram\text{ GB}$) at $T{=}512$.
-Stage profiling on 1B-scale ($T{=}64 \to 512$) confirms why \KVProve{} pays a fixed per-turn floor yet avoids $\Theta(T)$ blowup: forward execution ($40$--$70\text{ ms}$), 28-bit proof-of-work grinding ($131$--$263\text{ ms}$), and shared weight-table opening ($447$--$456\text{ ms}$) remain flat, while per-token layer closing ($317 \to \mRTXOneBTFiveTwelveClosingMs\text{ ms}$, $52.6\%$ at $T{=}512$) and attention proving ($168 \to \mRTXOneBTFiveTwelveAttnMs\text{ ms}$, $15.1\%$) together consume $67.7\%$ of static runtime.
-Table~\ref{tab:incremental-kv} verifies our full rectangular $c \times (P{+}c)$ attention prover end-to-end in cold-launch per-turn invocations (explaining the $+0.30$--$0.46\text{ s}$ and $+0.30\text{ GB}$ offset relative to Table~\ref{tab:gpu-benchmarks}'s warm persistent \texttt{-spool} steady-state baseline): all $9/9$ honest runs (including a $P{=}0$ backward-compatibility check) pass verification, $3/3$ adversarial tamper attacks are rejected, and across 1B-scale $P = 0 \to 192$, rectangular attention adds only $+\mRTXRectOneBAttnDelta\text{ ms}$ attention time ($\mRTXRectOneBAttnStart \to \mRTXRectOneBAttnEnd\text{ ms}$), $+\mRTXRectOneBVramDeltaMb\text{ MB}$ VRAM ($\mRTXRectOneBVramStart \to \mRTXRectOneBVramEnd\text{ GB}$), and $+106\text{ KB}$ proof size ($7.28 \to 7.38\text{ MiB}$).
 
 \subsection{Datacenter 8B-Scale Regimes, Batching, and Single-Shot Ceilings (1$\times$ H100~80\,GB~SXM5)}
 \label{sec:eval-h100}
@@ -135,9 +64,9 @@ Post-hoc single-shot ($T{=}2048$) & 1 & \mHOneEightBTTwoKProve\,s (Refused$^{*}$
 \end{table}
 
 \paragraph{Results and Takeaway.}
-Table~\ref{tab:h100-llama8b} shows that larger turn chunks ($c{=}512$) and concurrent batching ($B{=}8$) substantially narrow \KVProve{}'s cumulative proving-time tax against \emph{post-hoc single-shot}.
+Table~\ref{tab:h100-llama8b} shows that realistic agentic turn chunks ($c{=}512$) and concurrent batching ($B{=}8$) substantially narrow \KVProve{}'s cumulative proving-time tax against \emph{post-hoc single-shot}.
 At $B{=}8$, \emph{post-hoc single-shot} proves the concatenated $T{=}1024$ transcript in $\mHOneEightBFullBEight\text{ s/req}$ ($\mHOneEightBFullVramBEight\text{ GB}$ peak VRAM, $\mHOneEightBFullProofBEight\text{ MiB}$ proof, $\mHOneEightBFullVerifyBEight\text{ s}$ 16-thread verify) with $0/2$ live pre-action gates.
-\KVProve{} sums Turn~1 ($\mHOneEightBTFiveTwelveBEight\text{ s/req}$) and Turn~2 ($\mHOneEightBIncBEight\text{ s/req}$) for \textbf{$\mHOneEightBIncCumBEight\text{ s/req}$ cumulative}---a \textbf{$\mHOneEightBTaxBEight\times$ cumulative tax ($+\mHOneEightBTaxDeltaBEight\text{ s/req}$)} over post-hoc single-shot (down from $\mRTXOneBTax\times$ at 1B-scale $c{=}64$).
+\KVProve{} sums Turn~1 ($\mHOneEightBTFiveTwelveBEight\text{ s/req}$) and Turn~2 ($\mHOneEightBIncBEight\text{ s/req}$) for \textbf{$\mHOneEightBIncCumBEight\text{ s/req}$ cumulative}---a \textbf{$\mHOneEightBTaxBEight\times$ cumulative tax ($+\mHOneEightBTaxDeltaBEight\text{ s/req}$)} over post-hoc single-shot (down from $\mRTXOneBTax\times$ for tiny $c{=}64$ chunks on RTX~4090, Appendix~\ref{app:rtx4090}).
 At $B{=}1$, the cumulative tax is \textbf{$\mHOneEightBTaxBOne\times$ ($+\mHOneEightBTaxDeltaBOne\text{ s}$, $\mHOneEightBIncCumBOne\text{ s}$ vs.\ $\mHOneEightBFullBOne\text{ s}$)}, showing that batching from $B{=}1$ to $B{=}8$ amortizes the shared weight-table opening and cuts Turn-2 proving time by $\mHOneEightBBatchCutPct\%$ ($\mHOneEightBIncBOne \to \mHOneEightBIncBEight\text{ s/req}$) for only $+\mHOneEightBBatchVramDelta\text{ GB}$ of HBM3.
 In return for this tax, \KVProve{} delivers \textbf{2/2 turns gated live before action}, cuts peak HBM3 VRAM by \textbf{$\mHOneEightBVramSavePctBEight\%$ at $B{=}8$ ($\mHOneEightBIncVramBEight$ vs.\ $\mHOneEightBFullVramBEight\text{ GB}$, $-\mHOneEightBVramSaveGbBEight\text{ GB}$)} and \textbf{$\mHOneEightBVramSavePctBOne\%$ at $B{=}1$ ($\mHOneEightBIncVramBOne$ vs.\ $\mHOneEightBFullVramBOne\text{ GB}$, $-\mHOneEightBVramSaveGbBOne\text{ GB}$)}, reduces per-turn proof size ($\mHOneEightBIncProofBEight$ vs.\ $\mHOneEightBFullProofBEight\text{ MiB}$), and accelerates 16-thread verification by $\mHOneEightBVerifySpeedupBEight\times$ ($\mHOneEightBIncVerifyBEight\text{ s}$ vs.\ $\mHOneEightBFullVerifyBEight\text{ s}$).
 Against the secondary online baseline (\emph{naive re-proving}: $\mHOneEightBNaiveCumBEight\text{ s/req}$ at $B{=}8$, $\mHOneEightBNaiveCumBOne\text{ s}$ at $B{=}1$), \KVProve{} is $\mHOneEightBTurnTwoSpeedupBEight\times$ faster on Turn~2 ($\mHOneEightBIncBEight$ vs.\ $\mHOneEightBFullBEight\text{ s/req}$) and $\mHOneEightBIncVsNaiveCumBEight\times$ faster cumulatively over 2 turns.
@@ -147,9 +76,14 @@ Beyond $T{=}1024$, \emph{post-hoc single-shot} hits hard protocol and memory wal
 At $T{=}2048$ (4 turns of $c{=}512$), \emph{post-hoc single-shot} is refused by \FlashProve{}'s standard-form rotary-table ceiling ($\ell_T \le 10$, status~14) while burning $\mHOneEightBTTwoKVram\text{ GB}$ peak VRAM ($\mHOneEightBTTwoKVramRatio\times$ \KVProve{}'s $\mHOneEightBIncVramBEight\text{ GB}$), $\mHOneEightBTTwoKProve\text{ s}$ prove time, and $\mHOneEightBTTwoKVerify\text{ s}$ verify time; extrapolating that superlinear VRAM trajectory ($\mHOneEightBTFiveTwelveVramBOne \to \mHOneEightBFullVramBOneShort \to \mHOneEightBTTwoKVramShort\text{ GB}$) exceeds 80\,GB H100 HBM3 by $T{=}4096$.
 By proving only $c{=}512$ new tokens per turn, \KVProve{} keeps per-turn VRAM bounded in $c$ ($\approx \mHOneEightBIncVramBEightShort\text{ GB}$) and every turn inside the standard $\ell_T \le 10$ window, keeping multi-turn sessions feasible past the single-shot ceiling (extending a single commitment past $P{=}1024$ simply requires sizing the folded-matrix row parameter to stay below \FlashProve{}'s 8,191-column smallness-packing cap).
 
-Finally, cross-GPU 1B-scale sweeps on the H100~SXM5 highlight the impact of HBM3 bandwidth and Hopper's 228\,KiB shared memory: at $T{=}256, B{=}8$, H100 reaches \textbf{sub-second $\mHOneOneBTTwoFiveSixBEight\text{ s/req}$} ($\mHOneOneBTTwoFiveSixBOne\text{ s}$ at $B{=}1$, $\mHOneOneBTTwoFiveSixVramBOne$--$\mHOneOneBTTwoFiveSixVramBEight\text{ GB}$ VRAM, $\mHOneOneBTTwoFiveSixVerifyBEight\text{ s}$ 16-thread verify); at $T{=}512, B{=}8$, H100 reaches \textbf{$\mHOneOneBTFiveTwelveBEight\text{ s/req}$} ($\mHOneOneBTFiveTwelveBOne\text{ s}$ at $B{=}1$, $\mHOneOneBTFiveTwelveVramBEight\text{ GB}$ VRAM, $\mHOneOneBTFiveTwelveVerifyBEight\text{ s}$ verify)---\textbf{$\mHOneVsRTXOneBTFiveTwelveSpeedup\times$ faster} than RTX~4090 $B{=}1$ ($\mRTXOneBFullSec\text{ s}$), driven by a $\mHOneVsRTXOneBClosingSpeedup\times$ speedup in layer closing ($\mHOneOneBTFiveTwelveClosingMs$ vs.\ $\mRTXOneBTFiveTwelveClosingMs\text{ ms}$) and $\mHOneVsRTXOneBAttnSpeedup\times$ speedup in attention proving ($\mHOneOneBTFiveTwelveAttnMs$ vs.\ $\mRTXOneBTFiveTwelveAttnMs\text{ ms}$).
+Cross-GPU 1B-scale sweeps on the H100~SXM5 further highlight the impact of HBM3 bandwidth and Hopper's 228\,KiB shared memory: at $T{=}256, B{=}8$, H100 reaches \textbf{sub-second $\mHOneOneBTTwoFiveSixBEight\text{ s/req}$} ($\mHOneOneBTTwoFiveSixBOne\text{ s}$ at $B{=}1$, $\mHOneOneBTTwoFiveSixVramBOne$--$\mHOneOneBTTwoFiveSixVramBEight\text{ GB}$ VRAM, $\mHOneOneBTTwoFiveSixVerifyBEight\text{ s}$ 16-thread verify); at $T{=}512, B{=}8$, H100 reaches \textbf{$\mHOneOneBTFiveTwelveBEight\text{ s/req}$} ($\mHOneOneBTFiveTwelveBOne\text{ s}$ at $B{=}1$, $\mHOneOneBTFiveTwelveVramBEight\text{ GB}$ VRAM, $\mHOneOneBTFiveTwelveVerifyBEight\text{ s}$ verify)---\textbf{$\mHOneVsRTXOneBTFiveTwelveSpeedup\times$ faster} than RTX~4090 $B{=}1$ ($\mRTXOneBFullSec\text{ s}$), driven by a $\mHOneVsRTXOneBClosingSpeedup\times$ speedup in layer closing ($\mHOneOneBTFiveTwelveClosingMs$ vs.\ $\mRTXOneBTFiveTwelveClosingMs\text{ ms}$) and $\mHOneVsRTXOneBAttnSpeedup\times$ speedup in attention proving ($\mHOneOneBTFiveTwelveAttnMs$ vs.\ $\mRTXOneBTFiveTwelveAttnMs\text{ ms}$).
 
-\subsection{Client-Side Verification and Total Pre-Action Safety Tax (with Local Agent Harness)}
+\paragraph{Consumer-GPU Replication (RTX~4090, 1B-Scale).}
+To verify portability to consumer hardware, we repeat our three-regime and rectangular-attention sweep on a 24\,GB NVIDIA RTX~4090 at 1B-scale over 8 turns of tiny $c{=}64$ chunks ($T{=}512$; full tables and stage profiling in Appendix~\ref{app:rtx4090}).
+Warm persistent \KVProve{} reproduces the exact same three-regime ordering, paying a $\mRTXOneBTax\times$ cumulative live-gating tax ($+\mRTXOneBTaxDelta\text{ s}$) for tiny $c{=}64$ chunks in exchange for 8/8 live pre-action gates, $\mRTXOneBVramRatio\times$ lower peak VRAM ($\mRTXOneBIncVram$ vs.\ $\mRTXOneBFullVram\text{ GB}$), $\mRTXOneBProofRatio\times$ smaller proofs, and $\mRTXOneBPerTurnSpeedup\times$ faster per-turn proving than naive re-proving ($\mRTXOneBCumVsNaiveSpeedup\times$ cumulatively).
+End-to-end rectangular $c \times (P{+}c)$ attention proofs pass $9/9$ honest runs across $P{=}0 \to 192$ ($+\mRTXRectOneBAttnDelta\text{ ms}$ attention, $+\mRTXRectOneBVramDeltaMb\text{ MB}$ VRAM) and reject $3/3$ single-bit adversarial tampering attacks.
+
+\subsection{Client-Side Verification and Total Pre-Action Safety Tax}
 \label{sec:eval-verify}
 
 \paragraph{Question.}
@@ -162,7 +96,7 @@ When a local agent gates tool execution on a cryptographic proof from a remote p
 T_{\mathrm{gate}} \;=\; T_{\mathrm{prove}}\;\text{(Server GPU)} \;+\; T_{\mathrm{verify}}\;\text{(Client CPU)} \;+\; T_{\mathrm{wire+PKI}}\;\text{(HTTP + PQ receipt)}.
 \end{equation}
 We did not run a live remote H100 behind the HTTP server in a single networked experiment; instead, we measure each leg directly and compose them additively in Table~\ref{tab:tgate-budget} (excluding WAN round-trip time for downloading the $7$--$19\text{ MiB}$ proof, which depends on client bandwidth):
-(1)~$T_{\mathrm{prove}}$ comes directly from our RTX~4090 and H100~SXM5 prover measurements above (and \FlashProve{}'s published 1$\times$H100 400B $B{=}24$ benchmark~\cite{flashprove2026});
+(1)~$T_{\mathrm{prove}}$ comes directly from our H100~SXM5 and RTX~4090 prover measurements (\S\ref{sec:eval-h100}, Appendix~\ref{app:rtx4090}, plus \FlashProve{}'s published 1$\times$H100 400B $B{=}24$ benchmark~\cite{flashprove2026});
 (2)~$T_{\mathrm{verify}}$ comes from benchmarking our parallelized 16-thread C++ verifier on our 16-core ARM64 client host against real 1B-scale, 8B-scale, and 400B-parameter ($18.8\text{ MB}$) proofs, verifying identical cryptographic hash counts and tamper-rejection verdicts; and
 (3)~$T_{\mathrm{wire+PKI}}$ comes from running our proof-of-concept FastAPI server and official \texttt{openai} Python SDK client live over localhost HTTP, authenticated by a two-tier post-quantum hash-based CA chain and coupled to the compiled reference session verifier, across six end-to-end scenarios and a 6-vector adversarial HTTP tampering suite.
 
