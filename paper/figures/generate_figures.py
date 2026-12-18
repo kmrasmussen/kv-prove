@@ -96,13 +96,13 @@ def make_fig1a_scaling_lines():
     ax1.fill_between(N_all, t_oneshot_all, t_kv_cum, color="#E8F6F3", alpha=0.45, zorder=1)
 
     ax1.plot(N_all, t_naive_cum, "-o", color=C_NAIVE, markevery=meas_idx,
-             label="Naive Multi-Turn (re-prove)", zorder=4,
+             label="Naive re-proving (2nd baseline)", zorder=4,
              markeredgecolor="white", markeredgewidth=0.6)
     ax1.plot(N_all, t_kv_cum, "-s", color=C_KV, markevery=meas_idx,
-             label=r"KV-Prove (ours, online gating)", zorder=5,
+             label=r"KV-Prove (ours, live gating)", zorder=5,
              markeredgecolor="white", markeredgewidth=0.6)
     ax1.plot(N_meas, t_oneshot_meas, "--^", color=C_OFFLINE,
-             label="Offline One-Shot (post-hoc only)", zorder=4,
+             label="Post-hoc single-shot (0/8 gated)", zorder=4,
              markeredgecolor="white", markeredgewidth=0.6, linewidth=1.6)
 
     # Endpoint value labels at N=8
@@ -123,15 +123,15 @@ def make_fig1a_scaling_lines():
                  arrowprops=dict(arrowstyle="->", color=C_NAIVE, lw=0.8, connectionstyle="arc3,rad=-0.12"),
                  zorder=7)
 
-    # Bracket 2: Transparent online pre-action gating tax vs. Offline One-Shot
+    # Bracket 2: Transparent online pre-action gating tax vs. Post-hoc single-shot
     ax1.annotate("", xy=(8.0, t_oneshot_meas[-1] + 0.55), xytext=(8.0, t_kv_cum[-1] - 0.55),
                  arrowprops=dict(arrowstyle="<->", color=C_OFFLINE, lw=0.90, ls="--", shrinkA=0, shrinkB=0), zorder=6)
-    ax1.text(7.78, 8.2, "Live gating\ntax (+8.47s)", ha="right", va="center",
-             fontsize=6.2, color="#1D5B5C",
+    ax1.text(7.78, 8.2, "Live gating tax\n(2.74× / +8.47s)", ha="right", va="center",
+             fontsize=6.1, color="#1D5B5C",
              bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#A2D9CE", lw=0.55, alpha=0.95), zorder=7)
 
-    # Subtle inline label below Offline One-Shot lower bound
-    ax1.text(4.85, 0.90, "Offline one-shot lower bound", ha="center", va="center",
+    # Subtle inline label below Post-hoc single-shot lower bound
+    ax1.text(4.85, 0.90, "Post-hoc single-shot (no live gate)", ha="center", va="center",
              fontsize=5.9, color=C_OFFLINE, style="italic", fontweight="bold")
 
     ax1.set_title("(a) Cumulative Proving Time (Warm)", pad=5)
@@ -161,8 +161,8 @@ def make_fig1a_scaling_lines():
                      ha="center", va="bottom", fontsize=7.0, color=C_NAIVE, fontweight="bold")
     ax2.annotate("6.98 GB (flat)", (4.3, 6.95), xytext=(0, -13), textcoords="offset points",
                  ha="center", va="top", fontsize=7.0, color=C_KV, fontweight="bold")
-    ax2.text(2.95, 16.0, "Naive & Offline\nOne-Shot (identical)", ha="center", va="center",
-             fontsize=6.3, color="#566573", style="italic")
+    ax2.text(3.05, 16.0, "Post-hoc single-shot &\nNaive re-proving (identical)", ha="center", va="center",
+             fontsize=6.1, color="#566573", style="italic")
 
     ax2.annotate("", xy=(8.0, 7.40), xytext=(8.0, 16.60),
                  arrowprops=dict(arrowstyle="<->", color="#2C3E50", lw=1.0, shrinkA=0, shrinkB=0), zorder=6)

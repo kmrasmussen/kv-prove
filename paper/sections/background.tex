@@ -55,7 +55,7 @@ In the ROM, \FlashProve{} establishes three formal properties:
 Early verifiable-ML systems targeted convolutional and feed-forward networks using GKR/sumcheck~\cite{liu2021zkcnn}, zk-SNARKs~\cite{lee2024vcnn}, and hybrid VOLE/MPC-in-the-head conversions~\cite{weng2021mystique,kang2022scaling}.
 General-purpose ZKML compilers such as ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch}, and zkPyTorch~\cite{xie2025zkpytorch} compile PyTorch/ONNX graphs into Halo2 or GKR-based circuits, but remain limited to sub-billion-parameter or small-LLM workloads.
 Specialized LLM provers---zkLLM~\cite{sun2024zkllm} (tlookup and zkAttn up to 13B), zkGPT~\cite{qu2025zkgpt} (optimized sumcheck/Lasso for GPT-2), DeepProve~\cite{gailly2026deepprove} (end-to-end verifiable LLM inference via GKR/lookup arguments), and \FlashProve{}~\cite{flashprove2026} (hash-based IOPs scaling to 400B parameters with machine-checked Lean security)---substantially advance single-window throughput, yet all prove a \emph{single static prefill window}.
-Most closely related in setting is zkAgent~\cite{wang2026zkagent}, which verifies multi-step LLM agent transcripts via one-shot proofs; however, one-shot transcript proving is strictly post-hoc and cannot cryptographically gate irreversible tool calls \emph{before} execution.
+Most closely related in setting is zkAgent~\cite{wang2026zkagent}, which verifies multi-step LLM agent transcripts via post-hoc single-shot proofs; however, post-hoc single-shot transcript proving cannot cryptographically gate irreversible tool calls \emph{before} execution.
 Table~\ref{tab:related} compares \KVProve{} against prior verifiable-inference systems.
 
 \begin{table}[t]
@@ -72,7 +72,7 @@ ZKML / EZKL~\cite{chen2024zkml,zkonduit2024ezkl} & Halo2 / KZG (No) & $<1\text{B
 zkLLM~\cite{sun2024zkllm} & Sumcheck + KZG (No) & 13B & No (static) & Paper & No \\
 zkGPT~\cite{qu2025zkgpt} & Sumcheck + Lasso (No) & GPT-2 & No (static) & Paper & No \\
 DeepProve~\cite{gailly2026deepprove} & GKR + Lookup (No) & 7B--70B & No (static) & Paper & No \\
-zkAgent~\cite{wang2026zkagent} & One-shot transcript (No) & Small LLM & Post-hoc only & Paper & No (post-hoc) \\
+zkAgent~\cite{wang2026zkagent} & Post-hoc single-shot (No) & Small LLM & Post-hoc only & Paper & No (post-hoc) \\
 \FlashProve{}~\cite{flashprove2026} & Hash-based IOP (Yes) & 400B & No (static) & Lean & No \\
 \textbf{\KVProve{} (ours)} & \textbf{Hash-based IOP (Yes)} & \textbf{400B-arch.}$^\dagger$ & \textbf{Yes ($\Theta(Nc)$ act.)} & \textbf{Lean} & \textbf{Yes (live)} \\
 \bottomrule

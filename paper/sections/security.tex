@@ -48,7 +48,7 @@ Conversely, when $\CM$ commits to an uninspected proprietary checkpoint, equatio
 Table~\ref{tab:asymptotics} summarizes our machine-checked asymptotic bounds across an $N$-turn session of chunk length $c$ on an $L$-layer Transformer of width $d$.
 Our formal asymptotic analysis partitions every protocol metric into four regimes:
 \begin{itemize}[leftmargin=*,nosep]
-  \item \textbf{Optimal asymptotic match:} full-layer activation work $\Theta(Nc)$ (versus $\Theta(N^2 c)$ under naive re-proving) and causal attention pairs $\Theta(N^2 c^2)$ (versus $\Theta(N^3 c^2)$ naive), matching both non-ZK autoregressive inference and post-hoc one-shot lower bounds.
+  \item \textbf{Optimal asymptotic match:} full-layer activation work $\Theta(Nc)$ (versus $\Theta(N^2 c)$ under naive re-proving) and causal attention pairs $\Theta(N^2 c^2)$ (versus $\Theta(N^3 c^2)$ under naive re-proving), matching both non-ZK autoregressive inference and post-hoc single-shot lower bounds.
   \item \textbf{Strict asymptotic improvements:} binary LSM compaction bounds active roots to $O(\log t)$ per turn and $O(N \log N)$ total openings (versus $\Theta(N^2)$ uncompacted); explicit LSM re-blinding holds the mask-to-data ratio at $O(1)$ as $N \to \infty$ (versus $\Theta(N)$ static blowup); cross-layer batching cuts sumcheck rounds from $O(N L \log d)$ to $O(N \log d)$ and KV openings from $O(N L)$ to $O(N)$; and optional irreversible-barrier batching reduces weight openings from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns trigger irreversible actions.
   \item \textbf{Online lower bounds:} strict every-turn live gating without recursive IVC incurs $\Omega(N)$ weight openings and $\Omega(N)$ total session proof bytes.
   \item \textbf{Constant-factor reductions:} 8-byte $\Fp$-native leaves ($3\times$), RLC matrix-multiplication fusion ($7 \to 4$ per layer), virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp ($47.9\%$--$48.6\%$ fewer committed trace elements), Merkle multiproofs ($1.5\times$--$2\times$), and shared system-prompt KV prefix amortization ($\Theta(S T_0) \to \Theta(T_0)$ across $S$ sessions).
@@ -56,23 +56,23 @@ Our formal asymptotic analysis partitions every protocol metric into four regime
 
 \begin{table}[t]
 \centering
-\caption{Asymptotic complexity over $N$ turns of $c$ tokens on an $L$-layer Transformer of width $d$. For \KVProve{}, active roots ($O(\log t)$ at turn~$t$, $O(N\log N)$ cumulative) and $O(1)$ mask ratio come from re-blinded LSM compaction, $O(N)$ KV openings from cross-layer batching, and weight openings drop from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns require irreversible tool gating.}
+\caption{Asymptotic complexity across the three proving regimes over $N$ turns of $c$ tokens on an $L$-layer Transformer of width $d$. For \KVProve{}, active roots ($O(\log t)$ at turn~$t$, $O(N\log N)$ cumulative) and $O(1)$ mask ratio come from re-blinded LSM compaction, $O(N)$ KV openings from cross-layer batching, and weight openings drop from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns require irreversible tool gating.}
 \label{tab:asymptotics}
 \small
 \setlength{\tabcolsep}{7pt}
 \renewcommand{\arraystretch}{1.25}
 \begin{tabular}{@{}l l l l@{}}
 \toprule
-\textbf{Metric} & \textbf{Naive Re-Proving} & \textbf{One-Shot (Post-Hoc)} & \textbf{\KVProve{} (Ours)} \\
+\textbf{Metric} & \textbf{Post-hoc Single-Shot} & \textbf{\KVProve{} (Ours)} & \textbf{Naive Re-Proving} \\
 \midrule
-Live pre-action gating & Yes & No & \textbf{Yes} \\
-Full-layer activations & $\Theta(N^2 c)$ & $\Theta(Nc)$ & $\mathbf{\Theta(Nc)}$ \\
-Causal attention pairs & $\Theta(N^3 c^2)$ & $\Theta(N^2 c^2)$ & $\mathbf{\Theta(N^2 c^2)}$ \\
-Active KV roots / turn & --- & --- & $\mathbf{O(\log t)}$ \\
-KV mask-to-data ratio & --- & --- & $\mathbf{O(1)}$ \\
-Sumcheck rounds & $O(N L \log d)$ & $O(L \log d)$ & $\mathbf{O(N \log d)}$ \\
-KV PCS openings & --- & --- & $\mathbf{O(N)}$ \\
-Weight openings & $\Theta(N)$ & $\Theta(1)$ & $\Theta(N)$ / $\Theta(m)$ \\
+Live pre-action gating & No & \textbf{Yes} & Yes \\
+Full-layer activations & $\Theta(Nc)$ & $\mathbf{\Theta(Nc)}$ & $\Theta(N^2 c)$ \\
+Causal attention pairs & $\Theta(N^2 c^2)$ & $\mathbf{\Theta(N^2 c^2)}$ & $\Theta(N^3 c^2)$ \\
+Active KV roots / turn & --- & $\mathbf{O(\log t)}$ & --- \\
+KV mask-to-data ratio & --- & $\mathbf{O(1)}$ & --- \\
+Sumcheck rounds & $O(L \log d)$ & $\mathbf{O(N \log d)}$ & $O(N L \log d)$ \\
+KV PCS openings & --- & $\mathbf{O(N)}$ & --- \\
+Weight openings & $\Theta(1)$ & $\Theta(N)$ / $\Theta(m)$ & $\Theta(N)$ \\
 \bottomrule
 \end{tabular}
 \end{table}

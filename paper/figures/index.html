@@ -217,7 +217,7 @@
       <img src="fig6_agent_api_loop.png" alt="Figure 6: Local Agent to Remote API Pre-Action Gating" />
     </div>
     <div class="card-body">
-      <p>Clean system &amp; trust boundary diagram showing the real-world OpenAI-SDK deployment: Local Agent (pinned Root CA + <code>weight_merkle_root</code> + compact KV root <code>C_KV^(t-1)</code>) ↔ Untrusted Remote Inference API (Transformer + <code>KV-Prove</code> <code>O(c)</code> trace &amp; rectangular <code>c×(P+c)</code> attention) with numbered steps (1)–(4a/4b) through the local <code>cp_verify</code> pre-action gate.</p>
+      <p>Clean system &amp; trust boundary diagram showing the real-world OpenAI-SDK deployment: Local Agent (pinned Root CA + <code>weight_merkle_root</code> + compact KV root <code>C_KV^(t-1)</code>) ↔ Untrusted Remote Inference API (Transformer + <code>KV-Prove</code> <code>O(c)</code> trace &amp; rectangular <code>c×(P+c)</code> attention) with numbered steps (1)–(4a/4b) through the local <code>cp_verify</code> pre-action gate (gating every turn live, unlike post-hoc single-shot).</p>
       <div class="actions">
         <a href="fig6_agent_api_loop.pdf" target="_blank">Vector PDF</a>
         <a href="fig6_agent_api_loop.png" target="_blank">High-DPI PNG</a>
@@ -235,7 +235,7 @@
       <img src="fig7_safety_tax_breakdown.png" alt="Figure 7: Total Pre-Action Safety Tax vs Unverified API Inference" />
     </div>
     <div class="card-body">
-      <p>Horizontal stacked comparison of exact measured per-turn latency across RTX 4090 <code>Llama-1B</code> (<code>c=64</code>: <code>6.27 s</code>) and 1× H100 SXM5 <code>Llama-8B</code> (<code>c=512</code>, <code>B=1</code>: <code>16.33 s</code>; <code>B=8</code>: <code>14.38 s</code>). Transparently shows proving + client CPU verify dominate (<code>&gt;98.6%</code>), while HTTP / PQ-PKI gating is negligible (<code>0.01 s</code>, <code>&lt;0.2%</code>).</p>
+      <p>Horizontal stacked comparison of exact measured per-turn <code>KV-Prove</code> pre-action latency across RTX 4090 <code>1B-scale</code> (<code>c=64</code>: <code>6.27 s</code>) and 1× H100 SXM5 <code>8B-scale</code> (<code>c=512</code>, <code>B=1</code>: <code>16.33 s</code>; <code>B=8</code>: <code>14.38 s</code>). Transparently shows proving + client CPU verify dominate (<code>&gt;98.6%</code>), while HTTP / PQ-PKI gating is negligible (<code>0.01 s</code>, <code>&lt;0.2%</code>).</p>
       <div class="actions">
         <a href="fig7_safety_tax_breakdown.pdf" target="_blank">Vector PDF</a>
         <a href="fig7_safety_tax_breakdown.png" target="_blank">High-DPI PNG</a>
@@ -246,14 +246,14 @@
   <!-- 8 -->
   <article class="card">
     <div class="card-head">
-      <div class="fig-id"><span class="code-badge">8</span> Measured 1× H100 SXM5 Llama-8B Head-to-Head</div>
+      <div class="fig-id"><span class="code-badge">8</span> Measured 1× H100 SXM5 8B-Scale Three-Regime Comparison</div>
       <span class="tag tag-cand">Paper Candidate</span>
     </div>
     <div class="preview" onclick="zoom('fig8_h100_llama8b_real.png')">
-      <img src="fig8_h100_llama8b_real.png" alt="Figure 8: Measured 1x H100 SXM5 Llama-8B Head-to-Head" />
+      <img src="fig8_h100_llama8b_real.png" alt="Figure 8: Measured 1x H100 SXM5 8B-Scale Three-Regime Comparison" />
     </div>
     <div class="card-body">
-      <p>100% real measured H100 80 GB SXM5 results (Runs #37 &amp; #38) at <code>T_kv = 1024</code>: (a) Incremental KV-Prove (<code>c=512, P=512</code>) achieves <code>3.071 s/req</code> at <code>B=8</code> (<code>1.33×</code> faster than Full-Context <code>4.080 s/req</code>; <code>-39.5%</code> from <code>B=1→B=8</code>); (b) <code>21.48–22.82 GB</code> peak HBM3 VRAM vs. <code>29.83–31.14 GB</code> (<code>-8.35 GB</code> / <code>-28.0%</code> at <code>B=1</code>; <code>-8.32 GB</code> / <code>-26.7%</code> at <code>B=8</code>).</p>
+      <p>100% measured H100 80 GB SXM5 results (Runs #37–#38) over 2 turns of <code>c=512 → T=1024</code>: (a) <strong>KV-Prove</strong> vs. <strong>Post-hoc single-shot</strong> cumulative latency (<code>6.25 vs. 4.08 s/req</code>, honest <code>1.53×</code> live-gating tax at <code>B=8</code>; <code>10.17 vs. 6.01 s</code>, <code>1.69×</code> tax at <code>B=1</code>; vs. <strong>Naive re-proving</strong> at <code>7.26 s/req</code> / <code>11.11 s</code>); (b) peak HBM3 VRAM (<code>22.82 vs. 31.14 GB</code>, <code>-26.7%</code> at <code>B=8</code>; <code>21.48 vs. 29.83 GB</code>, <code>-28.0%</code> at <code>B=1</code>).</p>
       <div class="actions">
         <a href="fig8_h100_llama8b_real.pdf" target="_blank">Vector PDF</a>
         <a href="fig8_h100_llama8b_real.png" target="_blank">High-DPI PNG</a>
@@ -271,14 +271,14 @@
   <!-- 1A -->
   <article class="card">
     <div class="card-head">
-      <div class="fig-id"><span class="code-badge">1A</span> Llama-1B Scaling (Lines)</div>
-      <span class="tag tag-live">Embedded in Paper</span>
+      <div class="fig-id"><span class="code-badge">1A</span> 1B-Scale Three-Regime Scaling (Lines)</div>
+      <span class="tag tag-cand">Gallery Candidate</span>
     </div>
     <div class="preview" onclick="zoom('fig1a_scaling_lines.png')">
-      <img src="fig1a_scaling_lines.png" alt="Figure 1A: Llama-1B Scaling Lines" loading="lazy" />
+      <img src="fig1a_scaling_lines.png" alt="Figure 1A: 1B-Scale Three-Regime Scaling Lines" loading="lazy" />
     </div>
     <div class="card-body">
-      <p>Side-by-side RTX 4090 <code>Llama-1B</code> (<code>N=1..8</code>, <code>T=64..512</code>): (a) 3-curve cumulative proving time comparing Naive Multi-Turn (<code>24.60 s</code>), KV-Prove (<code>13.35 s</code>, <code>1.84×</code> faster vs. Naive), and Offline One-Shot lower bound (<code>4.88 s</code>, post-hoc only, showing the transparent <code>+8.47 s</code> live gating tax); (b) peak VRAM (<code>6.98 GB</code> flat vs. <code>17.09 GB</code> for both Naive &amp; Offline One-Shot, <code>2.45×</code> lower, <code>-10.11 GB</code>) with 24 GB ceiling.</p>
+      <p>Side-by-side RTX 4090 <code>1B-scale</code> (<code>N=1..8</code>, <code>T=64..512</code>): (a) 3-regime cumulative proving time comparing <strong>Post-hoc single-shot</strong> (<code>4.88 s</code>, 0/8 gated), <strong>KV-Prove</strong> (<code>13.35 s</code>, honest <code>2.74×</code> / <code>+8.47 s</code> live-gating tax, 8/8 gated), and <strong>Naive re-proving</strong> (secondary online baseline, <code>24.60 s</code>, <code>1.84×</code> slower than KV-Prove); (b) peak VRAM (<code>6.98 GB</code> flat vs. <code>17.09 GB</code> for both Post-hoc single-shot &amp; Naive re-proving, <code>2.45×</code> lower, <code>-10.11 GB</code>) with 24 GB ceiling.</p>
       <div class="actions">
         <a href="fig1a_scaling_lines.pdf" target="_blank">Vector PDF</a>
         <a href="fig1a_scaling_lines.png" target="_blank">High-DPI PNG</a>
@@ -326,7 +326,7 @@
   <article class="card">
     <div class="card-head">
       <div class="fig-id"><span class="code-badge">2B</span> Stage Anatomy (Horizontal Split)</div>
-      <span class="tag tag-live">Embedded in Paper</span>
+      <span class="tag tag-cand">Gallery Candidate</span>
     </div>
     <div class="preview" onclick="zoom('fig2b_stage_horizontal.png')">
       <img src="fig2b_stage_horizontal.png" alt="Figure 2B: Stage Breakdown Horizontal" loading="lazy" />
@@ -400,7 +400,7 @@
 </div>
 
 <footer>
-  Generated natively as TrueType vector PDFs (300+ DPI) + PNG previews from verified RTX 4090 Runs #35–#36 &amp; calibrated Lean 4 cost model.
+  Generated natively as TrueType vector PDFs (300+ DPI) + PNG previews from verified RTX 4090 &amp; H100 SXM5 Runs #35–#38.
 </footer>
 
 <script>

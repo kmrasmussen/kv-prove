@@ -1,32 +1,47 @@
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-\paragraph{Agentic Latency and Token Economics.}
-In autonomous coding and tool-use workloads, end-to-end latency is often dominated by external tool execution rather than model forward passes~\cite{tracelab2026,cpucentric2025,openhands2024}.
-Because \KVProve{} proves each turn incrementally over only the $c$ new tokens while keeping past KV commitments warm in memory, trace proving on read-only turns can overlap with tool execution, reserving blocking cryptographic verification for irreversible tool calls.
-On a single H100~SXM5, concurrent batching ($B{=}8$) brings 128-bit incremental proving to $3.07\text{ s/req}$ on 8B-scale ($c{=}512, P{=}512$) and sub-second $0.96\text{ s/req}$ on 1B-scale ($T{=}256$), indicating that per-request proving throughput on batched datacenter GPUs already approaches interactive tool-call budgets (see Appendix~\ref{app:cost-model} for analytical multi-GPU projections to 70B and 400B scale).
+\paragraph{When to Choose Each Proving Regime.}
+Our three-regime evaluation clarifies a sharp operational boundary for practitioners.
+When an application only requires offline post-session auditing and the entire transcript fits within a single GPU window, \emph{post-hoc single-shot} proving minimizes total GPU proving time because it pays the prover's fixed setup and weight-folding floor once.
+When an autonomous agent executes irreversible tool calls---or when multi-turn context length pushes static proving past VRAM or single-window limits---\emph{post-hoc single-shot} provides zero pre-action protection and \emph{naive re-proving} wastes quadratic trace and cubic attention work.
+\KVProve{} occupies the practical online regime: in autonomous coding and tool-use workloads where external tool execution often dominates wall-clock latency~\cite{tracelab2026,cpucentric2025,openhands2024}, incremental proving over only the $c$ new tokens keeps peak VRAM bounded in $c$ while bringing batched datacenter proving to $3.07\text{ s/req}$ at 8B-scale and sub-second $0.96\text{ s/req}$ at 1B-scale (see Appendix~\ref{app:cost-model} for analytical multi-GPU projections to 70B and 400B scale).
 
-\paragraph{Exact-Match Zero-Knowledge vs.\ Floating-Point Serving.}
-Consistent with \FlashProve{}~\cite{flashprove2026}, the central practical limitation of \KVProve{} is that formal zero-knowledge holds strictly under \emph{exact-match} acceptance ($\mathrm{cap} = 0$).
-Under \emph{clipped-gap} acceptance ($\mathrm{cap} > 0$), an adaptive client can probe acceptance boundaries to leak information about the model's final linear layer, whereas enforcing $\mathrm{cap} = 0$ directly on outputs from a stock BF16 serving engine triggers false refusals on the $\approx 6.8\%$ of tokens where BF16 rounding disagrees with exact integer argmax.
-Our span-adaptive policies mitigate this tension by confining $\mathrm{cap} = 0$ to short, high-stakes action spans (such as tool-call arguments) while tolerating bounded logit slack on prose, but full end-to-end zero-knowledge without false refusals requires decoding directly from the exact integer model rather than a floating-point engine.
-Readers interested in bridging floating-point nondeterminism and verifiable execution are referred to \FlashProve{}'s analysis of clipped-gap leakage~\cite{flashprove2026} and to complementary non-ZK verification schemes designed for floating-point nondeterminism such as DiFR~\cite{karvonen2025difr} and TOPLOC~\cite{ong2025toploc}; eliminating this gap cleanly motivates unified exact-integer GPU serving engines as a primary future direction.
+\paragraph{Limitations.}
+Four concrete limitations bound our current system and explain its measured overhead:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Per-turn fixed prover floor (the live-gating tax vs.\ post-hoc single-shot).}
+  When a session fits inside a single static window, \KVProve{} pays $1.53\times$ (H100~SXM5, 8B-scale, $c{=}512, B{=}8$) to $2.74\times$ (RTX~4090, 1B-scale, $c{=}64$) more cumulative GPU proving time than \emph{post-hoc single-shot}.
+  Profiling isolates two dominant causes of this per-turn floor: repeated weight-folding walks across the shared model weights ($42\%$ of H100 $B{=}1$ runtime) and synchronous host--device transcript framing stalls ($717\text{ ms}$ across 17 protocol links per turn).
+  Under strict every-turn gating without recursive IVC, total proof bytes and weight openings also scale as $\Omega(N)$, which becomes PCIe-bandwidth-bound if model weights exceed single-GPU VRAM.
+  \item \textbf{Client-side CPU verification latency.}
+  Even with 16-thread parallelization, CPU verification requires $11.1\text{ s}$ per 8B-scale turn ($17.4\text{ s}$ at 400B-scale), accounting for $78\%$ of total pre-action latency $T_{\mathrm{gate}}$ on H100~SXM5 at $B{=}8$ (Table~\ref{tab:h100-llama8b}, \S\ref{sec:eval-verify}).
+  \item \textbf{Exact-match zero-knowledge vs.\ floating-point serving.}
+  Consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge holds strictly under \emph{exact-match} acceptance ($\mathrm{cap} = 0$).
+  Under \emph{clipped-gap} acceptance ($\mathrm{cap} > 0$), an adaptive client can probe acceptance boundaries to leak information about the model's final linear layer, whereas enforcing $\mathrm{cap} = 0$ directly on outputs from a stock BF16 serving engine triggers false refusals on the $\approx 6.8\%$ of tokens where BF16 rounding disagrees with exact integer argmax.
+  Our span-adaptive policies mitigate this tension by confining $\mathrm{cap} = 0$ to short, high-stakes action spans (such as tool-call arguments) while tolerating bounded logit slack on prose, but full end-to-end zero-knowledge without false refusals requires decoding directly from the exact integer model rather than a floating-point engine (see \FlashProve{}'s analysis~\cite{flashprove2026} and complementary non-ZK floating-point verifiers such as DiFR~\cite{karvonen2025difr} and TOPLOC~\cite{ong2025toploc}).
+  \item \textbf{Architecture, synthetic-weight, and prefix-packing scope.}
+  Our GPU experiments use Llama-4-style alternating dense/MoE ($E_{\mathrm{MoE}}{=}2$) benchmark configurations with synthetic committed weights (matching production dimensions and proving cost, but not evaluating task accuracy on trained checkpoints).
+  Extending a single KV commitment to very long prefixes ($P > 1024$) requires tuning the folded-matrix row parameter so rectangular attention columns remain below \FlashProve{}'s 8,191-column smallness-packing cap; external tool authentication additionally relies on persistent prover residency, signing-key integrity, and honest operator refusal discipline.
+\end{enumerate}
 
-\paragraph{Operational Boundaries.}
-Two additional systems boundaries remain.
-First, each standalone proof invocation incurs fixed setup and commitment-loading overhead (weight commitment I/O and GPU context initialization); in production serving, amortizing this cost requires a persistent prover daemon that keeps weight commitments and warm KV-block encodings resident in GPU memory across turns.
-Second, under strict every-turn gating without recursive IVC, total proof bytes and weight openings scale as $\Omega(N)$, which becomes PCIe-bandwidth-bound on single-GPU deployments whose weights exceed VRAM capacity unless multi-GPU residency, concurrent batching, or irreversible-barrier micro-epoch batching is used; external tool authentication additionally relies on signing-key integrity and honest operator refusal discipline.
-
-\paragraph{Future Directions.}
-Our incremental KV-commitment architecture opens three promising directions.
-First, \emph{fused inference--proving co-design}---sharing GPU memory, KV-cache buffers, and SM partitions dynamically between autoregressive decoding and incremental proof generation---can eliminate host-device copies and overlap proving with token generation.
-Second, extending cross-session shared-prefix KV commitments to multi-agent trees and speculative decoding could further amortize proof cost across branching agent trajectories.
-Third, porting the client-side verifier to memory-safe Rust compiled to WebAssembly (\texttt{wasm32}) would enable zero-install, sandboxed in-browser verification for web-hosted agent interfaces.
+\paragraph{Concrete Paths to Address Limitations.}
+Each limitation maps to a direct engineering or systems lever:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Driving the live-gating tax toward $1.0\times$ of post-hoc single-shot:}
+  Caching weight commitments in HBM3 with streaming compute--transfer overlap removes $>1.5\text{ s/turn}$ on H100 $B{=}1$, and replacing synchronous host--device transcript framing with asynchronous pinned device-to-host assembly recovers $\approx 0.5$--$0.7\text{ s/turn}$ with zero cryptographic protocol change.
+  \item \textbf{Amortizing fixed work via turn chunking and batching:}
+  Increasing turn chunk size and concurrent batching already cut the cumulative tax from $2.74\times$ ($c{=}64$, RTX~4090) to $1.53\times$ ($c{=}512, B{=}8$, H100); overlapping trace proving with read-only tool calls and using irreversible-barrier micro-epoch batching further amortizes weight openings across multi-step agent trajectories.
+  \item \textbf{Accelerating client verification:}
+  Offloading independent Merkle and IOPP query checks to client GPUs or wide SIMD instructions---and porting the verifier to memory-safe Rust compiled to WebAssembly (\texttt{wasm32})---directly attacks the dominant $T_{\mathrm{verify}}$ term while enabling sandboxed in-browser verification.
+  \item \textbf{Unified exact-integer serving:}
+  Co-designing exact-integer GPU decoding with incremental proving (sharing KV-cache buffers and SM partitions) eliminates BF16-to-integer divergence and host--device copies simultaneously.
+\end{itemize}
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-Cryptographic verification of autonomous, tool-calling LLM agents is fundamentally an \emph{online} problem: proofs that arrive only after an irreversible action has executed cannot protect the user.
-\KVProve{} demonstrates that bridging this gap does not require wrapping a Transformer prover inside heavyweight recursive SNARKs or falling back to hardware enclaves.
-Instead, exploiting the narrow $(K,V)$ state boundary of autoregressive Transformers---together with geometric LSM re-blinding and cross-layer batching---turns stateless hash-based IOPs into a flat-memory, sub-quadratic multi-turn proof system whose security and equivalence to full-prefix inference are machine-checked in Lean and realized end-to-end on real GPUs.
-Looking ahead, our empirical results make clear that the next major gains lie not in asymptotic trace complexity, which is now tight, but at the systems boundary: unifying exact-integer GPU serving with incremental proving so that zero-knowledge gating incurs neither floating-point divergence nor redundant weight-opening overhead.
+Verifying autonomous, tool-calling LLM agents is fundamentally an \emph{online} problem, yet evaluating multi-turn provers honestly requires comparing across all three regimes: \emph{post-hoc single-shot}, \emph{naive re-proving}, and incremental proving.
+\KVProve{} demonstrates that live pre-action cryptographic verification does not require heavyweight recursive SNARKs or hardware enclaves: by persisting blinded $(K,V)$ prefix commitments with geometric LSM re-blinding and cross-layer batching, it matches post-hoc single-shot's asymptotic trace and attention complexity while keeping peak GPU memory bounded in chunk size $c$ and preserving machine-checked soundness, completeness, zero-knowledge, and full-prefix equivalence in Lean.
+Where a session fits inside a single static window, \KVProve{} transparently trades a modest cumulative GPU proving tax ($1.53\times$ at 8B-scale on H100~SXM5, $2.74\times$ at 1B-scale on RTX~4090) for live pre-action gating on every turn and $26.7\%$--$2.45\times$ lower peak VRAM; beyond single-window ceilings, it remains feasible where post-hoc single-shot fails.
+Closing the remaining gap to post-hoc single-shot and unverified APIs now rests cleanly on systems engineering---HBM3 weight caching, asynchronous transcript framing, accelerated client verification, and unified exact-integer serving.

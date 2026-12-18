@@ -222,8 +222,8 @@ def make_fig6_agent_api_loop():
 
     # Subtle bottom note under Remote API
     ax.text(12.16, 0.74,
-            "No trust in remote weights, KV cache,\nor prover; any forgery fails step 3.",
-            ha="center", va="center", fontsize=6.2, color=C_MUTED, style="italic",
+            "KV-Prove gates every turn live (unlike\npost-hoc single-shot); forgery fails step 3.",
+            ha="center", va="center", fontsize=6.1, color=C_MUTED, style="italic",
             linespacing=1.38, zorder=4)
 
     save_both(fig, "fig6_agent_api_loop")
@@ -234,9 +234,9 @@ def make_fig6_agent_api_loop():
 # ==============================================================================
 def make_fig7_safety_tax_breakdown():
     labels = [
-        "RTX 4090\nLlama-1B (c=64)",
-        "1× H100 SXM5\nLlama-8B (c=512, B=1)",
-        "1× H100 SXM5\nLlama-8B (c=512, B=8)",
+        "RTX 4090\n1B-scale (c=64)",
+        "1× H100 SXM5\n8B-scale (c=512, B=1)",
+        "1× H100 SXM5\n8B-scale (c=512, B=8)",
     ]
 
     # Exact measured additive components (seconds per turn / request)
@@ -313,7 +313,7 @@ def make_fig7_safety_tax_breakdown():
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=7.8, fontweight="bold", color=C_INK)
     ax.set_xlabel("Total Pre-Action Latency per Turn (seconds)", fontweight="bold")
-    ax.set_title("Total Pre-Action Cryptographic Safety Tax vs. Unverified API Inference", pad=26)
+    ax.set_title("KV-Prove Pre-Action Safety Tax vs. Unverified API Inference", pad=26)
     ax.set_xlim(0, 20.4)
     ax.set_ylim(-0.58, 2.98)
     ax.grid(True, axis="x", linestyle="--", color=C_GRID, zorder=0)
@@ -330,73 +330,84 @@ def make_fig7_safety_tax_breakdown():
 
 
 # ==============================================================================
-# Fig 8: Real 1x H100 80 GB SXM5 Llama-8B Head-to-Head (Run #37 + Run #38)
+# Fig 8: Real 1x H100 80 GB SXM5 8B-Scale Three-Regime Comparison (Runs #37-#38)
 # ==============================================================================
 def make_fig8_h100_llama8b_real():
     batches = ["B = 1\n(Single Request)", "B = 8\n(Batched, 8 Reqs)"]
     x = np.arange(len(batches))
-    w = 0.34
+    w3 = 0.25
+    w2 = 0.34
 
-    # 100% REAL measured H100 SXM5 numbers (Runs #37 & #38) at T_kv = 1024
-    lat_full = np.array([6.014, 4.080])  # Full-Context FlashProve T=1024 (s/req)
-    lat_kv = np.array([5.079, 3.071])    # Incremental KV-Prove c=512, P=512 (s/req)
+    # 100% REAL measured H100 SXM5 numbers (Runs #37 & #38), 2 turns of c=512 -> T=1024
+    # Cumulative 2-turn proving time (s/req)
+    lat_posthoc = np.array([6.014, 4.080])          # Post-hoc single-shot (T=1024, 0/2 gated)
+    lat_kv_t1 = np.array([5.094, 3.180])            # KV-Prove Turn 1 (0 -> 512)
+    lat_kv_t2 = np.array([5.079, 3.071])            # KV-Prove Turn 2 (512 -> 1024)
+    lat_kv_cum = lat_kv_t1 + lat_kv_t2              # 10.173 s (B=1), 6.251 s/req (B=8)
+    lat_naive_cum = np.array([11.108, 7.260])       # Naive re-proving (T=512 + T=1024)
 
-    vram_full = np.array([29.83, 31.14])  # Full-Context Peak HBM3 VRAM (GB)
-    vram_kv = np.array([21.48, 22.82])    # Incremental KV-Prove Peak HBM3 VRAM (GB)
+    # Peak HBM3 VRAM (GB)
+    vram_posthoc = np.array([29.83, 31.14])         # Post-hoc single-shot & Naive re-proving
+    vram_kv = np.array([21.48, 22.82])              # KV-Prove (2x c=512)
+
+    C_POSTHOC = "#2C7A7B"   # Muted teal for Post-hoc single-shot
+    C_NAIVE_3 = "#D55E00"   # Vermilion for Naive re-proving (secondary online baseline)
 
     fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(6.65, 2.95), dpi=300,
+        1, 2, figsize=(7.05, 3.10), dpi=300,
         gridspec_kw={"wspace": 0.28},
     )
 
     # ------------------------------------------------------------------
-    # Panel A: Proving Latency per Request (T_kv = 1024)
+    # Panel A: Cumulative 2-Turn Proving Time (2 x c=512 -> T=1024)
     # ------------------------------------------------------------------
-    b1_f = ax1.bar(x - w / 2, lat_full, width=w, color=OI_VERMILION, edgecolor="white",
-                   linewidth=0.7, label=r"Full-Context FlashProve ($T{=}1024$)", zorder=3)
-    b1_k = ax1.bar(x + w / 2, lat_kv, width=w, color=OI_BLUE, edgecolor="white",
-                   linewidth=0.7, label=r"Incremental KV-Prove ($c{=}512,\, P{=}512$)", zorder=3)
+    b_post = ax1.bar(x - w3, lat_posthoc, width=w3, color=C_POSTHOC, edgecolor="white",
+                     linewidth=0.7, label=r"Post-hoc single-shot ($T{=}1024$, 0/2 gated)", zorder=3)
+    b_kv = ax1.bar(x, lat_kv_cum, width=w3, color=OI_BLUE, edgecolor="white",
+                   linewidth=0.7, label=r"KV-Prove (ours, $2{\times}512$, 2/2 gated)", zorder=3)
+    b_naive = ax1.bar(x + w3, lat_naive_cum, width=w3, color=C_NAIVE_3, edgecolor="white",
+                      linewidth=0.7, alpha=0.82, label=r"Naive re-proving (2nd baseline, 2/2 gated)", zorder=3)
 
-    for rect, val in zip(b1_f, lat_full):
-        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.13, f"{val:.3f} s",
-                 ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#9E4100")
-    for rect, val in zip(b1_k, lat_kv):
-        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.13, f"{val:.3f} s",
-                 ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#004C78")
+    # Subtle internal divider showing Turn 1 + Turn 2 split inside KV-Prove bars
+    for xi, t1 in zip(x, lat_kv_t1):
+        ax1.plot([xi - w3 / 2 + 0.02, xi + w3 / 2 - 0.02], [t1, t1],
+                 color="white", lw=0.95, ls="--", zorder=4)
 
-    # Clean curved arrow above bars: B=1 -> B=8 cuts KV-Prove latency by 39.5%
+    for rect, val in zip(b_post, lat_posthoc):
+        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.18, f"{val:.2f}s",
+                 ha="center", va="bottom", fontsize=6.7, fontweight="bold", color="#1D5B5C")
+    for rect, val in zip(b_kv, lat_kv_cum):
+        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.18, f"{val:.2f}s",
+                 ha="center", va="bottom", fontsize=6.7, fontweight="bold", color="#004C78")
+    for rect, val in zip(b_naive, lat_naive_cum):
+        ax1.text(rect.get_x() + rect.get_width() / 2, val + 0.18, f"{val:.2f}s",
+                 ha="center", va="bottom", fontsize=6.7, fontweight="bold", color="#9E4100")
+
+    # Honest live-gating tax callouts vs. Post-hoc single-shot
     ax1.annotate(
-        "",
-        xy=(x[1] + w / 2, 5.20),
-        xytext=(x[0] + w / 2, 5.72),
-        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=1.2, ls="--",
-                        connectionstyle="arc3,rad=-0.22"),
-        zorder=5,
+        r"$\mathbf{1.69\times}$ tax" + "\n(+4.16 s)",
+        xy=(x[0] - w3 * 0.45, lat_posthoc[0] + 1.45),
+        xytext=(x[0] - w3 * 1.05, 11.95),
+        ha="center", va="center", fontsize=6.3, color="#004C78", fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.18", fc="#EBF5FB", ec=OI_BLUE, lw=0.65),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.9),
+        zorder=6,
     )
-    ax1.text(
-        0.74, 6.26,
-        r"$B{=}1 \to B{=}8$: $\mathbf{-39.5\%}$",
-        ha="center", va="center", fontsize=6.9, color="#004C78", fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.22", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+    ax1.annotate(
+        r"$\mathbf{1.53\times}$ tax" + "\n(+2.17 s/req)",
+        xy=(x[1], lat_kv_cum[1] + 1.05),
+        xytext=(x[1] - 0.06, 10.65),
+        ha="center", va="center", fontsize=6.4, color="#004C78", fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.20", fc="#EBF5FB", ec=OI_BLUE, lw=0.7),
+        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=0.95),
         zorder=6,
     )
 
-    # Clean speedup badge above KV-Prove B=8 bar (well clear of 4.080 s)
-    ax1.annotate(
-        r"$\mathbf{1.33\times}$ faster",
-        xy=(x[1] + w / 2, lat_kv[1] + 0.56),
-        xytext=(x[1] + w / 2, 4.78),
-        ha="center", va="center", fontsize=7.0, color="#004C78", fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.20", fc="white", ec=OI_BLUE, lw=0.75),
-        arrowprops=dict(arrowstyle="->", color=OI_BLUE, lw=1.0),
-        zorder=6,
-    )
-
-    ax1.set_title(r"(a) Proving Latency / Req ($T_{\mathrm{kv}}{=}1024$)", pad=6)
-    ax1.set_ylabel("Proving Time (s / request)", fontweight="bold")
+    ax1.set_title(r"(a) Cumulative 2-Turn Prove ($2{\times}512 \to T{=}1024$)", pad=6)
+    ax1.set_ylabel("Cumulative Time (s / request)", fontweight="bold")
     ax1.set_xticks(x)
     ax1.set_xticklabels(batches, fontsize=7.8)
-    ax1.set_ylim(0, 7.25)
+    ax1.set_ylim(0, 13.9)
     ax1.grid(True, axis="y", linestyle="--", color=C_GRID, zorder=0)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
@@ -404,23 +415,23 @@ def make_fig8_h100_llama8b_real():
     # ------------------------------------------------------------------
     # Panel B: Peak HBM3 VRAM (T_kv = 1024)
     # ------------------------------------------------------------------
-    b2_f = ax2.bar(x - w / 2, vram_full, width=w, color=OI_VERMILION, edgecolor="white",
+    b2_f = ax2.bar(x - w2 / 2, vram_posthoc, width=w2, color=C_POSTHOC, edgecolor="white",
                    linewidth=0.7, zorder=3)
-    b2_k = ax2.bar(x + w / 2, vram_kv, width=w, color=OI_BLUE, edgecolor="white",
+    b2_k = ax2.bar(x + w2 / 2, vram_kv, width=w2, color=OI_BLUE, edgecolor="white",
                    linewidth=0.7, zorder=3)
 
-    for rect, val in zip(b2_f, vram_full):
+    for rect, val in zip(b2_f, vram_posthoc):
         ax2.text(rect.get_x() + rect.get_width() / 2, val + 0.65, f"{val:.2f} GB",
-                 ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#9E4100")
+                 ha="center", va="bottom", fontsize=7.1, fontweight="bold", color="#1D5B5C")
     for rect, val in zip(b2_k, vram_kv):
         ax2.text(rect.get_x() + rect.get_width() / 2, val + 0.65, f"{val:.2f} GB",
-                 ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#004C78")
+                 ha="center", va="bottom", fontsize=7.1, fontweight="bold", color="#004C78")
 
     # Clean savings badges well above both bar labels (zero overlap)
     ax2.annotate(
         r"$\mathbf{-28.0\%}$" + "\n(−8.35 GB)",
-        xy=(x[0] + w / 2, vram_kv[0] + 3.6),
-        xytext=(x[0] + w / 2 + 0.06, 36.6),
+        xy=(x[0] + w2 / 2, vram_kv[0] + 3.6),
+        xytext=(x[0] + w2 / 2 + 0.06, 36.8),
         ha="center", va="center", fontsize=6.6, color="#00664B", fontweight="bold",
         bbox=dict(boxstyle="round,pad=0.20", fc="#E8F7F2", ec=OI_GREEN, lw=0.65),
         arrowprops=dict(arrowstyle="->", color=OI_GREEN, lw=1.0),
@@ -429,8 +440,8 @@ def make_fig8_h100_llama8b_real():
 
     ax2.annotate(
         r"$\mathbf{-26.7\%}$" + "\n(−8.32 GB)",
-        xy=(x[1] + w / 2, vram_kv[1] + 3.6),
-        xytext=(x[1] + w / 2 + 0.06, 37.8),
+        xy=(x[1] + w2 / 2, vram_kv[1] + 3.6),
+        xytext=(x[1] + w2 / 2 + 0.06, 38.0),
         ha="center", va="center", fontsize=6.6, color="#00664B", fontweight="bold",
         bbox=dict(boxstyle="round,pad=0.20", fc="#E8F7F2", ec=OI_GREEN, lw=0.65),
         arrowprops=dict(arrowstyle="->", color=OI_GREEN, lw=1.0),
@@ -441,7 +452,7 @@ def make_fig8_h100_llama8b_real():
     ax2.set_ylabel("Peak GPU VRAM (GB)", fontweight="bold")
     ax2.set_xticks(x)
     ax2.set_xticklabels(batches, fontsize=7.8)
-    ax2.set_ylim(0, 43.0)
+    ax2.set_ylim(0, 43.5)
     ax2.grid(True, axis="y", linestyle="--", color=C_GRID, zorder=0)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
@@ -449,14 +460,14 @@ def make_fig8_h100_llama8b_real():
     # Shared legend + crisp measured-data suptitle
     handles, labels = ax1.get_legend_handles_labels()
     fig.legend(
-        handles, labels, loc="upper center", ncol=2, frameon=False,
-        bbox_to_anchor=(0.50, 1.07), columnspacing=1.6, handlelength=1.6,
-        fontsize=7.8,
+        handles, labels, loc="upper center", ncol=3, frameon=False,
+        bbox_to_anchor=(0.50, 1.07), columnspacing=1.0, handlelength=1.4,
+        fontsize=7.0,
     )
     fig.text(
-        0.50, 1.12,
-        "Measured 1× H100 80 GB SXM5 — Llama-8B Head-to-Head (Runs #37–#38)",
-        ha="center", va="center", fontsize=8.8, fontweight="bold", color=C_INK,
+        0.50, 1.13,
+        "Measured 1× H100 80 GB SXM5 — 8B-Scale Three-Regime Comparison (Runs #37–#38)",
+        ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_INK,
     )
 
     save_both(fig, "fig8_h100_llama8b_real")
