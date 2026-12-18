@@ -37,3 +37,4 @@ import KVProve.DiffTest
 import KVProve.SparseMoEOpening
 import KVProve.GeneralSecuritySpec
 import KVProve.FusedExactServing
+import KVProve.OfflineStaticTables
