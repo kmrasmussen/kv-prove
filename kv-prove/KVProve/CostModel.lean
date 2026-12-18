@@ -2338,11 +2338,15 @@ def stageCostRTX4090 : StageCostModel :=
     vramLayerTilePer100 := 11
     vramTraceAttnPer10k := 22 }
 
-/-- Two-point anchored 1× NVIDIA H100 80 GB SXM5 (`sm_90a`, 132 SMs, 3,350 GB/s HBM3, 81,559 MiB
+/-- Real-silicon calibrated 1× NVIDIA H100 80 GB SXM5 (`sm_90a`, 132 SMs, 3,350 GB/s HBM3, 81,559 MiB
     VRAM, native 228 KiB Hopper SMEM) `StageCostModel`:
-    - Derived from physical scaling of `stageCostRTX4090` (Runs #25, #28, #31–#36), and
-    - Cross-anchored within `+1.2%` to `+3.7%` of FlashProve's published 1× H100 Maverick 400B
-      table (`docs/figures.tsv`: `B=1` `58.796 s`, `B=8` `13.413 s/req`, `B=24` `9.206 s/req`). -/
+    - Jointly anchored to **Run #37 real H100 silicon `Llama-8B`** (`T = 512, 1024`, `B = 1, 8`:
+      `5,094 / 3,180 / 6,014 / 4,080 ms/req`, `fold ~2.15–2.56 s`, `closing ~363–472 ms`,
+      `attention ~490–660 ms`, `frame + fixed ~1.76–2.08 s`, `VRAM 21.12–31.14 GB`) within `≤ 5%`
+      on BOTH latency and VRAM, AND
+    - Cross-anchored to FlashProve's published 1× H100 Maverick 400B table (`docs/figures.tsv`:
+      `B = 1` `58.796 s`, `B = 8` `13.413 s/req`, `B = 24` `9.206 s/req`, First-Chain `7,050 ms`)
+      within `≤ 3%` (`-0.33%` to `-2.89%`). -/
 def stageCostH100_SXM5 : StageCostModel :=
   { hwName := "1x H100 80GB SXM5 (sm_90a, 132 SMs, 3350 GB/s, 80 GB)"
     smCount := 132
@@ -2354,28 +2358,28 @@ def stageCostH100_SXM5 : StageCostModel :=
     pow20PerReqMs := 2
     tablesBaseColdMs := 25
     tablesBaseSpoolMs := 13
-    weightOpenBaseColdMs := 80
-    weightOpenBaseSpoolMs := 55
+    weightOpenBaseColdMs := 1_850
+    weightOpenBaseSpoolMs := 1_750
     weightOpenPerGBMs := 62
-    pcieWeightOpenPerGBMs := 223
+    pcieWeightOpenPerGBMs := 214
     frameBaseColdMs := 95
-    frameBaseSpoolMs := 75
-    framePerLayerMs := 10
+    frameBaseSpoolMs := 40
+    framePerLayerMs := 52
     closingBaseColdMs := 60
     closingBaseSpoolMs := 40
-    closingPerMLdtMs := 20
-    attnBaseColdMs := 45
-    attnBaseSpoolMs := 35
-    attnPerMLdtMs := 4
+    closingPerMLdtMs := 6
+    attnBaseColdMs := 60
+    attnBaseSpoolMs := 40
+    attnPerMLdtMs := 8
     forwardFloorMs := 10
     forwardFastDivisor := 24_000
     forwardFallbackNum := 40
     forwardFallbackDen := 10_000
     kvIncBaseMs := 12
     kvIncPerLayerMs := 1
-    vramBaseArenaMB := 4_500
-    vramLayerTilePer100 := 11
-    vramTraceAttnPer10k := 22 }
+    vramBaseArenaMB := 10_400
+    vramLayerTilePer100 := 10
+    vramTraceAttnPer10k := 10 }
 
 /-- Predict peak `cp_prove` GPU VRAM (MiB) from model dimensions `(L, d, f)` and active token count `T`.
     Because `cp_prove` proves transformer layers sequentially reusing its per-layer GPU scratchpad,
@@ -2757,13 +2761,12 @@ theorem rtx4090_run36_part2_rect_attn_validated :
     p128.pureProveBatchMs < p192.pureProveBatchMs := by
   decide
 
-/-! ### Machine-Checked 1× H100 80 GB SXM5 Pre-Registration Theorems (Zero `sorry`) -/
+/-! ### Machine-Checked 1× H100 80 GB SXM5 Calibration Theorems (Zero `sorry`) -/
 
-/-- **H100 Pre-Registration Theorem 1 (`h100_maverick400B_calibrated`):**
+/-- **H100 Calibration Theorem 1 (`h100_maverick400B_calibrated`):**
     `stageCostH100_SXM5` matches FlashProve's published 1× H100 80 GB SXM5 Maverick 400B
     `docs/figures.tsv` baselines across `B = 1, 8, 24` (`58.796 s`, `13.413 s/req`, `9.206 s/req`)
-    and First-Chain `perReqMs` (`7,050 ms`) all within `≤ 5%` (`+1.24%` to `+3.73%` on batch
-    throughput, `+4.64%` on First-Chain). -/
+    and First-Chain `perReqMs` (`7,050 ms`) all within `≤ 5%` (`-0.33%` to `-2.89%`). -/
 theorem h100_maverick400B_calibrated :
     let b1  := evalCalibratedProver stageCostH100_SXM5 specH100Maverick400B 1024 { spoolMode := true, fastForwardPath := true, batchSize := 1 }
     let b8  := evalCalibratedProver stageCostH100_SXM5 specH100Maverick400B 1024 { spoolMode := true, fastForwardPath := true, batchSize := 8 }
@@ -2776,33 +2779,54 @@ theorem h100_maverick400B_calibrated :
     b8.pureProvePerReqMs < b1.pureProvePerReqMs := by
   decide
 
-/-- **H100 Pre-Registration Theorem 2 (`h100_llama8B_batch8_beats_naive`):**
-    On 1× H100 80 GB SXM5, batched `Llama-8B` (`N = 8, c = 128, B = 8`, `T = 128 → 1024`)
-    Incremental KV-Prove achieves `8.81 s` vs. `20.37 s` for Naive (`> 2.2×` speedup — exact
-    `2.31×`) and `3.95×` lower peak GPU VRAM (`12,165 MiB` vs. `48,050 MiB`). -/
+/-- **H100 Calibration Theorem 2 (`h100_run37_llama8B_calibrated`):**
+    `stageCostH100_SXM5` matches all 4 real H100 SXM5 **Run #37** `Llama-8B` anchors
+    (`T = 512, 1024`, `B = 1, 8`: `5,094 / 3,180 / 6,014 / 4,080 ms/req`) AND peak GPU VRAM
+    (`21,119 / 22,495 / 29,831 / 31,139 MiB`) all within `≤ 5%`! -/
+theorem h100_run37_llama8B_calibrated :
+    let r512_1  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512  { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let r512_8  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512  { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let r1024_1 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 1024 { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let r1024_8 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 1024 { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    withinRelErrPct r512_1.pureProvePerReqMs  5_094 5 = true ∧
+    withinRelErrPct r512_8.pureProvePerReqMs  3_180 5 = true ∧
+    withinRelErrPct r1024_1.pureProvePerReqMs 6_014 5 = true ∧
+    withinRelErrPct r1024_8.pureProvePerReqMs 4_080 5 = true ∧
+    withinRelErrPct r512_1.vramMB             21_119 5 = true ∧
+    withinRelErrPct r512_8.vramMB             22_495 5 = true ∧
+    withinRelErrPct r1024_1.vramMB            29_831 5 = true ∧
+    withinRelErrPct r1024_8.vramMB            31_139 5 = true ∧
+    r512_8.pureProvePerReqMs < r512_1.pureProvePerReqMs ∧
+    r1024_8.pureProvePerReqMs < r1024_1.pureProvePerReqMs := by
+  decide
+
+/-- **H100 Calibration Theorem 3 (`h100_llama8B_batch8_beats_naive`):**
+    On 1× H100 80 GB SXM5 (Run #37 calibrated), batched `Llama-8B` (`N = 8, c = 128, B = 8`,
+    `T = 128 → 1024`) Incremental KV-Prove achieves `20.14 s` vs. `26.54 s` for Naive (`1.32×`
+    speedup) and `2.07×` lower peak GPU VRAM (`15,050 MiB` vs. `31,117 MiB`). -/
 theorem h100_llama8B_batch8_beats_naive :
     let r := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 8 128 8
-    r.spoolFastIncrWallMs = 8_810 ∧
-    r.spoolFastNaiveWallMs = 20_373 ∧
-    r.spoolFastIncrWallMs * 22 < r.spoolFastNaiveWallMs * 10 ∧
-    r.incrPeakVRAM_MB * 394 ≤ r.naivePeakVRAM_MB * 100 ∧
+    r.spoolFastIncrWallMs = 20_144 ∧
+    r.spoolFastNaiveWallMs = 26_540 ∧
+    r.spoolFastIncrWallMs * 13 < r.spoolFastNaiveWallMs * 10 ∧
+    r.incrPeakVRAM_MB * 200 ≤ r.naivePeakVRAM_MB * 100 ∧
     r.incrPeakVRAM_MB ≤ stageCostH100_SXM5.vramCapacityMB ∧
     r.naivePeakVRAM_MB ≤ stageCostH100_SXM5.vramCapacityMB := by
   decide
 
-/-- **H100 Pre-Registration Theorem 3 (`h100_llama8B_t2048_naive_oom_incr_fits`):**
-    On 1× H100 80 GB SXM5 (`81,559 MiB` VRAM), Naive `Llama-8B` hits a hard OOM wall at `T = 2048`
-    (`89,574 MiB > 81,559 MiB`), whereas Incremental KV-Prove (`c = 128, P = 1920`) stays flat
-    below `15 GiB` (`12,677 MiB < 15,360 MiB`) and fits comfortably! -/
-theorem h100_llama8B_t2048_naive_oom_incr_fits :
-    let naive2048 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 2048
+/-- **H100 Calibration Theorem 4 (`h100_llama8B_t4096_naive_oom_incr_fits`):**
+    On 1× H100 80 GB SXM5 (`81,559 MiB` VRAM, Run #37 calibrated), Naive `Llama-8B` hits the
+    80 GB HBM3 OOM wall at `T = 4096` (`87,740 MiB > 81,559 MiB`), whereas Incremental KV-Prove
+    (`c = 128, P = 3968`) stays flat below `17 GiB` (`16,586 MiB < 17,408 MiB`) and fits comfortably! -/
+theorem h100_llama8B_t4096_naive_oom_incr_fits :
+    let naive4096 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 4096
       { spoolMode := true, fastForwardPath := true, batchSize := 8 }
-    let incr2048  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 128
-      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 1920 }
-    naive2048.fitsVRAM = false ∧
-    stageCostH100_SXM5.vramCapacityMB < naive2048.vramMB ∧
-    incr2048.fitsVRAM = true ∧
-    incr2048.vramMB < 15_360 := by
+    let incr4096  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 128
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 3968 }
+    naive4096.fitsVRAM = false ∧
+    stageCostH100_SXM5.vramCapacityMB < naive4096.vramMB ∧
+    incr4096.fitsVRAM = true ∧
+    incr4096.vramMB < 17_408 := by
   decide
 
 /-! ## 15. Milestone 4.9 — Reviewer-Proof 2D Sensitivity Sweep (`c × N`) & Unified L4 Silicon Cross-Calibration -/

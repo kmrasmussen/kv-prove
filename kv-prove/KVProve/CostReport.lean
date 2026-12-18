@@ -603,9 +603,9 @@ def printRTX4090CalibrationAndPredictions : IO Unit := do
 
 def printH100PreRegisteredTable : IO Unit := do
   IO.println "================================================================================"
-  IO.println "15. PRE-REGISTERED 1x H100 80 GB SXM5 PREDICTIONS (stageCostH100_SXM5)"
+  IO.println "15. REAL-SILICON 1x H100 80 GB SXM5 CALIBRATION (stageCostH100_SXM5)"
   IO.println "    Hardware: 1x H100 80 GB SXM5 (sm_90a, 132 SMs, 3350 GB/s HBM3, 81,559 MiB)"
-  IO.println "    Anchors:  Published docs/figures.tsv Maverick 400B (B=1, 8, 24) + RTX 4090 scaling"
+  IO.println "    Anchors:  Run #37 real H100 Llama-8B (T=512, 1024; B=1, 8) + Maverick 400B"
   IO.println "================================================================================"
   IO.println "  (a) Cross-Anchor Verification vs. Published docs/figures.tsv (Maverick 400B, T=1024):"
   IO.println ("  " ++ padR 30 "Metric (Maverick 400B)" ++
@@ -622,10 +622,25 @@ def printH100PreRegisteredTable : IO Unit := do
     IO.println ("  " ++ padR 30 label ++
       padL 12 s!"{pred}ms" ++ padL 12 s!"{pub}ms" ++ padL 9 (fmtErrPct1 pred pub))
   IO.println ""
-  IO.println "  (b) Pre-Registered Llama-8B Single-Turn Warm -spool Scaling on 1x H100 (T = 64..2048):"
+  IO.println "  (b) Real H100 SXM5 Run #37 Llama-8B Calibration Scorecard (Warm -spool):"
+  IO.println ("  " ++ padR 24 "Anchor (Run #37)" ++
+    padL 10 "Pred(ms)" ++ padL 10 "Real(ms)" ++ padL 8 "Err%" ++
+    padL 10 "PredVRAM" ++ padL 10 "RealVRAM" ++ padL 8 "Err%")
+  let run37Anchors : List (String × Nat × Nat × Nat × Nat) :=
+    [("Llama-8B T=512  B=1",  512,  1, 5_094, 21_119),
+     ("Llama-8B T=512  B=8",  512,  8, 3_180, 22_495),
+     ("Llama-8B T=1024 B=1", 1024,  1, 6_014, 29_831),
+     ("Llama-8B T=1024 B=8", 1024,  8, 4_080, 31_139)]
+  for (label, T, B, rMs, rVram) in run37Anchors do
+    let r := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B T { spoolMode := true, fastForwardPath := true, batchSize := B }
+    IO.println ("  " ++ padR 24 label ++
+      padL 10 s!"{r.pureProvePerReqMs}ms" ++ padL 10 s!"{rMs}ms" ++ padL 8 (fmtErrPct1 r.pureProvePerReqMs rMs) ++
+      padL 10 s!"{r.vramMB}M" ++ padL 10 s!"{rVram}M" ++ padL 8 (fmtErrPct1 r.vramMB rVram))
+  IO.println ""
+  IO.println "  (c) Calibrated Llama-8B Single-Turn Warm -spool Scaling on 1x H100 (T = 64..4096):"
   IO.println ("  " ++ padR 8 "Tokens" ++
     padL 12 "B=1(ms)" ++ padL 12 "B=8(ms/r)" ++ padL 13 "VRAM(MiB)" ++ padL 10 "Fits80G")
-  for T in [64, 128, 256, 512, 1024, 2048] do
+  for T in [64, 128, 256, 512, 1024, 2048, 4096] do
     let r1 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B T { spoolMode := true, fastForwardPath := true, batchSize := 1 }
     let r8 := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B T { spoolMode := true, fastForwardPath := true, batchSize := 8 }
     let fitsStr := if r1.fitsVRAM then "YES" else "NO (OOM)"
@@ -635,7 +650,7 @@ def printH100PreRegisteredTable : IO Unit := do
       padL 13 s!"{r1.vramMB}" ++
       padL 10 fitsStr)
   IO.println ""
-  IO.println "  (c) Pre-Registered Llama-8B Multi-Turn on 1x H100 (Naive vs. Incremental vs. One-Shot):"
+  IO.println "  (d) Calibrated Llama-8B Multi-Turn on 1x H100 (Naive vs. Incremental vs. One-Shot):"
   IO.println ("  " ++ padR 22 "Schedule" ++ padL 4 "B" ++
     padL 11 "Incr(s)" ++ padL 11 "Naive(s)" ++ padL 10 "Speedup" ++
     padL 11 "1-Shot(s)" ++ padL 18 "VRAM Inc->Naive")

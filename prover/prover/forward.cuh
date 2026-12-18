@@ -202,9 +202,10 @@ __global__ void k_gemm_naive(const i8 *A, const i8 *B, int *C, int T, int N, int
     C[x] = s;
   }
 }
-// The same product; lda = 0 means K. It goes to cuBLAS unless T < 256 or K is not a multiple of 16
-// (this file's own limits). Not checked: h's CUDA stream must be s. No caller's 32-bit sum overflows
-// under limit_missed()'s rules on H, G, dh and f (prover/common/parameter_file.h).
+// The same product; lda = 0 means K. It goes to cuBLAS unless T < 16, T/lda/A/B is not 4-byte
+// aligned, or K is not a multiple of 16 (this file's own limits). Not checked: h's CUDA stream must
+// be s. No caller's 32-bit sum overflows under limit_missed()'s rules on H, G, dh and f
+// (prover/common/parameter_file.h).
 // Public source: NVIDIA, cuBLAS documentation (https://docs.nvidia.com/cuda/cublas/),
 // "cublasGemmEx()": the compute type CUBLAS_COMPUTE_32I with CUDA_R_8I operands and a CUDA_R_32I
 // result. cuBLAS then requires the addresses of A and B, lda and ldb to be multiples of 4; prover_gemm()
@@ -212,23 +213,17 @@ __global__ void k_gemm_naive(const i8 *A, const i8 *B, int *C, int T, int N, int
 static inline void prover_gemm(cublasHandle_t h, const i8 *A, const i8 *B, int *C, int T, int N, int K, int acc,
                           cudaStream_t s, int lda = 0) {
   if (!lda) lda = K;
-#ifdef FP_COMPACT_SMEM_96K
   if (T < 16 || (T & 3) || (K & 15) || (lda & 3) || ((std::uintptr_t)A & 3) || ((std::uintptr_t)B & 3)) {
-#else
-  if (T < 256 || (K & 15)) {
-#endif
     k_gemm_naive<<<grid_blocks((size_t)T * N), 256, 0, s>>>(A, B, C, T, N, K, acc, lda);
     return;
   }
   int one = 1, be = acc;
   cublasStatus_t e = cublasGemmEx(h, CUBLAS_OP_T, CUBLAS_OP_N, T, N, K, &one, A, CUDA_R_8I, lda, B, CUDA_R_8I, K, &be,
                                   C, CUDA_R_32I, T, CUBLAS_COMPUTE_32I, CUBLAS_GEMM_DEFAULT);
-#ifdef FP_COMPACT_SMEM_96K
   if (e == CUBLAS_STATUS_NOT_SUPPORTED) {
     k_gemm_naive<<<grid_blocks((size_t)T * N), 256, 0, s>>>(A, B, C, T, N, K, acc, lda);
     return;
   }
-#endif
   if (e != CUBLAS_STATUS_SUCCESS) {
     printf("GPU error: the cuBLAS int8 matrix multiply failed with status %d (T %d N %d K %d); the program stops\n",
            (int)e, T, N, K);
