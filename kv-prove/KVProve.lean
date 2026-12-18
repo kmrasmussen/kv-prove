@@ -35,3 +35,4 @@ import KVProve.BarrierBatch
 import KVProve.CoDesignModel
 import KVProve.DiffTest
 import KVProve.SparseMoEOpening
+import KVProve.GeneralSecuritySpec
