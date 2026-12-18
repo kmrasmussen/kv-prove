@@ -1,55 +1,24 @@
 \section{Evaluation}
 \label{sec:eval}
 
-Our evaluation centers on three questions:
-(1)~What asymptotic complexity does \KVProve{} achieve across $N$ turns and $L$ layers compared to naive per-turn re-proving and post-hoc one-shot proving?
-(2)~Does the end-to-end CUDA prover execute natively and verify cleanly on GPU hardware?
-(3)~Does our proof-of-concept agentic harness enforce strict pre-action tool gating in practice?
-
-\subsection{Proven Asymptotic Complexity}
-\label{sec:eval-asymptotics}
-
-Table~\ref{tab:asymptotics} summarizes our machine-checked asymptotic bounds across an $N$-turn session of chunk length $c$ on an $L$-layer Transformer of width $d$.
-Our formal asymptotic analysis partitions every protocol metric into four regimes:
-\begin{itemize}[leftmargin=*,nosep]
-  \item \textbf{Optimal asymptotic match:} full-layer activation work $\Theta(Nc)$ (versus $\Theta(N^2 c)$ under naive re-proving) and causal attention pairs $\Theta(N^2 c^2)$ (versus $\Theta(N^3 c^2)$ naive), matching both non-ZK autoregressive inference and post-hoc one-shot lower bounds.
-  \item \textbf{Strict asymptotic improvements:} binary LSM compaction bounds active roots to $O(\log t)$ per turn and $O(N \log N)$ total openings (versus $\Theta(N^2)$ uncompacted); explicit LSM re-blinding holds the mask-to-data ratio at $O(1)$ as $N \to \infty$ (versus $\Theta(N)$ static blowup); cross-layer batching cuts sumcheck rounds from $O(N L \log d)$ to $O(N \log d)$ and KV openings from $O(N L)$ to $O(N)$; and optional irreversible-barrier batching reduces weight openings from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns trigger irreversible actions.
-  \item \textbf{Online lower bounds:} strict every-turn live gating without recursive IVC incurs $\Omega(N)$ weight openings and $\Omega(N)$ total session proof bytes.
-  \item \textbf{Constant-factor reductions:} 8-byte $\Fp$-native leaves ($3\times$), RLC matrix-multiplication fusion ($7 \to 4$ per layer), virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp ($47.9\%$--$48.6\%$ fewer committed trace elements), Merkle multiproofs ($1.5\times$--$2\times$), and shared system-prompt KV prefix amortization ($\Theta(S T_0) \to \Theta(T_0)$ across $S$ sessions).
-\end{itemize}
-
-\begin{table}[t]
-\centering
-\caption{Machine-checked asymptotic complexity across $N$ turns of $c$ tokens on an $L$-layer Transformer of width $d$ ($q$ RS queries per opening).}
-\label{tab:asymptotics}
-\footnotesize\setlength{\tabcolsep}{4pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l c c c@{}}
-\toprule
-\textbf{Protocol Metric} & \textbf{Naive Re-Proving} & \textbf{Post-Hoc One-Shot} & \textbf{Live \KVProve{} (ours)} \\
-\midrule
-Live pre-action gating & Yes & No (post-hoc only) & \textbf{Yes} \\
-Full-layer activation work & $\Theta(N^2 c)$ & $\Theta(Nc)$ & $\mathbf{\Theta(Nc)}$ \\
-Causal attention pairs & $\Theta(N^3 c^2)$ & $\Theta(N^2 c^2)$ & $\mathbf{\Theta(N^2 c^2)}$ \\
-Active KV roots / turn & --- & --- & $\mathbf{O(\log t)}$ ($O(N \log N)$ total) \\
-KV mask-to-data ratio ($N \to \infty$) & --- & --- & $\mathbf{O(1)}$ (re-blinded LSM) \\
-Sumcheck rounds ($N$ turns) & $O(N L \log d)$ & $O(L \log d)$ & $\mathbf{O(N \log d)}$ \\
-KV PCS openings ($N$ turns) & --- & --- & $\mathbf{O(N)}$ (cross-layer batched) \\
-Weight openings ($N$ turns) & $\Theta(N)$ & $\Theta(1)$ & $\Theta(N)$ (strict) / $\Theta(m)$ (barrier) \\
-\bottomrule
-\end{tabular}}
-\end{table}
+Our empirical evaluation answers five concrete questions:
+(1)~What multi-turn proving latency, peak GPU VRAM, and proof size does \KVProve{} achieve across model scales on NVIDIA RTX~4090 and H100~SXM5 hardware?
+(2)~How does incremental per-turn proving compare against monolithic per-turn re-proving and offline one-shot proving?
+(3)~Does the end-to-end rectangular-attention prover and C++ verifier reject adversarial KV-prefix, attention-output, and checkpoint tampering?
+(4)~What client-side CPU verification latency is achieved under single-threaded and multi-threaded execution?
+(5)~What end-to-end HTTP, post-quantum PKI, and pre-action tool-gating overhead does our proof-of-concept FastAPI/OpenAI agentic harness incur, and does it block adversarial attacks?
 
 \subsection{End-to-End GPU Benchmarks}
 \label{sec:eval-gpu}
 
 \paragraph{Experimental Setup.}
-We evaluate the reference \FlashProve{} CUDA prover and unmodified CPU verifier on a commodity NVIDIA RTX~4090 (24\,GiB VRAM), alongside reserved slots for ongoing multi-scale RTX~4090 and H100 SXM5 sweeps.
-Because \FlashProve{}'s CUDA prover targets Hopper's 227\,KiB dynamic shared memory per block whereas Ada Lovelace GPUs cap dynamic shared memory at 99\,KiB, we compiled the prover with a compact 96\,KiB shared-memory profile that preserves bit-for-bit identical proof bytes, Merkle roots, and verifier verdicts relative to Hopper (complete 13-kernel portability audit in Appendix~\ref{app:sm89}).
+We evaluate our incremental \KVProve{} CUDA prover and C++ CPU verifier (\texttt{cp\_verify}) on a commodity NVIDIA RTX~4090 (24\,GiB VRAM, Ada Lovelace) alongside a reserved H100~SXM5 (80\,GiB VRAM, Hopper) evaluation slot for \texttt{Llama-8B} multi-turn sweeps.
+Because \FlashProve{}'s CUDA prover targets Hopper's 227\,KiB dynamic shared memory per block whereas Ada Lovelace GPUs cap dynamic shared memory at 99\,KiB, we compiled the RTX~4090 prover with a compact 96\,KiB shared-memory profile that preserves bit-for-bit identical proof bytes, Merkle roots, and verifier verdicts relative to Hopper (complete 13-kernel portability audit in Appendix~\ref{app:sm89}).
+All GPU measurements use 128-bit cryptographic security with native INT8 Tensor Core matrix multiplication enabled uniformly across sequence lengths.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{End-to-End GPU Benchmarks:} GPU proving and C++ CPU verification on NVIDIA RTX~4090 (Ada Lovelace, 128-bit security) and pending H100 SXM5 (Hopper) sweeps. Llama-1B baseline rows report warm persistent prover latency with INT8 Tensor Cores enabled across all sequence lengths $T \in \{64, 128, 256, 512\}$; every completed RTX~4090 run passes end-to-end cryptographic verification (\textbf{Pass}).}
+\caption{\textbf{End-to-End GPU Benchmarks:} GPU proving and C++ CPU verification on NVIDIA RTX~4090 (Ada Lovelace, 128-bit security) and pending H100~SXM5 (Hopper) \texttt{Llama-8B} sweeps. Llama-1B baseline rows report warm persistent prover latency with INT8 Tensor Cores enabled across $T \in \{64, 128, 256, 512\}$; every completed RTX~4090 run passes end-to-end cryptographic verification (\textbf{Pass}).}
 \label{tab:gpu-benchmarks}
 \footnotesize\setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%
@@ -71,7 +40,7 @@ RTX 4090 (Ada) & Llama-1B ($L{=}16, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 512 & \
 RTX 4090 (Ada) & 1.8B ($L{=}24, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{3.847} & \textbf{9.87} & \textbf{6.93\,GB} & \textbf{Pass} \\
 \midrule
 RTX 4090 (Ada) & Llama-1B \KVProve{} (Turn 8, $c{=}64$) & 512 & \textbf{1.669} & \textbf{7.29} & \textbf{6.98\,GB} & \textbf{Pass} \\
-H100 SXM5 (Hopper) & Llama-3.1 8B / 70B / 400B ($N$-turn) & $N{=}1\dots 10$ & \multicolumn{4}{c}{\todo{Pending: H100 SXM5 8B / 70B / 400B incremental vs.\ naive}} \\
+H100 SXM5 (Hopper) & Llama-8B ($L{=}32, d{=}4096$, $N$-turn) & $64 \dots 512$ & \multicolumn{4}{c}{\todo{Pending: live H100 SXM5 Llama-8B incremental vs.\ one-shot}} \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -79,13 +48,13 @@ H100 SXM5 (Hopper) & Llama-3.1 8B / 70B / 400B ($N$-turn) & $N{=}1\dots 10$ & \m
 Table~\ref{tab:gpu-benchmarks} reports our empirical NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
 Every configuration executes natively on Ada Lovelace and passes the C++ verifier.
 Across the Small 8-layer sweep, an $8\times$ increase in sequence length ($T=64 \to 512$) adds only $+0.192\text{ s}$ ($0.991\text{ s} \to 1.183\text{ s}$, $3.96 \to 4.63\text{ MiB}$ proof, $4.88 \to 5.80\text{ GB}$ VRAM).
-At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), enabling native INT8 Tensor Core matrix multiplication uniformly across all $T \in \{64, 128, 256, 512\}$ yields a clean, apples-to-apples monotonic scaling curve under warm persistent proving: $1.709\text{ s} \to 1.933\text{ s} \to 2.597\text{ s} \to 4.878\text{ s}$ (single-shot pure proving: $2.018\text{ s} \to 2.154\text{ s} \to 2.829\text{ s} \to 5.111\text{ s}$), while peak VRAM climbs from $6.94\text{ GB}$ to $17.09\text{ GB}$ ($+10.15\text{ GB}$) and proof size doubles from $7.28\text{ MiB}$ to $15.09\text{ MiB}$.
+At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), uniform INT8 Tensor Core execution yields a monotonic scaling curve under warm persistent proving: $1.709\text{ s} \to 1.933\text{ s} \to 2.597\text{ s} \to 4.878\text{ s}$ (single-shot pure proving: $2.018\text{ s} \to 2.154\text{ s} \to 2.829\text{ s} \to 5.111\text{ s}$), while peak VRAM climbs from $6.94\text{ GB}$ to $17.09\text{ GB}$ ($+10.15\text{ GB}$) and proof size doubles from $7.28\text{ MiB}$ to $15.09\text{ MiB}$.
 Even at 1.8B ($L=24$), end-to-end proving completes in $3.847\text{ s}$ ($9.87\text{ MiB}$ proof, $6.93\text{ GB}$ VRAM).
 
 \paragraph{Stage Breakdown and Persistent Prover Mode.}
 To isolate per-turn bottlenecks on RTX~4090, we profile individual proving stages alongside a persistent prover mode that keeps weights and GPU allocations resident across turns.
 Persistent prover mode eliminates $2.5$--$3.8\text{ s}$ of cold-start and teardown overhead, reducing warm per-turn wall-clock latency to $0.775\text{ s}$ on Small $T=64$ and $1.709\text{ s}$ on Llama-1B $T=64$.
-Across the fair Tensor-Core Llama-1B sweep ($T \in \{64, 128, 256, 512\}$), the forward pass stays flat at $40$--$70\text{ ms}$, 128-bit proof-of-work grinding (28-bit rounds) accounts for $131$--$263\text{ ms}$, and non-PoW shared weight-table opening remains flat at $447$--$456\text{ ms}$ ($544$--$676\text{ ms}$ including embedded PoW).
+Across the Llama-1B sweep ($T \in \{64, 128, 256, 512\}$), the forward pass stays flat at $40$--$70\text{ ms}$, 128-bit proof-of-work grinding (28-bit rounds) accounts for $131$--$263\text{ ms}$, and non-PoW shared weight-table opening remains flat at $447$--$456\text{ ms}$ ($544$--$676\text{ ms}$ including embedded PoW).
 By contrast, per-token layer sub-proof closing scales sharply with $T$ ($317\text{ ms} \to 489\text{ ms} \to 923\text{ ms} \to 2{,}548\text{ ms}$, reaching $52.6\%$ of proving time at $T=512$) alongside attention proving ($168\text{ ms} \to 223\text{ ms} \to 332\text{ ms} \to 733\text{ ms}$, $15.1\%$ at $T=512$)---together $67.7\%$ of total runtime at $T=512$, precisely the $\Theta(T)$ terms that \KVProve{} reduces to $\Theta(c)$ per turn.
 
 \paragraph{End-to-End Multi-Turn Incremental \KVProve{} and Soundness.}
@@ -97,7 +66,7 @@ Across $P = 0 \to 192$, full rectangular $c \times (P{+}c)$ attention sumcheck v
 
 \begin{table}[t]
 \centering
-\caption{\textbf{End-to-End Multi-Turn Incremental \KVProve{} (RTX~4090, $c{=}64$, 128-bit security):} Full rectangular $c \times (P{+}c)$ attention WHIR sumcheck proved on GPU and verified by the C++ verifier (single-thread CPU verify time shown). All 9/9 honest runs pass, and 3/3 adversarial tampering attacks on Small ($P{=}64, c{=}64$) are rejected.}
+\caption{\textbf{End-to-End Multi-Turn Incremental \KVProve{} (RTX~4090, $c{=}64$, 128-bit security):} Full rectangular $c \times (P{+}c)$ attention WHIR sumcheck proved on GPU and verified by \texttt{cp\_verify} (single-thread CPU verify time shown; multi-threaded \texttt{cp\_verify} achieves a $2.02\times$ speedup). All 9/9 honest runs pass, and 3/3 adversarial tampering attacks on Small ($P{=}64, c{=}64$) are rejected.}
 \label{tab:incremental-kv}
 \footnotesize\setlength{\tabcolsep}{3.5pt}
 \resizebox{\textwidth}{!}{%
@@ -125,21 +94,21 @@ Llama-1B Turn 4 & 192 & 256 & 44 & 203 & 483 & \textbf{2.132} & \textbf{7.28\,GB
 \end{table}
 
 To validate empirical soundness beyond honest completeness, we inject three adversarial faults at $P{=}64, c{=}64$ (bottom panel of Table~\ref{tab:incremental-kv}): flipping a single bit in the prefix key tensor after input-checkpoint binding, flipping a single bit identically in the new attention output across both layer-group and attention commitments, and flipping a single bit in the serialized KV checkpoint.
-In the first two attacks, the tampered prover emits a syntactically valid proof that the C++ verifier rejects on the linear sumcheck claim; in the third, the verifier rejects immediately on the BLAKE2b-256 checkpoint digest mismatch (3/3 \textbf{Rejected}).
+In the first two attacks, the tampered prover emits a syntactically valid proof that \texttt{cp\_verify} rejects on the linear sumcheck claim; in the third, the verifier rejects immediately on the BLAKE2b-256 checkpoint digest mismatch (3/3 \textbf{Rejected}).
 
-Extending Llama-1B to an 8-turn session reaching $T=512$ ($c=64$ tokens per turn, with bit-for-bit identical KV checkpoint digests across Tensor-Core and scalar reference execution) demonstrates substantial apples-to-apples savings over monolithic $T=512$ re-proving (Table~\ref{tab:gpu-benchmarks}): warm persistent pure ZK proving is $2.92\times$ faster per turn ($1.669\text{ s}$ vs.\ $4.878\text{ s}$), $1.84\times$ faster cumulatively across all 8 turns ($13.35\text{ s}$ vs.\ $24.60\text{ s}$, growing linearly with turn count $N$), uses $2.45\times$ less peak GPU VRAM ($6.98\text{ GB}$ vs.\ $17.09\text{ GB}$, saving $10.11\text{ GB}$), produces $2.07\times$ smaller proofs ($7.29\text{ MiB}$ vs.\ $15.09\text{ MiB}$), and verifies $1.41\times$ faster on CPU ($4.597\text{ s}$ vs.\ $6.479\text{ s}$).
-
-\paragraph{Large-Scale Design Guidance.}
-During protocol design, we also maintained an internal H100 Roofline cost model calibrated to within $0.02\%$ of \FlashProve{}'s published Llama-4 Maverick 400B baselines~\cite{flashprove2026} to evaluate frontier-scale memory and NVLink regimes (e.g., projecting sub-second 400B multi-GPU proving within $1.03\times$ of matched one-shot and $+0.2\%$--$+1.5\%$ end-to-end agent latency overhead under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhands2024}); full analytical projections and the 10-stage optimization ablation are deferred to Appendix~\ref{app:cost-model}.
+\paragraph{Incremental Savings and Client Verification Latency.}
+Extending Llama-1B to an 8-turn session reaching $T=512$ ($c=64$ tokens per turn, with bit-for-bit identical KV checkpoint digests across Tensor-Core and scalar reference execution) demonstrates substantial apples-to-apples savings over monolithic $T=512$ re-proving (Table~\ref{tab:gpu-benchmarks}): warm persistent pure ZK proving is $2.92\times$ faster per turn ($1.669\text{ s}$ vs.\ $4.878\text{ s}$), $1.84\times$ faster cumulatively across all 8 turns ($13.35\text{ s}$ vs.\ $24.60\text{ s}$, growing linearly with turn count $N$), uses $2.45\times$ less peak GPU VRAM ($6.98\text{ GB}$ vs.\ $17.09\text{ GB}$, saving $10.11\text{ GB}$), produces $2.07\times$ smaller proofs ($7.29\text{ MiB}$ vs.\ $15.09\text{ MiB}$), and verifies $1.41\times$ faster single-threaded on CPU ($4.597\text{ s}$ vs.\ $6.479\text{ s}$).
+Furthermore, parallelizing independent verification checks in our multi-threaded \texttt{cp\_verify} CPU verifier yields an additional $2.02\times$ client-side verification speedup with bit-for-bit identical acceptance verdicts, bringing Llama-1B client verification to $\approx 2.3\text{ s}$ per turn.
 
 \subsection{Proof-of-Concept Agentic Gating}
 \label{sec:eval-harness}
 
-To demonstrate how per-turn proofs gate tool calls in practice, we couple our proof-of-concept Python harness to the compiled Lean prover across six end-to-end CPU scenarios:
+To measure pre-action tool-gating overhead and protocol enforcement in a realistic client--server deployment, we evaluate our proof-of-concept FastAPI / OpenAI-SDK agentic harness with post-quantum CA-chain authentication coupled to the compiled Lean verifier.
+Establishing the session via the post-quantum PKI CA-chain handshake takes $34.5\text{ ms}$ once per session, after which steady-state HTTP transport, receipt signing, and pre-action gating add only $8.9$--$12.0\text{ ms}$ per turn---negligible relative to GPU proving and LLM decoding latency.
+Across our adversarial HTTP test suite, the harness blocks $6/6$ protocol attacks with zero unauthorized tool executions, and passes all six end-to-end CPU scenarios deterministically:
 (1)~an honest 5-turn tool-calling session accepting on every turn;
-(2)~adversarial tampering of tool-call arguments, triggering an empty 0-byte refusal that blocks tool execution (zero invocations) and leaves session state unchanged;
+(2)~adversarial tampering of tool-call arguments, triggering an empty 0-byte refusal that blocks tool execution and leaves session state unchanged;
 (3)~rejection of forged input receipts across three vectors (invalid signature, mismatched turn index, and mismatched argument digest);
 (4)~BPE split-token and straddling delimiter boundary safety;
 (5)~outset provider manifest authentication and forged-manifest rejection; and
 (6)~offline third-party verification of the exported session audit bundle using only public keys.
-All six end-to-end scenarios pass deterministically.

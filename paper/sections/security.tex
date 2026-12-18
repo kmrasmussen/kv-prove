@@ -1,4 +1,4 @@
-\section{Security Analysis and Formal Verification}
+\section{Security and Complexity Analysis}
 \label{sec:security}
 
 We establish three core cryptographic guarantees for \KVProve{} in the Random Oracle Model (ROM), all machine-checked in Lean~\cite{moura2021lean4}.
@@ -41,3 +41,37 @@ Furthermore, because exact integer inference disagrees with BF16 serving on $\ap
 \citet{gong2026hollowllm} demonstrate the Hollow-LLM attack against private-weight ZKML: in a Pre-LN Transformer whose weights are hidden and uninspected, a malicious prover can craft training-free ``ghost weights'' that collapse interior layers into computationally trivial transformations along the residual stream while still producing valid proofs.
 When $\CM$ commits to an open-weight or externally audited checkpoint, \KVProve{} completely defeats this attack through commitment binding to $\CM$, exact-integer IOP verification of every projection and nonlinearity, and rectangular $c \times (P + c)$ attention sumchecks across the persisted KV cache---paired with a tight $\mathrm{cap}$ under \emph{clipped-gap} acceptance or $\mathrm{cap} = 0$ (\emph{exact-match}) on sensitive spans.
 Conversely, when $\CM$ commits to an uninspected proprietary checkpoint, equational soundness guarantees cross-session consistency to a fixed $\CM$ (preventing benchmark-vs.-serving bait-and-switch once $\CM$ is independently evaluated), while proving non-degeneracy of private weights themselves is orthogonal to verifiable inference.
+
+\subsection{Asymptotic Complexity}
+\label{sec:eval-asymptotics}
+
+Table~\ref{tab:asymptotics} summarizes our machine-checked asymptotic bounds across an $N$-turn session of chunk length $c$ on an $L$-layer Transformer of width $d$.
+Our formal asymptotic analysis partitions every protocol metric into four regimes:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Optimal asymptotic match:} full-layer activation work $\Theta(Nc)$ (versus $\Theta(N^2 c)$ under naive re-proving) and causal attention pairs $\Theta(N^2 c^2)$ (versus $\Theta(N^3 c^2)$ naive), matching both non-ZK autoregressive inference and post-hoc one-shot lower bounds.
+  \item \textbf{Strict asymptotic improvements:} binary LSM compaction bounds active roots to $O(\log t)$ per turn and $O(N \log N)$ total openings (versus $\Theta(N^2)$ uncompacted); explicit LSM re-blinding holds the mask-to-data ratio at $O(1)$ as $N \to \infty$ (versus $\Theta(N)$ static blowup); cross-layer batching cuts sumcheck rounds from $O(N L \log d)$ to $O(N \log d)$ and KV openings from $O(N L)$ to $O(N)$; and optional irreversible-barrier batching reduces weight openings from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns trigger irreversible actions.
+  \item \textbf{Online lower bounds:} strict every-turn live gating without recursive IVC incurs $\Omega(N)$ weight openings and $\Omega(N)$ total session proof bytes.
+  \item \textbf{Constant-factor reductions:} 8-byte $\Fp$-native leaves ($3\times$), RLC matrix-multiplication fusion ($7 \to 4$ per layer), virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp ($47.9\%$--$48.6\%$ fewer committed trace elements), Merkle multiproofs ($1.5\times$--$2\times$), and shared system-prompt KV prefix amortization ($\Theta(S T_0) \to \Theta(T_0)$ across $S$ sessions).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Machine-checked asymptotic complexity across $N$ turns of $c$ tokens on an $L$-layer Transformer of width $d$ ($q$ RS queries per opening).}
+\label{tab:asymptotics}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Protocol Metric} & \textbf{Naive Re-Proving} & \textbf{Post-Hoc One-Shot} & \textbf{Live \KVProve{} (ours)} \\
+\midrule
+Live pre-action gating & Yes & No (post-hoc only) & \textbf{Yes} \\
+Full-layer activation work & $\Theta(N^2 c)$ & $\Theta(Nc)$ & $\mathbf{\Theta(Nc)}$ \\
+Causal attention pairs & $\Theta(N^3 c^2)$ & $\Theta(N^2 c^2)$ & $\mathbf{\Theta(N^2 c^2)}$ \\
+Active KV roots / turn & --- & --- & $\mathbf{O(\log t)}$ ($O(N \log N)$ total) \\
+KV mask-to-data ratio ($N \to \infty$) & --- & --- & $\mathbf{O(1)}$ (re-blinded LSM) \\
+Sumcheck rounds ($N$ turns) & $O(N L \log d)$ & $O(L \log d)$ & $\mathbf{O(N \log d)}$ \\
+KV PCS openings ($N$ turns) & --- & --- & $\mathbf{O(N)}$ (cross-layer batched) \\
+Weight openings ($N$ turns) & $\Theta(N)$ & $\Theta(1)$ & $\Theta(N)$ (strict) / $\Theta(m)$ (barrier) \\
+\bottomrule
+\end{tabular}}
+\end{table}
