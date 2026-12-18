@@ -127,58 +127,87 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
   // (2) Every term, under the test variable CHAIN_L_ON_HOST. With the same private randomness both
   //     ways must give the same proof, byte for byte; no test in this tree sets the variable.
   const bool all_on_host = TESTENV("CHAIN_L_ON_HOST") != nullptr;
-  size_t room = 0, held_elements = 0, host_elements = 0;
+  size_t room = 0, held_elements = 0, host_elements = 0, d2h_elems = D.ns;
   if (!all_on_host)
     for (const Term &x : D.t) room += x.K * x.v.size();  // room for every pair
-  T *const factors = room ? C.request->take_factors(room) : nullptr;
+
+  // Bet 1: Pass 1 validates all terms/pairs on the host and computes the exact pinned D2H staging
+  // size so Pass 2 can overlap all async D2H copies on C.d2h.d2h_stream with k_door_factor kernels
+  // on cudaStreamPerThread, synchronizing ONCE on d2h_done instead of per-pair stream stalls.
+  struct PendingPair {
+    size_t born = 0;
+    std::string array;
+    bool col_on_host = false;
+    size_t col_off = 0, col_n = 0, c0 = 0, c1 = 0;
+    const T *col_dev = nullptr;
+    blk::IndexWeights col_gpu;
+    int kind = 0;
+    int form = 0;
+    size_t row_off = 0, row_n = 0, row_R = 0, first = 0;
+    const T *row_dev = nullptr;
+    const T *cv = nullptr;
+    std::string nm;
+  };
+  std::vector<PendingPair> pending;
   std::vector<std::string> names; // for a test's files: each term's array as the frame has it: "<the link that committed it>:<its name there>"
   for (const Term &x : D.t) {
-    blk::ReqTerm t;
-    t.born = (size_t)D.link, t.array = x.nm;
+    size_t born = (size_t)D.link;
+    std::string arr_name = x.nm;
     if (x.foreign) {
       if (foreign_seen >= L.reads.size()) {
         printf("door: the link %s reads no array of an earlier link for the matrix %s, which another sub-proof committed\n", L.name.c_str(),
                x.nm.c_str());
         return 4;
       }
-      t.born = (size_t)L.reads[foreign_seen].first, t.array = L.reads[foreign_seen].second;
+      born = (size_t)L.reads[foreign_seen].first, arr_name = L.reads[foreign_seen].second;
       foreign_seen++;
     }
-    names.push_back(std::to_string(t.born) + ":" + t.array);
-    const blk::ReqArray *const array = C.fixed.layout.find(t.born, t.array);
+    names.push_back(std::to_string(born) + ":" + arr_name);
+    const blk::ReqArray *const array = C.fixed.layout.find(born, arr_name);
     if (!array) {
-      printf("internal error: door: %s %d: the layout has no array %s of link %zu\n", who, g, t.array.c_str(), t.born + 1);
+      printf("internal error: door: %s %d: the layout has no array %s of link %zu\n", who, g, arr_name.c_str(), born + 1);
       return 4;
     }
-    const bool still_kept = t.born + C.fixed.shape.link[t.born].messages[array->message].life > (size_t)D.link;
+    const bool still_kept = born + C.fixed.shape.link[born].messages[array->message].life > (size_t)D.link;
+    const unsigned row_bits = blk::ceil_log2(x.R);
     for (const Pair &p : x.v) {
-      if (!factors || still_kept || !x.K) {
-        t.on_columns = chain_written(p.L, x.K, p.c0, p.c1);
+      PendingPair pp;
+      pp.born = born;
+      pp.array = arr_name;
+      pp.col_n = x.K;
+      pp.c0 = p.c0;
+      pp.c1 = p.c1;
+      pp.col_dev = p.L;
+      pp.col_on_host = (!room || still_kept || !x.K);
+      if (pp.col_on_host) {
+        d2h_elems += x.K;
         host_elements += x.K;
-      } else {
-        k_door_factor<<<(unsigned)((x.K + 255) / 256), 256, 0, cudaStreamPerThread>>>(factors + held_elements, p.L, x.K, p.c0, p.c1);
-        CK(cudaGetLastError());
-        t.on_columns = blk::IndexWeights::held_by_engine(C.request->factors_table(), held_elements, x.K, room);
-        held_elements += x.K;
       }
+      pp.kind = x.kind;
+      pp.form = p.form;
+      pp.row_R = x.R;
+      pp.first = p.first;
+      pp.cv = p.cv;
+      pp.nm = x.nm;
       if (x.kind == SYMBOLS) {
-        t.scale = blk::E::one(), t.on_rows = chain_set_bits(x.point, x.nb);
-        eq.terms.push_back(t);
+        pp.row_n = (size_t)x.nb;
+        pp.row_dev = x.point;
+        d2h_elems += pp.row_n;
       } else if (x.kind == ELEMENTS) {
-        t.scale = blk::E::one(), t.on_rows = blk::IndexWeights::eq({});
-        eq.terms.push_back(t);
-      } else if (chain_rows_of(p, x.R, t.on_rows)) {
-        t.scale = blk::E::one();
-        if (TESTENV("CHAIN_CHECK_FORMS")) {
-          const std::vector<blk::E> cv = chain_fetch(p.cv, x.R, cudaStreamPerThread);
-          for (size_t r = 0; r < x.R; r++)
-            if (!(chain_weight_at(t.on_rows, r) == cv[r])) {
-              printf("internal error: door: %s %d: array %s: the product form (kind %d) that a pair states for its weights on the rows differs from the vector at row %zu\n",
-                     who, g, x.nm.c_str(), (int)p.form, r);
-              return 4;
-            }
-        }
-        eq.terms.push_back(t);
+        pp.row_n = 0;
+      } else if (p.form == EQUALITY) {
+        BLK_REQUIRE(p.bits >= 0 && (unsigned)p.bits <= row_bits && (p.first >> p.bits << p.bits) == p.first && p.first < (size_t(1) << row_bits),
+                    "door: an equality vector's block is not aligned or lies beyond the array's rows");
+        pp.row_n = (size_t)p.bits;
+        pp.row_dev = p.point;
+        d2h_elems += pp.row_n;
+      } else if (p.form == ONES) {
+        pp.row_n = 0;
+      } else if (p.form == SET_BITS) {
+        BLK_REQUIRE(p.bits >= 0 && (unsigned)p.bits == row_bits, "door: a product over the set bits has not one factor for each bit of the row's number");
+        pp.row_n = (size_t)p.bits;
+        pp.row_dev = p.point;
+        d2h_elems += pp.row_n;
       } else {
         // A pair without a form could go as one term for each row, which is correct but costly.
         // Measured on a small request's passes: 90 s and 46 GB of host memory with one term for
@@ -187,8 +216,92 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
         printf("internal error: door: %s %d: array %s: a pair states no product form for its weights on the rows (hd::Pair::form)\n", who, g, x.nm.c_str());
         return 4;
       }
+      pending.push_back(std::move(pp));
       pairs++;
     }
+  }
+
+  T *const factors = room ? C.request->take_factors(room) : nullptr;
+  // Pass 2: Launch all k_door_factor kernels on cudaStreamPerThread while asynchronously copying
+  // all host-bound vectors, row product-form points, and D.LS0 masks into pinned host memory on
+  // C.d2h.d2h_stream.
+  C.d2h.begin_batch(cudaStreamPerThread, d2h_elems);
+  for (PendingPair &pp : pending) {
+    if (pp.col_on_host || !factors) {
+      pp.col_on_host = true;
+      pp.col_off = C.d2h.enqueue(pp.col_dev, pp.col_n);
+    } else {
+      k_door_factor<<<(unsigned)((pp.col_n + 255) / 256), 256, 0, cudaStreamPerThread>>>(factors + held_elements, pp.col_dev, pp.col_n, pp.c0, pp.c1);
+      CK(cudaGetLastError());
+      pp.col_gpu = blk::IndexWeights::held_by_engine(C.request->factors_table(), held_elements, pp.col_n, room);
+      held_elements += pp.col_n;
+    }
+    if (pp.row_n > 0) pp.row_off = C.d2h.enqueue(pp.row_dev, pp.row_n);
+  }
+  const size_t masks_off = C.d2h.enqueue(D.LS0, D.ns);
+  C.d2h.finish_batch();
+
+  // Pass 3: Assemble blk::ReqEquation from the pinned host buffer (bit-for-bit identical to
+  // synchronous chain_fetch), overlapping CPU framing with k_door_factor execution on GPU.
+  eq.terms.reserve(pending.size());
+  for (PendingPair &pp : pending) {
+    blk::ReqTerm t;
+    t.born = pp.born;
+    t.array = std::move(pp.array);
+    t.scale = blk::E::one();
+    if (pp.col_on_host) {
+      auto v = std::make_shared<std::vector<blk::E>>(pp.col_n);
+      const T *src = C.d2h.at(pp.col_off);
+      for (size_t c = 0; c < pp.col_n; c++)
+        (*v)[c] = (c < pp.c0 || c >= pp.c1) ? blk::E::zero() : chain_element(src[c]);
+      t.on_columns = blk::IndexWeights::written(v);
+    } else {
+      t.on_columns = std::move(pp.col_gpu);
+    }
+    if (pp.kind == SYMBOLS) {
+      blk::IndexWeights w;
+      w.hi.resize(pp.row_n);
+      const T *src = C.d2h.at(pp.row_off);
+      for (size_t i = 0; i < pp.row_n; i++) w.hi[pp.row_n - 1 - i] = chain_element(src[i]);
+      w.lo.assign(pp.row_n, blk::E::one());
+      t.on_rows = std::move(w);
+    } else if (pp.kind == ELEMENTS) {
+      t.on_rows = blk::IndexWeights::eq({});
+    } else {
+      const unsigned row_bits = blk::ceil_log2(pp.row_R);
+      if (pp.form == EQUALITY) {
+        std::vector<blk::E> point(pp.row_n);
+        const T *src = C.d2h.at(pp.row_off);
+        for (size_t i = 0; i < pp.row_n; i++) point[pp.row_n - 1 - i] = chain_element(src[i]);
+        t.on_rows = blk::IndexWeights::eq(point);
+        for (unsigned bit = (unsigned)pp.row_n; bit < row_bits; bit++) {
+          const bool one = (pp.first >> bit) & 1;
+          t.on_rows.lo.push_back(one ? blk::E::zero() : blk::E::one());
+          t.on_rows.hi.push_back(one ? blk::E::one() : blk::E::zero());
+        }
+      } else if (pp.form == ONES) {
+        t.on_rows = blk::IndexWeights();
+        t.on_rows.lo.assign(row_bits, blk::E::one());
+        t.on_rows.hi.assign(row_bits, blk::E::one());
+      } else { // SET_BITS
+        blk::IndexWeights w;
+        w.hi.resize(pp.row_n);
+        const T *src = C.d2h.at(pp.row_off);
+        for (size_t i = 0; i < pp.row_n; i++) w.hi[pp.row_n - 1 - i] = chain_element(src[i]);
+        w.lo.assign(pp.row_n, blk::E::one());
+        t.on_rows = std::move(w);
+      }
+      if (TESTENV("CHAIN_CHECK_FORMS")) {
+        const std::vector<blk::E> cv = chain_fetch(pp.cv, pp.row_R, cudaStreamPerThread);
+        for (size_t r = 0; r < pp.row_R; r++)
+          if (!(chain_weight_at(t.on_rows, r) == cv[r])) {
+            printf("internal error: door: %s %d: array %s: the product form (kind %d) that a pair states for its weights on the rows differs from the vector at row %zu\n",
+                   who, g, pp.nm.c_str(), pp.form, r);
+            return 4;
+          }
+      }
+    }
+    eq.terms.push_back(std::move(t));
   }
   if (TESTENV("CHAIN_TIMES"))
     printf("# chain: link %d: the door: %zu arrays, %zu pairs; of their written-out vectors %zu elements stay on the GPU, %zu go to the host\n", D.link + 1, D.t.size(), pairs,
@@ -224,7 +337,11 @@ static int close_by_frame(const Door &D, Tr *tr, const char *who, int g) {
       }
     }
   }
-  eq.on_masks = chain_fetch(D.LS0, D.ns, cudaStreamPerThread);
+  eq.on_masks.resize(D.ns);
+  if (D.ns) {
+    const T *msrc = C.d2h.at(masks_off);
+    for (size_t i = 0; i < D.ns; i++) eq.on_masks[i] = chain_element(msrc[i]);
+  }
   C.request->close(std::move(eq));
   return 0;
 }

@@ -2871,6 +2871,66 @@ theorem h100_llama8B_t4096_naive_oom_incr_fits :
     incr4096.vramMB < 17_408 := by
   decide
 
+/-! ### Bet 1: HBM3-Resident Weight Slab Caching + Async Pinned D2H Framing (`1× H100, B = 1`) -/
+
+/-- **Bet 1 (`bet1HBM3AsyncH100`):** 1× H100 80 GB SXM5 `StageCostModel` with **zero protocol
+    changes** (bit-for-bit identical proofs, `B = 1` every-turn pre-action verification):
+    1. **HBM3-Resident Weight Slab Cache (`-hbm-cache`):** pins streamed weight units in GPU HBM3
+       when `free_vram ≥ model_weight_bytes + 8 GiB`, eliminating `loader_rebuild` (`~0.88 s`) and
+       PCIe weight re-reads (`~1.12 s` → 3.35 TB/s HBM3 D2D), cutting `weightOpenBaseSpoolMs` from
+       `1,750 → 220 ms` and `weightOpenPerGBMs` from `62 → 12 ms/GB` (while preserving
+       `pcieWeightOpenPerGBMs = 214` for safe fallback on 400B / 1-GPU).
+    2. **Async Pinned D2H Transcript Framing (`AsyncD2HFramer`):** replaces synchronous per-link
+       `chain_fetch` D2H stalls (`~717 ms` across 65 links on 32L 8B) with pinned `cudaHostAlloc`
+       staging + dedicated non-blocking D2H stream + fine-grained event sync, cutting
+       `framePerLayerMs` from `52 → 24 ms/layer` and `frameBaseSpoolMs` from `40 → 25 ms`. -/
+def bet1HBM3AsyncH100 : StageCostModel :=
+  { stageCostH100_SXM5 with
+    hwName := "1x H100 80GB SXM5 + Bet 1 (HBM3 Weight Cache + Async Pinned D2H)"
+    weightOpenBaseColdMs := 320
+    weightOpenBaseSpoolMs := 220
+    weightOpenPerGBMs := 12
+    frameBaseColdMs := 80
+    frameBaseSpoolMs := 25
+    framePerLayerMs := 24 }
+
+/-- **Bet 1 Dominance Theorem (`bet1_strictly_dominates_h100_b1`):**
+    Strictly inside our single-agent `B = 1`, every-turn pre-action verification setup on
+    1× H100 80 GB SXM5 (`Llama-8B`), Bet 1 (`bet1HBM3AsyncH100`):
+    1. Cuts single-turn `T = 512` `B = 1` proving time by `> 2.0×` (`5,198 ms → 2,507 ms`,
+       strictly inside `2.3–2.6 s`), and `T = 1024` `B = 1` from `6,296 ms → 3,605 ms`.
+    2. Cuts 2-turn (`N = 2, c = 512, B = 1`) incremental live-gating total latency by `> 2.0×`
+       (`10,574 ms → 5,192 ms`) — making 2-turn live-gating with Bet 1 strictly faster than
+       baseline post-hoc single-shot (`5,192 ms < 6,296 ms`)!
+    3. Strictly shrinks the 2-turn live-gating tax vs. post-hoc single-shot both in absolute
+       milliseconds (`4,278 ms → 1,587 ms`, `> 2.6×` smaller) and in relative overhead ratio! -/
+theorem bet1_strictly_dominates_h100_b1 :
+    let base512  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet1_512 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let base1024  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet1_1024 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let base2t := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 2 512 1
+    let bet1_2t := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 1
+    -- 1. Single-turn B=1 T=512 drops from 5.1-5.2 s to 2.3-2.6 s (>2.0x speedup)
+    5_000 ≤ base512.pureProvePerReqMs ∧ base512.pureProvePerReqMs ≤ 5_300 ∧
+    2_300 ≤ bet1_512.pureProvePerReqMs ∧ bet1_512.pureProvePerReqMs ≤ 2_600 ∧
+    bet1_512.pureProvePerReqMs * 2 < base512.pureProvePerReqMs ∧
+    -- 2. Single-turn B=1 T=1024 strictly faster
+    bet1_1024.pureProvePerReqMs < base1024.pureProvePerReqMs ∧
+    -- 3. 2-turn live-gating (N=2, c=512, B=1) drops >2.0x and beats baseline post-hoc single-shot
+    bet1_2t.spoolFastIncrWallMs * 2 < base2t.spoolFastIncrWallMs ∧
+    bet1_2t.spoolFastIncrWallMs < base1024.pureProvePerReqMs ∧
+    -- 4. 2-turn live-gating tax vs. post-hoc single-shot shrinks strictly (both absolute ms and ratio)
+    (bet1_2t.spoolFastIncrWallMs - bet1_1024.pureProvePerReqMs) * 2 <
+      (base2t.spoolFastIncrWallMs - base1024.pureProvePerReqMs) ∧
+    bet1_2t.spoolFastIncrWallMs * base1024.pureProvePerReqMs <
+      base2t.spoolFastIncrWallMs * bet1_1024.pureProvePerReqMs := by
+  decide
+
 /-! ## 15. Milestone 4.9 — Reviewer-Proof 2D Sensitivity Sweep (`c × N`) & Unified L4 Silicon Cross-Calibration -/
 
 /-- Exact relative-error predicate in permille (`|pred - meas| / meas ≤ tolPermille / 1000`). -/

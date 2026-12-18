@@ -95,6 +95,11 @@ struct Arguments {
   // blocks, filling the memory can take far longer. Without the option, the file `enabled` beside
   // `defrag` decides whether the memory gets huge pages. No byte of any file depends on the option.
   bool huge_pages = false;
+  // -hbm-cache: pin all streamed weight units in a contiguous GPU HBM3 slab at daemon startup
+  // when free VRAM >= model_weight_bytes + 8 GiB, serving subsequent passes and opening walks
+  // via 3.35 TB/s HBM3 D2D copies instead of PCIe H2D. Safely falls back to normal streaming
+  // when free VRAM is insufficient (e.g., 400B on 1 GPU). Changes no proof byte.
+  bool hbm_cache = false;
   // KV-Prove incremental multi-turn options (0 / empty = unmodified FlashProve).
   int pos_offset = 0;
   std::string kv_in;
@@ -156,6 +161,7 @@ struct Arguments {
         "keyword occurs twice, the later occurrence counts (the keywords: prover/prover/arguments.h, \"The keywords of -memory\")\n"
         "  -huge-pages       ask Linux for huge pages for the host copy of the weights (generated weights have no host copy). Without it the machine's own setting (/sys/kernel/mm/transparent_hugepage/enabled) decides. Off by default, "
         "because on a machine that is short of free 2 MiB blocks the request can make the start take far longer. The proofs stay the same\n"
+        "  -hbm-cache        pin streamed weights in a resident GPU HBM3 slab when free VRAM >= model_weight_bytes + 8 GiB, skipping repeated PCIe/host re-reads across turns and opening walks (safe fallback to PCIe streaming if VRAM is insufficient; the proofs stay the same)\n"
         SERVING_OR("", "  -measure          print lines that begin with \"measure:\" and contain each batch's times\n")
         "  cp_prove does not check the proofs that it writes: each response gets its final name as soon as its batch is written. After a fault of the machine or the program a proof can be false and can hold values that are not masked: run cp_verify on each response before you hand it to anyone\n"
         "  Exit status. 0: the program was told to end, and every response that it owed has its final name. 9: one of "
@@ -271,6 +277,7 @@ struct Arguments {
                          : a == "-overlap"        ? &overlap
                          : a == "-overlap-two"    ? &overlap_two
                          : a == "-huge-pages"     ? &huge_pages
+                         : a == "-hbm-cache"      ? &hbm_cache
                          SERVING_OR(, : a == "-test-no-requests" ? &test_no_requests)
                                                   : nullptr;
       if (flag) {
