@@ -101,6 +101,28 @@
   .tag-live { background: #eafaf1; color: var(--green); border: 1px solid #a9dfbf; }
   .tag-alt  { background: #ebf5fb; color: var(--blue);  border: 1px solid #aed6f1; }
   .tag-new  { background: #fef9e7; color: var(--amber); border: 1px solid #f9e79f; }
+  .tag-cand { background: #eaf2f8; color: #005b96; border: 1px solid #7fb3d5; }
+  .section-bar {
+    max-width: 1080px;
+    margin: 0 auto 12px;
+    padding: 0 2px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+  }
+  .section-bar h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: var(--text);
+  }
+  .section-bar span {
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+  .section-spacer { margin-top: 26px; }
   .preview {
     padding: 14px;
     background: #fff;
@@ -178,6 +200,72 @@
   </div>
   <a class="pill-btn" href="../main.pdf" target="_blank">Open Compiled Paper PDF</a>
 </header>
+
+<section class="section-bar">
+  <h2>New Paper-Focused Candidates (6, 7, 8)</h2>
+  <span>Pending approval — not yet embedded in <code>main.pdf</code></span>
+</section>
+
+<main>
+  <!-- 6 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">6</span> Local Agent ↔ Remote API Pre-Action Gating</div>
+      <span class="tag tag-cand">Paper Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig6_agent_api_loop.png')">
+      <img src="fig6_agent_api_loop.png" alt="Figure 6: Local Agent to Remote API Pre-Action Gating" />
+    </div>
+    <div class="card-body">
+      <p>Clean system &amp; trust boundary diagram showing the real-world OpenAI-SDK deployment: Local Agent (pinned Root CA + <code>weight_merkle_root</code> + compact KV root <code>C_KV^(t-1)</code>) ↔ Untrusted Remote Inference API (Transformer + <code>KV-Prove</code> <code>O(c)</code> trace &amp; rectangular <code>c×(P+c)</code> attention) with numbered steps (1)–(4a/4b) through the local <code>cp_verify</code> pre-action gate.</p>
+      <div class="actions">
+        <a href="fig6_agent_api_loop.pdf" target="_blank">Vector PDF</a>
+        <a href="fig6_agent_api_loop.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 7 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">7</span> Total Pre-Action "Safety Tax" Breakdown</div>
+      <span class="tag tag-cand">Paper Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig7_safety_tax_breakdown.png')">
+      <img src="fig7_safety_tax_breakdown.png" alt="Figure 7: Total Pre-Action Safety Tax vs Unverified API Inference" />
+    </div>
+    <div class="card-body">
+      <p>Horizontal stacked comparison of exact measured per-turn latency across RTX 4090 <code>Llama-1B</code> (<code>c=64</code>: <code>6.27 s</code>) and 1× H100 SXM5 <code>Llama-8B</code> (<code>c=512</code>, <code>B=1</code>: <code>16.33 s</code>; <code>B=8</code>: <code>14.38 s</code>). Transparently shows proving + client CPU verify dominate (<code>&gt;98.6%</code>), while HTTP / PQ-PKI gating is negligible (<code>0.01 s</code>, <code>&lt;0.2%</code>).</p>
+      <div class="actions">
+        <a href="fig7_safety_tax_breakdown.pdf" target="_blank">Vector PDF</a>
+        <a href="fig7_safety_tax_breakdown.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 8 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">8</span> Measured 1× H100 SXM5 Llama-8B Head-to-Head</div>
+      <span class="tag tag-cand">Paper Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig8_h100_llama8b_real.png')">
+      <img src="fig8_h100_llama8b_real.png" alt="Figure 8: Measured 1x H100 SXM5 Llama-8B Head-to-Head" />
+    </div>
+    <div class="card-body">
+      <p>100% real measured H100 80 GB SXM5 results (Runs #37 &amp; #38) at <code>T_kv = 1024</code>: (a) Incremental KV-Prove (<code>c=512, P=512</code>) achieves <code>3.071 s/req</code> at <code>B=8</code> (<code>1.33×</code> faster than Full-Context <code>4.080 s/req</code>; <code>-39.5%</code> from <code>B=1→B=8</code>); (b) flat <code>15.30 GB</code> peak HBM3 VRAM vs. <code>29.83–31.14 GB</code> (<code>1.95×–2.03×</code> lower, saving <code>15.84 GB</code>).</p>
+      <div class="actions">
+        <a href="fig8_h100_llama8b_real.pdf" target="_blank">Vector PDF</a>
+        <a href="fig8_h100_llama8b_real.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</main>
+
+<section class="section-bar section-spacer">
+  <h2>Earlier Gallery Candidates (1A–5)</h2>
+  <span>Existing figures &amp; variations</span>
+</section>
 
 <main>
   <!-- 1A -->
