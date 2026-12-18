@@ -85,7 +85,7 @@ Even at 1.8B ($L=24$), end-to-end proving completes in $3.847\text{ s}$ ($9.87\t
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_llama1b_scaling.pdf}
-\caption{\textbf{Llama-1B Scaling on RTX~4090 (Warm Persistent Prover, INT8 Tensor Cores, 128-bit security):} Unmodified \FlashProve{} full-context re-proving vs.\ incremental \KVProve{} ($c{=}64$ tokens/turn) across $T \in \{64, 128, 256, 512\}$. At $T{=}512$, \KVProve{} is $2.92\times$ faster per turn ($1.67\text{ s}$ vs.\ $4.88\text{ s}$; $1.84\times$ cumulatively over 8 turns) and uses $2.45\times$ less peak GPU VRAM ($6.98\text{ GB}$ vs.\ $17.09\text{ GB}$, saving $10.11\text{ GB}$ well below the $24\text{ GB}$ ceiling).}
+\caption{\textbf{Llama-1B Multi-Turn Scaling on RTX~4090 (Warm Persistent Prover, INT8 Tensor Cores, 128-bit security):} Cumulative proving time and peak GPU VRAM across $N{=}1\dots 8$ turns ($T{=}64N \in [64, 512]$ tokens, $c{=}64$) for three regimes: Naive Multi-Turn \FlashProve{} (re-proving from scratch each turn), online \KVProve{} (ours, with pre-action gating), and Offline One-Shot \FlashProve{} (post-hoc audit of the full transcript without pre-action gating). Over 8 turns, \KVProve{} is $1.84\times$ faster cumulatively than Naive ($13.35\text{ s}$ vs.\ $24.60\text{ s}$; $2.92\times$ faster on Turn~8) while transparently showing the $+8.47\text{ s}$ live-gating tax above the $4.88\text{ s}$ offline one-shot lower bound, and requires $2.45\times$ less peak VRAM ($6.98\text{ GB}$ flat vs.\ $17.09\text{ GB}$ for \emph{both} Naive and Offline One-Shot, saving $10.11\text{ GB}$ well below the $24\text{ GB}$ ceiling).}
 \label{fig:llama1b-scaling}
 \end{figure}
 

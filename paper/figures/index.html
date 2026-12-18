@@ -190,7 +190,7 @@
       <img src="fig1a_scaling_lines.png" alt="Figure 1A: Llama-1B Scaling Lines" loading="lazy" />
     </div>
     <div class="card-body">
-      <p>Side-by-side RTX 4090 warm proving time (<code>2.92×</code> faster, 8-turn cumulative <code>1.84×</code>) &amp; peak VRAM (<code>2.45×</code> lower, <code>-10.11 GB</code>) with 24 GB hardware ceiling.</p>
+      <p>Side-by-side RTX 4090 <code>Llama-1B</code> (<code>N=1..8</code>, <code>T=64..512</code>): (a) 3-curve cumulative proving time comparing Naive Multi-Turn (<code>24.60 s</code>), KV-Prove (<code>13.35 s</code>, <code>1.84×</code> faster vs. Naive), and Offline One-Shot lower bound (<code>4.88 s</code>, post-hoc only, showing the transparent <code>+8.47 s</code> live gating tax); (b) peak VRAM (<code>6.98 GB</code> flat vs. <code>17.09 GB</code> for both Naive &amp; Offline One-Shot, <code>2.45×</code> lower, <code>-10.11 GB</code>) with 24 GB ceiling.</p>
       <div class="actions">
         <a href="fig1a_scaling_lines.pdf" target="_blank">Vector PDF</a>
         <a href="fig1a_scaling_lines.png" target="_blank">High-DPI PNG</a>

@@ -46,6 +46,7 @@ mpl.rcParams.update({
 # Colorblind-safe Okabe-Ito / muted academic palette
 C_NAIVE = "#C0392B"     # Deep crimson
 C_KV = "#1B6CA8"        # Deep cerulean blue
+C_OFFLINE = "#2C7A7B"   # Muted slate-teal (Offline one-shot lower bound)
 C_CEIL = "#4D5656"      # Slate gray
 C_GREEN = "#1E8449"     # Forest green
 C_AMBER = "#D68910"     # Warm amber
@@ -72,75 +73,116 @@ def save_both(fig, stem: str, also_copy_pdf: str | None = None):
 
 
 # ==============================================================================
-# 1A: Llama-1B Scaling (Line Plots + 24 GB Ceiling)
+# 1A: Llama-1B Scaling (3-Curve Cumulative Time + Peak VRAM w/ 24 GB Ceiling)
 # ==============================================================================
 def make_fig1a_scaling_lines():
-    T = np.array([64, 128, 256, 512])
-    t_naive = np.array([1.709, 1.933, 2.597, 4.878])
-    t_kv = np.array([1.669, 1.669, 1.669, 1.669])
-    v_naive = np.array([6.94, 9.19, 11.74, 17.09])
-    v_kv = np.array([6.92, 6.93, 6.95, 6.98])
+    N_all = np.arange(1, 9)  # Turns N = 1..8 (T = 64..512, c = 64)
+    N_meas = np.array([1, 2, 4, 8])
+    meas_idx = [0, 1, 3, 7]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(5.5, 2.45), dpi=300, gridspec_kw={"wspace": 0.30})
+    # Per-turn / one-shot full-context times (measured at N=1,2,4,8; linear interp between)
+    t_oneshot_all = np.array([1.709, 1.933, 2.265, 2.597, 3.167, 3.737, 4.308, 4.878])
+    t_naive_cum = np.cumsum(t_oneshot_all)          # -> 24.594s (~24.60s) at N=8
+    t_kv_cum = N_all * 1.669                        # -> 13.352s (13.35s) at N=8
+    t_oneshot_meas = np.array([1.709, 1.933, 2.597, 4.878])
 
-    # Panel A
-    ax1.fill_between(T, t_kv, t_naive, color="#FADBD8", alpha=0.45, zorder=1)
-    ax1.plot(T, t_naive, "-o", color=C_NAIVE, label="Unmodified FlashProve (re-prove)",
-             zorder=3, markeredgecolor="white", markeredgewidth=0.6)
-    ax1.plot(T, t_kv, "-s", color=C_KV, label=r"Incremental KV-Prove ($c{=}64$)",
-             zorder=4, markeredgecolor="white", markeredgewidth=0.6)
+    v_full_meas = np.array([6.94, 9.19, 11.74, 17.09])
+    v_kv_meas = np.array([6.92, 6.93, 6.95, 6.98])
 
-    for x, y, (dx, dy) in zip(T, t_naive, [(7, 6), (2, 7), (-6, 7), (-18, 6)]):
-        ax1.annotate(f"{y:.2f}s", (x, y), xytext=(dx, dy), textcoords="offset points",
-                     ha="center", va="bottom", fontsize=7.2, color=C_NAIVE, fontweight="bold")
-    ax1.annotate("1.67s (flat)", (256, 1.669), xytext=(0, -13), textcoords="offset points",
-                 ha="center", va="top", fontsize=7.2, color=C_KV, fontweight="bold")
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(5.55, 2.60), dpi=300, gridspec_kw={"wspace": 0.30})
 
-    ax1.annotate("", xy=(512, 1.78), xytext=(512, 4.74),
-                 arrowprops=dict(arrowstyle="<->", color="#2C3E50", lw=1.0, shrinkA=0, shrinkB=0), zorder=5)
-    ax1.text(496, 3.15, r"$\mathbf{2.92\times}$" + "\nfaster", ha="right", va="center",
-             fontsize=7.5, color="#2C3E50",
-             bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#D5D8DC", lw=0.6, alpha=0.95), zorder=6)
-    ax1.text(0.04, 0.94, "8-turn cumulative:\n13.35s vs. 24.60s (1.84$\\times$)",
-             transform=ax1.transAxes, fontsize=6.6, va="top", ha="left", color="#34495E",
-             bbox=dict(boxstyle="round,pad=0.25", fc="#F8F9F9", ec="#CCD1D1", lw=0.55))
+    # --- Panel A: Cumulative Proving Time vs. Turns N = 1..8 (3 curves) ---
+    ax1.fill_between(N_all, t_kv_cum, t_naive_cum, color="#FADBD8", alpha=0.38, zorder=1)
+    ax1.fill_between(N_all, t_oneshot_all, t_kv_cum, color="#E8F6F3", alpha=0.45, zorder=1)
 
-    ax1.set_title("(a) Per-Turn Proving Time (Warm)", pad=5)
-    ax1.set_xlabel(r"Context Length $T$ (tokens)")
-    ax1.set_ylabel("Prove Time (s / turn)")
-    ax1.set_xticks(T); ax1.set_xlim(35, 550); ax1.set_ylim(0, 5.85)
+    ax1.plot(N_all, t_naive_cum, "-o", color=C_NAIVE, markevery=meas_idx,
+             label="Naive Multi-Turn (re-prove)", zorder=4,
+             markeredgecolor="white", markeredgewidth=0.6)
+    ax1.plot(N_all, t_kv_cum, "-s", color=C_KV, markevery=meas_idx,
+             label=r"KV-Prove (ours, online gating)", zorder=5,
+             markeredgecolor="white", markeredgewidth=0.6)
+    ax1.plot(N_meas, t_oneshot_meas, "--^", color=C_OFFLINE,
+             label="Offline One-Shot (post-hoc only)", zorder=4,
+             markeredgecolor="white", markeredgewidth=0.6, linewidth=1.6)
+
+    # Endpoint value labels at N=8
+    ax1.annotate("24.60s", (8, t_naive_cum[-1]), xytext=(-6, 6), textcoords="offset points",
+                 ha="right", va="bottom", fontsize=7.2, color=C_NAIVE, fontweight="bold")
+    ax1.annotate("13.35s", (8, t_kv_cum[-1]), xytext=(-5, 5), textcoords="offset points",
+                 ha="right", va="bottom", fontsize=7.2, color=C_KV, fontweight="bold")
+    ax1.annotate("4.88s", (8, t_oneshot_meas[-1]), xytext=(-4, -10), textcoords="offset points",
+                 ha="right", va="top", fontsize=7.2, color=C_OFFLINE, fontweight="bold")
+
+    # Bracket 1: KV-Prove vs. Naive (1.84x faster)
+    ax1.annotate("", xy=(8.0, t_kv_cum[-1] + 0.55), xytext=(8.0, t_naive_cum[-1] - 0.55),
+                 arrowprops=dict(arrowstyle="<->", color=C_NAIVE, lw=0.95, shrinkA=0, shrinkB=0), zorder=6)
+    ax1.annotate(r"$\mathbf{1.84\times}$ faster" + "\nvs. Naive",
+                 xy=(7.92, 19.3), xytext=(3.3, 21.8),
+                 ha="center", va="center", fontsize=6.8, color="#78281F",
+                 bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#E6B0AA", lw=0.6, alpha=0.96),
+                 arrowprops=dict(arrowstyle="->", color=C_NAIVE, lw=0.8, connectionstyle="arc3,rad=-0.12"),
+                 zorder=7)
+
+    # Bracket 2: Transparent online pre-action gating tax vs. Offline One-Shot
+    ax1.annotate("", xy=(8.0, t_oneshot_meas[-1] + 0.55), xytext=(8.0, t_kv_cum[-1] - 0.55),
+                 arrowprops=dict(arrowstyle="<->", color=C_OFFLINE, lw=0.90, ls="--", shrinkA=0, shrinkB=0), zorder=6)
+    ax1.text(7.78, 8.2, "Live gating\ntax (+8.47s)", ha="right", va="center",
+             fontsize=6.2, color="#1D5B5C",
+             bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#A2D9CE", lw=0.55, alpha=0.95), zorder=7)
+
+    # Subtle inline label below Offline One-Shot lower bound
+    ax1.text(4.85, 0.90, "Offline one-shot lower bound", ha="center", va="center",
+             fontsize=5.9, color=C_OFFLINE, style="italic", fontweight="bold")
+
+    ax1.set_title("(a) Cumulative Proving Time (Warm)", pad=5)
+    ax1.set_xlabel(r"Turns $N$ ($T{=}64N$ tokens)")
+    ax1.set_ylabel("Cumulative Time (s)")
+    ax1.set_xticks(N_all)
+    ax1.set_xticklabels(["1", "2", "3", "4", "5", "6", "7", "8"])
+    ax1.set_xlim(0.65, 8.55)
+    ax1.set_ylim(0, 28.5)
     ax1.grid(True, axis="y", linestyle="--")
     ax1.spines["top"].set_visible(False); ax1.spines["right"].set_visible(False)
 
-    # Panel B
-    ax2.fill_between(T, v_kv, v_naive, color="#FADBD8", alpha=0.45, zorder=1)
+    # --- Panel B: Peak GPU VRAM vs. Turns N = 1..8 ---
+    ax2.fill_between(N_meas, v_kv_meas, v_full_meas, color="#FADBD8", alpha=0.40, zorder=1)
     ax2.axhline(24.0, color=C_CEIL, linestyle="--", linewidth=1.0, zorder=2)
-    ax2.text(50, 24.45, "RTX 4090 VRAM ceiling (24 GB)", fontsize=6.8, color=C_CEIL, style="italic", va="bottom")
-    ax2.plot(T, v_naive, "-o", color=C_NAIVE, zorder=3, markeredgecolor="white", markeredgewidth=0.6)
-    ax2.plot(T, v_kv, "-s", color=C_KV, zorder=4, markeredgecolor="white", markeredgewidth=0.6)
+    ax2.text(0.85, 24.45, "RTX 4090 VRAM ceiling (24 GB)", fontsize=6.6, color=C_CEIL, style="italic", va="bottom")
 
-    for x, y, (dx, dy) in zip(T, v_naive, [(8, 6), (2, 7), (-6, 6), (-20, 6)]):
+    # Both Naive & Offline One-Shot share identical full-context peak VRAM
+    ax2.plot(N_meas, v_full_meas, "-o", color=C_NAIVE, zorder=3,
+             markeredgecolor="white", markeredgewidth=0.6)
+    ax2.plot(N_meas, v_full_meas, "--", color=C_OFFLINE, lw=1.35, zorder=4)
+    ax2.plot(N_meas, v_kv_meas, "-s", color=C_KV, zorder=5,
+             markeredgecolor="white", markeredgewidth=0.6)
+
+    for x, y, (dx, dy) in zip(N_meas, v_full_meas, [(2, 7), (1, 7), (-4, 6), (-14, 6)]):
         ax2.annotate(f"{y:.2f}", (x, y), xytext=(dx, dy), textcoords="offset points",
-                     ha="center", va="bottom", fontsize=7.2, color=C_NAIVE, fontweight="bold")
-    ax2.annotate("6.98 GB (flat)", (256, 6.95), xytext=(0, -13), textcoords="offset points",
-                 ha="center", va="top", fontsize=7.2, color=C_KV, fontweight="bold")
+                     ha="center", va="bottom", fontsize=7.0, color=C_NAIVE, fontweight="bold")
+    ax2.annotate("6.98 GB (flat)", (4.3, 6.95), xytext=(0, -13), textcoords="offset points",
+                 ha="center", va="top", fontsize=7.0, color=C_KV, fontweight="bold")
+    ax2.text(2.95, 16.0, "Naive & Offline\nOne-Shot (identical)", ha="center", va="center",
+             fontsize=6.3, color="#566573", style="italic")
 
-    ax2.annotate("", xy=(512, 7.35), xytext=(512, 16.65),
-                 arrowprops=dict(arrowstyle="<->", color="#2C3E50", lw=1.0, shrinkA=0, shrinkB=0), zorder=5)
-    ax2.text(494, 11.4, r"$\mathbf{2.45\times}$ lower" + "\n" + r"($-$10.11 GB)", ha="right", va="center",
-             fontsize=7.2, color="#2C3E50",
-             bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#D5D8DC", lw=0.6, alpha=0.95), zorder=6)
+    ax2.annotate("", xy=(8.0, 7.40), xytext=(8.0, 16.60),
+                 arrowprops=dict(arrowstyle="<->", color="#2C3E50", lw=1.0, shrinkA=0, shrinkB=0), zorder=6)
+    ax2.text(7.72, 11.75, r"$\mathbf{2.45\times}$ lower" + "\n" + r"($-$10.11 GB)", ha="right", va="center",
+             fontsize=6.9, color="#2C3E50",
+             bbox=dict(boxstyle="round,pad=0.20", fc="white", ec="#D5D8DC", lw=0.6, alpha=0.95), zorder=7)
 
     ax2.set_title("(b) Peak GPU VRAM Usage", pad=5)
-    ax2.set_xlabel(r"Context Length $T$ (tokens)")
+    ax2.set_xlabel(r"Turns $N$ ($T{=}64N$ tokens)")
     ax2.set_ylabel("Peak VRAM (GB)")
-    ax2.set_xticks(T); ax2.set_xlim(35, 550); ax2.set_ylim(0, 27.0)
+    ax2.set_xticks(N_all)
+    ax2.set_xticklabels(["1", "2", "3", "4", "5", "6", "7", "8"])
+    ax2.set_xlim(0.65, 8.55)
+    ax2.set_ylim(0, 27.2)
     ax2.grid(True, axis="y", linestyle="--")
     ax2.spines["top"].set_visible(False); ax2.spines["right"].set_visible(False)
 
     handles, labels = ax1.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False,
-               bbox_to_anchor=(0.5, 1.08), columnspacing=1.6, handlelength=2.2)
+    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False,
+               bbox_to_anchor=(0.5, 1.08), columnspacing=1.0, handlelength=1.9, fontsize=7.1)
 
     save_both(fig, "fig1a_scaling_lines", also_copy_pdf="fig_llama1b_scaling.pdf")
 
