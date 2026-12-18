@@ -23,19 +23,23 @@ Four concrete limitations bound our current system and explain its measured over
   \item \textbf{Architecture, synthetic-weight, and prefix-packing scope.}
   Our GPU experiments use Llama-4-style alternating dense/MoE ($E_{\mathrm{MoE}}{=}2$) benchmark configurations with synthetic committed weights (matching production dimensions and proving cost, but not evaluating task accuracy on trained checkpoints).
   Extending a single KV commitment to very long prefixes ($P > 1024$) requires tuning the folded-matrix row parameter so rectangular attention columns remain below \FlashProve{}'s 8,191-column smallness-packing cap; external tool authentication additionally relies on persistent prover residency, signing-key integrity, and honest operator refusal discipline.
+  \item \textbf{Scaling to 100k+ token agentic contexts.}
+  Modern coding agents routinely accumulate $10^5$--$2\times 10^5$ tokens over hundreds of turns, where pure decoding is already well handled by inference providers.
+  At $T{=}100\text{k}$ tokens, both \emph{naive re-proving} and \emph{post-hoc single-shot} are memory-infeasible on current GPUs (materializing a single-shot 8B witness trace over $100\text{k}$ tokens would require $\approx 2\text{ TB}$ of VRAM, exceeding even an 8$\times$H100 node).
+  \KVProve{} genuinely avoids that witness-VRAM blowup---its full-layer activation arena stays flat in $c$ ($\approx 23\text{ GB}$ at 8B) while the clamped 12-bit KV prefix fits in $\approx 10$--$15\text{ GB}$ with $O(\log N)$ LSM roots and $O(1)$ mask ratio---but it is \emph{not} immune to long-context scaling: rectangular $c \times (P{+}c)$ attention sumchecks still grow linearly in $P$ ($\Theta(Tc)$ per turn, $\Theta(T^2)$ cumulative, matching dense Transformer attention), $N$ turns still pay $N \cdot F$ fixed weight walks, and our current CUDA build requires lifting \FlashProve{}'s static $\ell_T \le 10$ rotary table and 8,191-column packing caps to execute $P \gg 1024$.
 \end{enumerate}
 
 \paragraph{Concrete Paths to Address Limitations.}
-Each limitation maps to a direct engineering or systems lever:
+We distinguish optimizations that preserve our \emph{exact} single-agent, every-turn pre-action setup from deployment-level tradeoffs:
 \begin{itemize}[leftmargin=*,nosep]
-  \item \textbf{Driving the live-gating tax toward $1.0\times$ of post-hoc single-shot:}
-  Caching weight commitments in HBM3 with streaming compute--transfer overlap removes $>1.5\text{ s/turn}$ on H100 $B{=}1$, and replacing synchronous host--device transcript framing with asynchronous pinned device-to-host assembly recovers $\approx 0.5$--$0.7\text{ s/turn}$ with zero cryptographic protocol change.
-  \item \textbf{Amortizing fixed work via turn chunking and batching:}
-  Increasing turn chunk size and concurrent batching already cut the cumulative tax from $2.74\times$ ($c{=}64$, RTX~4090) to $1.53\times$ ($c{=}512, B{=}8$, H100); overlapping trace proving with read-only tool calls and using irreversible-barrier micro-epoch batching further amortizes weight openings across multi-step agent trajectories.
-  \item \textbf{Accelerating client verification:}
-  Offloading independent Merkle and IOPP query checks to client GPUs or wide SIMD instructions---and porting the verifier to memory-safe Rust compiled to WebAssembly (\texttt{wasm32})---directly attacks the dominant $T_{\mathrm{verify}}$ term while enabling sandboxed in-browser verification.
-  \item \textbf{Unified exact-integer serving:}
-  Co-designing exact-integer GPU decoding with incremental proving (sharing KV-cache buffers and SM partitions) eliminates BF16-to-integer divergence and host--device copies simultaneously.
+  \item \textbf{In-setup prover acceleration (same security model, zero protocol change):}
+  Caching committed weights in HBM3 with streaming compute--transfer overlap removes $>1.5\text{ s/turn}$ on H100 $B{=}1$, and replacing synchronous host--device transcript framing with asynchronous pinned device-to-host assembly recovers $\approx 0.5$--$0.7\text{ s/turn}$---driving the live-gating tax down toward $1.15\times$ of post-hoc single-shot without changing the protocol or relaxing per-turn security.
+  \item \textbf{In-setup sparse MoE weight opening (protocol upgrade, same per-turn binding):}
+  Committing each MoE expert independently under a Merkle expert directory and opening only the routed active expert subset $S_t$ per turn preserves full per-turn pre-action weight binding while cutting the fixed weight-opening floor $F$ by up to $E / |S_t|$ on sparse MoEs.
+  \item \textbf{In-setup client verification acceleration:}
+  Offloading independent Merkle and IOPP query checks to wide SIMD instructions (AVX2/AVX-512/NEON) or client GPUs---and porting the verifier to memory-safe Rust compiled to WebAssembly (\texttt{wasm32})---directly attacks the dominant $T_{\mathrm{verify}}$ term ($58\%$--$78\%$ of $T_{\mathrm{gate}}$) with zero change to the setup.
+  \item \textbf{Deployment-level tradeoffs (relaxed setup) and unified exact-integer serving:}
+  Where workloads permit cross-tenant batching ($B{=}8$--$24$) or chunking read-only turns before irreversible actions, fixed weight work amortizes further; co-designing exact-integer GPU decoding with incremental proving eliminates BF16-to-integer divergence and host--device copies simultaneously.
 \end{itemize}
 
 \section{Conclusion}

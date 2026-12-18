@@ -150,28 +150,39 @@ Finally, cross-GPU 1B-scale sweeps on the H100~SXM5 highlight the impact of HBM3
 If a practitioner runs a local tool-calling agent against a remote inference API instead of calling an unverified API and executing tools immediately, how much total pre-action latency does cryptographic verification actually add?
 
 \paragraph{Experimental Design.}
-When an agent gates tool execution on a cryptographic proof, the total added pre-action latency decomposes into three additive terms:
+When a local agent gates tool execution on a cryptographic proof from a remote provider, the total added pre-action wait time decomposes into three additive legs:
 \begin{equation}
 \label{eq:safety-tax}
-T_{\mathrm{gate}} \;=\; T_{\mathrm{prove}}\;\text{(GPU)} \;+\; T_{\mathrm{verify}}\;\text{(Client CPU)} \;+\; T_{\mathrm{wire+PKI}}\;\text{(HTTP + PQ receipt)}.
+T_{\mathrm{gate}} \;=\; T_{\mathrm{prove}}\;\text{(Server GPU)} \;+\; T_{\mathrm{verify}}\;\text{(Client CPU)} \;+\; T_{\mathrm{wire+PKI}}\;\text{(HTTP + PQ receipt)}.
 \end{equation}
-We measure each term directly across two components.
-First, because Merkle-path openings and IOPP finalization queries are independent across query indices, we parallelize the C++ CPU verifier over query batches and benchmark single-threaded versus 16-thread verification on a full 400B-parameter Llama-4 Maverick proof ($18.8\text{ MB}$) on our 16-core ARM64 client host, verifying identical cryptographic hash counts and tamper-rejection verdicts, alongside 16-thread timings on our 1B-scale and 8B-scale proofs.
-Second, we evaluate our proof-of-concept FastAPI server and official \texttt{openai} Python SDK client over localhost HTTP, authenticated by a two-tier post-quantum hash-based CA chain and coupled to the compiled reference session verifier.
-We measure one-time PKI handshake latency and steady-state per-turn HTTP transport, receipt-signing, and gating overhead, and run six end-to-end scenarios alongside a 6-vector adversarial HTTP tampering suite.
+We did not run a live remote H100 behind the HTTP server in a single networked experiment; instead, we measure each leg directly and compose them additively in Table~\ref{tab:tgate-budget} (excluding WAN round-trip time for downloading the $7$--$19\text{ MiB}$ proof, which depends on client bandwidth):
+(1)~$T_{\mathrm{prove}}$ comes directly from our RTX~4090 and H100~SXM5 prover measurements above (and \FlashProve{}'s published 8$\times$H100 400B benchmark);
+(2)~$T_{\mathrm{verify}}$ comes from benchmarking our parallelized 16-thread C++ verifier on our 16-core ARM64 client host against real 1B-scale, 8B-scale, and 400B-parameter ($18.8\text{ MB}$) proofs, verifying identical cryptographic hash counts and tamper-rejection verdicts; and
+(3)~$T_{\mathrm{wire+PKI}}$ comes from running our proof-of-concept FastAPI server and official \texttt{openai} Python SDK client live over localhost HTTP, authenticated by a two-tier post-quantum hash-based CA chain and coupled to the compiled reference session verifier, across six end-to-end scenarios and a 6-vector adversarial HTTP tampering suite.
+
+\begin{table}[t]
+\centering
+\caption{End-to-end pre-action gating latency budget $T_{\mathrm{gate}} = T_{\mathrm{prove}} + T_{\mathrm{verify}} + T_{\mathrm{wire+PKI}}$ per turn, composed additively from measured GPU proving, 16-thread ARM64 CPU verification, and live localhost FastAPI/OpenAI-SDK + PQ-PKI harness timings (WAN proof transfer excluded).}
+\label{tab:tgate-budget}
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}l r r r r l@{}}
+\toprule
+\textbf{Deployment Target} & \textbf{$T_{\mathrm{prove}}$ (GPU)} & \textbf{$T_{\mathrm{verify}}$ (16t CPU)} & \textbf{$T_{\mathrm{wire+PKI}}$} & \textbf{Total $T_{\mathrm{gate}}$} & \textbf{Dominant Leg} \\
+\midrule
+1B-scale (RTX~4090, $c{=}64$, $B{=}1$) & 1.67\,s & 2.30\,s & 0.01\,s & \textbf{$\approx$ 4.0\,s} & Client CPU verify (58\%) \\
+8B-scale (1$\times$H100, $c{=}512$, $B{=}8$) & 3.07\,s & 11.11\,s & 0.01\,s & \textbf{$\approx$ 14.2\,s} & Client CPU verify (78\%) \\
+8B-scale (1$\times$H100, $c{=}512$, $B{=}1$) & 5.08\,s & 11.05\,s & 0.01\,s & \textbf{$\approx$ 16.1\,s} & Client CPU verify (69\%) \\
+400B Maverick (8$\times$H100, $B{=}24$)$^{\dagger}$ & 9.00\,s & 17.42\,s & 0.01\,s & \textbf{$\approx$ 26.4\,s} & Client CPU verify (66\%) \\
+\bottomrule
+\multicolumn{6}{@{}l}{\footnotesize $^{\dagger}$400B $T_{\mathrm{prove}}$ from \FlashProve{}'s 8$\times$H100 $B{=}24$ benchmark~\cite{flashprove2026}; $T_{\mathrm{verify}}$ measured directly on our 16-core host.}
+\end{tabular}
+\end{table}
 
 \paragraph{Results and Takeaway.}
-Parallelizing client verification across 16 threads reduces end-to-end verification of the $18.8\text{ MB}$ 400B-parameter proof from $35.25\text{ s}$ to $17.42\text{ s}$---a \textbf{$2.02\times$ end-to-end speedup} driven by a \textbf{$5.87\times$ speedup} on IOPP finalization---while executing the exact same number of cryptographic hashes and preserving bit-for-bit identical acceptance and tamper-rejection verdicts.
-On incremental \KVProve{} sessions, 16-thread verification brings $T_{\mathrm{verify}}$ to $\approx 2.3\text{ s/turn}$ on 1B-scale (down from $4.597\text{ s}$ single-threaded) and $11.05$--$11.11\text{ s}$ on 8B-scale ($c{=}512, P{=}512$, Table~\ref{tab:h100-llama8b}).
-
-In the agentic HTTP harness, establishing the two-tier post-quantum CA-chain handshake takes $34.5\text{ ms}$ once per session, after which steady-state HTTP transport, receipt signing, and pre-action tool gating add only \textbf{$8.9$--$12.0\text{ ms/turn}$}---less than \textbf{$0.2\%$} of $T_{\mathrm{gate}}$.
-Across the adversarial HTTP suite, the harness blocks \textbf{$6/6$ tampering attacks} with zero unauthorized tool executions and deterministically passes all six end-to-end scenarios:
-(1)~an honest 5-turn tool-calling session accepting on every turn;
-(2)~adversarial tampering of tool-call arguments, triggering an empty 0-byte refusal that blocks tool execution and leaves session state unchanged;
-(3)~rejection of forged input receipts across three vectors (invalid signature, mismatched turn index, and mismatched argument digest);
-(4)~BPE split-token and straddling delimiter boundary safety;
-(5)~outset provider manifest authentication and forged-manifest rejection; and
-(6)~offline third-party verification of the exported session audit bundle using only public keys.
+Table~\ref{tab:tgate-budget} surfaces the central practical finding for tool-calling agents: \textbf{pre-action gating currently adds $\approx 4\text{ s}$/turn at 1B scale, $\approx 14$--$16\text{ s}$/turn at 8B scale, and $\approx 26\text{ s}$/turn at 400B scale}---and across every configuration, \textbf{client-side CPU verification ($58\%$--$78\%$ of $T_{\mathrm{gate}}$) is now slower than GPU proving}, whereas HTTP transport and post-quantum PKI are negligible ($<0.3\%$).
+Specifically, parallelizing the C++ verifier across 16 threads cuts 400B Maverick verification from $35.25\text{ s}$ to $17.42\text{ s}$ (\textbf{$2.02\times$ end-to-end}, \textbf{$5.87\times$} on IOPP finalization) while executing the exact same number of hashes and preserving bit-for-bit acceptance and tamper-rejection verdicts, and brings incremental verification to $\approx 2.30\text{ s}$ (1B) and $11.05$--$11.11\text{ s}$ (8B).
+In the live localhost HTTP harness, the one-time two-tier post-quantum CA-chain handshake takes $34.5\text{ ms}$, steady-state per-turn HTTP transport, receipt signing, and pre-action tool gating add only \textbf{$8.9$--$12.0\text{ ms/turn}$}, and the harness blocks \textbf{$6/6$ HTTP tampering attacks} with zero unauthorized tool executions while passing all six end-to-end protocol scenarios (honest 5-turn session, tampered tool arguments refused with an empty 0-byte proof, 3 forged-receipt vectors, BPE split-token delimiter safety, provider manifest authentication, and offline public-key audit-bundle verification).
 
 Combining all three terms in Equation~\eqref{eq:safety-tax}, for an 8B-scale incremental turn at $c{=}512, P{=}512, B{=}8$ on H100~SXM5, total pre-action verification adds $T_{\mathrm{gate}} = 3.071 + 11.11 + 0.01 \approx 14.19\text{ s}$ on top of $0.21\text{ s}$ unverified forward execution (and $\approx 4.0\text{ s}$ on 1B-scale with 16-thread verification).
 Crucially, API transport and post-quantum receipt gating are negligible ($<0.2\%$); the remaining safety tax is dominated by client CPU verification ($78\%$ at 8B-scale $B{=}8$) and GPU proving ($22\%$), making verifier acceleration and asynchronous overlap with read-only tool execution the primary levers for further latency reduction.
