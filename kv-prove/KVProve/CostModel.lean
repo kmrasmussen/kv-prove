@@ -2871,15 +2871,16 @@ theorem h100_llama8B_t4096_naive_oom_incr_fits :
     incr4096.vramMB < 17_408 := by
   decide
 
-/-! ### Bet 1: HBM3-Resident Weight Slab Caching + Async Pinned D2H Framing (`1× H100, B = 1`) -/
+/-! ### Bet 1: HBM3-Resident Weight Slab Caching + Async Pinned D2H Framing (`1× H100, B = 1 & B = 8`) -/
 
-/-- **Bet 1 (`bet1HBM3AsyncH100`):** 1× H100 80 GB SXM5 `StageCostModel` with **zero protocol
-    changes** (bit-for-bit identical proofs, `B = 1` every-turn pre-action verification):
+/-- **Bet 1 (`bet1HBM3AsyncH100`):** 1× H100 80 GB SXM5 `StageCostModel` anchored to the merged
+    Run #37/#38 `stageCostH100_SXM5` parameters with **zero protocol changes** (bit-for-bit
+    identical proofs, every-turn pre-action verification at `B = 1` and `B = 8`):
     1. **HBM3-Resident Weight Slab Cache (`-hbm-cache`):** pins streamed weight units in GPU HBM3
        when `free_vram ≥ model_weight_bytes + 8 GiB`, eliminating `loader_rebuild` (`~0.88 s`) and
-       PCIe weight re-reads (`~1.12 s` → 3.35 TB/s HBM3 D2D), cutting `weightOpenBaseSpoolMs` from
-       `1,750 → 220 ms` and `weightOpenPerGBMs` from `62 → 12 ms/GB` (while preserving
-       `pcieWeightOpenPerGBMs = 214` for safe fallback on 400B / 1-GPU).
+       PCIe weight re-reads (`~1.12 s` → 3.35 TB/s HBM3 D2D), cutting `weightOpenPerGBMs` from
+       `400 → 48 ms/GB` (`2,050 ms → 280 ms` on 5 GB Llama-8B) and `weightOpenBaseSpoolMs` from
+       `50 → 40 ms` (while preserving `pcieWeightOpenPerGBMs = 221` for safe fallback on 400B / 1-GPU).
     2. **Async Pinned D2H Transcript Framing (`AsyncD2HFramer`):** replaces synchronous per-link
        `chain_fetch` D2H stalls (`~717 ms` across 65 links on 32L 8B) with pinned `cudaHostAlloc`
        staging + dedicated non-blocking D2H stream + fine-grained event sync, cutting
@@ -2887,23 +2888,23 @@ theorem h100_llama8B_t4096_naive_oom_incr_fits :
 def bet1HBM3AsyncH100 : StageCostModel :=
   { stageCostH100_SXM5 with
     hwName := "1x H100 80GB SXM5 + Bet 1 (HBM3 Weight Cache + Async Pinned D2H)"
-    weightOpenBaseColdMs := 320
-    weightOpenBaseSpoolMs := 220
-    weightOpenPerGBMs := 12
+    weightOpenBaseColdMs := 100
+    weightOpenBaseSpoolMs := 40
+    weightOpenPerGBMs := 48
     frameBaseColdMs := 80
     frameBaseSpoolMs := 25
     framePerLayerMs := 24 }
 
-/-- **Bet 1 Dominance Theorem (`bet1_strictly_dominates_h100_b1`):**
+/-- **Bet 1 Dominance Theorem at `B = 1` (`bet1_strictly_dominates_h100_b1`):**
     Strictly inside our single-agent `B = 1`, every-turn pre-action verification setup on
-    1× H100 80 GB SXM5 (`Llama-8B`), Bet 1 (`bet1HBM3AsyncH100`):
-    1. Cuts single-turn `T = 512` `B = 1` proving time by `> 2.0×` (`5,198 ms → 2,507 ms`,
-       strictly inside `2.3–2.6 s`), and `T = 1024` `B = 1` from `6,296 ms → 3,605 ms`.
-    2. Cuts 2-turn (`N = 2, c = 512, B = 1`) incremental live-gating total latency by `> 2.0×`
-       (`10,574 ms → 5,192 ms`) — making 2-turn live-gating with Bet 1 strictly faster than
-       baseline post-hoc single-shot (`5,192 ms < 6,296 ms`)!
+    1× H100 80 GB SXM5 (`Llama-8B`, Run #37/#38 calibrated), Bet 1 (`bet1HBM3AsyncH100`):
+    1. Cuts single-turn `T = 512` `B = 1` proving time by `2.07×` (`5,188 ms → 2,507 ms`,
+       strictly inside `2.3–2.6 s`), and `T = 1024` `B = 1` from `6,286 ms → 3,605 ms`.
+    2. Cuts 2-turn (`N = 2, c = 512, B = 1`) incremental live-gating total latency by `2.04×`
+       (`10,518 ms → 5,156 ms`) — making 2-turn live-gating with Bet 1 strictly faster than
+       baseline post-hoc single-shot (`5,156 ms < 6,286 ms`)!
     3. Strictly shrinks the 2-turn live-gating tax vs. post-hoc single-shot both in absolute
-       milliseconds (`4,278 ms → 1,587 ms`, `> 2.6×` smaller) and in relative overhead ratio! -/
+       milliseconds (`4,232 ms → 1,551 ms`, `2.73×` smaller) and in relative overhead ratio! -/
 theorem bet1_strictly_dominates_h100_b1 :
     let base512  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
       { spoolMode := true, fastForwardPath := true, batchSize := 1 }
@@ -2925,6 +2926,50 @@ theorem bet1_strictly_dominates_h100_b1 :
     bet1_2t.spoolFastIncrWallMs * 2 < base2t.spoolFastIncrWallMs ∧
     bet1_2t.spoolFastIncrWallMs < base1024.pureProvePerReqMs ∧
     -- 4. 2-turn live-gating tax vs. post-hoc single-shot shrinks strictly (both absolute ms and ratio)
+    (bet1_2t.spoolFastIncrWallMs - bet1_1024.pureProvePerReqMs) * 2 <
+      (base2t.spoolFastIncrWallMs - base1024.pureProvePerReqMs) ∧
+    bet1_2t.spoolFastIncrWallMs * base1024.pureProvePerReqMs <
+      base2t.spoolFastIncrWallMs * bet1_1024.pureProvePerReqMs := by
+  decide
+
+/-- **Bet 1 Dominance Theorem at `B = 8` (`bet1_strictly_dominates_h100_b8`):**
+    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #37/#38 calibrated), Bet 1
+    (`bet1HBM3AsyncH100`) strictly dominates `stageCostH100_SXM5` across every regime:
+    1. `T = 512, B = 8`: `3,179 ms/req → 2,046 ms/req` (`1.55×` speedup, `-1,133 ms/req`).
+    2. `T = 1024, B = 8`: `4,277 ms/req → 3,144 ms/req` (`1.36×` speedup, `-1,133 ms/req`).
+    3. Real incremental `c = 512, P = 512, B = 8`: `3,317 ms/req → 2,184 ms/req` (`1.52×` speedup).
+    4. 2-turn cumulative (`N = 2, c = 512, B = 8`): `6,500 ms/req → 4,234 ms/req` (`1.54×` speedup,
+       beating baseline `B = 8` post-hoc single-shot `4,277 ms/req`!), while shrinking the 2-turn
+       live-gating tax vs. post-hoc single-shot by `> 2.0×` in absolute ms (`2,223 → 1,090 ms/req`)
+       and strictly in relative overhead ratio (`+52.0% → +34.7%`). -/
+theorem bet1_strictly_dominates_h100_b8 :
+    let base512  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet1_512 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let base1024  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet1_1024 := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let baseInc  := evalCalibratedProver stageCostH100_SXM5 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet1Inc  := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let base2t := evalPreRegisteredMultiTurn stageCostH100_SXM5 specH100Llama8B 2 512 8
+    let bet1_2t := evalPreRegisteredMultiTurn bet1HBM3AsyncH100 specH100Llama8B 2 512 8
+    -- 1. T=512, B=8 per-req latency strictly drops (>1.5x speedup)
+    bet1_512.pureProvePerReqMs < base512.pureProvePerReqMs ∧
+    bet1_512.pureProvePerReqMs * 15 < base512.pureProvePerReqMs * 10 ∧
+    -- 2. T=1024, B=8 per-req latency strictly drops
+    bet1_1024.pureProvePerReqMs < base1024.pureProvePerReqMs ∧
+    -- 3. Real incremental c=512, P=512, B=8 per-req latency strictly drops (>1.5x speedup)
+    bet1Inc.pureProvePerReqMs < baseInc.pureProvePerReqMs ∧
+    bet1Inc.pureProvePerReqMs * 15 < baseInc.pureProvePerReqMs * 10 ∧
+    -- 4. 2-turn cumulative (N=2, c=512, B=8) strictly drops and beats baseline post-hoc single-shot
+    bet1_2t.spoolFastIncrWallMs < base2t.spoolFastIncrWallMs ∧
+    bet1_2t.spoolFastIncrWallMs * 15 < base2t.spoolFastIncrWallMs * 10 ∧
+    bet1_2t.spoolFastIncrWallMs < base1024.pureProvePerReqMs ∧
+    -- 5. 2-turn live-gating tax vs. post-hoc single-shot at B=8 shrinks >2x in absolute ms and strictly in ratio
     (bet1_2t.spoolFastIncrWallMs - bet1_1024.pureProvePerReqMs) * 2 <
       (base2t.spoolFastIncrWallMs - base1024.pureProvePerReqMs) ∧
     bet1_2t.spoolFastIncrWallMs * base1024.pureProvePerReqMs <
