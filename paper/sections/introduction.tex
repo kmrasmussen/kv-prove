@@ -20,17 +20,14 @@ By persisting blinded, append-only commitments to past $(K, V)$ blocks across tu
 
 \paragraph{Contributions.}
 We design, implement, and formally verify \KVProve{} as a direct extension (fork) of \FlashProve{}'s open-source implementation and Lean formalization~\cite{flashprove2026}.
-Building directly on \FlashProve{} allows us to reuse its exact integer Transformer model and construct our multi-turn soundness, completeness, and zero-knowledge proofs on top of its existing formalization.
-Specifically, we make the following contributions:
+Specifically, we contribute four technical advances:
 \begin{itemize}[leftmargin=*,nosep]
-  \item \textbf{Incremental Multi-Turn Protocol and Span-Adaptive Policies (\S\ref{sec:method-state}).}
-  We isolate the minimal $(K,V)$ cross-turn state, prove bit-for-bit equivalence between incremental chunk execution and full-prefix execution across dense GQA and MoE architectures, and decouple acceptance policies (exact greedy argmax on high-stakes tool-call spans versus clipped-gap tolerance on prose) from cryptographic binding.
-  \item \textbf{Unbounded-Horizon LSM Re-Blinding and Cross-Layer Optimizations (\S\ref{sec:method-lsm}--\S\ref{sec:method-opt}).}
-  We combine: (a) binary LSM-tree KV-block compaction with \emph{explicit re-blinding}, achieving $O(\log t)$ active roots per turn and constant $O(1)$ mask-to-data overhead for unbounded horizons $N \to \infty$; (b) virtualized residual additions and $(K,V)$ cross-commitment trace deduplication; (c) cross-layer batched masked sumchecks and cross-layer batched KV polynomial commitment openings (collapsing $L$ openings to $1$ per turn and cutting multi-GPU barriers by $32\times$--$80\times$); and (d) native single-limb Goldilocks ($\Fp$) packing with global 4-table pooled LogUp (reducing committed per-token trace elements by $47.9\%$--$48.6\%$).
-  \item \textbf{Machine-Checked Security in Lean (\S\ref{sec:security}).}
-  We machine-check our end-to-end equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge theorems in Lean.
-  \item \textbf{Proven Asymptotics and Empirical GPU Evaluation (\S\ref{sec:eval-asymptotics}--\S\ref{sec:eval-gpu}).}
-  We prove optimal multi-turn activation ($\Theta(Nc)$) and attention ($\Theta(N^2 c^2)$) bounds alongside $O(\log t)$ active roots and $O(1)$ unbounded-horizon mask overhead, and evaluate end-to-end RTX~4090 proving and C++ verification across Small through 1.8B baselines ($T=64\dots 512$) and full rectangular $c \times (P{+}c)$ multi-turn \KVProve{} sessions (9/9 honest verified, 3/3 tamper attacks rejected; $2.92\times$ faster per-turn proving, $2.45\times$ lower VRAM, and $2.07\times$ smaller proofs than monolithic Llama-1B re-proving at $T=512$).
-  \item \textbf{Proof-of-Concept Agentic Gating Harness (\S\ref{sec:method-pq}, \S\ref{sec:eval-harness}).}
-  We provide a proof-of-concept harness demonstrating how per-turn proofs physically gate external tool calls before execution.
+  \item \textbf{Minimal-state incremental Transformer IOP (\S\ref{sec:method-state}, \S\ref{sec:eval-asymptotics}).}
+  We formalize and construct an incremental multi-turn verifiable LLM inference protocol that carries only the $(K,V)$ prefix state across turns, reducing cumulative $N$-turn trace cost from $\Theta(N^2 c)$ to $\Theta(Nc)$ ($\Theta(c)$ per turn) and causal attention from $\Theta(N^3 c^2)$ to $\Theta(N^2 c^2)$ ($\Theta(Nc^2)$ per turn) while preserving bit-for-bit equivalence to full-prefix inference across dense GQA and MoE architectures and supporting span-adaptive acceptance policies.
+  \item \textbf{Unbounded-horizon zero-knowledge via LSM re-blinding (\S\ref{sec:method-lsm}, \S\ref{sec:security}).}
+  We identify the finite opening-budget exhaustion problem for long-lived hash-based KV commitments and resolve it through geometric binary LSM compaction with explicit re-blinding, achieving $O(\log t)$ active roots per turn and $O(1)$ amortized mask overhead as $N \to \infty$ with machine-checked multi-turn soundness and zero-knowledge.
+  \item \textbf{Cross-layer batched KV openings and trace/lookup reductions (\S\ref{sec:method-opt}).}
+  We eliminate per-layer KV commitment and synchronization overhead via cross-layer batched KV polynomial openings and masked sumchecks (collapsing $L$ openings to $1$ per turn), virtualized residual additions, $(K,V)$ trace deduplication, and native single-limb Goldilocks ($\Fp$) packing with global four-table pooled LogUp.
+  \item \textbf{End-to-end rectangular-attention implementation and proof-of-concept agentic gating (\S\ref{sec:method-pq}, \S\ref{sec:eval-gpu}--\S\ref{sec:eval-harness}).}
+  We extend \FlashProve{}'s CUDA prover, C++ verifier, and Lean security formalization to full rectangular $c \times (P{+}c)$ attention sumchecks with verified KV-prefix binding, validated experimentally on GPU ($2.92\times$ faster per-turn proving, $2.45\times$ lower VRAM, and $2.07\times$ smaller proofs than monolithic Llama-1B re-proving at $T=512$; 9/9 honest verified, 3/3 tamper attacks rejected) and demonstrated in a proof-of-concept tool-gating agentic harness.
 \end{itemize}
