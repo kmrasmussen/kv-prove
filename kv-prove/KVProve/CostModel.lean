@@ -2125,9 +2125,10 @@ def costModelStaticKVMaskSymbols (N q : Nat) : Nat :=
   N * ((N - 1) * q)
 
 /-- Exact total KV mask symbols written across an `N`-turn session under explicit binary-LSM
-    re-blinding: `∑_{ℓ=0}^{⌊log2 N⌋} (N / 2^ℓ) * (2^ℓ * q)` (`O(N · q · log N)`). -/
+    re-blinding: `∑_{ℓ=0}^{⌊log2 N⌋} (N / 2^ℓ) * ((2^ℓ + 2) * q)` (`O(N · q · log N)`),
+    explicitly budgeting `q_birth + 2^ℓ * q + q_retire` openings per level-`ℓ` block. -/
 def costModelReblindedKVMaskSymbols (N q : Nat) : Nat :=
-  (List.range (Nat.log2 N + 1)).foldl (fun acc ℓ => acc + (N / 2 ^ ℓ) * ((2 ^ ℓ) * q)) 0
+  (List.range (Nat.log2 N + 1)).foldl (fun acc ℓ => acc + (N / 2 ^ ℓ) * ((2 ^ ℓ + 2) * q)) 0
 
 /-- One row of Section 11: Long-Horizon Unbounded Streaming Scaling (Before Static M4.6 vs.
     After Explicit LSM Re-Blinding M4.7a). -/

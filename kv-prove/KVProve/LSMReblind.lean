@@ -1287,13 +1287,15 @@ private theorem reblindCarryLSM_preserves_rep
       (by simpa [show (n + 1) / 2 = n / 2 + 1 by omega] using hNext)
 
 /-- Every block in a `ReblindedLSMRep` stack strictly obeys the ZK-RS column-hiding budget
-    `b.usedQueries + q ≤ b.maskBudget` and `b.commitment.encoding.hidesQueries (b.usedQueries + q)`. -/
+    including birth (`q_birth`) and retirement (`q_retire`) merge openings:
+    `q + (b.usedQueries + q) + q ≤ b.maskBudget` and
+    `b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q)`. -/
 private theorem reblindedLSMRep_all_within_budget {n rem k q : Nat}
     {bs : List ReblindedLSMBlock} (h : ReblindedLSMRep n rem k q bs) :
     ∀ b ∈ bs,
       b.maskBudget = lsmLevelMaskBudget b.level q ∧
-      b.usedQueries + q ≤ b.maskBudget ∧
-      b.commitment.encoding.hidesQueries (b.usedQueries + q) := by
+      q + (b.usedQueries + q) + q ≤ b.maskBudget ∧
+      b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q) := by
   induction h with
   | zero _ _ _ _ =>
     intro b hb; cases hb
@@ -1302,22 +1304,27 @@ private theorem reblindedLSMRep_all_within_budget {n rem k q : Nat}
   | odd n rem k q top rest _ hrem hlvl _ _ hbudget hmask hused _ ih =>
     intro b hb
     rcases List.mem_cons.mp hb with rfl | hmem
-    · have h1 : (rem + 1) * q ≤ (2 ^ k) * q := Nat.mul_le_mul_right q (by omega)
-      have h2 : b.usedQueries + q ≤ b.maskBudget := by
+    · have h1 : (rem + 3) * q ≤ (2 ^ k + 2) * q := Nat.mul_le_mul_right q (by omega)
+      have h2 : q + (b.usedQueries + q) + q ≤ b.maskBudget := by
         rw [hused, hbudget, lsmLevelMaskBudget]
-        simpa [Nat.succ_mul] using h1
+        have hEq : q + (rem * q + q) + q = (rem + 3) * q := by
+          simp [Nat.add_mul]
+          omega
+        omega
       refine ⟨by rw [hlvl]; exact hbudget, h2, Nat.le_trans h2 hmask⟩
     · exact ih b hmem
 
 /-- **Machine-Checked Theorem 2 (`reblindedLSM_never_exhausts_mask_budget` — Unbounded `N → ∞`):**
     For EVERY turn transition `st ↦ reblindedLSMStep merge st newBlk` (for arbitrarily large
-    `st.totalTurns : Nat`, with **zero** `N_max` cap!):
+    `st.totalTurns : Nat`, with **zero** `N_max` cap on the KV-cache horizon!):
     1. `ReblindedLSMRep (st.totalTurns + 1) 0 0 q st'.blocks.toList.reverse` is preserved.
     2. Every active level-`ℓ` block `b ∈ st'.blocks` satisfies:
-       - `b.maskBudget = lsmLevelMaskBudget b.level q` (`= 2^ℓ * q`),
-       - `b.usedQueries + q ≤ b.maskBudget` (never exhausts its column-axis mask budget!), and
-       - `b.commitment.encoding.hidesQueries (b.usedQueries + q)` (preserves FlashProve's
-         `Code.Enc.Props.hides_table` for unbounded horizon `N → ∞`!).
+       - `b.maskBudget = lsmLevelMaskBudget b.level q` (`= (2^ℓ + 2) * q`, explicitly budgeting
+         `q_birth` + `2^ℓ * q` active attention turns + `q_retire`),
+       - `q + (b.usedQueries + q) + q ≤ b.maskBudget` (never exhausts its column-axis mask budget
+         even when accounting for birth and retirement merge openings!), and
+       - `b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q)` (preserves FlashProve's
+         `Code.Enc.Props.hides_table` for unbounded KV-cache horizon `N → ∞`!).
     3. Active block count remains `st'.blocks.size = popcount (st.totalTurns + 1)` (`O(log t)`). -/
 theorem reblindedLSM_never_exhausts_mask_budget
     (merge : ReblindedLSMBlock → ReblindedLSMBlock → ReblindedLSMBlock)
@@ -1341,8 +1348,8 @@ theorem reblindedLSM_never_exhausts_mask_budget
     st'.blocks.size = popcount st'.totalTurns ∧
     (∀ b ∈ st'.blocks.toList,
       b.maskBudget = lsmLevelMaskBudget b.level q ∧
-      b.usedQueries + q ≤ b.maskBudget ∧
-      b.commitment.encoding.hidesQueries (b.usedQueries + q)) := by
+      q + (b.usedQueries + q) + q ≤ b.maskBudget ∧
+      b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q)) := by
   have hMapRev :
       (st.blocks.map (·.recordTurnQuery)).toList.reverse =
       st.blocks.toList.reverse.map (·.recordTurnQuery) := by
@@ -1384,92 +1391,167 @@ def reblindedLSMTotalMaskSymbols (N q : Nat) : Nat :=
   (List.range (Nat.log2 N + 1)).foldl
     (fun acc ℓ => acc + (N / 2 ^ ℓ) * lsmLevelMaskBudget ℓ q) 0
 
-/-- **Machine-Checked Theorem 3 (`reblindedLSM_mask_ratio_const` — Exact `O(1)` Mask Ratio):**
+/-- Birth + active + retirement mask budget is bounded by `3 * 2^ℓ * q` at every level `ℓ`
+    (since `1 ≤ 2^ℓ`, hence `2^ℓ + 2 ≤ 3 * 2^ℓ`), preserving a strictly `O(1)` mask-to-data ratio. -/
+theorem lsmLevelMaskBudget_le_three_mul (ℓ q : Nat) :
+    lsmLevelMaskBudget ℓ q ≤ 3 * (2 ^ ℓ * q) := by
+  unfold lsmLevelMaskBudget
+  have hpos : 1 ≤ 2 ^ ℓ := Nat.two_pow_pos ℓ
+  have hcoeff : 2 ^ ℓ + 2 ≤ 3 * 2 ^ ℓ := by omega
+  calc (2 ^ ℓ + 2) * q ≤ (3 * 2 ^ ℓ) * q := Nat.mul_le_mul_right q hcoeff
+    _ = 3 * (2 ^ ℓ * q) := Nat.mul_assoc 3 (2 ^ ℓ) q
+
+/-- **Machine-Checked Theorem 3 (`reblindedLSM_mask_ratio_const` — Strictly `O(1)` Mask Ratio):**
     At EVERY binary LSM level `ℓ` (independent of both `ℓ` and total turn count `N`!):
-    1. Exact cross-multiplied ratio: `r_ℓ * D0 = q * payloadElems_ℓ`
-       (`lsmLevelMaskBudget ℓ q * D0 = q * lsmLevelPayloadElems ℓ D0`).
+    1. Cross-multiplied `O(1)` ratio: `r_ℓ * D0 ≤ 3 * q * payloadElems_ℓ`
+       (`lsmLevelMaskBudget ℓ q * D0 ≤ 3 * q * lsmLevelPayloadElems ℓ D0`, since `(2^ℓ + 2) * q ≤ 3 * 2^ℓ * q`).
     2. Scaled integer ratio (e.g., basis points `scale = 10000`):
-       `(scale * r_ℓ) / payloadElems_ℓ = (scale * q) / D0`.
-    Hence the mask-to-payload ratio is **identically constant `q / D0` (`O(1)`)** as `N → ∞`! -/
+       `(scale * r_ℓ) / payloadElems_ℓ ≤ (scale * (3 * q)) / D0`.
+    Hence the mask-to-payload ratio remains **strictly `O(1)` (`≤ 3q / D0`)** as `N → ∞`! -/
 theorem reblindedLSM_mask_ratio_const (ℓ q D0 scale : Nat) :
-    lsmLevelMaskBudget ℓ q * D0 = q * lsmLevelPayloadElems ℓ D0 ∧
-    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 = (scale * q) / D0 := by
-  unfold lsmLevelMaskBudget lsmLevelPayloadElems
+    lsmLevelMaskBudget ℓ q * D0 ≤ 3 * q * lsmLevelPayloadElems ℓ D0 ∧
+    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 ≤ (scale * (3 * q)) / D0 := by
+  have h3 := lsmLevelMaskBudget_le_three_mul ℓ q
+  unfold lsmLevelPayloadElems
   constructor
-  · simp [Nat.mul_comm, Nat.mul_left_comm]
+  · calc lsmLevelMaskBudget ℓ q * D0
+        ≤ 3 * (2 ^ ℓ * q) * D0 := Nat.mul_le_mul_right D0 h3
+      _ = 3 * q * (2 ^ ℓ * D0) := by simp [Nat.mul_assoc, Nat.mul_left_comm]
   · have hpos : 0 < 2 ^ ℓ := Nat.two_pow_pos ℓ
-    have hnum : scale * (2 ^ ℓ * q) = (2 ^ ℓ) * (scale * q) := by
-      simp [Nat.mul_left_comm]
-    rw [hnum, Nat.mul_div_mul_left _ _ hpos]
+    have hnum : scale * lsmLevelMaskBudget ℓ q ≤ 2 ^ ℓ * (scale * (3 * q)) := by
+      calc scale * lsmLevelMaskBudget ℓ q
+          ≤ scale * (3 * (2 ^ ℓ * q)) := Nat.mul_le_mul_left scale h3
+        _ = 2 ^ ℓ * (scale * (3 * q)) := by simp [Nat.mul_left_comm]
+    calc (scale * lsmLevelMaskBudget ℓ q) / (2 ^ ℓ * D0)
+        ≤ (2 ^ ℓ * (scale * (3 * q))) / (2 ^ ℓ * D0) := Nat.div_le_div_right hnum
+      _ = (scale * (3 * q)) / D0 := Nat.mul_div_mul_left _ _ hpos
+
+private def geoDivSum (N k : Nat) : Nat :=
+  (List.range k).foldl (fun acc ℓ => acc + N / 2 ^ ℓ) 0
+
+private theorem foldl_add_shift {α : Type} (f : α → Nat) (xs : List α) (init : Nat) :
+    xs.foldl (fun acc x => acc + f x) init = init + xs.foldl (fun acc x => acc + f x) 0 := by
+  induction xs generalizing init with
+  | nil => simp
+  | cons a tl ih =>
+    simp only [List.foldl_cons, Nat.zero_add]
+    rw [ih (init + f a), ih (f a)]
+    omega
+
+private theorem geoDivSum_le (N k : Nat) : geoDivSum N k ≤ 2 * N := by
+  induction k generalizing N with
+  | zero => simp [geoDivSum]
+  | succ m ih =>
+    unfold geoDivSum
+    rw [List.range_succ_eq_map, List.foldl_cons, Nat.zero_add, Nat.pow_zero, Nat.div_one]
+    rw [foldl_add_shift]
+    have hmap :
+        ((List.range m).map Nat.succ).foldl (fun acc ℓ => acc + N / 2 ^ ℓ) 0 =
+        geoDivSum (N / 2) m := by
+      unfold geoDivSum
+      rw [List.foldl_map]
+      congr 1
+      funext acc ℓ
+      rw [Nat.pow_succ', Nat.div_div_eq_div_mul]
+    rw [hmap]
+    have hHalf := ih (N / 2)
+    omega
+
+private theorem reblindedLSM_foldl_le_split (N q k : Nat) :
+    (List.range k).foldl
+      (fun acc ℓ => acc + (N / 2 ^ ℓ) * lsmLevelMaskBudget ℓ q) 0 ≤
+      k * (N * q) + 2 * geoDivSum N k * q := by
+  induction k with
+  | zero => simp [geoDivSum]
+  | succ m ih =>
+    rw [List.range_succ, List.foldl_append]
+    simp only [List.foldl_cons, List.foldl_nil]
+    rw [Nat.succ_mul m (N * q)]
+    have hGeoSucc : geoDivSum N (m + 1) = geoDivSum N m + N / 2 ^ m := by
+      unfold geoDivSum
+      rw [List.range_succ, List.foldl_append]
+      simp
+    have hdiv : (N / 2 ^ m) * (2 ^ m) ≤ N := by
+      simpa [Nat.mul_comm] using Nat.mul_div_le N (2 ^ m)
+    have hTerm : (N / 2 ^ m) * lsmLevelMaskBudget m q ≤ N * q + 2 * (N / 2 ^ m) * q := by
+      unfold lsmLevelMaskBudget
+      have h1 : (N / 2 ^ m) * ((2 ^ m + 2) * q) =
+          ((N / 2 ^ m) * 2 ^ m) * q + 2 * (N / 2 ^ m) * q := by
+        simp [Nat.add_mul, Nat.mul_add, Nat.mul_assoc, Nat.mul_left_comm]
+      have h2 : ((N / 2 ^ m) * 2 ^ m) * q ≤ N * q := Nat.mul_le_mul_right q hdiv
+      omega
+    rw [hGeoSucc]
+    have hMul : 2 * (geoDivSum N m + N / 2 ^ m) * q =
+        2 * geoDivSum N m * q + 2 * (N / 2 ^ m) * q := by
+      rw [Nat.mul_add, Nat.add_mul]
+    rw [hMul]
+    omega
 
 private theorem reblindedLSM_foldl_le (N q : Nat) (k : Nat) :
     (List.range k).foldl
       (fun acc ℓ => acc + (N / 2 ^ ℓ) * lsmLevelMaskBudget ℓ q) 0 ≤
-      k * (N * q) := by
-  induction k with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.foldl_append]
-    simp only [List.foldl_cons, List.foldl_nil, Nat.succ_mul]
-    have hTerm : (N / 2 ^ m) * lsmLevelMaskBudget m q ≤ N * q := by
-      unfold lsmLevelMaskBudget
-      have hdiv : (N / 2 ^ m) * (2 ^ m) ≤ N := by
-        simpa [Nat.mul_comm] using Nat.mul_div_le N (2 ^ m)
-      calc
-        (N / 2 ^ m) * (2 ^ m * q) = ((N / 2 ^ m) * 2 ^ m) * q := by
-          rw [Nat.mul_assoc]
-        _ ≤ N * q := Nat.mul_le_mul_right q hdiv
-    omega
+      (k + 4) * (N * q) := by
+  have h1 := reblindedLSM_foldl_le_split N q k
+  have h2 : geoDivSum N k ≤ 2 * N := geoDivSum_le N k
+  have h3 : 2 * geoDivSum N k * q ≤ 4 * (N * q) := by
+    calc 2 * geoDivSum N k * q
+        ≤ 2 * (2 * N) * q := Nat.mul_le_mul_right q (Nat.mul_le_mul_left 2 h2)
+      _ = (2 * 2) * N * q := by rw [Nat.mul_assoc 2 2 N]
+      _ = 4 * (N * q) := by rw [Nat.mul_assoc 4 N q]
+  have h4 : (k + 4) * (N * q) = k * (N * q) + 4 * (N * q) := Nat.add_mul k 4 (N * q)
+  omega
 
-private theorem log2_succ_lt_pred (N : Nat) (hN : 5 ≤ N) : Nat.log2 N + 1 < N - 1 := by
-  by_cases h10 : 10 ≤ N
+private theorem log2_add_five_lt_pred (N : Nat) (hN : 10 ≤ N) : Nat.log2 N + 5 < N - 1 := by
+  by_cases h20 : 20 ≤ N
   · have hge2 : 2 ≤ N := by omega
-    have hhalf : 5 ≤ N / 2 := by omega
-    have ih := log2_succ_lt_pred (N / 2) hhalf
+    have hhalf : 10 ≤ N / 2 := by omega
+    have ih := log2_add_five_lt_pred (N / 2) hhalf
     have hlog : Nat.log2 N = Nat.log2 (N / 2) + 1 := by
       rw [Nat.log2_def]; simp [hge2]
     omega
-  · have : N = 5 ∨ N = 6 ∨ N = 7 ∨ N = 8 ∨ N = 9 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl <;> decide
+  · have : N = 10 ∨ N = 11 ∨ N = 12 ∨ N = 13 ∨ N = 14 ∨
+           N = 15 ∨ N = 16 ∨ N = 17 ∨ N = 18 ∨ N = 19 := by omega
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 termination_by N
 decreasing_by omega
 
 /-- **Machine-Checked Theorem 4 (`reblindedLSM_beats_static_mask_asymptotic`):**
-    Strict asymptotic separation between Explicit LSM Re-Blinding and Static Lifetime Masking:
-    1. **Per-Block Strict Win:** For any `N ≥ 2`, `q ≥ 1`, and level `ℓ` with `2^ℓ < N - 1`,
-       `lsmLevelMaskBudget ℓ q < kvRepeatedOpeningMaskBudget N q` (`2^ℓ * q < (N - 1) * q`).
+    Strict asymptotic separation between Explicit LSM Re-Blinding (including birth + retirement
+    budgets `(2^ℓ + 2) * q`) and Static Lifetime Masking:
+    1. **Per-Block Strict Win:** For any `N ≥ 4`, `q ≥ 1`, and level `ℓ` with `2^ℓ + 2 < N - 1`,
+       `lsmLevelMaskBudget ℓ q < kvRepeatedOpeningMaskBudget N q` (`(2^ℓ + 2) * q < (N - 1) * q`).
     2. **`O(N log N · q)` Total Amortized Mask Work:** For EVERY `N` and `q`,
-       `reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 1) * q`.
-    3. **Strict Total-Session Dominance over Static `Θ(N² q)`:** For EVERY `N ≥ 5` and `q ≥ 1`,
+       `reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 5) * q`.
+    3. **Strict Total-Session Dominance over Static `Θ(N² q)`:** For EVERY `N ≥ 10` and `q ≥ 1`,
        `reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q`. -/
 theorem reblindedLSM_beats_static_mask_asymptotic (N ℓ q : Nat) :
-    (2 ≤ N → 1 ≤ q → 2 ^ ℓ < N - 1 →
+    (4 ≤ N → 1 ≤ q → 2 ^ ℓ + 2 < N - 1 →
       lsmLevelMaskBudget ℓ q < kvRepeatedOpeningMaskBudget N q) ∧
-    (reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 1) * q) ∧
-    (5 ≤ N → 1 ≤ q → reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q) := by
+    (reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 5) * q) ∧
+    (10 ≤ N → 1 ≤ q → reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q) := by
   refine ⟨?_, ?_, ?_⟩
   · intro _ hq hlt
     unfold lsmLevelMaskBudget kvRepeatedOpeningMaskBudget
     exact Nat.mul_lt_mul_of_pos_right hlt (by omega)
   · unfold reblindedLSMTotalMaskSymbols
     have hle := reblindedLSM_foldl_le N q (Nat.log2 N + 1)
-    have hcomm : (Nat.log2 N + 1) * (N * q) = N * (Nat.log2 N + 1) * q := by
+    have hcomm : (Nat.log2 N + 1 + 4) * (N * q) = N * (Nat.log2 N + 5) * q := by
       simp [Nat.mul_assoc, Nat.mul_left_comm]
     omega
   · intro hN hq
-    have hUpper : reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 1) * q := by
+    have hUpper : reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 5) * q := by
       unfold reblindedLSMTotalMaskSymbols
       have hle := reblindedLSM_foldl_le N q (Nat.log2 N + 1)
-      have hcomm : (Nat.log2 N + 1) * (N * q) = N * (Nat.log2 N + 1) * q := by
+      have hcomm : (Nat.log2 N + 1 + 4) * (N * q) = N * (Nat.log2 N + 5) * q := by
         simp [Nat.mul_assoc, Nat.mul_left_comm]
       omega
-    have hLogLt : Nat.log2 N + 1 < N - 1 := log2_succ_lt_pred N hN
+    have hLogLt : Nat.log2 N + 5 < N - 1 := log2_add_five_lt_pred N hN
     have hNqPos : 0 < N * q := Nat.mul_pos (by omega) (by omega)
-    have hStrict : N * (Nat.log2 N + 1) * q < staticTotalMaskSymbols N q := by
+    have hStrict : N * (Nat.log2 N + 5) * q < staticTotalMaskSymbols N q := by
       unfold staticTotalMaskSymbols kvRepeatedOpeningMaskBudget
-      have h1 : (Nat.log2 N + 1) * (N * q) < (N - 1) * (N * q) :=
+      have h1 : (Nat.log2 N + 5) * (N * q) < (N - 1) * (N * q) :=
         Nat.mul_lt_mul_of_pos_right hLogLt hNqPos
-      have hL : N * (Nat.log2 N + 1) * q = (Nat.log2 N + 1) * (N * q) := by
+      have hL : N * (Nat.log2 N + 5) * q = (Nat.log2 N + 5) * (N * q) := by
         simp [Nat.mul_assoc, Nat.mul_left_comm]
       have hR : N * ((N - 1) * q) = (N - 1) * (N * q) := by
         simp [Nat.mul_left_comm]
@@ -1526,7 +1608,7 @@ def runLSMReblindSelfTests : Bool := Id.run do
         turn7Ok :=
           stV.totalTurns == 7 &&
           stV.blocks.size == 3 &&
-          stV.blocks.all (fun b => b.usedQueries + q ≤ b.maskBudget)
+          stV.blocks.all (fun b => q + (b.usedQueries + q) + q ≤ b.maskBudget)
   let turn8Ok :=
     allVerified &&
     turn7Ok &&
@@ -1535,8 +1617,8 @@ def runLSMReblindSelfTests : Bool := Id.run do
     (stV.blocks.getD 0 default).level == 3 &&
     (stV.blocks.getD 0 default).turnSpan == 8 &&
     (stV.blocks.getD 0 default).usedQueries == 0 &&
-    (stV.blocks.getD 0 default).maskBudget == 8 * q &&
-    (stV.blocks.getD 0 default).usedQueries + q ≤ (stV.blocks.getD 0 default).maskBudget
+    (stV.blocks.getD 0 default).maskBudget == (8 + 2) * q &&
+    q + ((stV.blocks.getD 0 default).usedQueries + q) + q ≤ (stV.blocks.getD 0 default).maskBudget
   -- Adversarial test: tamper with 1 KV entry during a level-0 -> level-1 re-blinded merge
   let s0 := blake2bHash "KVProve/RBAdv0" "adv-0".toUTF8
   let s1 := blake2bHash "KVProve/RBAdv1" "adv-1".toUTF8

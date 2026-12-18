@@ -9,47 +9,47 @@ autoImplicit = false
 
 [[require]]
 name = "verifiableInference"
-path = "../FlashProve/lean"
+path = "../lean"
 
 [[require]]
 name = "mathlib"
-path = "../FlashProve/lean/.lake/packages/mathlib"
+path = "../lean/.lake/packages/mathlib"
 
 [[require]]
 name = "batteries"
-path = "../FlashProve/lean/.lake/packages/batteries"
+path = "../lean/.lake/packages/batteries"
 
 [[require]]
 name = "Qq"
-path = "../FlashProve/lean/.lake/packages/Qq"
+path = "../lean/.lake/packages/Qq"
 
 [[require]]
 name = "aesop"
-path = "../FlashProve/lean/.lake/packages/aesop"
+path = "../lean/.lake/packages/aesop"
 
 [[require]]
 name = "proofwidgets"
-path = "../FlashProve/lean/.lake/packages/proofwidgets"
+path = "../lean/.lake/packages/proofwidgets"
 
 [[require]]
 name = "importGraph"
-path = "../FlashProve/lean/.lake/packages/importGraph"
+path = "../lean/.lake/packages/importGraph"
 
 [[require]]
 name = "LeanSearchClient"
-path = "../FlashProve/lean/.lake/packages/LeanSearchClient"
+path = "../lean/.lake/packages/LeanSearchClient"
 
 [[require]]
 name = "plausible"
-path = "../FlashProve/lean/.lake/packages/plausible"
+path = "../lean/.lake/packages/plausible"
 
 [[require]]
 name = "Cli"
-path = "../FlashProve/lean/.lake/packages/Cli"
+path = "../lean/.lake/packages/Cli"
 
 [[lean_lib]]
 name = "KVProve"
-srcDir = "../kv-prove-m3-2b/kv-prove"
+srcDir = "../kv-prove"
 
 [[lean_lib]]
 name = "Soundness"

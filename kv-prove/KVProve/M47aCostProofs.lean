@@ -103,8 +103,10 @@ theorem verifyTurnM47a_rejects_exhausted_budget
     Directly on `SessionStateM47a.lsmState` and `reblindedLSMStep`: for EVERY turn count
     `st.lsmState.totalTurns : Nat` (with **zero** Turn-1 `N_max` cap!), advancing the binary LSM
     re-blinding state preserves `ReblindedLSMRep`, keeps active roots at `popcount (t + 1)`, and
-    guarantees that **every** active level-`ℓ` block satisfies `usedQueries + q ≤ maskBudget = 2^ℓ * q`
-    and `commitment.encoding.hidesQueries (usedQueries + q)`. -/
+    guarantees that **every** active level-`ℓ` block satisfies
+    `q + (usedQueries + q) + q ≤ maskBudget = (2^ℓ + 2) * q`
+    and `commitment.encoding.hidesQueries (q + (usedQueries + q) + q)`
+    (explicitly covering birth + active attention + retirement openings). -/
 theorem exec_m47a_maskBudget_never_exhausted
     (merge : ReblindedLSMBlock → ReblindedLSMBlock → ReblindedLSMBlock)
     (st : SessionStateM47a) (newBlk : ReblindedLSMBlock) (q : Nat)
@@ -127,19 +129,20 @@ theorem exec_m47a_maskBudget_never_exhausted
     lsm'.blocks.size = popcount lsm'.totalTurns ∧
     (∀ b ∈ lsm'.blocks.toList,
       b.maskBudget = lsmLevelMaskBudget b.level q ∧
-      b.usedQueries + q ≤ b.maskBudget ∧
-      b.commitment.encoding.hidesQueries (b.usedQueries + q)) :=
+      q + (b.usedQueries + q) + q ≤ b.maskBudget ∧
+      b.commitment.encoding.hidesQueries (q + (b.usedQueries + q) + q)) :=
   reblindedLSM_never_exhausts_mask_budget merge st.lsmState newBlk q hRep
     hMergeLvl hMergeSpan hMergeQ hMergeBudget hMergeMask hMergeUsed
     hNewLvl hNewSpan hNewQ hNewBudget hNewMask hNewUsed
 
 /-- **Extrinsic Theorem 7 (`exec_m47a_maskRatio_const_unbounded`):**
     At EVERY binary LSM level `ℓ` (independent of both `ℓ` and total turns `N → ∞`),
-    the mask-to-payload ratio of a re-blinded level-`ℓ` block is identically constant `q / D0`
-    (`O(1)`): `r_ℓ * D0 = q * payloadElems_ℓ` and `(scale * r_ℓ) / payloadElems_ℓ = (scale * q) / D0`. -/
+    the mask-to-payload ratio of a re-blinded level-`ℓ` block is strictly `O(1)` (`≤ 3q / D0`,
+    since `(2^ℓ + 2) * q ≤ 3 * 2^ℓ * q`): `r_ℓ * D0 ≤ 3 * q * payloadElems_ℓ` and
+    `(scale * r_ℓ) / payloadElems_ℓ ≤ (scale * (3 * q)) / D0`. -/
 theorem exec_m47a_maskRatio_const_unbounded (ℓ q D0 scale : Nat) :
-    lsmLevelMaskBudget ℓ q * D0 = q * lsmLevelPayloadElems ℓ D0 ∧
-    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 = (scale * q) / D0 :=
+    lsmLevelMaskBudget ℓ q * D0 ≤ 3 * q * lsmLevelPayloadElems ℓ D0 ∧
+    (scale * lsmLevelMaskBudget ℓ q) / lsmLevelPayloadElems ℓ D0 ≤ (scale * (3 * q)) / D0 :=
   reblindedLSM_mask_ratio_const ℓ q D0 scale
 
 /-- Equivalence between `CostModel.costModelStaticKVMaskSymbols` and `LSMReblind.staticTotalMaskSymbols`. -/
@@ -153,11 +156,11 @@ theorem costModelReblindedKVMaskSymbols_eq (N q : Nat) :
   rfl
 
 /-- **Extrinsic Theorem 8 (`exec_m47a_totalMaskSymbols_strict_lt_static`):**
-    For EVERY session length `N ≥ 8` and query budget `q ≥ 1`, total KV column-axis mask symbols
+    For EVERY session length `N ≥ 10` and query budget `q ≥ 1`, total KV column-axis mask symbols
     written under M4.7a Explicit LSM Re-Blinding (`O(N q log N)`) are **strictly smaller** than
     under static lifetime masking (`Θ(N² q)`), in both `LSMReblind` and `CostModel`. -/
-theorem exec_m47a_totalMaskSymbols_strict_lt_static (N q : Nat) (hN : 8 ≤ N) (hq : 1 ≤ q) :
-    reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 1) * q ∧
+theorem exec_m47a_totalMaskSymbols_strict_lt_static (N q : Nat) (hN : 10 ≤ N) (hq : 1 ≤ q) :
+    reblindedLSMTotalMaskSymbols N q ≤ N * (Nat.log2 N + 5) * q ∧
     reblindedLSMTotalMaskSymbols N q < staticTotalMaskSymbols N q ∧
     costModelReblindedKVMaskSymbols N q < costModelStaticKVMaskSymbols N q := by
   have hMain := reblindedLSM_beats_static_mask_asymptotic N 0 q

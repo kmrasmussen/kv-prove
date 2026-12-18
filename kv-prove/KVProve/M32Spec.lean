@@ -106,10 +106,11 @@ def ZKRSEncodingParams.minDistance (p : ZKRSEncodingParams) : Nat :=
 def kvRepeatedOpeningMaskBudget (numTurns queriesPerTurn : Nat) : Nat :=
   (numTurns - 1) * queriesPerTurn
 
-/-- Level-`k` LSM KV block mask budget: a level-`k` block lives at most `2^k` turns before
-    merging and re-blinding with fresh randomness, requiring at most `2^k · q` mask symbols. -/
+/-- Level-`k` LSM KV block mask budget: a level-`k` block is opened at up to `q_birth`
+    (creation merge / cross-commit KV-dedup) + `2^k · q` (active attention turns) + `q_retire`
+    (retirement compaction merge) = `(2^k + 2) · q` columns before re-blinding with fresh randomness. -/
 def lsmLevelMaskBudget (level queriesPerTurn : Nat) : Nat :=
-  (2 ^ level) * queriesPerTurn
+  (2 ^ level + 2) * queriesPerTurn
 
 /-- Zero-Knowledge column-hiding predicate (matching FlashProve `Enc.Props.hides_table`):
     opening `totalOpenedCols` RS codeword columns reveals zero information about any message row
