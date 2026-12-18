@@ -23,11 +23,14 @@
 extern crate alloc;
 
 pub mod blake2b;
+pub mod chain;
 pub mod checkpoint;
 pub mod field;
+pub mod frame;
 pub mod hex_util;
 pub mod iop;
 pub mod merkle;
+pub mod opening;
 pub mod pki;
 pub mod pq_sig;
 pub mod receipt;
