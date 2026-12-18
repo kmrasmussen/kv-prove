@@ -66,6 +66,7 @@ RTX 4090 (Ada) & 125M ($L{=}8, d{=}1024, d_{\mathrm{ff}}{=}4096$) & 64 & \textbf
 RTX 4090 (Ada) & 500M ($L{=}8, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{1.776} & \textbf{5.00} & \textbf{6.65\,GB} & \textbf{Pass} \\
 RTX 4090 (Ada) & Llama-1B ($L{=}16, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{2.781} & \textbf{7.27} & \textbf{6.92\,GB} & \textbf{Pass} \\
 RTX 4090 (Ada) & Llama-1B ($L{=}16, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 128 & \textbf{3.791} & \textbf{8.14} & \textbf{9.17\,GB} & \textbf{Pass} \\
+RTX 4090 (Ada) & Llama-1B ($L{=}16, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 256 & \textbf{2.801} & \textbf{9.91} & \textbf{11.73\,GB} & \textbf{Pass} \\
 RTX 4090 (Ada) & 1.8B ($L{=}24, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{3.847} & \textbf{9.87} & \textbf{6.93\,GB} & \textbf{Pass} \\
 \midrule
 RTX 4090 (Ada) & Real incremental \KVProve{} ($N$-turn) & $N{=}1\dots 10$ & \multicolumn{4}{c}{\todo{Pending: real incremental KV-Prove on RTX 4090}} \\
@@ -77,7 +78,13 @@ H100 SXM5 (Hopper) & Llama-3.1 8B / 70B ($N$-turn) & $N{=}1\dots 10$ & \multicol
 Table~\ref{tab:silicon} reports our real-silicon NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
 Every configuration executes natively on Ada Lovelace and passes the unmodified CPU verifier.
 Across the Small 8-layer sweep, an $8\times$ increase in sequence length ($T=64 \to 512$) adds only $+0.192\text{ s}$ ($0.991\text{ s} \to 1.183\text{ s}$, $3.96 \to 4.63\text{ MiB}$ proof, $4.88 \to 5.80\text{ GB}$ VRAM).
-At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), doubling the window from $T=64$ to $T=128$ adds $+1.010\text{ s}$ ($+36.3\%$, $2.781\text{ s} \to 3.791\text{ s}$) and $+2.25\text{ GB}$ peak VRAM ($6.92 \to 9.17\text{ GB}$), directly illustrating the growing per-turn re-proving cost that \KVProve{}'s incremental KV-cache commitments eliminate; even at 1.8B ($L=24$), end-to-end proving completes in $3.847\text{ s}$ ($9.87\text{ MiB}$ proof, $6.93\text{ GB}$ VRAM).
+At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), doubling the window from $T=64$ to $T=128$ adds $+1.010\text{ s}$ ($+36.3\%$, $2.781\text{ s} \to 3.791\text{ s}$) and $+2.25\text{ GB}$ peak VRAM ($6.92 \to 9.17\text{ GB}$); extending to $T=256$ completes in $2.801\text{ s}$ pure proving ($6.618\text{ s}$ cold wall-clock, $11.73\text{ GB}$ VRAM, $9.91\text{ MiB}$ proof, $5.093\text{ s}$ CPU verification, \textbf{Pass}), where tile alignment activates native INT8 Tensor Core matrix multiplication ($51\text{ ms}$ forward pass versus fallback kernels at $T\in\{64,128\}$).
+Even at 1.8B ($L=24$), end-to-end proving completes in $3.847\text{ s}$ ($9.87\text{ MiB}$ proof, $6.93\text{ GB}$ VRAM).
+
+\paragraph{Stage Breakdown and Persistent Prover Mode.}
+To isolate per-turn bottlenecks on RTX~4090, we profile individual proving stages alongside a persistent prover mode that keeps weights and GPU allocations resident across turns.
+Persistent prover mode eliminates $1.5$--$3.8\text{ s}$ of cold-start and teardown overhead, reducing warm per-turn wall-clock latency to $0.775\text{ s}$ on the Small $T=64$ workload ($3.71\times$ faster than cold wall-clock) and $2.583\text{ s}$ on Llama-1B $T=64$ ($2.51\times$ faster than cold wall-clock).
+Across Llama-1B sequence lengths $T \in \{64, 128, 256\}$, 128-bit proof-of-work grinding (28-bit rounds) accounts for only ${\sim}170\text{ ms}$ (${\sim}6\%$ of proving time) and shared weight-table opening remains flat at ${\sim}650$--$700\text{ ms}$, whereas per-token layer sub-proof closing scales linearly with $T$ ($317\text{ ms} \to 492\text{ ms} \to 1{,}009\text{ ms}$, reaching $36\%$ of pure proving at $T=256$)---precisely the $\Theta(T)$ term that \KVProve{} reduces to $\Theta(c)$ per turn.
 
 \paragraph{Large-Scale Design Guidance.}
 During protocol design, we also maintained an internal H100 Roofline cost model calibrated to within $0.02\%$ of \FlashProve{}'s published Llama-4 Maverick 400B baselines~\cite{flashprove2026} to evaluate frontier-scale memory and NVLink regimes (e.g., projecting sub-second 400B multi-GPU proving within $1.03\times$ of matched one-shot and $+0.2\%$--$+1.5\%$ end-to-end agent latency overhead under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhands2024}); full analytical projections and the 10-stage optimization ablation are deferred to Appendix~\ref{app:cost-model}.
