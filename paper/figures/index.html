@@ -258,8 +258,8 @@
 </section>
 
 <section class="section-bar">
-  <h2>Paper-Ready Candidates (Auto-Synced from <code>generated_metrics.json</code>)</h2>
-  <span>Figs 6–11 — pending approval, 0 figures embedded in <code>main.pdf</code></span>
+  <h2>High-Density Analytical &amp; Diagnostic Figures (<code>Figs 11–15</code>)</h2>
+  <span>Regime map, 2D tax heatmap, Pareto frontier, stage waterfall &amp; verifier/Rust profile</span>
 </section>
 
 <main>
@@ -281,6 +281,90 @@
       </div>
     </div>
   </article>
+
+  <!-- 12 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">12</span> 2D Live-Gating Tax Heatmap (<code>N × c</code>, H100 8B <code>B=8</code>)</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig12_nc_tax_heatmap.png')">
+      <img src="fig12_nc_tax_heatmap.png" alt="Figure 12: 2D Intensity Heatmap of Live-Gating Tax across N turns and c tokens/turn" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced · <code>generated_metrics.json</code> + <code>CostModel.lean</code> (Run #39)</div>
+      <p>2D intensity heatmap of <code>C_KV / C_single_infVRAM</code> across <code>N ∈ {2..100}</code> turns × <code>c ∈ {64..2048}</code> tokens/turn on 1× H100 80 GB (8B-scale, <code>B=8</code>). Bold stepped vermilion wall + diagonal hatching separates <strong>Single-Shot Fits in 80 GB</strong> (<code>T &lt; 4096</code>) from <strong>Single-Shot OOMs 80 GB</strong> (<code>T ≥ 4096</code>, 23/42 cells — only KV-Prove feasible), with star marking our measured H100 anchor <code>(N=2, c=512 → 1.53×)</code>.</p>
+      <div class="actions">
+        <a href="fig12_nc_tax_heatmap.pdf" target="_blank">Vector PDF</a>
+        <a href="fig12_nc_tax_heatmap.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 13 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">13</span> Pareto Frontier: Peak VRAM vs. Proving Time</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig13_pareto_vram_latency.png')">
+      <img src="fig13_pareto_vram_latency.png" alt="Figure 13: Pareto Scatter Plot of Peak GPU VRAM vs Per-Turn Proving Time" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">100% real measured runs · <code>paper/generated_metrics.json</code></div>
+      <p>Multi-encoding Pareto scatter plot across all real measured RTX 4090 (<code>▲</code> <code>1B</code>, <code>1.8B</code>) and 1× H100 SXM5 (<code>●</code> <code>1B</code>, <code>8B</code>, <code>B=1</code> &amp; <code>B=8</code>) runs: color = regime (<strong>KV-Prove</strong>, <strong>Naive</strong>, <strong>Single-Shot</strong>), filled vs. hollow = live pre-action gating, bubble area ∝ proof size (<code>7.3–15.6 MiB</code>), with <code>24 GB</code> &amp; <code>80 GB</code> ceilings and the refused <code>T=2048</code> (<code>status=14</code>) point highlighted.</p>
+      <div class="actions">
+        <a href="fig13_pareto_vram_latency.pdf" target="_blank">Vector PDF</a>
+        <a href="fig13_pareto_vram_latency.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 14 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">14</span> H100 8B <code>B=8</code> Prover Stage Anatomy &amp; Bets 6–10</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig14_prover_stage_waterfall.png')">
+      <img src="fig14_prover_stage_waterfall.png" alt="Figure 14: H100 8B B=8 Prover Stage Anatomy and Tax-Reduction Trajectory" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Measured Run #39 + Lean-Modeled <code>CostModel.lean</code> / <code>FusedFramePacking.lean</code></div>
+      <p>Millisecond-exact stage waterfall for <code>Inc c=512, P=512, B=8</code> (with <strong>PCIe stall = 0 ms</strong> callout) tracking <strong>Run #39 Measured</strong> (<code>3.45 s/req</code>, <code>1.53×</code>) → <strong>+ Bets 6+7+8</strong> (<code>2.46 s/req</code>, <code>1.44×</code> modeled) → <strong>+ Bet 9</strong> (<code>2.22 s/req</code>, <code>1.39×</code> modeled) → <strong>+ Bet 10</strong> (<code>17→4</code> fused framing + single-limb packing: <code>1.78 s/req</code>, <strong><code>1.25×</code></strong> modeled, breaking the <code>1.30×</code> goal).</p>
+      <div class="actions">
+        <a href="fig14_prover_stage_waterfall.pdf" target="_blank">Vector PDF</a>
+        <a href="fig14_prover_stage_waterfall.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 15 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">15</span> Client Verification Ladder &amp; Rust vs. C++ Profile</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig15_verify_and_rust_profile.png')">
+      <img src="fig15_verify_and_rust_profile.png" alt="Figure 15: Client Verification T_verify Reduction Ladder and Zero-unsafe Rust vs NEON C++ Lollipop Chart" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">100% measured on 16-core ARM64 Neoverse-N1 · <code>generated_metrics.json</code></div>
+      <p>Two-panel client verification deep-dive: (a) 400B Maverick <code>T_verify</code> reduction ladder (<code>35.25 s</code> 1T → <code>17.42 s</code> PR #42 16T [<code>2.02×</code>] → <code>15.41 s</code> Bet 2 SIMD [<code>2.29×</code>]) beside 8B (<code>11.11 s</code>) and 1B (<code>2.30 s</code>); (b) log₂-ratio lollipop chart of <strong>Zero-<code>unsafe</code> Rust vs. NEON C++</strong> across all 7 kernels (<code>6.17×</code> 16T Merkle opening, <code>4.99×</code> layout parser, <code>1.46×</code> 16T <code>KVPRV002</code> LSM, <code>1.41×</code> 1T RS <code>symbol_at</code>, <code>1.25×</code> 1T LSM, <code>1.15×</code> 16T 64k Merkle build, <code>0.82×</code> 16T BLAKE2b <code>F_x2</code>).</p>
+      <div class="actions">
+        <a href="fig15_verify_and_rust_profile.pdf" target="_blank">Vector PDF</a>
+        <a href="fig15_verify_and_rust_profile.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</main>
+
+<section class="section-bar section-spacer">
+  <h2>Paper-Ready Candidates (Auto-Synced from <code>generated_metrics.json</code>)</h2>
+  <span>Figs 6–10 — pending approval, 0 figures embedded in <code>main.pdf</code></span>
+</section>
+
+<main>
 
   <!-- 6 -->
   <article class="card">
