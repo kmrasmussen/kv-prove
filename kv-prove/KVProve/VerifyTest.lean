@@ -132,6 +132,11 @@ open KVProve
 #print axioms KVProve.sparse_moe_weight_floor_dominates_dense
 #print axioms KVProve.bet3_maverick400B_b1_strictly_dominates_dense
 
+-- Project 2 (P2-M1): Zero-Copy Fused Exact-Integer Serving Axioms
+#print axioms KVProve.fused_exact_int_zero_false_refusals
+#print axioms KVProve.fused_shared_kv_bit_identical_to_standalone
+#print axioms KVProve.fused_exact_serving_strictly_preserves_cap0_zk
+
 namespace KVProveVerifyTest
 
 /-! ## 1. Synthetic Dense GQA Model Fixture (`L=2, d=8, H=2, Gk=1, dh=4, hidden=16, V=16`) -/
