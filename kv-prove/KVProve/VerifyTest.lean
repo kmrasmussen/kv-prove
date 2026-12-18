@@ -125,6 +125,13 @@ open KVProve
 #print axioms KVProve.m48_singleLimb_constantFactor_strict_lt
 #print axioms KVProve.exec_proveTurnM48_asymptotic_composition
 
+-- Bet 3: Sparse Active-Expert MoE Weight Opening Axioms
+#print axioms KVProve.sparse_moe_completeness
+#print axioms KVProve.sparse_moe_soundness_binding
+#print axioms KVProve.sparse_moe_equational_equivalence
+#print axioms KVProve.sparse_moe_weight_floor_dominates_dense
+#print axioms KVProve.bet3_maverick400B_b1_strictly_dominates_dense
+
 namespace KVProveVerifyTest
 
 /-! ## 1. Synthetic Dense GQA Model Fixture (`L=2, d=8, H=2, Gk=1, dh=4, hidden=16, V=16`) -/
@@ -1673,6 +1680,119 @@ def runM48Tests : IO UInt32 := do
   IO.println "\nALL MILESTONE 4.8 TESTS PASSED (Live Dense GQA + Hidden MoE + Refusal Discipline + 14/14 Adversarial Rejections)!"
   return 0
 
+/-! ## 9. Bet 3: Sparse Active-Expert MoE Weight Opening End-to-End Suite (`E = 128`) -/
+
+def runBet3SparseMoETests : IO UInt32 := do
+  IO.println "\n================================================================"
+  IO.println "Bet 3: Sparse Active-Expert MoE Weight Opening (E = 128 Experts)"
+  IO.println "================================================================"
+  let numExperts : Nat := 128
+  let expertDim : Nat := 16
+  let sharedRoot : Digest := blake2bHash "KVProve/Shared" "Maverick400B-Shared-Layers".toUTF8
+  -- Construct 128 distinct experts (each a 16-element Goldilocks extension vector)
+  let expertWeights : Array (Array E) := Array.ofFn (n := numExperts) fun ⟨e, _⟩ =>
+    Array.ofFn (n := expertDim) fun ⟨j, _⟩ =>
+      intToE (Int.ofNat ((e * 37 + j * 13 + 7) % 101) - 50)
+  let prover := commitMoEWeights sharedRoot expertWeights 1 expertDim
+  let mc := prover.commitment
+  IO.println s!"  Committed E={mc.numExperts} experts (topK={mc.topK}, dim={mc.expertDim}, Merkle depth={prover.directoryTree.depth})"
+
+  -- [9a] Honest Active Subsets: |S_t| = 1, 4, 16 (with duplicate token routes to test dedup)
+  let tr0 := Transcript.init "KVProve/Bet3/Maverick400B-Turn"
+  let routed1  : Array Nat := #[42, 42, 42]
+  let routed4  : Array Nat := #[7, 42, 99, 127, 42, 7]
+  let routed16 : Array Nat := #[0, 5, 11, 19, 23, 31, 42, 55, 64, 73, 88, 91, 100, 112, 120, 127, 42, 11]
+  let cases : List (String × Array Nat × Nat) :=
+    [("|S_t|=1", routed1, 1), ("|S_t|=4", routed4, 4), ("|S_t|=16", routed16, 16)]
+  for (label, routed, expectedCard) in cases do
+    let proof := proveSparseMoETurn tr0 prover routed (intToE 1337)
+    let ok := (verifySparseMoETurn tr0 mc proof).isSome
+    let cardOk := proof.activeSet.size == expectedCard && proof.expertOpenings.size == expectedCard
+    -- Concrete equational equivalence check against dense 128-expert sum
+    let gate (e : Nat) : Int := if proof.activeSet.contains e then Int.ofNat (e % 7 + 1) else 0
+    let expertFn (e : Nat) : Int := Int.ofNat (e * 19 + 3)
+    let sparseOut := moeSparseForward 100 proof.activeSet.toList gate expertFn
+    let denseOut  := moeDenseForward 100 numExperts gate expertFn
+    let eqOk := sparseOut == denseOut
+    IO.println s!"  [Honest {label}] active={proof.activeSet.size}/{numExperts}, verify={ok}, eqDense={eqOk} -> {if ok && cardOk && eqOk then "PASS" else "FAIL"}"
+    if !ok || !cardOk || !eqOk then
+      return 1
+
+  -- [9b] 3/3 Adversarial Rejection Suite (ALL 3 MUST return false!)
+  IO.println "\n  [9b] Bet 3 Adversarial Rejection Suite (3/3 Must Reject):"
+  let honestProof := proveSparseMoETurn tr0 prover routed4 (intToE 1337)
+  if !(verifySparseMoETurn tr0 mc honestProof).isSome then
+    IO.println "FAIL: Honest baseline proof for attacks failed"
+    return 1
+
+  -- Attack (a): Forged expert weight (both raw witness forgery and recomputed subCommitment forgery)
+  let op0 := honestProof.expertOpenings[0]!
+  let forgedW := op0.whirWitness.set! 0 (addE (op0.whirWitness.getD 0 zeroE) oneE)
+  let badProofA1 : SparseMoETurnProof :=
+    { honestProof with
+      expertOpenings := honestProof.expertOpenings.set! 0 { op0 with whirWitness := forgedW } }
+  let forgedSub := commitExpertSubtable op0.expertIdx forgedW
+  let tr1 := tr0.absorbBytes "moe.routerBind" honestProof.routerBindingDigest
+    |>.absorbE "moe.sharedEval" honestProof.sharedEvalClaim
+  let (rEval, _) := squeezeEvalPointE tr1 "moe.whirPt" (moeDimVars mc.expertDim)
+  let badProofA2 : SparseMoETurnProof :=
+    { honestProof with
+      expertOpenings := honestProof.expertOpenings.set! 0
+        { op0 with
+          whirWitness := forgedW
+          subCommitment := forgedSub
+          claimedEval := evalMLE forgedW rEval } }
+  let okA1 := (verifySparseMoETurn tr0 mc badProofA1).isSome
+  let okA2 := (verifySparseMoETurn tr0 mc badProofA2).isSome
+  let okA := okA1 || okA2
+  IO.println s!"    Attack (a) Forged expert weight: accept={okA} (raw={okA1}, recomputedSubCmt={okA2}) -> {if !okA then "REJECTED (PASS)" else "FAIL"}"
+  if okA then return 1
+
+  -- Attack (b): Missing routed expert omitted from S_t (and from expertOpenings)
+  let badProofB : SparseMoETurnProof :=
+    { honestProof with
+      activeSet := honestProof.activeSet.pop
+      expertOpenings := honestProof.expertOpenings.pop }
+  let okB := (verifySparseMoETurn tr0 mc badProofB).isSome
+  IO.println s!"    Attack (b) Missing routed expert omitted from S_t: accept={okB} -> {if !okB then "REJECTED (PASS)" else "FAIL"}"
+  if okB then return 1
+
+  -- Attack (c): Swapped Merkle path for wrong expert index
+  let op1 := honestProof.expertOpenings[1]!
+  let badProofC1 : SparseMoETurnProof :=
+    { honestProof with
+      expertOpenings := honestProof.expertOpenings.set! 0
+        { op0 with directoryPath := op1.directoryPath } }
+  let badProofC2 : SparseMoETurnProof :=
+    { honestProof with
+      expertOpenings := honestProof.expertOpenings.set! 0
+        { op0 with directoryPath := { op1.directoryPath with index := op0.expertIdx } } }
+  let okC1 := (verifySparseMoETurn tr0 mc badProofC1).isSome
+  let okC2 := (verifySparseMoETurn tr0 mc badProofC2).isSome
+  let okC := okC1 || okC2
+  IO.println s!"    Attack (c) Swapped Merkle path for wrong expert index: accept={okC} (rawSwap={okC1}, forgedIdx={okC2}) -> {if !okC then "REJECTED (PASS)" else "FAIL"}"
+  if okC then return 1
+
+  -- [9c] Print Calibrated Llama-4 Maverick 400B (B = 1, E = 128) Projections
+  let dense1x := denseTurnWallUs1xH100 maverickSettings maverick400B_1xH100 16
+  let sparse1x_1 := sparseMoETurnWallUs1xH100 maverickSettings maverick400B_1xH100
+    maverickSharedWeightGB maverickExpertWeightTotalGB 1 16
+  let sparse1x_16 := sparseMoETurnWallUs1xH100 maverickSettings maverick400B_1xH100
+    maverickSharedWeightGB maverickExpertWeightTotalGB 16 16
+  let dense8x_16 := denseRooflineTurnUs8xH100 16
+  let sparse8x_16 := sparseMoERooflineTurnUs8xH100 16 16
+  let dense8x_32 := denseRooflineTurnUs8xH100 32
+  let sparse8x_32 := sparseMoERooflineTurnUs8xH100 32 32
+  let dense8x_64 := denseRooflineTurnUs8xH100 64
+  let sparse8x_64 := sparseMoERooflineTurnUs8xH100 64 64
+  IO.println "\n  [9c] Calibrated Maverick 400B (E=128, B=1, 100% every-turn pre-action weight-bound):"
+  IO.println s!"    1x H100 (c=16): dense={dense1x} us -> Bet3(|S_t|=1)={sparse1x_1} us, Bet3(|S_t|=16)={sparse1x_16} us"
+  IO.println s!"    8x H100 Roofline (c=16, |S_t|=16): dense={dense8x_16} us -> Bet3={sparse8x_16} us"
+  IO.println s!"    8x H100 Roofline (c=32, |S_t|=32): dense={dense8x_32} us -> Bet3={sparse8x_32} us"
+  IO.println s!"    8x H100 Roofline (c=64, |S_t|=64): dense={dense8x_64} us -> Bet3={sparse8x_64} us"
+  IO.println "\nALL BET 3 SPARSE MoE TESTS PASSED (E=128 Merkle Directory + |S_t|∈{1,4,16} + 3/3 Adversarial Rejections)!"
+  return 0
+
 end KVProveVerifyTest
 
 def main : IO UInt32 := do
@@ -1686,4 +1806,6 @@ def main : IO UInt32 := do
   if rc4 != 0 then return rc4
   let rc5 ← KVProveVerifyTest.runM47bTests
   if rc5 != 0 then return rc5
-  KVProveVerifyTest.runM48Tests
+  let rc6 ← KVProveVerifyTest.runM48Tests
+  if rc6 != 0 then return rc6
+  KVProveVerifyTest.runBet3SparseMoETests

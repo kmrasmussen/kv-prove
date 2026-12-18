@@ -33,3 +33,4 @@ import KVProve.LSMReblind
 import KVProve.BarrierBatch
 import KVProve.CoDesignModel
 import KVProve.DiffTest
+import KVProve.SparseMoEOpening
