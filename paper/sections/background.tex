@@ -1,34 +1,79 @@
-\section{Background}
+\section{Background and Related Work}
 \label{sec:background}
 
-\paragraph{Exact Integer Transformer Specification.}
-Let $M = (s, \mathrm{tables}, W)$ denote an instance of \FlashProve{}'s exact integer Transformer (\texttt{IntegerTransformer.Model})~\cite{flashprove2026}.
-The architecture parameters $s$ specify layer count $L$, model width $d$, query width $d_q = H_q d_{\mathrm{head}}$, key--value width $d_{\mathrm{kv}} = H_{\mathrm{kv}} d_{\mathrm{head}}$, FFN hidden width $d_{\mathrm{ff}}$, expert count $E_{\mathrm{MoE}}$ ($E_{\mathrm{MoE}} = 0$ for dense GQA; $E_{\mathrm{MoE}} > 0$ for Mixture-of-Experts), vocabulary size $V$, and whether rotary positional embeddings (RoPE) are enabled.
-Every linear projection, \texttt{RMSNorm}, RoPE rotation, attention softmax, and gated FFN/MoE operation is defined over exact bounded integers using fixed lookup tables ($\mathrm{tables}$) and clamped intermediate bounds (\texttt{allConditionsHold}).
+\subsection{Background: Exact Integer Transformers and Hash-Based IOPs}
+\label{sec:bg-foundations}
 
-\paragraph{Fields, Commitments, and ZK-RS Encoding.}
-\FlashProve{} operates over the 64-bit Goldilocks prime field $\Fp$ with $\pGold = 2^{64} - 2^{32} + 1$ and its cubic extension $\Ext = \Fp[X]/(X^3 - 2)$ ($|\Ext| = \pGold^3 \approx 2^{192}$).
-Matrices (weights $W$ or execution traces) are committed using a hash-based polynomial commitment scheme (PCS) in the Random Oracle Model instantiated with BLAKE2b-256 (\texttt{OnBytes} canonical byte serialization):
+\paragraph{Exact Integer Transformer Specification.}
+Let $M = (s, \mathrm{tables}, W)$ denote an instance of \FlashProve{}'s exact integer Transformer model~\cite{flashprove2026}.
+The architecture parameters $s$ specify layer count $L$, model width $d$, query width $d_q = H_q d_{\mathrm{head}}$, key--value width $d_{\mathrm{kv}} = H_{\mathrm{kv}} d_{\mathrm{head}}$, FFN hidden width $d_{\mathrm{ff}}$, expert count $E_{\mathrm{MoE}}$ ($E_{\mathrm{MoE}} = 0$ for dense GQA~\cite{ainslie2023gqa}; $E_{\mathrm{MoE}} > 0$ for Mixture-of-Experts), vocabulary size $V$, and rotary positional embedding (RoPE) support.
+Every linear projection, RMSNorm, RoPE rotation, attention softmax, and gated FFN/MoE block is defined over exact bounded integers using fixed lookup tables ($\mathrm{tables}$) and clamped intermediate invariants.
+
+\paragraph{Fields, Hash-Based Commitments, and ZK-RS Encoding.}
+\FlashProve{} builds on the interactive oracle proof (IOP) paradigm~\cite{bensasson2016iop} and hash-based polynomial commitment schemes (PCS)~\cite{ames2017ligero,bensasson2018fri,golovnev2023brakedown,arnon2025whir,chiesa2026zkiopp} in the Random Oracle Model (ROM).
+It operates over the 64-bit Goldilocks prime field $\Fp$ with $\pGold = 2^{64} - 2^{32} + 1$ and its cubic extension $\Ext = \Fp[X]/(X^3 - 2)$ ($|\Ext| = \pGold^3 \approx 2^{192}$).
+Matrices (weights $W$ or execution traces) are committed using BLAKE2b-256 over canonical little-endian byte serialization:
 \begin{enumerate}[leftmargin=*,nosep]
-  \item Each matrix row of $k$ field elements is augmented with $r$ uniform random \emph{mask symbols} along the column axis to achieve zero-knowledge against up to $b \le r$ column openings.
-  \item Each masked row is encoded with a rate-$\rho = \frac{1}{4}$ ($\rho^{-1} = 4$) Reed--Solomon (RS) code, providing Johnson-radius proximity amplification~\cite{ben2020proximity}.
+  \item Each matrix row of $k$ field elements is augmented with $r$ uniform random \emph{mask symbols} along the column axis to ensure zero-knowledge against up to $b \le r$ column openings.
+  \item Each masked row is encoded with a rate-$\rho = \frac{1}{4}$ Reed--Solomon (RS) code, providing Johnson-radius proximity amplification~\cite{ben2020proximity,bensasson2026proximity}.
   \item Encoded columns are hashed into salted $\Fp$-native 8-byte leaves of a BLAKE2b Merkle tree.
   \item Opening a multilinear evaluation combines rows with a verifier challenge $\alpha \in \Ext$ plus a fresh random \emph{mask row} ($\mathrm{combinedRow} = \mathrm{maskRow} + \sum_i \alpha^i \cdot \mathrm{row}_i$) and checks $q$ random columns against the Merkle root.
 \end{enumerate}
 By the MDS property of Reed--Solomon codes, any subset of $b \le r$ opened columns is distributed uniformly over $\Fp^{S \times R}$ independently of secret weights or activations, provided total queries across openings never exceed the blinding budget $r$.
 
-\paragraph{Masked Multilinear Sumcheck and LogUp.}
-Matrix multiplications and inner products over the Boolean hypercube $\{0,1\}^v$ are reduced via the multilinear sumcheck protocol~\cite{lund1992algebraic}.
-To preserve zero-knowledge, the prover blinds each round polynomial with a committed random mask polynomial (\texttt{SC.Prover.masked\_sc\_on}), leaking zero information beyond the claimed sum.
-Non-linear integer operations (range bounds, integer square roots, \texttt{SiLU}/exponential tables, and clamping) are proved via LogUp~\cite{habock2022logup}, which reduces multiset inclusion $\{a_i\} \subseteq T$ to a rational-function identity
+\paragraph{Masked Sumcheck, LogUp, and Three Security Pillars.}
+Matrix multiplications and inner products over the Boolean hypercube $\{0,1\}^v$ are reduced via the multilinear sumcheck protocol~\cite{lund1992algebraic,goldwasser2015delegating,thaler2022proofs}, where the prover blinds each round polynomial with a committed random mask polynomial so zero information leaks beyond the claimed sum.
+Non-linear integer operations (range bounds, integer square roots, SiLU/exponential tables, and clamping) are proved via LogUp~\cite{habock2022logup}, which reduces multiset inclusion $\{a_i\} \subseteq T$ to a rational-function identity
 \begin{equation}
 \label{eq:logup}
   \sum_{i} \frac{1}{\beta + a_i} \;=\; \sum_{j \in T} \frac{m_j}{\beta + T_j}
 \end{equation}
 evaluated at a random challenge $\beta \in \Ext$, where $m_j$ is the multiplicity of table entry $T_j$.
+In the ROM, \FlashProve{} establishes three formal properties:
+(1)~\emph{Completeness}: valid executions satisfying integer-domain invariants and the acceptance policy produce accepting proofs;
+(2)~\emph{Soundness/Binding}: cheating provers succeed with probability bounded by explicit Schwartz--Zippel, RS proximity, and Merkle collision bounds; and
+(3)~\emph{Zero-Knowledge}: under exact-match acceptance, proofs hide weights and intermediate activations (up to declared public metadata such as architecture dimensions and public outputs), and any failed check or query-budget violation triggers an \emph{empty 0-byte refusal} so no partial proof leaks secret state.
 
-\paragraph{Three Security Pillars and Refusal Discipline.}
-\FlashProve{} guarantees three formal properties in the ROM:
-(1)~\emph{Completeness}: every valid execution satisfying \texttt{allConditionsHold} and the acceptance policy produces an accepting proof;
-(2)~\emph{Soundness/Binding}: any cheating prover that deviates from $M$ on an accepted transcript succeeds with probability bounded by explicit Schwartz--Zippel, RS proximity (\texttt{Cb.BCHKS46RowsAt}), and Merkle collision bounds; and
-(3)~\emph{Zero-Knowledge}: under \texttt{exact} output matching, proofs hide weights and intermediate activations (up to \FlashProve{}'s 11 declared visible items, such as architecture dimensions and public outputs), and whenever any check or query-budget bound fails, the prover returns an \emph{empty 0-byte refusal} (\texttt{refusedEmpty}) so no partial proof leaks secret state.
+\subsection{Related Work}
+\label{sec:bg-related}
+
+\paragraph{Single-Turn Verifiable ML and LLM Inference.}
+Early verifiable-ML systems targeted convolutional and feed-forward networks using GKR/sumcheck~\cite{liu2021zkcnn}, zk-SNARKs~\cite{lee2024vcnn}, and hybrid VOLE/MPC-in-the-head conversions~\cite{weng2021mystique,kang2022scaling}.
+General-purpose ZKML compilers such as ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch}, and zkPyTorch~\cite{xie2025zkpytorch} compile PyTorch/ONNX graphs into Halo2 or GKR-based circuits, but remain limited to sub-billion-parameter or small-LLM workloads.
+Specialized LLM provers---zkLLM~\cite{sun2024zkllm} (tlookup and zkAttn up to 13B), zkGPT~\cite{qu2025zkgpt} (optimized sumcheck/Lasso for GPT-2), DeepProve~\cite{gailly2026deepprove} (end-to-end verifiable LLM inference via GKR/lookup arguments), and \FlashProve{}~\cite{flashprove2026} (hash-based IOPs scaling to 400B parameters with machine-checked Lean~4 security)---dramatically advance single-window throughput, yet all prove a \emph{single static prefill window}.
+Most closely related in setting is zkAgent~\cite{wang2026zkagent}, which verifies multi-step LLM agent transcripts via one-shot proofs; however, one-shot transcript proving is strictly post-hoc and cannot cryptographically gate irreversible tool calls \emph{before} execution.
+Table~\ref{tab:related} compares \KVProve{} against prior verifiable-inference systems.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of verifiable ML/LLM inference systems. $N$ denotes agent turns and $L$ denotes Transformer layers. \KVProve{} is the first post-quantum hash-based system supporting live incremental multi-turn KV-cache proving with machine-checked ROM security.}
+\label{tab:related}
+\footnotesize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.12}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l l l c c c@{}}
+\toprule
+\textbf{System} & \textbf{Proof Primitive (PQ?)} & \textbf{Max Scale} & \textbf{Live Multi-Turn KV} & \textbf{Formal Security} & \textbf{Pre-Action Gating} \\
+\midrule
+ZKML / EZKL~\cite{chen2024zkml,zkonduit2024ezkl} & Halo2 / KZG (No) & $<1\text{B}$ & No (static) & Paper & No \\
+zkLLM~\cite{sun2024zkllm} & Sumcheck + KZG (No) & 13B & No (static) & Paper & No \\
+zkGPT~\cite{qu2025zkgpt} & Sumcheck + Lasso (No) & GPT-2 & No (static) & Paper & No \\
+DeepProve~\cite{gailly2026deepprove} & GKR + Lookup (No) & 7B--70B & No (static) & Paper & No \\
+zkAgent~\cite{wang2026zkagent} & One-shot transcript (No) & Small LLM & Post-hoc only & Paper & No (post-hoc) \\
+\FlashProve{}~\cite{flashprove2026} & Hash-based IOP (Yes) & 400B & No (static) & Lean~4 & No \\
+\textbf{\KVProve{} (ours)} & \textbf{Hash-based IOP (Yes)} & \textbf{400B-arch.}$^\dagger$ & \textbf{Yes ($\Theta(Nc)$ act.)} & \textbf{Lean~4} & \textbf{Yes (live + PQ)} \\
+\bottomrule
+\end{tabular}}
+\vspace{2pt}
+\raggedright\scriptsize $^\dagger$Protocol supports dense GQA and MoE architectures up to 400B parameters; real-silicon evaluation is reported in \S\ref{sec:eval}.
+\end{table}
+
+\paragraph{Non-ZK Verification and Hardware Enclaves.}
+Lightweight inference-auditing schemes such as TOPLOC~\cite{ong2025toploc} (locality-sensitive hashing of top-$k$ activations) and DiFR~\cite{karvonen2025difr} (probabilistic verification under floating-point nondeterminism) achieve low overhead, but require the verifier to hold or re-execute the model weights and provide neither zero-knowledge nor cryptographic soundness against adaptive forgery.
+Confidential GPU execution (e.g., NVIDIA Hopper TEEs~\cite{zhu2024confidential}) protects execution with modest runtime overhead, but shifts trust entirely to hardware vendors and physical enclave attestation rather than mathematical soundness.
+\KVProve{} achieves cryptographic soundness and weight/activation zero-knowledge in the ROM with zero trusted hardware.
+
+\paragraph{Why Generic IVC/Folding Does Not Solve Growing KV-Cache Proving.}
+Incrementally verifiable computation (IVC)~\cite{valiant2008ivc} and folding schemes such as Nova~\cite{kothapalli2022nova} compress $N$ uniform steps $z_{t-1} \mapsto z_t$ into a constant-size proof when the carried state $z_t$ has fixed size.
+Autoregressive LLM inference violates this assumption: across $N$ turns and $L$ layers, causal attention at turn $t$ reads an \emph{unboundedly growing} KV cache of size $\Theta(L \cdot t \cdot c \cdot d_{\mathrm{kv}})$.
+Passing the raw cache in $z_t$ makes the step circuit grow linearly with $t$, while committing to the cache inside an IVC circuit forces recursive in-circuit verification of Merkle/PCS openings on every turn, reintroducing elliptic-curve assumptions and heavy recursion overhead.
+\KVProve{} instead persists blinded, hash-based LSM KV commitments natively outside any recursion circuit, pairing them with post-quantum hash-based signatures (Merkle-WOTS+~\cite{hulsing2013wots,rfc8391} and SLH-DSA-compatible interfaces~\cite{bernstein2019sphincs,nist2024fips205}) to maintain an end-to-end hash-only post-quantum posture.
