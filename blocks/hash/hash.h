@@ -457,16 +457,64 @@ template <class Fn> BLK_FN Digest two_digests(const TagT<Fn> &tag, u64 index, co
   static_assert(Fn::BLKW >= 20, "the label and two digests are one block");
   BLK_HASH_REQUIRE(!domain_has_start(tag.number()) || domain_start_in_tag(tag.number()), "a hash under this number starts from a digest of its own");
   index_in_bounds(index);
-  u32 cv[Fn::CVW], m[Fn::BLKW];
-  Fn::begin(cv, tag.start, DIGEST_BYTES);
+  u64 h[8], m[16];
+  Fn::begin64(h, tag.start, DIGEST_BYTES);
+  m[0] = tag.word;
+  m[1] = index;
   BLK_UNROLL
-  for (int i = 0; i < Fn::BLKW; i++)
-    m[i] = i == 0 ? (u32)tag.word : i == 1 ? (u32)(tag.word >> 32) : i == 2 ? (u32)index : i == 3 ? (u32)(index >> 32) : i < 12 ? left.w[(i - 4) & 7] : i < 20 ? right.w[(i - 12) & 7] : 0;
-  Fn::compress(cv, m, Fn::last(LABEL_BYTES + 64));
+  for (int i = 0; i < 4; i++) m[2 + i] = left.w[2 * i] | (u64)left.w[2 * i + 1] << 32;
+  BLK_UNROLL
+  for (int i = 0; i < 4; i++) m[6 + i] = right.w[2 * i] | (u64)right.w[2 * i + 1] << 32;
+  BLK_UNROLL
+  for (int i = 10; i < 16; i++) m[i] = 0;
+  Fn::compress64(h, m, Fn::last(LABEL_BYTES + 64));
   Digest d;
   BLK_UNROLL
-  for (int i = 0; i < 8; i++) d.w[i] = cv[i];
+  for (int i = 0; i < 4; i++) d.w[2 * i] = (u32)h[i], d.w[2 * i + 1] = (u32)(h[i] >> 32);
   return d;
+}
+template <class Fn = HashFn>
+inline void vertex_x2(TagArg<Fn> tag, const Digest &l0, const Digest &r0, const Digest &l1, const Digest &r1,
+                      Digest &out0, Digest &out1) {
+  BLK_HASH_REQUIRE(domain_is_vertex(tag.number()), "a vertex is hashed under a number of vertices");
+  u64 h0[8], h1[8], m0[16], m1[16];
+  Fn::begin64(h0, tag.start, DIGEST_BYTES);
+  for (int i = 0; i < 8; i++) h1[i] = h0[i];
+  m0[0] = m1[0] = tag.word;
+  m0[1] = m1[1] = 0;
+  for (int i = 0; i < 4; i++) {
+    m0[2 + i] = l0.w[2 * i] | (u64)l0.w[2 * i + 1] << 32;
+    m0[6 + i] = r0.w[2 * i] | (u64)r0.w[2 * i + 1] << 32;
+    m1[2 + i] = l1.w[2 * i] | (u64)l1.w[2 * i + 1] << 32;
+    m1[6 + i] = r1.w[2 * i] | (u64)r1.w[2 * i + 1] << 32;
+  }
+  for (int i = 10; i < 16; i++) m0[i] = m1[i] = 0;
+  Fn::compress64_x2(h0, h1, m0, m1, Fn::last(LABEL_BYTES + 64));
+  for (int i = 0; i < 4; i++) {
+    out0.w[2 * i] = (u32)h0[i], out0.w[2 * i + 1] = (u32)(h0[i] >> 32);
+    out1.w[2 * i] = (u32)h1[i], out1.w[2 * i + 1] = (u32)(h1[i] >> 32);
+  }
+}
+template <class Fn = HashFn>
+inline void vertex_x4(TagArg<Fn> tag, const Digest *l, const Digest *r, Digest *out) {
+  BLK_HASH_REQUIRE(domain_is_vertex(tag.number()), "a vertex is hashed under a number of vertices");
+  u64 h[4][8], m[4][16];
+  Fn::begin64(h[0], tag.start, DIGEST_BYTES);
+  for (int lane = 1; lane < 4; lane++)
+    for (int i = 0; i < 8; i++) h[lane][i] = h[0][i];
+  for (int lane = 0; lane < 4; lane++) {
+    m[lane][0] = tag.word;
+    m[lane][1] = 0;
+    for (int i = 0; i < 4; i++) {
+      m[lane][2 + i] = l[lane].w[2 * i] | (u64)l[lane].w[2 * i + 1] << 32;
+      m[lane][6 + i] = r[lane].w[2 * i] | (u64)r[lane].w[2 * i + 1] << 32;
+    }
+    for (int i = 10; i < 16; i++) m[lane][i] = 0;
+  }
+  Fn::compress64_x4(h[0], h[1], h[2], h[3], m[0], m[1], m[2], m[3], Fn::last(LABEL_BYTES + 64));
+  for (int lane = 0; lane < 4; lane++)
+    for (int i = 0; i < 4; i++)
+      out[lane].w[2 * i] = (u32)h[lane][i], out[lane].w[2 * i + 1] = (u32)(h[lane][i] >> 32);
 }
 template <class Fn = HashFn> BLK_FN Digest node(TagArg<Fn> tag, u64 index, const Digest &left, const Digest &right) {
   BLK_HASH_REQUIRE(!domain_is_vertex(tag.number()), "a tree's vertex is made by vertex(), which takes no place");
@@ -508,6 +556,88 @@ BLK_FN Digest leaf(TagArg<Fn> tag, u64 index, const F *symbols, size_t count, co
   HasherT<Fn> h(tag, index);
   for (size_t i = 0; i < count; i++) h.push(symbols[i]);
   return leaf_end<Fn>(h, tag, count, salt, salt_bytes);
+}
+// Helper: load one 128-byte (16-word) block b of a leaf stream directly into u64 m[16].
+namespace detail {
+inline u64 load64_le(const u8 *p) {
+  return ((u64)p[0] << 0) | ((u64)p[1] << 8) | ((u64)p[2] << 16) | ((u64)p[3] << 24) |
+         ((u64)p[4] << 32) | ((u64)p[5] << 40) | ((u64)p[6] << 48) | ((u64)p[7] << 56);
+}
+inline void fill_leaf_block(u64 m[16], u64 block_idx, u64 tag_word, u64 index, const F *symbols, size_t count,
+                            const u8 *salt, u64 salt_word, u64 salt_words) {
+  const u64 base = block_idx * 16;
+  if (base >= 2 && base + 16 <= 2 + count) {
+    const F *src = symbols + (base - 2);
+    for (int k = 0; k < 16; k++) m[k] = src[k].v;
+    return;
+  }
+  for (int k = 0; k < 16; k++) {
+    const u64 w = base + (u64)k;
+    if (w == 0)
+      m[k] = tag_word;
+    else if (w == 1)
+      m[k] = index;
+    else if (w < 2 + count)
+      m[k] = symbols[w - 2].v;
+    else if (w >= salt_word && w < salt_word + salt_words)
+      m[k] = load64_le(salt + 8 * (w - salt_word));
+    else
+      m[k] = 0;
+  }
+}
+} // namespace detail
+template <class Fn = HashFn>
+inline void leaf_x2(TagArg<Fn> tag, u64 idx0, const F *sym0, const u8 *salt0, u64 idx1, const F *sym1,
+                    const u8 *salt1, size_t count, size_t salt_bytes, Digest &out0, Digest &out1) {
+  BLK_HASH_REQUIRE(domain_is_leaf(tag.number()) && count == tag.symbols() && salt_bytes == tag.salt_bytes(),
+                   "a leaf of another shape than its tag says");
+  index_in_bounds(idx0);
+  index_in_bounds(idx1);
+  const u64 total_bytes = leaf_bytes<Fn>(count, salt_bytes);
+  const u64 salt_word = leaf_salt_at<Fn>(count, salt_bytes) / 8;
+  const u64 salt_words = salt_bytes / 8;
+  const u64 blocks = (total_bytes + 127) / 128;
+  u64 h0[8], h1[8], m0[16], m1[16];
+  Fn::begin64(h0, tag.start, DIGEST_BYTES);
+  for (int i = 0; i < 8; i++) h1[i] = h0[i];
+  for (u64 b = 0; b + 1 < blocks; b++) {
+    detail::fill_leaf_block(m0, b, tag.word, idx0, sym0, count, salt0, salt_word, salt_words);
+    detail::fill_leaf_block(m1, b, tag.word, idx1, sym1, count, salt1, salt_word, salt_words);
+    Fn::compress64_x2(h0, h1, m0, m1, Fn::step((u32)b));
+  }
+  detail::fill_leaf_block(m0, blocks - 1, tag.word, idx0, sym0, count, salt0, salt_word, salt_words);
+  detail::fill_leaf_block(m1, blocks - 1, tag.word, idx1, sym1, count, salt1, salt_word, salt_words);
+  Fn::compress64_x2(h0, h1, m0, m1, Fn::last((u32)total_bytes));
+  for (int i = 0; i < 4; i++) {
+    out0.w[2 * i] = (u32)h0[i], out0.w[2 * i + 1] = (u32)(h0[i] >> 32);
+    out1.w[2 * i] = (u32)h1[i], out1.w[2 * i + 1] = (u32)(h1[i] >> 32);
+  }
+}
+template <class Fn = HashFn>
+inline void leaf_x4(TagArg<Fn> tag, const u64 idx[4], const F *const sym[4], const u8 *const salt[4], size_t count,
+                    size_t salt_bytes, Digest out[4]) {
+  BLK_HASH_REQUIRE(domain_is_leaf(tag.number()) && count == tag.symbols() && salt_bytes == tag.salt_bytes(),
+                   "a leaf of another shape than its tag says");
+  for (int lane = 0; lane < 4; lane++) index_in_bounds(idx[lane]);
+  const u64 total_bytes = leaf_bytes<Fn>(count, salt_bytes);
+  const u64 salt_word = leaf_salt_at<Fn>(count, salt_bytes) / 8;
+  const u64 salt_words = salt_bytes / 8;
+  const u64 blocks = (total_bytes + 127) / 128;
+  u64 h[4][8], m[4][16];
+  Fn::begin64(h[0], tag.start, DIGEST_BYTES);
+  for (int lane = 1; lane < 4; lane++)
+    for (int i = 0; i < 8; i++) h[lane][i] = h[0][i];
+  for (u64 b = 0; b + 1 < blocks; b++) {
+    for (int lane = 0; lane < 4; lane++)
+      detail::fill_leaf_block(m[lane], b, tag.word, idx[lane], sym[lane], count, salt[lane], salt_word, salt_words);
+    Fn::compress64_x4(h[0], h[1], h[2], h[3], m[0], m[1], m[2], m[3], Fn::step((u32)b));
+  }
+  for (int lane = 0; lane < 4; lane++)
+    detail::fill_leaf_block(m[lane], blocks - 1, tag.word, idx[lane], sym[lane], count, salt[lane], salt_word, salt_words);
+  Fn::compress64_x4(h[0], h[1], h[2], h[3], m[0], m[1], m[2], m[3], Fn::last((u32)total_bytes));
+  for (int lane = 0; lane < 4; lane++)
+    for (int i = 0; i < 4; i++)
+      out[lane].w[2 * i] = (u32)h[lane][i], out[lane].w[2 * i + 1] = (u32)(h[lane][i] >> 32);
 }
 // A leaf whose content is one digest: four words.
 template <class Fn = HashFn> BLK_FN Digest leaf(TagArg<Fn> tag, u64 index, const Digest &content, const u8 *salt, size_t salt_bytes) {
@@ -561,6 +691,51 @@ template <class Fn> BLK_FN ChainCall chain_call(const ChainPrefixT<Fn> &p, u64 n
   BLK_UNROLL
   for (int i = 0; i < 8; i++) c.w[i] = cv[2 * i] | (u64)cv[2 * i + 1] << 32;
   return c;
+}
+template <class Fn>
+inline void chain_call_x2(const ChainPrefixT<Fn> &p, u64 nonce, u64 j0, u64 j1, ChainCall &c0, ChainCall &c1) {
+  BLK_HASH_REQUIRE(!(j0 >> 48) && !(j1 >> 48), "a call's number is below 2^48");
+  const u32 at64 = p.fill / 8;
+  u64 h0[8], h1[8], m0[16], m1[16];
+  for (int i = 0; i < 8; i++) h0[i] = h1[i] = p.cv[2 * i] | (u64)p.cv[2 * i + 1] << 32;
+  for (int i = 0; i < 16; i++) m0[i] = m1[i] = p.block[2 * i] | (u64)p.block[2 * i + 1] << 32;
+  m0[at64 - 1] |= j0 << 16;
+  m1[at64 - 1] |= j1 << 16;
+  const u32 bytes = p.steps * 4 * Fn::BLKW + p.fill + 8;
+  if (at64 == 16) {
+    Fn::compress64_x2(h0, h1, m0, m1, Fn::step(p.steps));
+    for (int i = 0; i < 16; i++) m0[i] = m1[i] = (i == 0) ? nonce : 0;
+  } else {
+    m0[at64] = m1[at64] = nonce;
+  }
+  Fn::compress64_x2(h0, h1, m0, m1, Fn::last(bytes));
+  for (int i = 0; i < 8; i++) c0.w[i] = h0[i], c1.w[i] = h1[i];
+}
+template <class Fn>
+inline void chain_call_x4(const ChainPrefixT<Fn> &p, u64 nonce, u64 j0, ChainCall out[4]) {
+  BLK_HASH_REQUIRE(!((j0 + 3) >> 48), "a call's number is below 2^48");
+  const u32 at64 = p.fill / 8;
+  u64 h[4][8], m[4][16];
+  for (int i = 0; i < 8; i++) {
+    const u64 w = p.cv[2 * i] | (u64)p.cv[2 * i + 1] << 32;
+    h[0][i] = h[1][i] = h[2][i] = h[3][i] = w;
+  }
+  for (int i = 0; i < 16; i++) {
+    const u64 w = p.block[2 * i] | (u64)p.block[2 * i + 1] << 32;
+    m[0][i] = m[1][i] = m[2][i] = m[3][i] = w;
+  }
+  for (int lane = 0; lane < 4; lane++) m[lane][at64 - 1] |= (j0 + (u64)lane) << 16;
+  const u32 bytes = p.steps * 4 * Fn::BLKW + p.fill + 8;
+  if (at64 == 16) {
+    Fn::compress64_x4(h[0], h[1], h[2], h[3], m[0], m[1], m[2], m[3], Fn::step(p.steps));
+    for (int lane = 0; lane < 4; lane++)
+      for (int i = 0; i < 16; i++) m[lane][i] = (i == 0) ? nonce : 0;
+  } else {
+    for (int lane = 0; lane < 4; lane++) m[lane][at64] = nonce;
+  }
+  Fn::compress64_x4(h[0], h[1], h[2], h[3], m[0], m[1], m[2], m[3], Fn::last(bytes));
+  for (int lane = 0; lane < 4; lane++)
+    for (int i = 0; i < 8; i++) out[lane].w[i] = h[lane][i];
 }
 // The same answer as ChainAbsorbT and chain_call() on a message of CELLS 8-byte words, with every
 // array index fixed at compile time: for a chain that runs inside a kernel.

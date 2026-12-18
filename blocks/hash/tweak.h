@@ -62,12 +62,39 @@ struct Tweak {
 // transcript (a rejected word is replaced by the next), so anyone who has the proof can compute it.
 #if BLK_COUNT_HASH_CALLS
 inline std::atomic<u64> hash_calls_made{0};
-inline void count_hash_call(const Tweak &) { hash_calls_made.fetch_add(1, std::memory_order_relaxed); }
-inline u64 hash_calls_counted() { return hash_calls_made.load(); }
+namespace detail {
+constexpr size_t HASH_CALL_SHARDS = 256;
+struct alignas(64) HashCallShard {
+  std::atomic<u64> count{0};
+};
+inline HashCallShard hash_call_shards[HASH_CALL_SHARDS];
+inline std::atomic<size_t> hash_call_next_shard{0};
+inline size_t hash_call_shard_index() {
+  static thread_local size_t idx = hash_call_next_shard.fetch_add(1, std::memory_order_relaxed) & (HASH_CALL_SHARDS - 1);
+  return idx;
+}
+} // namespace detail
+inline void count_hash_call_n(u64 n) {
+  detail::hash_call_shards[detail::hash_call_shard_index()].count.fetch_add(n, std::memory_order_relaxed);
+}
+inline void count_hash_call(const Tweak &) { count_hash_call_n(1); }
+inline void reset_hash_calls() {
+  hash_calls_made.store(0, std::memory_order_relaxed);
+  for (size_t i = 0; i < detail::HASH_CALL_SHARDS; ++i)
+    detail::hash_call_shards[i].count.store(0, std::memory_order_relaxed);
+}
+inline u64 hash_calls_counted() {
+  u64 total = hash_calls_made.load(std::memory_order_relaxed);
+  for (size_t i = 0; i < detail::HASH_CALL_SHARDS; ++i)
+    total += detail::hash_call_shards[i].count.load(std::memory_order_relaxed);
+  return total;
+}
 #endif
 #if BLK_COUNT_HASH_CALLS && !defined(__CUDA_ARCH__)
 #define BLK_COUNT_CALL(t) ::blk::count_hash_call(t)
+#define BLK_COUNT_CALL_N(t, n) ::blk::count_hash_call_n(n)
 #else
 #define BLK_COUNT_CALL(t) ((void)0)
+#define BLK_COUNT_CALL_N(t, n) ((void)0)
 #endif
 } // namespace blk

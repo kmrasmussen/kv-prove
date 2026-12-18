@@ -117,15 +117,28 @@ static void t2Plan(HFork &F, Tail2 &T) {
    already. A failed allocation is no fault of the proof: std::bad_alloc reaches
    `main`, which prints NOT CHECKED, or becomes internal-exception-parFor in a job of parFor. */
 static void t2FillL(HFork &F, const Tail2 &T) {
+  struct Job {
+    size_t ti, ri;
+    u64 K;
+  };
+  vector<Job> jobs;
   for (size_t ti = 0; ti < T.nt.size(); ti++)
-    for (auto &r : F.trees[ti].rows)
-      if (r.L.size() != F.trees[ti].K) {
-        try {
-          r.L.assign(F.trees[ti].K, eZ());
-        } catch (const std::length_error &) {
-          throw std::bad_alloc(); // a vector longer than the library allows: out of memory too
-        }
-      }
+    for (size_t ri = 0; ri < F.trees[ti].rows.size(); ri++)
+      if (F.trees[ti].rows[ri].L.size() != F.trees[ti].K)
+        jobs.push_back(Job{ti, ri, F.trees[ti].K});
+  if (jobs.empty()) return;
+  auto fillOne = [&](const Job &j) {
+    try {
+      F.trees[j.ti].rows[j.ri].L.assign(j.K, eZ());
+    } catch (const std::length_error &) {
+      throw std::bad_alloc(); // a vector longer than the library allows: out of memory too
+    }
+  };
+  if (jobs.size() >= 2 && innerThreads > 1) {
+    parFor(jobs.size(), [&](u64 idx) { fillOne(jobs[idx]); });
+  } else {
+    for (const Job &j : jobs) fillOne(j);
+  }
 }
 
 /* What the function that checks a sub-proof knows of its segment. It runs straight through and
@@ -349,41 +362,62 @@ static void doorH(HFork &F, Tail2 &T, Tr &tr, u64 equationsLaid) {
         if (!isZ(x)) refuse(F.G_ + "internal-f-door");
   if (currentSegment->arrayOf->size() != T.nt.size()) refuse(F.G_ + "plan-link");
   blk::ReqEquation eq;
+  struct RowJob {
+    size_t ti, ri;
+  };
+  vector<RowJob> rowJobs;
   for (size_t ti = 0; ti < T.nt.size(); ti++) {
     if (T.nt[ti].outside) refuse(F.G_ + "internal-t2-order"); // weights that are kept outside the virtual rows could not be passed on
     const HTree &X = F.trees[ti];
-    for (const HRow &r : X.rows) {
+    for (size_t ri = 0; ri < X.rows.size(); ri++) {
+      const HRow &r = X.rows[ri];
       if (r.coef.size() != X.R || r.L.size() != X.K || r.L0) refuse(F.G_ + "internal-coef-" + X.name); // no tree of a segment has a window of columns
-      auto L = std::make_shared<vector<blk::E>>(X.K);
-      if (X.K >= ENTRIES_PER_PARALLEL_JOB) {
-        parFor((X.K + ENTRIES_PER_PARALLEL_JOB - 1) / ENTRIES_PER_PARALLEL_JOB, [&](u64 b) {
-          const u64 lo = b * ENTRIES_PER_PARALLEL_JOB, hi = std::min(X.K, lo + ENTRIES_PER_PARALLEL_JOB);
-          for (u64 c = lo; c < hi; c++) (*L)[c] = toBlkE(r.L[c]);
-        });
-      } else {
-        for (u64 c = 0; c < X.K; c++) (*L)[c] = toBlkE(r.L[c]);
+      rowJobs.push_back(RowJob{ti, ri});
+    }
+  }
+  struct RowOut {
+    std::shared_ptr<vector<blk::E>> L;
+    blk::IndexWeights rw;
+  };
+  vector<RowOut> rowOuts(rowJobs.size());
+  auto buildRow = [&](u64 idx) {
+    const HTree &X = F.trees[rowJobs[idx].ti];
+    const HRow &r = X.rows[rowJobs[idx].ri];
+    auto L = std::make_shared<vector<blk::E>>(X.K);
+    static_assert(sizeof(Ex) == sizeof(blk::E) && alignof(Ex) == alignof(blk::E), "Ex and blk::E layout");
+    if (X.K > 0) std::memcpy(L->data(), r.L.data(), (size_t)X.K * sizeof(blk::E));
+    rowOuts[idx].L = std::move(L);
+    if (r.rowForm) rowOuts[idx].rw = rowWeights(F, X, r);
+  };
+  if (rowJobs.size() >= 2 && innerThreads > 1) {
+    parFor(rowJobs.size(), buildRow);
+  } else {
+    for (u64 idx = 0; idx < rowJobs.size(); idx++) buildRow(idx);
+  }
+  for (size_t idx = 0; idx < rowJobs.size(); idx++) {
+    const size_t ti = rowJobs[idx].ti;
+    const HTree &X = F.trees[ti];
+    const HRow &r = X.rows[rowJobs[idx].ri];
+    blk::ReqTerm t;
+    t.born = (*currentSegment->arrayOf)[ti].first, t.array = (*currentSegment->arrayOf)[ti].second;
+    t.on_columns = blk::IndexWeights::written(std::move(rowOuts[idx].L));
+    currentSegment->written += X.K;
+    if (r.rowForm) {
+      t.on_rows = std::move(rowOuts[idx].rw);
+      eq.terms.push_back(std::move(t));
+      continue;
+    }
+    currentSegment->rowsCut++;
+    // A term takes only one written-out factor; here both are: one term per row with coef not 0.
+    for (u64 i = 0; i < X.R; i++) {
+      if (isZ(r.coef[i])) continue;
+      t.scale = toBlkE(r.coef[i]);
+      t.on_rows = blk::IndexWeights();
+      for (unsigned b = 0; b < blk::ceil_log2(X.R); b++) {
+        const bool one = (i >> b) & 1;
+        t.on_rows.lo.push_back(one ? blk::E::zero() : blk::E::one()), t.on_rows.hi.push_back(one ? blk::E::one() : blk::E::zero());
       }
-      blk::ReqTerm t;
-      t.born = (*currentSegment->arrayOf)[ti].first, t.array = (*currentSegment->arrayOf)[ti].second;
-      t.on_columns = blk::IndexWeights::written(std::move(L));
-      currentSegment->written += X.K;
-      if (r.rowForm) {
-        t.on_rows = rowWeights(F, X, r);
-        eq.terms.push_back(std::move(t));
-        continue;
-      }
-      currentSegment->rowsCut++;
-      // A term takes only one written-out factor; here both are: one term per row with coef not 0.
-      for (u64 i = 0; i < X.R; i++) {
-        if (isZ(r.coef[i])) continue;
-        t.scale = toBlkE(r.coef[i]);
-        t.on_rows = blk::IndexWeights();
-        for (unsigned b = 0; b < blk::ceil_log2(X.R); b++) {
-          const bool one = (i >> b) & 1;
-          t.on_rows.lo.push_back(one ? blk::E::zero() : blk::E::one()), t.on_rows.hi.push_back(one ? blk::E::one() : blk::E::zero());
-        }
-        eq.terms.push_back(t);
-      }
+      eq.terms.push_back(t);
     }
   }
   // The equation on the mask row itself: LS[j] is mask entry j's coefficient, c0 the constant.

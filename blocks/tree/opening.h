@@ -145,14 +145,43 @@ inline void write_opening(Writer &w, const OracleTreeShape &s, const PositionLis
 // the process ends (opening_given()).
 [[nodiscard]] inline bool read_opening(Reader &r, const OracleTreeShape &s, const PositionList &list, Opening &o) {
   o = Opening();
-  o.given.assign(opening_given(s, list), Digest{});
+  const size_t given_n = opening_given(s, list);
+  const size_t width = s.width();
+  const size_t n_pos = list.size();
+  o.given.assign(given_n, Digest{});
   o.main_width = s.main_width(), o.mask_width = s.mask_width();
-  o.columns.assign(list.size() * s.width(), F::zero());
-  o.salts.assign(list.size() * s.salt_bytes, 0);
+  o.columns.assign(n_pos * width, F::zero());
+  o.salts.assign(n_pos * s.salt_bytes, 0);
   if (!r.ok()) return false;
-  for (size_t i = 0; i < list.size(); i++) {
-    for (size_t j = 0; j < s.width(); j++)
-      if (!r.get(o.columns[i * s.width() + j])) return false;
+  const size_t stride = width * F_BYTES + s.salt_bytes;
+  if (n_pos * width >= 1024 && verify_threads() > 1) {
+    const u8 *base = r.take(n_pos * stride);
+    if (!base) return false;
+    std::atomic<bool> all_ok{true};
+    const size_t min_per_thread = width >= 64 ? 2 : (width >= 16 ? 8 : 32);
+    parallel_for_range(n_pos, min_per_thread, [&](size_t lo, size_t hi) {
+      bool ok_local = true;
+      for (size_t i = lo; i < hi; i++) {
+        const u8 *p = base + i * stride;
+        F *dst = o.columns.data() + i * width;
+        for (size_t j = 0; j < width; j++) {
+          if (!F_from_bytes(p + j * F_BYTES, dst[j])) ok_local = false;
+        }
+        std::copy(p + width * F_BYTES, p + stride, o.salts.data() + i * s.salt_bytes);
+      }
+      if (!ok_local) all_ok.store(false, std::memory_order_relaxed);
+    });
+    if (!all_ok.load(std::memory_order_relaxed)) {
+      r.refuse();
+      return false;
+    }
+    for (Digest &d : o.given)
+      if (!r.get(d)) return false;
+    return true;
+  }
+  for (size_t i = 0; i < n_pos; i++) {
+    for (size_t j = 0; j < width; j++)
+      if (!r.get(o.columns[i * width + j])) return false;
     const u8 *q = r.take(s.salt_bytes);
     if (!q) return false;
     std::copy(q, q + s.salt_bytes, o.salts.begin() + i * s.salt_bytes);
@@ -171,12 +200,37 @@ inline void write_opening(Writer &w, const OracleTreeShape &s, const PositionLis
   if (clash) *clash = false;
   (void)opening_given(s, list); // shape and list fit each other, or the process ends
   if (o.columns.size() != list.size() * s.width() || o.salts.size() != list.size() * s.salt_bytes) return false;
-  const LeafHash leaf(s);
+  const LeafHash leaf_fn(s);
   std::vector<Digest> leaves(list.size());
-  const size_t min_per_thread = s.width() >= 64 ? 1 : (s.width() >= 16 ? 4 : 16);
-  parallel_for(
+  const size_t width = s.width();
+  const size_t salt_bytes = s.salt_bytes;
+  const size_t min_per_thread = width >= 64 ? 2 : (width >= 16 ? 4 : 16);
+  parallel_for_range(
       list.size(), min_per_thread,
-      [&](size_t i) { leaves[i] = leaf(list[i], o.columns.data() + i * s.width(), s.width(), o.salts.data() + i * s.salt_bytes); },
+      [&](size_t lo, size_t hi) {
+        size_t i = lo;
+        if constexpr (HashFn::SIMD_LANES >= 4) {
+          for (; i + 4 <= hi; i += 4) {
+            const u64 idx[4] = {tree_index(s.log_n, list[i]), tree_index(s.log_n, list[i + 1]),
+                                tree_index(s.log_n, list[i + 2]), tree_index(s.log_n, list[i + 3])};
+            const F *const sym[4] = {o.columns.data() + i * width, o.columns.data() + (i + 1) * width,
+                                     o.columns.data() + (i + 2) * width, o.columns.data() + (i + 3) * width};
+            const u8 *const slt[4] = {o.salts.data() + i * salt_bytes, o.salts.data() + (i + 1) * salt_bytes,
+                                      o.salts.data() + (i + 2) * salt_bytes, o.salts.data() + (i + 3) * salt_bytes};
+            leaf_x4(leaf_fn.tag, idx, sym, slt, width, salt_bytes, &leaves[i]);
+          }
+        }
+        if constexpr (HashFn::SIMD_LANES >= 2) {
+          for (; i + 2 <= hi; i += 2) {
+            leaf_x2(leaf_fn.tag, tree_index(s.log_n, list[i]), o.columns.data() + i * width,
+                    o.salts.data() + i * salt_bytes, tree_index(s.log_n, list[i + 1]),
+                    o.columns.data() + (i + 1) * width, o.salts.data() + (i + 1) * salt_bytes, width, salt_bytes,
+                    leaves[i], leaves[i + 1]);
+          }
+        }
+        for (; i < hi; i++)
+          leaves[i] = leaf_fn(list[i], o.columns.data() + i * width, width, o.salts.data() + i * salt_bytes);
+      },
       threads);
   return tree_check(root, s.tree(), list, leaves, o.given, seen, clash, threads);
 }

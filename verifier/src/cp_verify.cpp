@@ -2729,7 +2729,7 @@ static int cpStagesRun(const vector<CpStage> &stages, const char *good, int good
       blk::set_verify_threads((unsigned)std::max(1, innerThreads));
       f2b::calls_begin(stages[i].name); // sets the hash-call count to 0: the parent reports its own
 #if BLK_COUNT_HASH_CALLS
-      blk::hash_calls_made.store(0, std::memory_order_relaxed); // likewise for the blocks' hash
+      blk::reset_hash_calls(); // likewise for the blocks' hash
 #endif
       const int s = stages[i].run();
       fflush(stdout);

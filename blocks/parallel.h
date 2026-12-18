@@ -58,8 +58,19 @@ inline unsigned &verify_threads_slot() {
   return n;
 }
 
-// Fork-safe persistent worker pool. Lazily spawns up to (nt - 1) worker threads on first use
-// and reuses them across parallel_for calls to avoid per-call OS thread creation overhead.
+inline void cpu_pause() {
+#if defined(__aarch64__) || defined(__arm__)
+  asm volatile("yield" ::: "memory");
+#elif defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+  asm volatile("pause" ::: "memory");
+#else
+  std::this_thread::yield();
+#endif
+}
+
+// Fork-safe persistent worker pool with per-slot hybrid spin-then-park dispatch.
+// Lazily spawns up to (nt - 1) worker threads on first use and reuses them across parallel_for
+// calls to avoid per-call OS thread creation and futex wake/sleep overhead.
 class VerifyPool {
  public:
   VerifyPool() = default;
@@ -67,10 +78,11 @@ class VerifyPool {
   VerifyPool &operator=(const VerifyPool &) = delete;
 
   ~VerifyPool() {
+    stop_.store(true, std::memory_order_release);
     for (auto &s : slots_) {
       {
         std::lock_guard<std::mutex> lk(s->mu);
-        s->stop = true;
+        s->epoch.fetch_add(1, std::memory_order_release);
       }
       s->cv.notify_one();
     }
@@ -108,16 +120,20 @@ class VerifyPool {
     task_fn_ = fn;
     task_ctx_ = ctx;
     active_workers_ = use_workers;
-    done_workers_.store(0, std::memory_order_release);
+    done_workers_.store(0, std::memory_order_relaxed);
     for (unsigned i = 0; i < use_workers; ++i) {
       Slot &s = *slots_[i];
-      {
+      s.epoch.fetch_add(1, std::memory_order_seq_cst);
+      if (s.sleeping.load(std::memory_order_seq_cst)) {
         std::lock_guard<std::mutex> lk(s.mu);
-        ++s.epoch;
+        s.cv.notify_one();
       }
-      s.cv.notify_one();
     }
     fn(ctx);
+    for (unsigned spin = 0; spin < 32768; ++spin) {
+      if (done_workers_.load(std::memory_order_acquire) == use_workers) return;
+      cpu_pause();
+    }
     if (done_workers_.load(std::memory_order_acquire) != use_workers) {
       std::unique_lock<std::mutex> lk(done_mu_);
       cv_done_.wait(lk, [&]() { return done_workers_.load(std::memory_order_acquire) == use_workers; });
@@ -126,22 +142,35 @@ class VerifyPool {
 
  private:
   struct alignas(64) Slot {
+    std::atomic<u64> epoch{0};
+    std::atomic<bool> sleeping{false};
     std::mutex mu;
     std::condition_variable cv;
-    u64 epoch = 0;
-    bool stop = false;
   };
 
   void worker_loop(Slot *slot) {
     verify_threads_slot() = 1;
     u64 seen_epoch = 0;
     for (;;) {
-      {
-        std::unique_lock<std::mutex> lk(slot->mu);
-        slot->cv.wait(lk, [&]() { return slot->stop || slot->epoch != seen_epoch; });
-        if (slot->stop) return;
-        seen_epoch = slot->epoch;
+      u64 cur = slot->epoch.load(std::memory_order_acquire);
+      if (cur == seen_epoch && !stop_.load(std::memory_order_acquire)) {
+        for (unsigned spin = 0; spin < 32768; ++spin) {
+          cpu_pause();
+          cur = slot->epoch.load(std::memory_order_acquire);
+          if (cur != seen_epoch || stop_.load(std::memory_order_acquire)) break;
+        }
       }
+      if (cur == seen_epoch && !stop_.load(std::memory_order_acquire)) {
+        std::unique_lock<std::mutex> lk(slot->mu);
+        slot->sleeping.store(true, std::memory_order_seq_cst);
+        slot->cv.wait(lk, [&]() {
+          return stop_.load(std::memory_order_acquire) || slot->epoch.load(std::memory_order_seq_cst) != seen_epoch;
+        });
+        slot->sleeping.store(false, std::memory_order_relaxed);
+        cur = slot->epoch.load(std::memory_order_acquire);
+      }
+      if (stop_.load(std::memory_order_acquire)) return;
+      seen_epoch = cur;
       void (*fn)(void *) = task_fn_;
       void *ctx = task_ctx_;
       fn(ctx);
@@ -160,7 +189,8 @@ class VerifyPool {
   void (*task_fn_)(void *) = nullptr;
   void *task_ctx_ = nullptr;
   unsigned active_workers_ = 0;
-  std::atomic<unsigned> done_workers_{0};
+  alignas(64) std::atomic<unsigned> done_workers_{0};
+  std::atomic<bool> stop_{false};
 };
 
 inline VerifyPool &verify_pool() {
