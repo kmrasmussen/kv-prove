@@ -42,11 +42,30 @@ In the private-weight zero-knowledge setting, \citet{gong2026hollowllm} demonstr
 \KVProve{}'s equational soundness guarantees strict cross-turn and cross-session binding to a single fixed commitment $\CM$---ensuring that once $\CM$ has passed independent behavioral evaluation or third-party safety certification, the provider cannot substitute a weaker or hollow model at serving time (preventing benchmark-vs.-serving bait-and-switch).
 Conversely, certifying structural non-degeneracy of hidden weights from $\CM$ alone is orthogonal to verifiable inference and remains outside our scope.
 
-\subsection{Asymptotic Complexity}
+\subsection{Asymptotic Complexity and Three-Regime Tradeoffs}
 \label{sec:eval-asymptotics}
 
-Table~\ref{tab:asymptotics} summarizes our machine-checked asymptotic bounds across an $N$-turn session of chunk length $c$ on an $L$-layer Transformer of width $d$.
-Our formal asymptotic analysis partitions every protocol metric into four regimes:
+Table~\ref{tab:asymptotics} summarizes our machine-checked asymptotic bounds across an $N$-turn session of chunk length $c$ ($T = Nc$ total tokens) on an $L$-layer Transformer of width $d$.
+To make the tradeoff between \KVProve{} and post-hoc single-shot proving exact, we formalize all three regimes in Lean under per-proof fixed overhead $F$ (weight folding and transcript framing), per-token linear trace work $\alpha$, per-pair attention work $\beta$, and peak memory coefficients $(M_{\mathrm{base}}, M_{\mathrm{act}}, M_{\mathrm{kv}})$ with $M_{\mathrm{kv}} < M_{\mathrm{act}}$.
+
+\begin{theorem}[Exact Three-Regime Tradeoff and Feasibility Horizon]
+\label{thm:three-regimes}
+For any $N \ge 1$, $c \ge 1$, and non-negative cost parameters $(F, \alpha, \beta)$:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Exact live-gating tax vs.\ post-hoc single-shot:} \KVProve{} matches post-hoc single-shot proving identically on both linear trace work ($\alpha Nc$) and causal attention pairs ($\beta \cdot \frac{Nc(Nc+1)}{2}$), so
+  \[
+    C_{\mathrm{kv}}(N,c) \;=\; C_{\mathrm{single}}(N,c) + (N - 1) F
+  \]
+  (plus $\beta \cdot \frac{Nc(c-1)}{2}$ if diagonal $c \times c$ blocks are unmasked).
+  Consequently, \KVProve{} is \emph{work-optimal} as $F \to 0$ (or whenever per-turn compute exceeds $kF$, bounding the relative tax by $1/k$), whereas for any $N \ge 2$ and $F \ge 1$, post-hoc single-shot is strictly faster in cumulative proving work whenever it fits in memory.
+  \item \textbf{Peak-memory dominance and OOM horizon:} For all $N \ge 2$ and $M_{\mathrm{kv}} < M_{\mathrm{act}}$, \KVProve{} saves $(M_{\mathrm{act}} - M_{\mathrm{kv}})(N - 1)c$ peak witness memory over post-hoc single-shot; whenever $2 M_{\mathrm{kv}} \le M_{\mathrm{act}}$ and $M_{\mathrm{base}} + 2 M_{\mathrm{act}} c \le V_{\max}$, there exists a finite horizon $N$ at which post-hoc single-shot exceeds $V_{\max}$ while \KVProve{} fits.
+  \item \textbf{Strict dominance over naive re-proving:} For all $N \ge 2$ and $\alpha + \beta \ge 1$, naive re-proving incurs $\frac{N+1}{2}\times$ more trace work and at least $\frac{N+1}{3}\times$ more attention work than \KVProve{}.
+\end{enumerate}
+\end{theorem}
+
+Instantiating Theorem~\ref{thm:three-regimes} on our empirically calibrated GPU cost parameters in Lean reproduces the exact measured ordering on both RTX~4090 (1B-scale, $T{=}512$) and H100~SXM5 (8B-scale, $T{=}1024$): post-hoc single-shot $<$ \KVProve{} $<$ naive re-proving in short-horizon cumulative proving time, \KVProve{} $<$ post-hoc single-shot in peak VRAM, and post-hoc single-shot exceeding $80\text{ GB}$ HBM3 at $T{=}4096$ while \KVProve{} fits.
+
+Our formal asymptotic analysis further partitions every protocol metric into four categories:
 \begin{itemize}[leftmargin=*,nosep]
   \item \textbf{Optimal asymptotic match:} full-layer activation work $\Theta(Nc)$ (versus $\Theta(N^2 c)$ under naive re-proving) and causal attention pairs $\Theta(N^2 c^2)$ (versus $\Theta(N^3 c^2)$ under naive re-proving), matching both non-ZK autoregressive inference and post-hoc single-shot lower bounds.
   \item \textbf{Strict asymptotic improvements:} binary LSM compaction bounds active roots to $O(\log t)$ per turn and $O(N \log N)$ total openings (versus $\Theta(N^2)$ uncompacted); explicit LSM re-blinding holds the mask-to-data ratio at $O(1)$ as $N \to \infty$ (versus $\Theta(N)$ static blowup); cross-layer batching cuts sumcheck rounds from $O(N L \log d)$ to $O(N \log d)$ and KV openings from $O(N L)$ to $O(N)$; and optional irreversible-barrier batching reduces weight openings from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns trigger irreversible actions.
