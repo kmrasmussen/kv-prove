@@ -1,4 +1,50 @@
-# FlashProve
+# KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference
+
+> **Attribution & Fork Notice:** This repository is a fork of [Anthropic's open-source FlashProve repository](https://github.com/anthropics/FlashProve) (Apache 2.0). KV-Prove preserves FlashProve's original attribution, [LICENSE](LICENSE), [NOTICE](NOTICE), and core prover, verifier, and Lean 4 foundation while extending it for incremental multi-turn inference. See the [original FlashProve documentation](#flashprove-upstream) below.
+
+## What KV-Prove Adds
+
+KV-Prove extends FlashProve's exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings so multi-turn agentic LLM inference can be proved incrementally ($\Theta(c)$ trace, $\Theta(N c^2)$ attention, and $O(1)$ mask overhead per turn) rather than re-proving the full context from scratch.
+
+- **`kv-prove/`** — Lean 4 protocol specification & theorems, Python agentic pre-action tool-gating harness (`kv-prove/harness/`), wire protocol tests, and interactive UI (`kv-prove/ui/`).
+- **`kv-prove-soundness/`** — Formal Lean 4 soundness, completeness, zero-knowledge, and bit-for-bit prefix-equivalence proofs building on FlashProve's `lean/` library.
+- **`prover/` & `verifier/`** — Incremental CUDA prover (`cp_prove`) and CPU verifier (`cp_verify`) supporting full rectangular $c \times (P+c)$ attention sumchecks across turns, plus portable `sm_89` (RTX 4090) and `sm_90` (H100) builds.
+- **`blocks/`** — Multi-threaded verifier execution primitives (`blocks/parallel.h`) and parallelized IOP/tree/chain verification routines.
+- **`paper/`** *(branch `kv-prove-paper-v1`)* — Full LaTeX paper, figures, and benchmarks.
+- **`docs/kv-prove/`** *(branch `kv-prove-docs`)* — KV-Prove architecture notes, protocol specifications, and benchmark reports.
+
+## Quickstart
+
+### 1. Build Lean 4 formal proofs (`kv-prove/`)
+
+```sh
+cd kv-prove && lake build
+```
+
+### 2. Run the KV-Prove wire protocol & harness tests (`kv-prove/`)
+
+```sh
+cd kv-prove && uv run python harness/test_wire_protocol.py
+```
+
+### 3. Build the CPU verifier (`verifier/`)
+
+```sh
+./verifier/build.sh
+```
+
+### 4. Build the CUDA prover for RTX 4090 / `sm_89` (`prover/`)
+
+```sh
+./prover/build_sm89.sh
+```
+
+For FlashProve's original H100 prover build, stored proof verification, and full documentation, continue to the [FlashProve (Upstream)](#flashprove-upstream) section below.
+
+---
+
+<a id="flashprove-upstream"></a>
+# FlashProve (Upstream)
 
 Version 0.16.0 · A research artifact: not maintained, not accepting contributions. · Apache 2.0
 
