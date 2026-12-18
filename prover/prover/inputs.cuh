@@ -533,6 +533,7 @@ inline int Prover::plan_memory() {
         return 2;
       }
       weight_stream.one_room_for_the_rest = weight_stream.ends_by_turns = args.rest_by_turns;
+      weight_stream.prefer_hbm_zero_copy = args.hbm_cache;
       block_weights->fill(*block_source, weight_stream);
       weight_stream.start();
       weights_ready = [this](int g) {

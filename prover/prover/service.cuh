@@ -181,7 +181,12 @@ inline int Prover::prove_the_batch(BatchTimes &times) {
       take_back_what_is_lent();
       if (int rc = the_riders_walk_alone(true)) return rc;
       turn_to(mine);
-      CK(cudaDeviceSynchronize()); // as in lend_the_slab()
+      if (weight_stream.hbm_cache_active) {
+        CK(cudaStreamSynchronize(cudaStreamPerThread));
+        weight_stream.sync_feed();
+      } else {
+        CK(cudaDeviceSynchronize()); // as in lend_the_slab()
+      }
       if (int rc = lend_the_walk_room()) return rc;
     }
     stage_the_proofs(mine);

@@ -204,6 +204,13 @@ inline int Prover::fold_over() {
 // All walks of a batch's opening, after fold_begin(). With -overlap a walk can instead use the
 // weights that are loaded for a later batch's requests: the_rider_folds() and
 // the_riders_walk_ends() (service.cuh) then pass the units, and the latter calls fold_rest(true).
+//
+// Soundness note (Bet 5): Walk 1 (HfFold: folds rows of W into u) and Walk 2 (HfColumns: evaluates
+// fibres of W at Fiat-Shamir queried column positions derived AFTER u is committed) are strictly
+// sequential in the Fiat-Shamir transcript and cannot be fused into one walk without changing the
+// protocol. Instead, with -hbm-cache (Bet 5 zero-copy direct HBM3), both walks read W directly
+// from its permanent read-only HBM3 slab with 0 B/turn D2D staging copies and shared-memory
+// staged k_fold_cells, preserving 100% bit-for-bit identical proofs.
 inline int Prover::fold_walks() {
   int walks;
   {

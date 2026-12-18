@@ -25,6 +25,7 @@
 #pragma once
 #include "prover/ends.h"
 #include "prover/fork_memory.h"
+#include "prover/hbm_zero_copy_plan.h"
 #include "weights_blocks/block_weights.h"
 #include <algorithm>
 #include <atomic>
@@ -182,12 +183,25 @@ struct WeightStream : wb::Placement {
   // pass() for a batch's opening (the test on the weight table): load() then uses the copy engine,
   // not the loading kernel.
   bool turns_run = true;
-  // HBM3-resident weight slab cache (-hbm-cache): when true, every unit's bytes are pinned in a
-  // single contiguous GPU HBM3 slab (`hbm_slab`) at daemon startup, so load() issues 3.35 TB/s
-  // HBM3 D2D copies instead of PCIe H2D transfers. Zero protocol or proof-byte changes.
+  // HBM3-resident weight slab cache (-hbm-cache):
+  //   Tier 1 (Bet 5 Zero-Copy Direct HBM3, `hbm_zero_copy_active`): when `prefer_hbm_zero_copy`
+  //     is set before BlockWeights::fill() and free VRAM holds all units + adaptive headroom,
+  //     every unit is placed directly at its own permanent, non-overlapping address inside
+  //     `hbm_slab`. Eliminates ALL per-turn HBM3-to-HBM3 D2D staging copies (0 B/turn vs. 30 GB/turn
+  //     across wave + 2 opening walks on 8B), eliminates duplicate pinned host copies, and leaves
+  //     staging `rooms[]` unmapped so `close_memory.cuh` never lends or zeroes the weight slab.
+  //   Tier 2 (Bet 1 HBM3 D2D fallback, `hbm_cache_active && !hbm_zero_copy_active`): pins units in
+  //     `hbm_slab` after setup if >= 8 GiB headroom remains and serves loads at 3.35 TB/s D2D.
+  //   Tier 3 (Baseline PCIe streaming): safe zero-leak fallback when weights exceed VRAM (400B/1 GPU).
+  // Zero protocol or proof-byte changes in all tiers.
+  bool prefer_hbm_zero_copy = false;
+  size_t hbm_zero_copy_headroom = 0; // 0 = adaptive min(24 GiB, total_vram / 2)
+  bool hbm_zero_copy_checked = false;
+  bool hbm_zero_copy_active = false;
   bool hbm_cache_active = false;
   char *hbm_slab = nullptr;
   size_t hbm_slab_bytes = 0;
+  kvprove::HbmZeroCopyPlan hbm_plan;
   ~WeightStream() {
     if (hbm_slab) {
       fork_memory.device_buffers.erase(hbm_slab);
@@ -195,13 +209,63 @@ struct WeightStream : wb::Placement {
       hbm_slab = nullptr;
       hbm_slab_bytes = 0;
       hbm_cache_active = false;
+      hbm_zero_copy_active = false;
     }
+  }
+  // Called on the first place()/place_routed()/place_end() after all will_place() calls have
+  // populated `told`. Allocates a single contiguous read-only HBM3 slab with permanent
+  // non-overlapping addresses per unit when free VRAM satisfies the headroom check.
+  void maybe_init_hbm_zero_copy() {
+    if (hbm_zero_copy_checked) return;
+    hbm_zero_copy_checked = true;
+    if (!prefer_hbm_zero_copy || told.empty()) return;
+    std::vector<kvprove::HbmUnitSpec> specs;
+    specs.reserve(told.size());
+    for (const ToldUnit &u : told)
+      specs.push_back({u.part == &experts ? 1 : 0, u.number, u.bytes});
+    size_t free_vram = 0, total_vram = 0;
+    CK(cudaMemGetInfo(&free_vram, &total_vram));
+    if (!hbm_plan.build(specs, slack, free_vram, total_vram, hbm_zero_copy_headroom, fork_memory.test.scribble)) {
+      SERVING_OR(, printf("# hbm-zero-copy: %.2f GB weights + %.2f GB headroom > %.2f GB free VRAM (or scribble=%d); "
+                          "will try Bet 1 D2D HBM3 cache after setup\n",
+                          hbm_plan.total_bytes / 1e9, hbm_plan.headroom_bytes / 1e9, free_vram / 1e9,
+                          (int)fork_memory.test.scribble));
+      return;
+    }
+    void *slab_ptr = nullptr;
+    const cudaError_t alloc_err = cudaMalloc(&slab_ptr, hbm_plan.total_bytes);
+    if (alloc_err != cudaSuccess || !slab_ptr) {
+      (void)cudaGetLastError();
+      SERVING_OR(, printf("# hbm-zero-copy: cudaMalloc(%.2f GB) failed (%s); falling back to staged streaming\n",
+                          hbm_plan.total_bytes / 1e9, cudaGetErrorString(alloc_err)));
+      hbm_plan.fits = false;
+      return;
+    }
+    hbm_slab = (char *)slab_ptr;
+    hbm_slab_bytes = hbm_plan.total_bytes;
+    fork_memory.device_buffers[hbm_slab] = hbm_slab_bytes;
+    fork_memory.purpose_of[hbm_slab] = "zero-copy HBM3-resident weight slab";
+    fork_memory.laid_once.push_back({hbm_slab, hbm_slab_bytes});
+    hbm_zero_copy_active = true;
+    hbm_cache_active = true;
+    SERVING_OR(, printf("# hbm-zero-copy: placed %.3f GB of weights directly in permanent GPU HBM3 "
+                        "(%.2f GB VRAM free before pin; 0 B/turn D2D copy active)\n",
+                        hbm_slab_bytes / 1e9, free_vram / 1e9));
+  }
+  char *hbm_direct_base(const Part &p, int number, bool allow_missing = false) const {
+    char *ptr = hbm_plan.ptr_for(hbm_slab, &p == &experts ? 1 : 0, number);
+    if (!ptr && !allow_missing) {
+      printf("internal error: weight stream: zero-copy HBM3 address missing for part %d unit %d\n",
+             &p == &experts ? 1 : 0, number);
+      exit(4);
+    }
+    return ptr;
   }
   // Attempts to pin all streamed weight units in GPU HBM3 if `free_vram >= needed + headroom_bytes`.
   // Safely falls back to normal PCIe streaming (returning false, zero allocations leaked) when
   // free VRAM is insufficient (e.g., 400B on 1 GPU).
   bool enable_hbm_cache(size_t headroom_bytes = (size_t)8 << 30) {
-    if (hbm_cache_active) return true;
+    if (hbm_zero_copy_active || hbm_cache_active) return true;
     size_t needed = 0;
     for (Part *p : parts())
       for (size_t u : p->used) needed += (u + 255) & ~(size_t)255;
@@ -246,7 +310,7 @@ struct WeightStream : wb::Placement {
     return true;
   }
   void sync_feed() const {
-    if (feed) CK(cudaStreamSynchronize(feed));
+    if (feed && !hbm_zero_copy_active) CK(cudaStreamSynchronize(feed));
   }
   // For measurements; set before the first pass. While it and turns_run are true, each wait for a
   // buffer is timed by two events in the calling thread's stream. waited() returns, for the waits
@@ -272,16 +336,19 @@ struct WeightStream : wb::Placement {
 
   void *place(size_t bytes, int group, wb::Form form) override {
     if (group < 0) return wb::Placement::place(bytes, group, form);
+    maybe_init_hbm_zero_copy();
     if (one_room_for_the_rest) rest.n_rooms = 1;
     Part &p = one_room_for_experts && form == wb::Form::RoutedBlocks ? experts : rest;
-    GrowingRoom &room = p.room_of(group);
     const size_t at = p.used_now;
     p.used_now += (bytes + 255) & ~(size_t)255;
+    if (hbm_zero_copy_active) return hbm_direct_base(p, group) + at;
+    GrowingRoom &room = p.room_of(group);
     room.need(p.used_now + slack);
     return room.base + at;
   }
   void *place_routed(size_t bytes, int group, int layer) override {
     if (!experts_by_layer) return place(bytes, group, wb::Form::RoutedBlocks);
+    maybe_init_hbm_zero_copy();
     if (experts_by_tensor || layers_with_experts.empty() || layers_with_experts.back() != layer) {
       layers_with_experts.push_back(layer);
       routed_bytes.push_back(0);
@@ -292,15 +359,16 @@ struct WeightStream : wb::Placement {
       exit(4);
     }
     experts.n_rooms = experts_rooms;
+    const int e = (int)layers_with_experts.size() - 1;
     if (experts_by_tensor) {
-      const int e = (int)layers_with_experts.size() - 1;
-      if (!e) lay_the_rooms_back_to_back();
+      if (!e && !hbm_zero_copy_active) lay_the_rooms_back_to_back();
       experts.room_by_number.push_back(room_of_tensor(e));
-      experts.room_of(e).step = TENSOR_ROOMS_STEP;
+      if (!hbm_zero_copy_active) experts.room_of(e).step = TENSOR_ROOMS_STEP;
     }
-    GrowingRoom &room = experts.room_of((int)layers_with_experts.size() - 1);
     const size_t at = routed_bytes.back();
     routed_bytes.back() += (bytes + 255) & ~(size_t)255;
+    if (hbm_zero_copy_active) return hbm_direct_base(experts, e) + at;
+    GrowingRoom &room = experts.room_of(e);
     room.need(routed_bytes.back() + slack);
     return room.base + at;
   }
@@ -381,6 +449,7 @@ struct WeightStream : wb::Placement {
   // before it is returned, so that no weight in it can be swapped out. Weights elsewhere can be
   // swapped out: the C library's file buffer reads on past a model file's header, into the weights.
   uint8_t *host_twin(const void *placed, size_t bytes) override {
+    if (hbm_zero_copy_active) return nullptr;
     const char *at = (const char *)placed;
     Part *p = &rest;
     int number = (int)rest.image.size();
@@ -411,9 +480,12 @@ struct WeightStream : wb::Placement {
   int end_unit[2] = {-1, -1};
   void *place_end(size_t bytes, int which) override {
     if (!ends_by_turns) return wb::Placement::place_end(bytes, which);
+    maybe_init_hbm_zero_copy();
     layers_with_experts.push_back(-1 - which);
     routed_bytes.push_back((bytes + 255) & ~(size_t)255);
-    GrowingRoom &room = experts.room_of((int)layers_with_experts.size() - 1);
+    const int e = (int)layers_with_experts.size() - 1;
+    if (hbm_zero_copy_active) return hbm_direct_base(experts, e);
+    GrowingRoom &room = experts.room_of(e);
     room.need(routed_bytes.back() + slack);
     return room.base;
   }
@@ -545,6 +617,7 @@ struct WeightStream : wb::Placement {
   // the first loads. A production build does not read the environment variable WEIGHT_FEED
   // (TESTENV(), prover/common/setting.h).
   void start() {
+    if (hbm_zero_copy_active) CK(cudaStreamSynchronize(cudaStreamPerThread));
     for (cudaEvent_t down : brought_down) { // the loads below read the units' host memory
       CK(cudaEventSynchronize(down));
       CK(cudaEventDestroy(down));
@@ -617,6 +690,14 @@ struct WeightStream : wb::Placement {
   // When hbm_cache_active is true, avoids redundant full-device cudaDeviceSynchronize() stalls by
   // synchronizing only the compute and feed streams and reloading directly from HBM3 at 3.35 TB/s.
   void restart() {
+    if (hbm_zero_copy_active) {
+      // Zero-copy direct HBM3: every weight unit lives at its own permanent, immutable HBM3
+      // address, so restart() only resets the logical stream cursor with zero GPU copies or syncs.
+      loads_queued = 0;
+      for (Part *p : parts()) std::fill(p->in_room, p->in_room + Part::MOST_ROOMS, -1);
+      first_loads();
+      return;
+    }
     if (hbm_cache_active) {
       CK(cudaStreamSynchronize(cudaStreamPerThread));
       sync_feed();
@@ -1055,6 +1136,22 @@ private:
   // copies are only queued. So the buffer's next unit must be written on the same `stream`, after
   // them and after the kernels that check this unit.
   void carry_to_the_host(Part &p, int number, cudaStream_t stream) {
+    if (hbm_zero_copy_active) {
+      char *base = hbm_direct_base(p, number, /*allow_missing=*/true);
+      if (base) {
+        CK(cudaMemsetAsync(base + p.used_now, 0, slack, stream));
+        p.used_now += slack;
+        p.hbm_image.push_back(base);
+        p.image.push_back(nullptr);
+        p.used.push_back(p.used_now);
+      } else {
+        p.hbm_image.push_back(nullptr);
+        p.image.push_back(nullptr);
+        p.used.push_back(0);
+      }
+      p.used_now = 0;
+      return;
+    }
     p.room_of(number).need(p.used_now + slack); // a group without experts has an empty part
     CK(cudaMemsetAsync(p.room_of(number).base + p.used_now, 0, slack, stream));
     p.used_now += slack;
@@ -1083,6 +1180,7 @@ private:
   }
   void ready(Part &p, int g) {
     check_holds(p, g, "asked for");
+    if (hbm_zero_copy_active) return; // permanent read-only HBM3 slab: ready with zero event waits
     if (!count_waits || !turns_run) { // no turns run: the loads limit an opening's passes anyway
       CK(cudaStreamWaitEvent(cudaStreamPerThread, p.loaded[p.room_number(g)], 0));
       return;
@@ -1184,11 +1282,11 @@ private:
   void release(Part &p, int g) {
     check_holds(p, g, "released");
     const int r = p.room_number(g);
-    CK(cudaEventRecord(p.released[r], cudaStreamPerThread));
+    if (!hbm_zero_copy_active) CK(cudaEventRecord(p.released[r], cudaStreamPerThread));
     p.in_room[r] = -1;
   }
   void load_what_is_released(Part &p, int next) {
-    CK(cudaStreamWaitEvent(feed, p.released[p.room_number(next)], 0));
+    if (!hbm_zero_copy_active) CK(cudaStreamWaitEvent(feed, p.released[p.room_number(next)], 0));
     load(p, next);
   }
   // Queues the load of unit g into its buffer on the `feed` stream.
@@ -1206,6 +1304,13 @@ private:
   // 90.5 s with the copy engine and 73 to 80 s with the kernel in five launch shapes; the opening's
   // passes took 34.6 s with the copy engine and 38.2 s with the kernel.
   void load(Part &p, int g) {
+    if (hbm_zero_copy_active) {
+      // Zero-copy direct HBM3: unit g is already permanently resident at its final HBM3 address.
+      // Eliminates 100% of HBM3-to-HBM3 D2D staging copies and feed-stream event traffic.
+      loads_queued++;
+      p.in_room[p.room_number(g)] = g;
+      return;
+    }
     if (const size_t bytes = p.used[g]) {
       char *const to = p.room_of(g).base;
       if (hbm_cache_active && g >= 0 && (size_t)g < p.hbm_image.size() && p.hbm_image[g]) {

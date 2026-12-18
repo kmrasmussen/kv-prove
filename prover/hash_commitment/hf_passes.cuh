@@ -146,21 +146,55 @@ __global__ void k_fold_window(const int8_t *__restrict__ bytes, size_t ld, int n
   }
 }
 // The same fold for n rows given as cells[c ld + row], with all k = R 2^lo columns: it overwrites
-// acc[row 2^lo + cl]. A form with four rows per thread was slower.
-__global__ void k_fold_cells(const int8_t *__restrict__ cells, size_t ld, size_t n, int lo, size_t R,
-                             const Ext *__restrict__ eg, Ext *__restrict__ acc) {
-  for (size_t x = blockIdx.x * (size_t)blockDim.x + threadIdx.x; x < n << lo; x += (size_t)gridDim.x * blockDim.x) {
-    const size_t row = x % n, cl = x / n;
+// acc[row 2^lo + cl]. Stages the signed limbs of eg[r] (`blk::lazy::IPrep`, 24 B each) in shared
+// memory SPAN=512 at a time (eliminating 256x redundant global eg[r] reads and iprep() calls per
+// block) and reads `cells` through the read-only __ldg() cache path. Exact int64_t IAcc summation
+// order r = 0 .. R-1 is preserved: 100% bit-for-bit identical output.
+constexpr int SPAN = 512;
+__global__ void __launch_bounds__(256) k_fold_cells(const int8_t *__restrict__ cells, size_t ld, size_t n, int lo,
+                                                    size_t R, const Ext *__restrict__ eg, Ext *__restrict__ acc) {
+  __shared__ blk::lazy::IPrep h[SPAN];
+  const size_t total = n << lo;
+  const size_t stride = (size_t)gridDim.x * blockDim.x;
+  for (size_t x0 = blockIdx.x * (size_t)blockDim.x; x0 < total; x0 += stride) {
+    const size_t x = x0 + threadIdx.x;
+    const bool active = x < total;
+    const size_t row = active ? x % n : 0;
+    const size_t cl = active ? x / n : 0;
     blk::lazy::IAcc s = blk::lazy::izero();
-    for (size_t r = 0; r < R; r++) blk::lazy::imac(s, blk::lazy::iprep(element(eg[r])), cells[((r << lo) + cl) * ld + row]);
-    acc[(row << lo) + cl] = ext_of(blk::lazy::ired(s));
+    for (size_t r0 = 0; r0 < R; r0 += SPAN) {
+      const int span = (int)(R - r0 < SPAN ? R - r0 : SPAN);
+      __syncthreads();
+      for (int i = threadIdx.x; i < span; i += blockDim.x) h[i] = blk::lazy::iprep(element(eg[r0 + i]));
+      __syncthreads();
+      if (active) {
+        const size_t col_step = ((size_t)1 << lo) * ld;
+        const int8_t *p = cells + (((r0 << lo) + cl) * ld + row);
+        int r = 0;
+        for (; r + 3 < span; r += 4) {
+          const int8_t v0 = __ldg(p);
+          const int8_t v1 = __ldg(p + col_step);
+          const int8_t v2 = __ldg(p + 2 * col_step);
+          const int8_t v3 = __ldg(p + 3 * col_step);
+          blk::lazy::imac(s, h[r], v0);
+          blk::lazy::imac(s, h[r + 1], v1);
+          blk::lazy::imac(s, h[r + 2], v2);
+          blk::lazy::imac(s, h[r + 3], v3);
+          p += 4 * col_step;
+        }
+        for (; r < span; r++) {
+          blk::lazy::imac(s, h[r], __ldg(p));
+          p += col_step;
+        }
+      }
+    }
+    if (active) acc[(row << lo) + cl] = ext_of(blk::lazy::ired(s));
   }
 }
 // k_fold_window4 gives k_fold_window's results. The ideas are public: wide loads of four cells (the
 // post on vectorized memory access, cited at the top); the limbs of eg[r], which all threads of a
 // block read, are staged in shared memory, SPAN at a time (NVIDIA, CUDA C++ Best Practices Guide,
 // "Shared Memory", https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/; see PUBLISHED-WORKS.md).
-constexpr int SPAN = 512;
 // Requires lo >= 2, c0 and nc multiples of 2^lo, ld % 4 == 0 and `bytes` at a multiple of 4.
 __global__ void __launch_bounds__(256) k_fold_window4(const int8_t *__restrict__ bytes, size_t ld, int n, Rows rows,
                                                       size_t base, size_t c0, size_t nc, int lo,
@@ -178,7 +212,7 @@ __global__ void __launch_bounds__(256) k_fold_window4(const int8_t *__restrict__
       const int8_t *from = bytes + (size_t)i * ld + (r0 << lo) + cl;
       blk::lazy::IAcc s[4] = {blk::lazy::izero(), blk::lazy::izero(), blk::lazy::izero(), blk::lazy::izero()};
       for (int r = 0; r < span; r++) { // at most SPAN = 2^9 terms a sum
-        const uint32_t word = *(const uint32_t *)(from + ((size_t)r << lo));
+        const uint32_t word = __ldg((const uint32_t *)(from + ((size_t)r << lo)));
         const blk::lazy::IPrep g = h[r];
 #pragma unroll
         for (int j = 0; j < 4; j++) blk::lazy::imac(s[j], g, (int)(int8_t)(word >> (8 * j)));
