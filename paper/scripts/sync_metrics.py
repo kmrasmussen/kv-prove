@@ -858,11 +858,31 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
         b2_opt_ms, b2_opt_src = parse_regex_in_file(
             bet2_costmodel, r"def bet2OptVerify16T_ms : Nat := (\d[\d_]*)"
         )
+        b2_hashes, b2_hashes_src = parse_regex_in_file(
+            bet2_costmodel, r"def bet2ExactHashCalls : Nat := (\d[\d_]*)"
+        )
         t_ver_400b_b2_base = add_raw(
             "bet2_verify_400b_16t_base_s", b2_base_ms / 1000.0, b2_base_src, "s", tex_fmt="{:.2f}"
         )
         t_ver_400b_b2_opt = add_raw(
-            "bet2_verify_400b_16t_opt_s", b2_opt_ms / 1000.0, b2_opt_src, "s", tex_fmt="{:.2f}"
+            "bet2_verify_400b_16t_opt_s", b2_opt_ms / 1000.0, b2_opt_src, "s", tex_fmt="{:.3f}"
+        )
+        add_derived(
+            "bet2_verify_400b_16t_opt_s_2dp",
+            math.floor(b2_opt_ms / 10.0 + 0.5) / 100.0,
+            ["bet2_verify_400b_16t_opt_s"],
+            "round_half_up(bet2_opt_16t, 2)",
+            "s",
+            "mVerifyFourHundredBSimd",
+            "{:.2f}",
+        )
+        add_raw(
+            "bet2_exact_hash_calls",
+            b2_hashes,
+            b2_hashes_src,
+            "hashes",
+            "mBetTwoExactHashes",
+            "{:,.0f}",
         )
         add_derived(
             "bet2_verify_400b_simd_speedup",
@@ -878,15 +898,26 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
             ["client_verify_400b_upstream_1t_s", "bet2_verify_400b_16t_opt_s"],
             "upstream_1t / bet2_opt_16t",
             "x",
-            tex_fmt="{:.2f}",
+            "mVerifyFourHundredBSimdSpeedup",
+            "{:.2f}",
         )
-        add_derived(
+        tgate_400b_b2 = add_derived(
             "tgate_400b_bet2_s",
             t_prove_400b + t_ver_400b_b2_opt + t_wire,
             ["flashprove_400b_b24_prove_s", "bet2_verify_400b_16t_opt_s", "t_wire_pki_s"],
             "prove_400b + bet2_opt_16t + t_wire",
             "s",
-            tex_fmt="{:.2f}",
+            "mTGateFourHundredBSimd",
+            "{:.1f}",
+        )
+        add_derived(
+            "tgate_400b_bet2_verify_pct",
+            100.0 * t_ver_400b_b2_opt / tgate_400b_b2,
+            ["bet2_verify_400b_16t_opt_s", "tgate_400b_bet2_s"],
+            "100 * bet2_opt_16t / tgate_400b_bet2",
+            "%",
+            "mTGateFourHundredBSimdVerifyPct",
+            "{:.0f}",
         )
 
     # Optional Run #39 hook (if future logs appear in /home/kasper/zk-inference/h100_run39/logs/)

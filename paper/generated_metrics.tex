@@ -123,3 +123,8 @@
 \newcommand{\mTGateEightBBOneVerifyPct}{68}% tgate_8b_b1_verify_pct [%] <- derived(100 * verify_8b_b1 / tgate_8b_b1)
 \newcommand{\mTGateFourHundredB}{26.4}% tgate_400b_s [s] <- derived(prove_400b + verify_400b_16t + t_wire)
 \newcommand{\mTGateFourHundredBVerifyPct}{66}% tgate_400b_verify_pct [%] <- derived(100 * verify_400b_16t / tgate_400b)
+\newcommand{\mVerifyFourHundredBSimd}{15.41}% bet2_verify_400b_16t_opt_s_2dp [s] <- derived(round_half_up(bet2_opt_16t, 2))
+\newcommand{\mBetTwoExactHashes}{794{,}273}% bet2_exact_hash_calls [hashes] <- /home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3089
+\newcommand{\mVerifyFourHundredBSimdSpeedup}{2.29}% bet2_verify_400b_vs_upstream_speedup [x] <- derived(upstream_1t / bet2_opt_16t)
+\newcommand{\mTGateFourHundredBSimd}{24.4}% tgate_400b_bet2_s [s] <- derived(prove_400b + bet2_opt_16t + t_wire)
+\newcommand{\mTGateFourHundredBSimdVerifyPct}{63}% tgate_400b_bet2_verify_pct [%] <- derived(100 * bet2_opt_16t / tgate_400b_bet2)

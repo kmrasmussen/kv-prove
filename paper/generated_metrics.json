@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generator": "paper/scripts/sync_metrics.py",
-  "metric_count": 136,
+  "metric_count": 139,
   "metrics": {
     "h100_8b_t512_b1_prove_s": {
       "value": 5.094,
@@ -1132,7 +1132,7 @@
       "value": 35.25,
       "formatted": "35.25",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:185"
+      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/sections/evaluation.tex:191"
     },
     "bet2_verify_400b_16t_base_s": {
       "value": 18.293,
@@ -1142,9 +1142,26 @@
     },
     "bet2_verify_400b_16t_opt_s": {
       "value": 15.405,
-      "formatted": "15.40",
+      "formatted": "15.405",
       "unit": "s",
       "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3080"
+    },
+    "bet2_verify_400b_16t_opt_s_2dp": {
+      "value": 15.41,
+      "formatted": "15.41",
+      "unit": "s",
+      "derived_from": [
+        "bet2_verify_400b_16t_opt_s"
+      ],
+      "formula": "round_half_up(bet2_opt_16t, 2)",
+      "tex_macro": "mVerifyFourHundredBSimd"
+    },
+    "bet2_exact_hash_calls": {
+      "value": 794273.0,
+      "formatted": "794,273",
+      "unit": "hashes",
+      "source": "/home/kasper/zk-inference/wt-bet2-verify-simd/kv-prove/KVProve/CostModel.lean:3089",
+      "tex_macro": "mBetTwoExactHashes"
     },
     "bet2_verify_400b_simd_speedup": {
       "value": 1.187471600129828,
@@ -1164,18 +1181,31 @@
         "client_verify_400b_upstream_1t_s",
         "bet2_verify_400b_16t_opt_s"
       ],
-      "formula": "upstream_1t / bet2_opt_16t"
+      "formula": "upstream_1t / bet2_opt_16t",
+      "tex_macro": "mVerifyFourHundredBSimdSpeedup"
     },
     "tgate_400b_bet2_s": {
       "value": 24.415000000000003,
-      "formatted": "24.42",
+      "formatted": "24.4",
       "unit": "s",
       "derived_from": [
         "flashprove_400b_b24_prove_s",
         "bet2_verify_400b_16t_opt_s",
         "t_wire_pki_s"
       ],
-      "formula": "prove_400b + bet2_opt_16t + t_wire"
+      "formula": "prove_400b + bet2_opt_16t + t_wire",
+      "tex_macro": "mTGateFourHundredBSimd"
+    },
+    "tgate_400b_bet2_verify_pct": {
+      "value": 63.0964570960475,
+      "formatted": "63",
+      "unit": "%",
+      "derived_from": [
+        "bet2_verify_400b_16t_opt_s",
+        "tgate_400b_bet2_s"
+      ],
+      "formula": "100 * bet2_opt_16t / tgate_400b_bet2",
+      "tex_macro": "mTGateFourHundredBSimdVerifyPct"
     }
   }
 }
