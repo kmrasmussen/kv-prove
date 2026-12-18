@@ -398,7 +398,7 @@ private theorem buildMaskedCombinedCodeword_getD
           let s := slices.getD b default
           ofF ((pt.codewordCols.getD j #[]).getD (pt.commitment.encoding.foldedMaskRows + s.startRow) 0))) := by
   unfold buildMaskedCombinedCodeword
-  rw [Array.getD, dif_pos (by simp [hj])]
+  rw [Array.getD, dite_eq_left (by simp [hj])]
   simp
 
 /-- **Machine-Checked Theorem (`traceCommit_verifyOpening_complete`):**
@@ -493,7 +493,7 @@ theorem traceCommit_verifyOpening_complete
     have hColIdxLt : (sortDedupNat qIdxs.toList).toArray.getD q 0 < cwW := by
       have hget : (sortDedupNat qIdxs.toList).toArray.getD q 0 =
           (sortDedupNat qIdxs.toList).toArray[q]'hqSorted := by
-        exact dif_pos hqSorted
+        exact dite_eq_left hqSorted
       rw [hget]
       have hmem : (sortDedupNat qIdxs.toList).toArray[q]'hqSorted ∈ sortDedupNat qIdxs.toList := by
         simp

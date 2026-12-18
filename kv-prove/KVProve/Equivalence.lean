@@ -860,13 +860,14 @@ theorem runChunk_eq_model (s : Settings) (tables : Tables) (weights : Weights)
     · simpa [res, runChunk, KVCache.append] using hCond
   have hNextToken : res.nextToken? = IntegerTransformer.model s tables weights (past ++ newTokens) := by
     unfold IntegerTransformer.model
-    simp only [res, runChunk, KVCache.append, isPrompt, hPastLen]
-    rw [hCond, Array.all_append_eq, hPastVocab, Bool.true_and, Array.size_append]
+    simp only [res, runChunk, KVCache.append, isPrompt, hPastLen,
+      hCond, Array.all_append_eq, hPastVocab, Bool.true_and]
+    simp only [Array.size_append]
     have hPosFull : decide (0 < past.size + newTokens.size) = true := by
       simp; omega
     have hPosNew : decide (0 < newTokens.size) = true := by
       simp [hNonEmpty]
-    rw [hPosFull, hPosNew]
+    simp only [hPosFull, hPosNew]
     by_cases hW : wellFormed s tables weights = true
     · by_cases hLenOk : decide (past.size + newTokens.size ≤ s.positions) = true
       · by_cases hVoc : (newTokens.all fun token => token < s.vocabulary) = true

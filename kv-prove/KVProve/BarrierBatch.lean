@@ -604,9 +604,9 @@ theorem exec_barrierSession_openings_eq_barriers
           pending := acc.pending.push claim
           budget := { acc.budget with
             kvBlockUsedQueries := acc.budget.kvBlockUsedQueries + acc.budget.queriesPerTurn } }
-        (by simpa [hBarEq] using hLeafBudget)
+        (by simpa [countBarriers] using hLeafBudget)
         (by dsimp only; simp only [List.length_cons, Nat.succ_mul] at hKVBudget; omega)
-      simpa [hBarEq] using hNext
+      simpa [countBarriers] using hNext
     | irreversibleBarrier =>
       have hBarEq :
           countBarriers (((TurnActionKind.irreversibleBarrier, claim) :: rest).map Prod.fst) =

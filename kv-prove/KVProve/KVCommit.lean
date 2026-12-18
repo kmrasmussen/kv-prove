@@ -757,12 +757,12 @@ private theorem lsmBinaryRep_length {n k : Nat} {bs : List LSMKVBlock}
     unfold popcount; simp
   | even n _ _ hne heven _ ih =>
     conv => rhs; unfold popcount
-    rw [dif_neg hne, heven, Nat.zero_add]
+    simp only [hne, ↓reduceDIte, heven, Nat.zero_add]
     exact ih
   | odd n _ _ _ hodd _ _ _ ih =>
     have hne : n ≠ 0 := by omega
     conv => rhs; unfold popcount
-    rw [dif_neg hne, hodd, List.length_cons, ih]
+    simp only [hne, ↓reduceDIte, hodd, List.length_cons, ih]
     omega
 
 private theorem compactCarryLSM_preserves_rep
@@ -810,7 +810,7 @@ private theorem kv_popcount_le_log2_succ (t : Nat) (ht : 1 ≤ t) : popcount t �
     have hne : t ≠ 0 := by omega
     have hhalf : 1 ≤ t / 2 := by omega
     conv => lhs; unfold popcount
-    rw [dif_neg hne]
+    simp only [hne, ↓reduceDIte]
     have ih := kv_popcount_le_log2_succ (t / 2) hhalf
     have hlog : Nat.log2 t = Nat.log2 (t / 2) + 1 := by
       rw [Nat.log2_def]; simp [hge2]
