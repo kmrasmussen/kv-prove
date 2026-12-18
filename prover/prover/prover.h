@@ -22,6 +22,7 @@
 #include "common/made_up_alone.h"
 #include "frame/check.h"
 #include "frame/kv_checkpoint.h"
+#include "frame/kv_lsm_reblind.h"
 #include "frame/files.h"
 #include "prover/layer_fork.h"
 #include "prover/chain_host.cuh"

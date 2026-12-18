@@ -78,6 +78,7 @@ static_assert(sizeof(VF_SOURCE_DIGEST) == 65, "VF_SOURCE_DIGEST must have 64 dig
 #include <vector>
 #include "frame/check.h"
 #include "frame/kv_checkpoint.h"
+#include "frame/kv_lsm_reblind.h"
 #include "frame/check_entry.h"
 #include "frame/check_key.h"
 #include "cp_configured.h"
@@ -1259,7 +1260,9 @@ struct StageInputs {
   bool quiet = false, shapesAsked = false, fieldsAsked = false;
   bool arraysAsked = false;        // only lists segments' arrays, for prover/tools/pack_layout.py
   u64 posOffset = 0;               // KV-Prove RoPE position offset P (0 for standard FlashProve)
-  const blk::KvCheckpoint *kvInCkpt = nullptr; // Verified KV prefix checkpoint when posOffset > 0
+  const blk::KvCheckpoint *kvInCkpt = nullptr; // Legacy KVPRV001 clear checkpoint when posOffset > 0
+  const blk::KvBlindedCheckpoint *kvBlindedIn = nullptr; // KVPRV002 blinded checkpoint (0 B clear K/V)
+  const blk::KvBlindedTurnProof *kvBlindedProof = nullptr; // KVPRV002 blinded prefEval + kv_out + LSM proof
 };
 /* Runs one stage of a call: makes the sub-proofs' plans, which `blk::configure` needs, then runs
    the stage key (`blk::check_key`), leaf (`blk::check_entry_if_tested`) or request
@@ -1955,9 +1958,39 @@ static int runStage(const StageInputs &in) {
     if (h.lmh < h.lt || h.lmh > 24 || h.lmo < h.lt || h.lmo > 24 || h.lmbA > 24 || h.lmS > 24 || !h.NAs || h.NAs > 64)
       refuse("shape-request-matrix-A");
     if (in.posOffset > 0) {
-      if (!in.kvInCkpt) refuse("kv-in-required");
-      if (in.kvInCkpt->L != h.L || in.kvInCkpt->dkv != y.dkv || in.kvInCkpt->P != in.posOffset)
-        refuse("kv-in-shape");
+      if (in.kvBlindedIn) {
+        if (in.kvBlindedIn->L != h.L || in.kvBlindedIn->dkv != y.dkv || in.kvBlindedIn->P != in.posOffset)
+          refuse("kv-in-shape");
+        if (!planOnly && !in.kvBlindedProof) refuse("kv-blinded-proof-required");
+      } else if (in.kvInCkpt) {
+        if (in.kvInCkpt->L != h.L || in.kvInCkpt->dkv != y.dkv || in.kvInCkpt->P != in.posOffset)
+          refuse("kv-in-shape");
+      } else {
+        refuse("kv-in-required");
+      }
+    }
+    if (!planOnly && in.kvBlindedProof && in.kvBlindedProof->has_out_binding) {
+      blk::u8 hKvIn[32] = {0};
+      blk::KvBlindedCheckpoint nextCkpt;
+      if (in.kvBlindedIn) {
+        std::memcpy(hKvIn, in.kvBlindedIn->H_kv, 32);
+        nextCkpt = *in.kvBlindedIn;
+      } else {
+        nextCkpt.L = (blk::u32)h.L;
+        nextCkpt.dkv = (blk::u32)y.dkv;
+        nextCkpt.P = 0;
+        nextCkpt.total_turns = 0;
+        nextCkpt.queries_per_turn = in.kvBlindedProof->out_binding.new_block.queries_per_turn;
+      }
+      blk::KvBlindedBlockDesc newBlk = in.kvBlindedProof->out_binding.new_block;
+      std::string kvErr;
+      if (!blk::kv_verify_out_algebraic_binding(hKvIn, newBlk, in.kvBlindedProof->out_binding, nullptr, nullptr, kvErr))
+        refuse("kv-blinded-out-binding");
+      blk::KvTranscript lsmTr("kv-prove-lsm-v2");
+      if (!blk::kv_lsm_verify_and_reblind(lsmTr, nextCkpt, newBlk, in.kvBlindedProof->lsm_merges, kvErr))
+        refuse("kv-blinded-lsm-reblind");
+      if (std::memcmp(nextCkpt.H_kv, in.kvBlindedProof->expected_H_kv_out, 32) != 0)
+        refuse("kv-blinded-out-hash-mismatch");
     }
     for (u64 g = 0; g < NGr; g++) {
       AFork &A = AF[g];
@@ -2005,7 +2038,11 @@ static int runStage(const StageInputs &in) {
         X.in.aO = 2;
         X.in.col0Q = 0;
         X.in.midQ = tails[g].mats[iQA].aId;
-        if (in.posOffset > 0 && in.kvInCkpt) {
+        if (in.posOffset > 0 && in.kvBlindedIn) {
+          X.in.kvBlindedIn = in.kvBlindedIn;
+          X.in.kvBlindedProof = in.kvBlindedProof;
+          X.in.kvGroupLayerBase = g * Lam;
+        } else if (in.posOffset > 0 && in.kvInCkpt) {
           const size_t grpOff = (size_t)(g * Lam) * (size_t)in.posOffset * (size_t)y.dkv;
           X.in.kvPrefK = in.kvInCkpt->K.data() + grpOff;
           X.in.kvPrefV = in.kvInCkpt->V.data() + grpOff;
@@ -3317,8 +3354,8 @@ static int cpMain(int argc, char **argv) {
   if (argc < first + places) return cpUsage("too few arguments: this call wants " + std::to_string(places) + " file and folder names");
   char **const at = argv + first;
   const char *bitsArg = nullptr, *jArg = nullptr, *idArg = nullptr;
-  const char *posOffsetArg = nullptr, *kvInArg = nullptr, *kvInHashArg = nullptr, *kvOutHashArg = nullptr;
-  bool quiet = false, nextTokenAsked = false, showStages = false, noWork = false;
+  const char *posOffsetArg = nullptr, *kvInArg = nullptr, *kvInHashArg = nullptr, *kvOutHashArg = nullptr, *kvProofArg = nullptr;
+  bool quiet = false, nextTokenAsked = false, showStages = false, noWork = false, kvBlindedRequired = false;
   PolicyNamed policy;
   for (int i = first + places; i < argc; i++) {
     if (!strcmp(argv[i], "-bits") && !bitsArg && i + 1 < argc)
@@ -3335,6 +3372,10 @@ static int cpMain(int argc, char **argv) {
       kvInHashArg = argv[++i];
     else if (!strcmp(argv[i], "-kv-out-hash") && !kvOutHashArg && !keyPart && !leafPart && i + 1 < argc)
       kvOutHashArg = argv[++i];
+    else if (!strcmp(argv[i], "-kv-proof") && !kvProofArg && !keyPart && !leafPart && i + 1 < argc)
+      kvProofArg = argv[++i];
+    else if (!strcmp(argv[i], "-kv-blinded") && !keyPart && !leafPart)
+      kvBlindedRequired = true;
     else if (!strcmp(argv[i], "-q"))
       quiet = true;
     else if (!strcmp(argv[i], "-show-stages"))
@@ -3378,24 +3419,59 @@ static int cpMain(int argc, char **argv) {
     return 2;
   }
   blk::KvCheckpoint kvInCkpt;
-  bool hasKvIn = false;
+  blk::KvBlindedCheckpoint kvBlindedIn;
+  blk::KvBlindedTurnProof kvBlindedProof;
+  bool hasKvIn = false, hasKvBlindedIn = false, hasKvBlindedProof = false;
   if (posOffset > 0 && !kvInArg) {
     fprintf(stderr, "cp_verify: -pos-offset > 0 requires -kv-in <ckpt.bin>\n");
     return 2;
   }
   if (kvInArg) {
     std::string kvErr;
-    if (!blk::kv_checkpoint_read(kvInArg, kvInCkpt, kvErr)) {
+    if (blk::kv_checkpoint_is_blinded(kvInArg)) {
+      if (!blk::kv_blinded_checkpoint_read(kvInArg, kvBlindedIn, kvErr)) {
+        fprintf(stderr, "cp_verify: %s\n", kvErr.c_str());
+        printf("NO: kv-in-corrupt\n");
+        return 1;
+      }
+      if (kvInHashArg && std::memcmp(kvBlindedIn.H_kv, kvInHash, 32) != 0) {
+        printf("NO: kv-in-hash-mismatch\n");
+        return 1;
+      }
+      std::memcpy(kvInHash, kvBlindedIn.H_kv, 32);
+      hasKvBlindedIn = true;
+    } else {
+      if (kvBlindedRequired) {
+        fprintf(stderr, "cp_verify: -kv-blinded requires KVPRV002 checkpoint (0 B clear K/V)\n");
+        printf("NO: kv-blinded-required\n");
+        return 1;
+      }
+      if (!blk::kv_checkpoint_read(kvInArg, kvInCkpt, kvErr)) {
+        fprintf(stderr, "cp_verify: %s\n", kvErr.c_str());
+        printf("NO: kv-in-corrupt\n");
+        return 1;
+      }
+      if (kvInHashArg && std::memcmp(kvInCkpt.H_kv, kvInHash, 32) != 0) {
+        printf("NO: kv-in-hash-mismatch\n");
+        return 1;
+      }
+      std::memcpy(kvInHash, kvInCkpt.H_kv, 32);
+      hasKvIn = true;
+    }
+  }
+  if (kvProofArg) {
+    std::string kvErr;
+    if (!blk::kv_blinded_turn_proof_read(kvProofArg, kvBlindedProof, kvErr)) {
       fprintf(stderr, "cp_verify: %s\n", kvErr.c_str());
-      printf("NO: kv-in-corrupt\n");
+      printf("NO: kv-proof-corrupt\n");
       return 1;
     }
-    if (kvInHashArg && std::memcmp(kvInCkpt.H_kv, kvInHash, 32) != 0) {
-      printf("NO: kv-in-hash-mismatch\n");
+    if (kvOutHashArg && kvBlindedProof.has_out_binding &&
+        std::memcmp(kvBlindedProof.expected_H_kv_out, kvOutHash, 32) != 0) {
+      printf("NO: kv-out-hash-mismatch\n");
       return 1;
     }
-    std::memcpy(kvInHash, kvInCkpt.H_kv, 32);
-    hasKvIn = true;
+    hasKvBlindedProof = true;
   }
   const int nthreads = (int)threads;
   const bool belowBar = askedBelowBar(asked);
@@ -3432,7 +3508,7 @@ static int cpMain(int argc, char **argv) {
     needBytes(at[4], proofB, "proof");
     const u32 k = cpProofHead(proofB, polVer);
     about.entry = k;
-    if (posOffset > 0 || hasKvIn || kvInHashArg != nullptr) about.kvFirst = blk::kv_pack_first_bind(posOffset, kvInHash);
+    if (posOffset > 0 || hasKvIn || hasKvBlindedIn || kvInHashArg != nullptr) about.kvFirst = blk::kv_pack_first_bind(posOffset, kvInHash);
     if (kvOutHashArg != nullptr) about.kvSecond = blk::kv_pack_second_bind(kvOutHash);
     if (!readWholeFile((string(at[1]) + "/leaf/" + std::to_string(k) + ".bin").c_str(), entryB))
       refuse("cp-entry-missing"); // k is the proof header's: a rejection, not an unreadable input
@@ -3461,6 +3537,8 @@ static int cpMain(int argc, char **argv) {
                          in.nthreads = innerThreads;
                          in.posOffset = oneTime ? 0 : posOffset;
                          in.kvInCkpt = (!oneTime && hasKvIn) ? &kvInCkpt : nullptr;
+                         in.kvBlindedIn = (!oneTime && hasKvBlindedIn) ? &kvBlindedIn : nullptr;
+                         in.kvBlindedProof = (!oneTime && hasKvBlindedProof) ? &kvBlindedProof : nullptr;
                          return runStage(in);
                        }};
     };
