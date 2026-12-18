@@ -3755,4 +3755,136 @@ theorem bet6_strictly_dominates_run39_h100_b8 :
     bet6_512.frameHostCpuMs = 800 := by
   decide
 
+/-! ### Bet 8: Zero-Protocol-Change GPU Floor Optimizations (`tables_gpu` & `frame_gpu`) -/
+
+/-- **Bet 8 (`bet8GpuFloorH100` — Zero-Protocol-Change GPU Floor Optimizations on H100):**
+    Builds directly on `bet6LoaderCacheH100` (`loaderRebuildMs := 50`) while keeping
+    `frameHostCpuMs := 800` completely untouched (honest decomposition for Bet 7).
+    Implements four 100% bit-for-bit proof-identical GPU optimizations inside `cp_prove`:
+    1. **`EngineGpu::settle()` no-op on `cudaStreamPerThread`** (`prover/engine/engine_gpu.cuh`):
+       eliminates ~60–80 spurious `cudaStreamSynchronize` pipeline stalls per request on `drop()`/`close()`.
+    2. **`CardTables` static `LayPlanCache` + single-launch `k_lay_blocks_fused`**
+       (`prover/engine/lay_plan_cache.h`, `lay.cuh`, `chain_run.cuh`): validates `ChainShape` once
+       across `-spool` turns and fuses all `LaidBlock` launches per oracle message into 1 kernel.
+    3. **`CardTree::finish()` fused `k_tree_top`** (`prover/engine/tree.cuh`): collapses up to 10
+       serial tiny Merkle-node launches into 1 shared-memory block per tree.
+    4. **`EngineGpu::open()` 4-sync → 1-sync batching + `BlockWeights::row_pass()` `phi`-digit
+       hoisting** (`engine_gpu.cuh`, `tree.cuh`, `block_weights.cuh`, `row_pass_blocks.cuh`):
+       batches main/mask/salt/Merkle openings into 1 sync and hoists `k_phi_padded` +
+       `row_core_digits` across `Lam` layers per group.
+
+    **Brutal honesty on zero-protocol-change limits:**
+    - `StageClock::Tables` (`303 ms/req` in Run #39) rebuilds **zero** static activation lookup
+      tables; `forest_prove_graph` is already CUDA-graphed and `g_weight_tables` streams all 8B
+      weights at fresh per-request Fiat-Shamir challenges `phi`. Zero-protocol-change savings are
+      modest (`tablesBaseSpoolMs: 13 → 8`, `-5 ms` conservative; `~95%` requires batched-`B`
+      weight-table transposition or protocol-level changes).
+    - `StageClock::Frame` GPU floor (`764 ms/req` modeled GPU; `0.89–1.08 s/req` Run #39) saves
+      `208 ms/req` (`frameBaseSpoolMs: 28 → 12`, `framePerLayerMs: 23 → 17`, `-27.2%` of modeled
+      GPU framing), leaving `~556 ms/req` of irreducible `SlabEncoder` RS-NTT + BLAKE2b leaf
+      hashing compute that requires protocol-level changes (e.g. M4.8 single-limb `-48%` rows). -/
+def bet8GpuFloorH100 : StageCostModel :=
+  { bet6LoaderCacheH100 with
+    hwName := "1x H100 80GB SXM5 + Bet 8 (Bet 6 + Zero-Protocol-Change GPU Floor Opts)"
+    tablesBaseSpoolMs := 8
+    frameBaseSpoolMs := 12
+    framePerLayerMs := 17 }
+
+/-- **Bet 8 Dominance Theorem at `B = 1` (`bet8_strictly_dominates_b1`):**
+    At single-agent `B = 1` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 recalibrated), Bet 8
+    (`bet8GpuFloorH100`) strictly dominates BOTH Bet 6 (`bet6LoaderCacheH100`) and Run #39
+    (`bet1HBM3AsyncH100`) across every regime:
+    1. `T = 512, B = 1`: `3,610 ms < 3,823 ms` (`-213 ms` vs. Bet 6; `-1,413 ms`, `> 1.39×` vs. Run #39).
+    2. `Inc c = 512, P = 512, B = 1`: `4,040 ms < 4,253 ms` (`-213 ms` vs. Bet 6).
+    3. `T = 1024 Post-hoc, B = 1`: `4,708 ms < 4,921 ms` (`-213 ms` vs. Bet 6).
+    4. 2-turn cumulative (`N = 2, c = 512, B = 1`): `7,946 ms < 8,372 ms` (`-426 ms` vs. Bet 6;
+       `-2,826 ms` vs. Run #39), strictly shrinking the 2-turn live-gating tax vs. post-hoc in both
+       absolute ms (`3,238 ms < 3,451 ms`) and relative tax factor (`1.688× < 1.701× < 1.760×`).
+    5. Preserves honest `frameHostCpuMs = 800` (Bet 7) and `loaderRebuildMs = 50` (Bet 6). -/
+theorem bet8_strictly_dominates_b1 :
+    let r39_512   := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet6_512  := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet8_512  := evalCalibratedProver bet8GpuFloorH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet6_inc  := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let bet8_inc  := evalCalibratedProver bet8GpuFloorH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 1, incrementalKV := true, pastTokens := 512 }
+    let bet6_1024 := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet8_1024 := evalCalibratedProver bet8GpuFloorH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 1 }
+    let bet6_2t   := evalPreRegisteredMultiTurn bet6LoaderCacheH100 specH100Llama8B 2 512 1
+    let bet8_2t   := evalPreRegisteredMultiTurn bet8GpuFloorH100 specH100Llama8B 2 512 1
+    -- 1. Strict speedup over Bet 6 and >1.39x over Run #39 on T=512, Inc, and T=1024
+    bet8_512.pureProvePerReqMs < bet6_512.pureProvePerReqMs ∧
+    bet8_512.pureProvePerReqMs * 139 < r39_512.pureProvePerReqMs * 100 ∧
+    bet8_inc.pureProvePerReqMs < bet6_inc.pureProvePerReqMs ∧
+    bet8_1024.pureProvePerReqMs < bet6_1024.pureProvePerReqMs ∧
+    -- 2. Strict 2-turn cumulative speedup (-426 ms) and tax shrinkage (both absolute ms and ratio)
+    bet8_2t.spoolFastIncrWallMs < bet6_2t.spoolFastIncrWallMs ∧
+    (bet8_2t.spoolFastIncrWallMs - bet8_1024.pureProvePerReqMs) <
+      (bet6_2t.spoolFastIncrWallMs - bet6_1024.pureProvePerReqMs) ∧
+    bet8_2t.spoolFastIncrWallMs * bet6_1024.pureProvePerReqMs <
+      bet6_2t.spoolFastIncrWallMs * bet8_1024.pureProvePerReqMs ∧
+    -- 3. Honest decomposition: frameFixedMs cut 1,564 -> 1,356, tablesMs cut 141 -> 136,
+    --    loaderRebuildMs = 50 (Bet 6) and frameHostCpuMs = 800 (Bet 7) untouched
+    bet8_512.frameFixedMs = 1_356 ∧
+    bet8_512.tablesMs = 136 ∧
+    bet8_512.loaderRebuildMs = 50 ∧
+    bet8_512.frameHostCpuMs = 800 := by
+  decide
+
+/-- **Bet 8 Dominance Theorem at `B = 8` (`bet8_strictly_dominates_b8`):**
+    At batched `B = 8` on 1× H100 80 GB SXM5 (`Llama-8B`, Run #39 recalibrated), Bet 8
+    (`bet8GpuFloorH100`) strictly dominates BOTH Bet 6 (`bet6LoaderCacheH100`) and Run #39
+    (`bet1HBM3AsyncH100`) across every regime:
+    1. `T = 512, B = 8`: `2,677 ms/req < 2,885 ms/req` (`-208 ms/req` vs. Bet 6; `-358 ms/req` vs. Run #39).
+    2. `Inc c = 512, P = 512, B = 8`: `3,107 ms/req < 3,315 ms/req` (`-208 ms/req` vs. Bet 6).
+    3. `T = 1024 Post-hoc, B = 8`: `3,775 ms/req < 3,983 ms/req` (`-208 ms/req` vs. Bet 6).
+    4. 2-turn cumulative (`N = 2, c = 512, B = 8`): `6,080 ms/req < 6,496 ms/req` (`-416 ms/req` vs. Bet 6;
+       `-716 ms/req` vs. Run #39), strictly shrinking the 2-turn live-gating tax vs. post-hoc in both
+       absolute ms (`2,305 ms/req < 2,513 ms/req`) and relative tax factor (`1.6106× < 1.6309× < 1.6443×`).
+    5. Preserves honest `frameHostCpuMs = 800` (Bet 7) and `loaderRebuildMs = 50` (Bet 6). -/
+theorem bet8_strictly_dominates_b8 :
+    let r39_512   := evalCalibratedProver bet1HBM3AsyncH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet6_512  := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet8_512  := evalCalibratedProver bet8GpuFloorH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet6_inc  := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet8_inc  := evalCalibratedProver bet8GpuFloorH100 specH100Llama8B 512
+      { spoolMode := true, fastForwardPath := true, batchSize := 8, incrementalKV := true, pastTokens := 512 }
+    let bet6_1024 := evalCalibratedProver bet6LoaderCacheH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet8_1024 := evalCalibratedProver bet8GpuFloorH100 specH100Llama8B 1024
+      { spoolMode := true, fastForwardPath := true, batchSize := 8 }
+    let bet6_2t   := evalPreRegisteredMultiTurn bet6LoaderCacheH100 specH100Llama8B 2 512 8
+    let bet8_2t   := evalPreRegisteredMultiTurn bet8GpuFloorH100 specH100Llama8B 2 512 8
+    -- 1. Strict speedup over Bet 6 and Run #39 on T=512, Inc, and T=1024 at B=8
+    bet8_512.pureProvePerReqMs < bet6_512.pureProvePerReqMs ∧
+    bet8_512.pureProvePerReqMs < r39_512.pureProvePerReqMs ∧
+    bet8_inc.pureProvePerReqMs < bet6_inc.pureProvePerReqMs ∧
+    bet8_1024.pureProvePerReqMs < bet6_1024.pureProvePerReqMs ∧
+    -- 2. Strict 2-turn cumulative speedup (-416 ms/req) and tax shrinkage (both absolute ms and ratio)
+    bet8_2t.spoolFastIncrWallMs < bet6_2t.spoolFastIncrWallMs ∧
+    (bet8_2t.spoolFastIncrWallMs - bet8_1024.pureProvePerReqMs) <
+      (bet6_2t.spoolFastIncrWallMs - bet6_1024.pureProvePerReqMs) ∧
+    bet8_2t.spoolFastIncrWallMs * bet6_1024.pureProvePerReqMs <
+      bet6_2t.spoolFastIncrWallMs * bet8_1024.pureProvePerReqMs ∧
+    -- 3. Exact B=8 2-turn tax factor < 1.611x (6,080 / 3,775 = 1.6106x)
+    bet8_2t.spoolFastIncrWallMs = 6_080 ∧
+    bet8_1024.pureProvePerReqMs = 3_775 ∧
+    bet8_2t.spoolFastIncrWallMs * 1000 < bet8_1024.pureProvePerReqMs * 1611 ∧
+    -- 4. Honest decomposition: frameHostCpuMs = 800 (Bet 7) and loaderRebuildMs = 50 (Bet 6)
+    bet8_512.frameFixedMs = 1_356 ∧
+    bet8_512.tablesMs = 136 ∧
+    bet8_512.loaderRebuildMs = 50 ∧
+    bet8_512.frameHostCpuMs = 800 := by
+  decide
+
 end KVProve

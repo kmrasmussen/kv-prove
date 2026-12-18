@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "engine/device.cuh"
+#include "engine/lay_plan_cache.h"
 #include "hash/hash.h"
 #include "tree/tree.h"
 
@@ -69,6 +70,31 @@ __global__ __launch_bounds__(TREE_SUBTREE_THREADS, 4) void k_subtrees(const Dige
       __syncthreads();
     }
   if (top && threadIdx.x == 0) top[above] = value[0];
+}
+// Bet 8: Fused single-block kernel computing the top `levels` <= TREE_LOWER_LEVELS levels
+// (depths levels - 1 down to 0) of a Merkle tree in shared memory, populating
+// value[1 .. (1u << levels) - 1] identically to `levels` serial k_tree_nodes launches.
+template <class Fn>
+__global__ __launch_bounds__(TREE_SUBTREE_THREADS, 4) void k_tree_top(Digest *value, unsigned levels, TagT<Fn> tag) {
+  __shared__ Digest s[1u << TREE_LOWER_LEVELS];
+  const u32 width = 1u << levels;
+  for (u32 j = threadIdx.x; j < width; j += blockDim.x) s[j] = value[width + j];
+  __syncthreads();
+  for (unsigned e = levels; e-- > 0;) {
+    const u32 level_width = 1u << e;
+    for (u32 from = 0; from < level_width; from += blockDim.x) {
+      const u32 j = from + threadIdx.x;
+      const bool mine = j < level_width;
+      Digest v;
+      if (mine) {
+        v = vertex<Fn>(tag, s[2 * j], s[2 * j + 1]);
+        value[level_width + j] = v;
+      }
+      __syncthreads();
+      if (mine) s[j] = v;
+      __syncthreads();
+    }
+  }
 }
 // out[i] = A[at[i] mod 2^61]; A is `work` if at[i] has bit 62, `bottom` if bit 61, else `upper`.
 static __global__ void k_pick_lean(const Digest *upper, const Digest *bottom, const Digest *work, const u64 *at, size_t count, Digest *out) {
@@ -124,8 +150,13 @@ public:
                                                                           value_.get() + ((size_t)1 << cut_), nullptr, tag);
       ENGINE_CK(cudaGetLastError());
     }
-    for (unsigned d = cut_; d-- > 0;) { // depth cut_ is filled: above if lean, else by the caller
+    const unsigned top_levels = tree_top_fused_levels(cut_, TREE_LOWER_LEVELS);
+    for (unsigned d = cut_; d-- > top_levels;) { // upper depths above the fused top subtree
       k_tree_nodes<HashFn><<<blocks_for((u64)1 << d, 128), 128, 0, stream>>>(value_.get(), d, tag);
+      ENGINE_CK(cudaGetLastError());
+    }
+    if (top_levels > 0) {
+      k_tree_top<HashFn><<<1, TREE_SUBTREE_THREADS, 0, stream>>>(value_.get(), top_levels, tag);
       ENGINE_CK(cudaGetLastError());
     }
     Digest root;
@@ -134,16 +165,16 @@ public:
     return root;
   }
 
-  // Returns the digests of an opening at `list`: the vertex values that a verifier cannot compute
-  // from the listed leaves, in the order of tree_walk(). Waits for `stream`, unless the opening has
-  // no digest.
-  // GPU buffers are sized by bounds that follow from the shape and the number of draws (repeats
-  // counted), not by what this list needs, which depends on how the drawn positions share paths.
-  // A listed leaf needs at most one digest at each depth. A digest deeper than cut_ is the sibling
-  // of a vertex on a listed leaf's path, so it is in that leaf's subtree: at most one subtree per
-  // listed leaf is recomputed. So neither the size nor the number of the GPU allocations depends on
-  // which positions were drawn. Entries beyond what this list needs are neither written nor read.
-  std::vector<Digest> open(const PositionList &list, cudaStream_t stream = 0) const {
+  // Bet 8: Non-blocking enqueue state for batching tree.open() with symbols/salts in EngineGpu::open().
+  struct OpenPending {
+    std::vector<u64> from, subtrees;
+    Card<u64> at, which;
+    Card<Digest> picked, work;
+  };
+
+  // Queues all H2D copies, subtree recomputation, digest gathering, and D2H copy onto `stream`
+  // without synchronizing. Caller must keep `pending` and `out` alive until `stream` is synchronized.
+  void open_enqueue(const PositionList &list, std::vector<Digest> &out, OpenPending &pending, cudaStream_t stream = 0) const {
     struct Ask {
       struct Value {};
       std::vector<std::pair<unsigned, u64>> at; // depth, place
@@ -156,41 +187,59 @@ public:
     } side;
     Ask::Value root;
     tree_walk(shape_, list, side, root);
-    std::vector<Digest> out(side.at.size());
+    out.resize(side.at.size());
     const unsigned a = shape_.log_n;
     const size_t draws = list.draws().size(), digests_most = draws * a, subtrees_most = lean_ && cut_ + 1 < a ? (size_t)std::min<u64>(draws, (u64)1 << cut_) : 0;
-    Card<u64> at(digests_most), which(subtrees_most);
-    Card<Digest> picked(digests_most), work(subtrees_most << TREE_LOWER_LEVELS);
-    if (out.empty()) return out;
-    std::vector<u64> from(out.size()), subtrees; // where each digest is; subtree tops to recompute
+    pending.at.resize(digests_most);
+    pending.which.resize(subtrees_most);
+    pending.picked.resize(digests_most);
+    pending.work.resize(subtrees_most << TREE_LOWER_LEVELS);
+    if (out.empty()) return;
+    pending.from.resize(out.size());
+    pending.subtrees.clear();
     for (const auto &v : side.at)
-      if (v.first > cut_ && v.first < a) subtrees.push_back(v.second >> (v.first - cut_));
-    std::sort(subtrees.begin(), subtrees.end());
-    subtrees.erase(std::unique(subtrees.begin(), subtrees.end()), subtrees.end());
+      if (v.first > cut_ && v.first < a) pending.subtrees.push_back(v.second >> (v.first - cut_));
+    std::sort(pending.subtrees.begin(), pending.subtrees.end());
+    pending.subtrees.erase(std::unique(pending.subtrees.begin(), pending.subtrees.end()), pending.subtrees.end());
     for (size_t i = 0; i < out.size(); i++) {
       const unsigned d = side.at[i].first;
       const u64 place = side.at[i].second;
       if (!lean_ || d <= cut_)
-        from[i] = tree_index(d, place);
+        pending.from[i] = tree_index(d, place);
       else if (d == a)
-        from[i] = (u64)1 << 61 | place;
+        pending.from[i] = (u64)1 << 61 | place;
       else {
-        const u64 k = std::lower_bound(subtrees.begin(), subtrees.end(), place >> (d - cut_)) - subtrees.begin();
-        from[i] = (u64)1 << 62 | ((k << TREE_LOWER_LEVELS) + ((u64)1 << (d - cut_)) + (place & (((u64)1 << (d - cut_)) - 1)));
+        const u64 k = std::lower_bound(pending.subtrees.begin(), pending.subtrees.end(), place >> (d - cut_)) - pending.subtrees.begin();
+        pending.from[i] = (u64)1 << 62 | ((k << TREE_LOWER_LEVELS) + ((u64)1 << (d - cut_)) + (place & (((u64)1 << (d - cut_)) - 1)));
       }
     }
-    BLK_REQUIRE(out.size() <= digests_most && subtrees.size() <= subtrees_most, "tree: an opening needs more digests or subtrees than the room that is taken for them");
-    ENGINE_CK(cudaMemcpy(at.get(), from.data(), from.size() * sizeof(u64), cudaMemcpyHostToDevice));
-    if (!subtrees.empty()) {
-      ENGINE_CK(cudaMemcpy(which.get(), subtrees.data(), subtrees.size() * sizeof(u64), cudaMemcpyHostToDevice));
-      k_subtrees<HashFn><<<(unsigned)subtrees.size(), TREE_SUBTREE_THREADS, 0, stream>>>(bottom_.get(), TREE_LOWER_LEVELS, which.get(), nullptr,
-                                                                                         work.get(), shape_.vertex_tag());
+    BLK_REQUIRE(out.size() <= digests_most && pending.subtrees.size() <= subtrees_most, "tree: an opening needs more digests or subtrees than the room that is taken for them");
+    ENGINE_CK(cudaMemcpyAsync(pending.at.get(), pending.from.data(), pending.from.size() * sizeof(u64), cudaMemcpyHostToDevice, stream));
+    if (!pending.subtrees.empty()) {
+      ENGINE_CK(cudaMemcpyAsync(pending.which.get(), pending.subtrees.data(), pending.subtrees.size() * sizeof(u64), cudaMemcpyHostToDevice, stream));
+      k_subtrees<HashFn><<<(unsigned)pending.subtrees.size(), TREE_SUBTREE_THREADS, 0, stream>>>(bottom_.get(), TREE_LOWER_LEVELS, pending.which.get(), nullptr,
+                                                                                                 pending.work.get(), shape_.vertex_tag());
       ENGINE_CK(cudaGetLastError());
     }
-    k_pick_lean<<<blocks_for(out.size(), 128), 128, 0, stream>>>(value_.get(), bottom_.get(), work.get(), at.get(), out.size(), picked.get());
+    k_pick_lean<<<blocks_for(out.size(), 128), 128, 0, stream>>>(value_.get(), bottom_.get(), pending.work.get(), pending.at.get(), out.size(), pending.picked.get());
     ENGINE_CK(cudaGetLastError());
-    ENGINE_CK(cudaStreamSynchronize(stream));
-    ENGINE_CK(cudaMemcpy(out.data(), picked.get(), out.size() * sizeof(Digest), cudaMemcpyDeviceToHost));
+    ENGINE_CK(cudaMemcpyAsync(out.data(), pending.picked.get(), out.size() * sizeof(Digest), cudaMemcpyDeviceToHost, stream));
+  }
+
+  // Returns the digests of an opening at `list`: the vertex values that a verifier cannot compute
+  // from the listed leaves, in the order of tree_walk(). Waits for `stream`, unless the opening has
+  // no digest.
+  // GPU buffers are sized by bounds that follow from the shape and the number of draws (repeats
+  // counted), not by what this list needs, which depends on how the drawn positions share paths.
+  // A listed leaf needs at most one digest at each depth. A digest deeper than cut_ is the sibling
+  // of a vertex on a listed leaf's path, so it is in that leaf's subtree: at most one subtree per
+  // listed leaf is recomputed. So neither the size nor the number of the GPU allocations depends on
+  // which positions were drawn. Entries beyond what this list needs are neither written nor read.
+  std::vector<Digest> open(const PositionList &list, cudaStream_t stream = 0) const {
+    std::vector<Digest> out;
+    OpenPending pending;
+    open_enqueue(list, out, pending, stream);
+    if (!out.empty()) ENGINE_CK(cudaStreamSynchronize(stream));
     return out;
   }
   void release() { value_.release(), bottom_.release(); }

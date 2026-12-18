@@ -55,6 +55,8 @@
 namespace blk {
 using lazy::TransformStep;
 
+#ifndef BLK_CELL_ENUM_DEFINED
+#define BLK_CELL_ENUM_DEFINED
 // How a message's entries are stored in GPU memory.
 // S24 is `SYMBOLS` of blocks/iop/req_arrays.h at 20 bits (`S24_BITS`).
 enum class Cell : u32 {
@@ -66,6 +68,8 @@ enum class Cell : u32 {
 };
 constexpr unsigned S24_BITS = 20;
 BLK_HD inline size_t cell_bytes(Cell c) { return c == Cell::WORD ? 8 : c == Cell::U8 ? 1 : c == Cell::S24 ? 3 : 2; }
+constexpr unsigned MOST_BANDS = 8;
+#endif
 
 // A table of rows may be stored in GPU memory as several bands: runs of consecutive whole rows with
 // one kind of cell, each run stored row by row at a separate address. So the few rows that hold
@@ -75,7 +79,6 @@ struct Band {
   Cell cell = Cell::WORD;
   size_t rows = 0;
 };
-constexpr unsigned MOST_BANDS = 8;
 
 // One row over F (blocks/field/field.h) as the encoder reads it. A row over E, its cubic extension,
 // is three of these, with a stride of 3.

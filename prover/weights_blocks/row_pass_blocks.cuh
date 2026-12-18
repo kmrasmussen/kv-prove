@@ -84,7 +84,7 @@ static inline size_t rowpass1_q4k_scratch(int L, int nsb, int experts) {
 // scratch: rowpass1_q4k_scratch(L, nsb, experts) bytes, 256-byte aligned, for one stream at a time.
 static inline void rowpass1_q4k(const void *F, int L, int nsb, int S0, int nS, const Ext *phi, Ext *outLo, Ext *outHi,
                                 void *scratch, cudaStream_t st = 0, int type = 0, int Lexp = 0, int ostr = 1,
-                                const float *G = nullptr, float sc = 4096.f) {
+                                const float *G = nullptr, float sc = 4096.f, bool phi_digits_ready = false) {
   if (!(sc >= 1.f && sc <= 16777216.f)) {
     printf("internal error in the row pass over blocks: the tensor's scale is %g; it must be from 1 to 2^24\n", sc);
     exit(1);
@@ -103,10 +103,12 @@ static inline void rowpass1_q4k(const void *F, int L, int nsb, int S0, int nS, c
   Ext *sums = (Ext *)((char *)padded + kq4::up256((size_t)K * sizeof(Ext)));
   void *below = (char *)sums + kq4::up256((size_t)group * 2 * inputs * sizeof(Ext));
   row_core_check(K, K);
-  kq4::k_phi_padded<<<(K + 255) / 256, 256, 0, st>>>(phi, L, K, padded);
-  CK(cudaGetLastError());
-  const Ext *in[1] = {padded};
-  row_core_digits<1>(K, in, below, st);
+  if (!phi_digits_ready) {
+    kq4::k_phi_padded<<<(K + 255) / 256, 256, 0, st>>>(phi, L, K, padded);
+    CK(cudaGetLastError());
+    const Ext *in[1] = {padded};
+    row_core_digits<1>(K, in, below, st);
+  }
   const size_t expert_bytes = (size_t)Lexp * nsb * qblocks::block_bytes(type);
 #if ROW_PASS_IN_ONE_KERNEL
   if (type == 0 || type == 1) { // Q4_K, Q5_K

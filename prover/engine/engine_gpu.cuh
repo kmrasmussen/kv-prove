@@ -582,15 +582,20 @@ public:
     std::vector<u64> short_at(at.size());
     for (size_t i = 0; i < at.size(); i++) short_at[i] = short_position(s.log_n, s.log_n_zk, at[i]);
     std::vector<F> main_part, mask_part;
-    if (s.has_main()) symbols_at(c.rows, s.log_n, at, draws, main_part);
-    if (s.has_mask()) symbols_at(c.mask_rows, s.log_n_zk, short_at, draws, mask_part);
+    // Bet 8: Queue main symbols, mask symbols, salts, and Merkle openings onto stream_ back-to-back
+    // and wait ONCE instead of 4 separate GPU-CPU sync roundtrips.
+    OpenScratch main_bufs, mask_bufs, salt_bufs;
+    CardTree::OpenPending tree_pending;
+    if (s.has_main()) symbols_at_enqueue(c.rows, s.log_n, at, draws, main_part, main_bufs);
+    if (s.has_mask()) symbols_at_enqueue(c.mask_rows, s.log_n_zk, short_at, draws, mask_part, mask_bufs);
+    salts_at_enqueue(kept(c), at, draws, o.salts, salt_bufs);
+    kept(c).tree.open_enqueue(list, o.given, tree_pending, stream_);
+    ENGINE_CK(cudaStreamSynchronize(stream_));
     o.columns.resize(at.size() * s.width());
     for (size_t i = 0; i < at.size(); i++) {
       std::copy(main_part.begin() + i * o.main_width, main_part.begin() + (i + 1) * o.main_width, o.columns.begin() + i * s.width());
       std::copy(mask_part.begin() + i * o.mask_width, mask_part.begin() + (i + 1) * o.mask_width, o.columns.begin() + i * s.width() + o.main_width);
     }
-    salts_at(kept(c), at, draws, o.salts);
-    o.given = kept(c).tree.open(list, stream_); // waits for the stream unless no digest is needed
     if (!keep_.work) encoder_.release();
   }
   Table tail(CommitId id, unsigned part) override {
@@ -738,16 +743,16 @@ private:
       BLK_REQUIRE(place < m.len, "engine: an index beyond the table");
       for (unsigned d = 0; d < m.deg; d++) at.push_back(row < m.rows ? (row * m.len + place) * m.deg + d : ~(u64)0);
     }
-    Card<u64> where, cells(at.size());
-    where.from_host(at.data(), at.size());
+    Card<u64> where(at.size()), cells(at.size());
+    ENGINE_CK(cudaMemcpyAsync(where.get(), at.data(), at.size() * sizeof(u64), cudaMemcpyHostToDevice, stream_));
     ENGINE_CK(cudaMemsetAsync(cells.get(), 0xFF, 8 * at.size(), stream_)); // no field element is all ones: if the kernel below never ran, no entry reads as zero or as any value that was written
     k_pick_cells<<<blocks_for(at.size(), 128), 128, 0, stream_>>>(m.on_card(), where.get(), at.size(), cells.get());
     ENGINE_CK(cudaGetLastError());
-    ENGINE_CK(cudaStreamSynchronize(stream_));
     std::vector<u64> got(at.size());
-    cells.to_host(got.data());
-    ENGINE_CK(cudaMemsetAsync(cells.get(), 0, 8 * at.size(), stream_)); // it goes back to the memory pool at the end of this function
+    ENGINE_CK(cudaMemcpyAsync(got.data(), cells.get(), at.size() * sizeof(u64), cudaMemcpyDeviceToHost, stream_));
     ENGINE_CK(cudaStreamSynchronize(stream_));
+    ENGINE_CK(cudaMemsetAsync(cells.get(), 0, 8 * at.size(), stream_)); // it goes back to the memory pool at the end of this function
+    settle(); // Bet 8: stream-ordered free on default stream needs no extra sync after memset
     for (size_t i = 0; i < out.size(); i++)
       out[i] = m.deg == 1 ? E::from(F{got[i]}) : E::from(F{got[3 * i]}, F{got[3 * i + 1]}, F{got[3 * i + 2]});
     wipe(got.data(), 8 * got.size());
@@ -772,8 +777,9 @@ private:
     }
     for (size_t b = 0; b < t.bands.size(); b++) {
       if (at[b].empty()) continue;
-      Card<u64> where, what;
-      where.from_host(at[b].data(), at[b].size()), what.from_host(value[b].data(), value[b].size());
+      Card<u64> where(at[b].size()), what(value[b].size());
+      ENGINE_CK(cudaMemcpyAsync(where.get(), at[b].data(), at[b].size() * sizeof(u64), cudaMemcpyHostToDevice, stream_));
+      ENGINE_CK(cudaMemcpyAsync(what.get(), value[b].data(), value[b].size() * sizeof(u64), cudaMemcpyHostToDevice, stream_));
       k_replace_words<<<blocks_for(at[b].size(), 128), 128, 0, stream_>>>((u64 *)const_cast<void *>(t.bands[b].cells), where.get(), what.get(),
                                                                           at[b].size());
       ENGINE_CK(cudaGetLastError());
@@ -797,12 +803,12 @@ private:
       ENGINE_CK(cudaMemsetAsync(read.get(), 0xFF, 8 * at[b].size(), stream_));
       k_pick_words<<<blocks_for(at[b].size(), 128), 128, 0, stream_>>>((const u64 *)t.bands[b].cells, where.get(), at[b].size(), 1, read.get());
       ENGINE_CK(cudaGetLastError());
-      ENGINE_CK(cudaStreamSynchronize(stream_));
       std::vector<u64> back(at[b].size());
-      read.to_host(back.data());
+      ENGINE_CK(cudaMemcpyAsync(back.data(), read.get(), at[b].size() * sizeof(u64), cudaMemcpyDeviceToHost, stream_));
+      ENGINE_CK(cudaStreamSynchronize(stream_));
       ENGINE_CK(cudaMemsetAsync(read.get(), 0, 8 * at[b].size(), stream_)); // neither copy of the values goes back to the memory pool
       ENGINE_CK(cudaMemsetAsync(what.get(), 0, 8 * at[b].size(), stream_));
-      ENGINE_CK(cudaStreamSynchronize(stream_)); // the three lists are freed as this iteration ends
+      settle(); // Bet 8: stream-ordered free on default stream needs no extra sync after memset
       u64 differ = 0; // all words are compared, whatever the first ones give
       for (size_t i = 0; i < back.size(); i++) differ |= back[i] ^ value[b][i];
       wipe(back.data(), 8 * back.size()), wipe(value[b].data(), 8 * value[b].size()); // they may be private randomness
@@ -969,47 +975,57 @@ private:
     coins.bytes(reinterpret_cast<u8 *>(host.data()), words * 8);
     out.from_host(host.data(), words);
   }
-  // symbols[i * rows.size() + row] = the symbol of that row at positions[i]; positions may repeat.
-  // If most <= 65535 and all rows have the same message length, a power of two, and the same tail
-  // length, columns() computes the symbols as inner products with rows of the code's generator
-  // matrix (columns.cuh). Otherwise the rows are encoded again as in commit(), except that the last
-  // pass (layers 7 to 0, encode.cuh) runs one thread block per listed position and hashes nothing.
-  // most: at least positions.size(); buffers are sized by it (see open()).
-  void symbols_at(const std::vector<RowSource> &rows, unsigned log_n, const std::vector<u64> &positions, size_t most, std::vector<F> &symbols) {
+  struct OpenScratch {
+    Card<u64> at, picked;
+  };
+  // Non-blocking enqueue of symbol extraction onto stream_ (caller keeps `positions`, `symbols`, and `buf` alive until sync).
+  void symbols_at_enqueue(const std::vector<RowSource> &rows, unsigned log_n, const std::vector<u64> &positions, size_t most,
+                          std::vector<F> &symbols, OpenScratch &buf) {
     const size_t t = positions.size();
     BLK_REQUIRE(t <= most, "engine: more positions than the room that is taken for them");
-    Card<u64> at(most), picked(most * rows.size());
-    if (t) ENGINE_CK(cudaMemcpy(at.get(), positions.data(), t * sizeof(u64), cudaMemcpyHostToDevice));
+    buf.at.resize(most);
+    buf.picked.resize(most * rows.size());
+    if (t) ENGINE_CK(cudaMemcpyAsync(buf.at.get(), positions.data(), t * sizeof(u64), cudaMemcpyHostToDevice, stream_));
     bool one_code = !rows.empty() && (rows[0].ell & (rows[0].ell - 1)) == 0 && most <= 65535;
     for (const RowSource &r : rows) one_code = one_code && r.ell == rows[0].ell && r.r == rows[0].r;
     if (one_code)
-      columns(rows, log_n, at.get(), t, picked.get(), stream_, ProductWay::BYTES, 0, most);
+      columns(rows, log_n, buf.at.get(), t, buf.picked.get(), stream_, ProductWay::BYTES, 0, most);
     else
-      encoder_.gather(rows, log_n, tables_of_codes_, at.get(), t, picked.get(), stream_);
-    ENGINE_CK(cudaStreamSynchronize(stream_));
+      encoder_.gather(rows, log_n, tables_of_codes_, buf.at.get(), t, buf.picked.get(), stream_);
     symbols.resize(t * rows.size());
-    if (!symbols.empty()) ENGINE_CK(cudaMemcpy(symbols.data(), picked.get(), symbols.size() * sizeof(u64), cudaMemcpyDeviceToHost));
+    if (!symbols.empty()) ENGINE_CK(cudaMemcpyAsync(symbols.data(), buf.picked.get(), symbols.size() * sizeof(u64), cudaMemcpyDeviceToHost, stream_));
   }
-  // The salts of the leaves at these positions, one after the other. most: as in symbols_at().
-  void salts_at(const Committed &c, const std::vector<u64> &positions, size_t most, std::vector<u8> &salts) {
+  // Non-blocking enqueue of salt extraction onto stream_ (caller keeps `positions`, `salts`, and `buf` alive until sync).
+  void salts_at_enqueue(const Committed &c, const std::vector<u64> &positions, size_t most, std::vector<u8> &salts, OpenScratch &buf) {
     const size_t t = positions.size(), salt_words = c.shape.salt_bytes / 8;
     BLK_REQUIRE(t <= most, "engine: more positions than the room that is taken for them");
-    Card<u64> at(most), picked(most * salt_words);
-    if (t) ENGINE_CK(cudaMemcpy(at.get(), positions.data(), t * sizeof(u64), cudaMemcpyHostToDevice));
+    buf.at.resize(most);
+    buf.picked.resize(most * salt_words);
+    if (t) ENGINE_CK(cudaMemcpyAsync(buf.at.get(), positions.data(), t * sizeof(u64), cudaMemcpyHostToDevice, stream_));
     if (c.coins)
-      c.coins->again_words_at_card(c.salt_stream, at.get(), t, (unsigned)salt_words, (u64)1 << c.shape.log_n, picked.get(), stream_);
+      c.coins->again_words_at_card(c.salt_stream, buf.at.get(), t, (unsigned)salt_words, (u64)1 << c.shape.log_n, buf.picked.get(), stream_);
     else {
-      k_pick_words<<<blocks_for(t * salt_words, 128), 128, 0, stream_>>>(c.salt.get(), at.get(), t, (unsigned)salt_words, picked.get());
+      k_pick_words<<<blocks_for(t * salt_words, 128), 128, 0, stream_>>>(c.salt.get(), buf.at.get(), t, (unsigned)salt_words, buf.picked.get());
       ENGINE_CK(cudaGetLastError());
     }
-    ENGINE_CK(cudaStreamSynchronize(stream_));
     salts.resize(t * c.shape.salt_bytes);
-    if (!salts.empty()) ENGINE_CK(cudaMemcpy(salts.data(), picked.get(), salts.size(), cudaMemcpyDeviceToHost));
+    if (!salts.empty()) ENGINE_CK(cudaMemcpyAsync(salts.data(), buf.picked.get(), salts.size(), cudaMemcpyDeviceToHost, stream_));
+  }
+  // Returns true when `s` is the calling thread's default stream (stream 0, or cudaStreamPerThread
+  // under --default-stream per-thread), on which Card<> allocates and frees in stream order.
+  static bool stream_is_default(cudaStream_t s) {
+#ifdef CUDA_API_PER_THREAD_DEFAULT_STREAM
+    return s == 0 || s == cudaStreamPerThread;
+#else
+    return s == 0;
+#endif
   }
   // Memory returns to the pool in the default stream's order (device.cuh). Before a table or a tree
-  // is freed or moved, an engine on another stream therefore waits for its own stream's work.
+  // is freed or moved, an engine on a non-default stream therefore waits for its own stream's work.
+  // Bet 8: Under --default-stream per-thread, cudaStreamPerThread IS stream 0, so settle() is a
+  // zero-cost no-op (eliminating ~60-80 spurious full-GPU syncs/req across drop()/close()).
   void settle() {
-    if (stream_) ENGINE_CK(cudaStreamSynchronize(stream_));
+    if (!stream_is_default(stream_)) ENGINE_CK(cudaStreamSynchronize(stream_));
   }
   TableId keep(std::unique_ptr<Main> m) {
     tables_.push_back(std::move(m));
