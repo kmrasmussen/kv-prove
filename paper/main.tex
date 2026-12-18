@@ -72,7 +72,9 @@
 \titlespacing*{\subsection}{0pt}{1.7ex plus 0.3ex minus 0.2ex}{0.6ex plus 0.1ex}
 \titlespacing*{\paragraph}{0pt}{0.9ex plus 0.2ex}{0.6em}
 
-% Hyperlinks (muted navy/slate blue — no boxes)
+% Hyperlinks & Citations (muted navy/slate blue — no boxes)
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hyphens]{url}
 \usepackage[
   colorlinks=true,
   linkcolor=LinkBlue,
@@ -138,8 +140,8 @@
 \begin{center}
   {\color{RuleSlate}\rule{\textwidth}{1.6pt}}\\[0.9em]
   {\LARGE\bfseries\color{RuleSlate}
-    Incremental Multi-Turn Verifiable LLM Inference:\\[0.25em]
-    Live Cryptographic Gating for Agentic Workloads\par}
+    KV-Prove: Incremental Multi-Turn Verifiable LLM Inference\\[0.25em]
+    for Live Cryptographic Gating of Agentic Workloads\par}
   \vspace{0.7em}
   {\color{RuleSlate}\rule{\textwidth}{0.6pt}}\\[1.1em]
   {\large\textbf{Kasper Rasmussen}}\\[0.3em]
@@ -156,7 +158,7 @@
 \input{sections/evaluation}
 \input{sections/discussion}
 
-\bibliographystyle{plain}
+\bibliographystyle{plainnat}
 \bibliography{references}
 
 \clearpage
