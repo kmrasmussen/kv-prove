@@ -94,18 +94,31 @@ class VerifyPool {
   // Runs fn(ctx) on the calling thread and up to (nt - 1) pool workers.
   // If the pool is already busy (e.g., concurrent callers), runs fn(ctx) sequentially on the caller.
   void dispatch(unsigned nt, void (*fn)(void *), void *ctx) {
+    dispatch_impl(nt, fn, nullptr, ctx);
+  }
+
+  // Runs fn(ctx, tid) with tid in [0, actual_nt) across the calling thread and pool workers.
+  // Returns the actual thread count used (1 if sequential fallback).
+  unsigned dispatch_indexed(unsigned nt, void (*fn)(void *, unsigned, unsigned), void *ctx) {
+    return dispatch_impl(nt, nullptr, fn, ctx);
+  }
+
+ private:
+  unsigned dispatch_impl(unsigned nt, void (*fn)(void *), void (*fn_idx)(void *, unsigned, unsigned), void *ctx) {
     std::unique_lock<std::mutex> run_lk(run_mu_, std::try_to_lock);
     if (!run_lk.owns_lock() || nt <= 1) {
-      fn(ctx);
-      return;
+      if (fn) fn(ctx);
+      else fn_idx(ctx, 0, 1);
+      return 1;
     }
     const unsigned want_workers = nt - 1;
     if (workers_.size() < want_workers) {
       try {
         while (workers_.size() < want_workers) {
+          const unsigned wid = static_cast<unsigned>(workers_.size());
           slots_.emplace_back(std::make_unique<Slot>());
           Slot *slot = slots_.back().get();
-          workers_.emplace_back([this, slot]() { worker_loop(slot); });
+          workers_.emplace_back([this, slot, wid]() { worker_loop(slot, wid); });
         }
       } catch (const std::system_error &) {
         if (slots_.size() > workers_.size()) slots_.pop_back();
@@ -115,13 +128,17 @@ class VerifyPool {
     }
     const unsigned use_workers = static_cast<unsigned>(std::min<size_t>(want_workers, workers_.size()));
     if (use_workers == 0) {
-      fn(ctx);
-      return;
+      if (fn) fn(ctx);
+      else fn_idx(ctx, 0, 1);
+      return 1;
     }
+    const unsigned total_nt = use_workers + 1;
     task_fn_ = fn;
+    task_fn_idx_ = fn_idx;
     task_ctx_ = ctx;
     active_workers_ = use_workers;
     done_workers_.store(0, std::memory_order_relaxed);
+    main_sleeping_.store(false, std::memory_order_relaxed);
     for (unsigned i = 0; i < use_workers; ++i) {
       Slot &s = *slots_[i];
       s.epoch.fetch_add(1, std::memory_order_seq_cst);
@@ -130,18 +147,21 @@ class VerifyPool {
         s.cv.notify_one();
       }
     }
-    fn(ctx);
+    if (fn) fn(ctx);
+    else fn_idx(ctx, use_workers, total_nt);
     for (unsigned spin = 0; spin < 32768; ++spin) {
-      if (done_workers_.load(std::memory_order_acquire) == use_workers) return;
+      if (done_workers_.load(std::memory_order_acquire) == use_workers) return total_nt;
       cpu_pause();
     }
     if (done_workers_.load(std::memory_order_acquire) != use_workers) {
       std::unique_lock<std::mutex> lk(done_mu_);
-      cv_done_.wait(lk, [&]() { return done_workers_.load(std::memory_order_acquire) == use_workers; });
+      main_sleeping_.store(true, std::memory_order_seq_cst);
+      cv_done_.wait(lk, [&]() { return done_workers_.load(std::memory_order_seq_cst) == use_workers; });
+      main_sleeping_.store(false, std::memory_order_relaxed);
     }
+    return total_nt;
   }
 
- private:
   struct alignas(64) Slot {
     std::atomic<u64> epoch{0};
     std::atomic<bool> sleeping{false};
@@ -149,7 +169,7 @@ class VerifyPool {
     std::condition_variable cv;
   };
 
-  void worker_loop(Slot *slot) {
+  void worker_loop(Slot *slot, unsigned wid) {
     verify_threads_slot() = 1;
     u64 seen_epoch = 0;
     for (;;) {
@@ -173,11 +193,16 @@ class VerifyPool {
       if (stop_.load(std::memory_order_acquire)) return;
       seen_epoch = cur;
       void (*fn)(void *) = task_fn_;
+      void (*fn_idx)(void *, unsigned, unsigned) = task_fn_idx_;
       void *ctx = task_ctx_;
-      fn(ctx);
-      if (done_workers_.fetch_add(1, std::memory_order_acq_rel) + 1 == active_workers_) {
-        std::lock_guard<std::mutex> lk(done_mu_);
-        cv_done_.notify_one();
+      const unsigned total_nt = active_workers_ + 1;
+      if (fn) fn(ctx);
+      else fn_idx(ctx, wid, total_nt);
+      if (done_workers_.fetch_add(1, std::memory_order_seq_cst) + 1 == active_workers_) {
+        if (main_sleeping_.load(std::memory_order_seq_cst)) {
+          std::lock_guard<std::mutex> lk(done_mu_);
+          cv_done_.notify_one();
+        }
       }
     }
   }
@@ -188,9 +213,11 @@ class VerifyPool {
   std::vector<std::unique_ptr<Slot>> slots_;
   std::vector<std::thread> workers_;
   void (*task_fn_)(void *) = nullptr;
+  void (*task_fn_idx_)(void *, unsigned, unsigned) = nullptr;
   void *task_ctx_ = nullptr;
   unsigned active_workers_ = 0;
   alignas(64) std::atomic<unsigned> done_workers_{0};
+  alignas(64) std::atomic<bool> main_sleeping_{false};
   std::atomic<bool> stop_{false};
 };
 

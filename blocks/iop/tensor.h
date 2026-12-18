@@ -295,18 +295,20 @@ struct Tensor {
       if (dense_vars[i] >= count) continue;
       const E x = g[dense_vars[i]];  // a copy, which the loop's writes cannot change
       const size_t low_half = size_t(1) << i;
-      if (room.size() < n / 2) room.resize(n / 2);
+      const size_t out_n = n / 2;
+      if (room.size() < out_n) room.resize(out_n);
       E *to = room.data();  // in place from the second fold on: the entry written is at or before the two just read, and every later step reads further on
-      for (size_t b = 0; b < n / (2 * low_half); b++)
-        for (size_t a = 0; a < low_half; a++) {
-          const E zero = from[a + 2 * low_half * b], one = from[a + low_half + 2 * low_half * b];
-          to[a + low_half * b] = zero + (one - zero) * x;  // x on the right: what E's product computes from its right factor alone can then be hoisted out of the loop
-        }
-      from = to, n /= 2;
+      for (size_t b = 0; b < out_n / low_half; b++) {
+        const E *f0 = from + 2 * low_half * b;
+        const E *f1 = f0 + low_half;
+        E *t0 = to + low_half * b;
+        for (size_t a = 0; a < low_half; a++) t0[a] = f0[a] + (f1[a] - f0[a]) * x;
+      }
+      from = to, n = out_n;
     }
     Slice out;
     if (n == 1) out.factor = from[0];
-    out.values = std::make_shared<const std::vector<E>>(from, from + n);
+    else out.values = std::make_shared<const std::vector<E>>(from, from + n);
     return out;
   }
   Slice folded_slice(const E *g, unsigned count) const {
@@ -615,7 +617,7 @@ struct Form {
       slice_of[i] = at.first->second;
     }
     std::vector<Tensor::Slice> folded(first_with.size());
-    parallel_for_range(first_with.size(), 4, [&](size_t lo, size_t hi) {
+    parallel_for_range(first_with.size(), 1, [&](size_t lo, size_t hi) {
       std::vector<E> room;
       for (size_t s = lo; s < hi; s++) folded[s] = tensors[first_with[s]].folded_slice(g, count, room);
     });
@@ -660,8 +662,9 @@ struct Form {
       // addressing, so that only the distinct ones are sorted. Sums in the field do not depend on
       // the order, so the result is the same list.
       size_t room = 1024;
+      while (room < entries.size() && room < (size_t(1) << 24)) room <<= 1;
       std::vector<std::pair<u64, E>> slot;
-      std::vector<bool> used;
+      std::vector<u8> used;
       size_t distinct = 0;
       auto place = [&](u64 index) {
         // The hash multiplies the index by 2^64 / the golden ratio, rounded down: the same constant
@@ -674,16 +677,16 @@ struct Form {
       };
       auto grow = [&]() {
         std::vector<std::pair<u64, E>> old = std::move(slot);
-        std::vector<bool> was = std::move(used);
+        std::vector<u8> was = std::move(used);
         room *= 4;
-        slot.assign(room, {0, E::zero()}), used.assign(room, false);
+        slot.assign(room, {0, E::zero()}), used.assign(room, 0);
         for (size_t i = 0; i < old.size(); i++)
           if (was[i]) {
             const size_t at = place(old[i].first);
-            slot[at] = old[i], used[at] = true;
+            slot[at] = old[i], used[at] = 1;
           }
       };
-      slot.assign(room, {0, E::zero()}), used.assign(room, false);
+      slot.assign(room, {0, E::zero()}), used.assign(room, 0);
       for (const std::pair<u64, E> &e : entries) {
         size_t at = place(e.first);
         if (used[at]) {
@@ -691,7 +694,7 @@ struct Form {
           continue;
         }
         if (2 * (distinct + 1) > room) grow(), at = place(e.first);
-        slot[at] = e, used[at] = true, distinct++;
+        slot[at] = e, used[at] = 1, distinct++;
       }
       entries.clear();
       for (size_t i = 0; i < room; i++)

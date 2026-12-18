@@ -95,9 +95,40 @@ struct AttentionSeam {
     t2Plan(Fp, Tp);
   }
   // Starts a run. The chain has already received and sampled the segment's first oracle messages.
+  static vector<vector<vector<Ex>>> &reuseAttnL() {
+    static vector<vector<vector<Ex>>> pool;
+    return pool;
+  }
   void start(HFork &F, u32 ns) {
     F.trees = Fp.trees;
-    fillL(F); // the plan keeps no L vector
+    auto &pool = reuseAttnL();
+    bool reused = false;
+    if (pool.size() == F.trees.size()) {
+      reused = true;
+      for (size_t ti = 0; ti < F.trees.size() && reused; ti++)
+        if (pool[ti].size() != F.trees[ti].rows.size()) reused = false;
+    }
+    if (reused) {
+      struct ZeroJob { Ex *p; size_t n; };
+      vector<ZeroJob> jobs;
+      for (size_t ti = 0; ti < F.trees.size(); ti++) {
+        const size_t K = (size_t)F.trees[ti].K;
+        for (size_t ri = 0; ri < F.trees[ti].rows.size(); ri++) {
+          auto &dst = F.trees[ti].rows[ri].L;
+          dst.swap(pool[ti][ri]);
+          if (dst.size() != K) {
+            dst.assign(K, eZ());
+          } else {
+            for (size_t off = 0; off < K; off += 65536)
+              jobs.push_back({dst.data() + off, std::min<size_t>(65536, K - off)});
+          }
+        }
+      }
+      if (!jobs.empty())
+        parFor(jobs.size(), [&](u64 i) { memset(static_cast<void *>(jobs[i].p), 0, jobs[i].n * sizeof(Ex)); });
+    } else {
+      fillL(F); // the plan keeps no L vector
+    }
     T = Tp;
     tl.funClosed = false;
     tl.foldDrawn = 0;
@@ -120,6 +151,13 @@ struct AttentionSeam {
     // The range check's tiling self-test reads the claims' coefficients and the rows' weights.
     tl.rkSelfTest(F);
     doorH(F, T, tr, tl.equationsLaidF());
+    auto &pool = reuseAttnL();
+    pool.resize(F.trees.size());
+    for (size_t ti = 0; ti < F.trees.size(); ti++) {
+      pool[ti].resize(F.trees[ti].rows.size());
+      for (size_t ri = 0; ri < F.trees[ti].rows.size(); ri++)
+        pool[ti][ri].swap(F.trees[ti].rows[ri].L);
+    }
   }
 };
 
@@ -713,45 +751,71 @@ struct AttentionSubProof {
       // U3at(t, i): entry i of the table that starts at t. Claims 1 to 9 read U3 only through it.
       // Self-check: t starts a table and i is within it, so the range check covers what they read.
       // It does not see an i in another tensor, limb or layer of the table, or another table's t.
+      u64 u3CacheT = ~0ull, u3CacheLen = 0;
       auto U3at = [&](u64 t, u64 i) {
-        const auto it = tabLen.find(t);
-        if (it == tabLen.end() || i >= it->second) refuse(G_ + "internal-a-table-index");
+        if (t != u3CacheT) {
+          const auto it = tabLen.find(t);
+          if (it == tabLen.end()) refuse(G_ + "internal-a-table-index");
+          u3CacheT = t;
+          u3CacheLen = it->second;
+        }
+        if (i >= u3CacheLen) refuse(G_ + "internal-a-table-index");
         return uEnt(F, iU3, t + i);
       };
       auto S_ = [&](u32 s) {
         return affSlot(s);
       };
       const Ex m1 = eZ() - eO();
+      const Ex *plCachePtr = nullptr;
+      int plCacheN = -1;
+      vector<Ex> plCacheEh;
       auto plane = [&](u64 t, int x, u64 lam, u64 a, const vector<Ex> &Z, bool isD) {
         const int nb_ = isD ? nD : nM;
         const u64 a0 = (isD ? 5 * Lam * HA << nM : 0) + ((((u64)x * Lam + lam) * HA + a) << nb_);
-        const vector<Ex> eh = eqTab(Z.data(), nb_ - lmS);
+        if (Z.data() != plCachePtr || nb_ - lmS != plCacheN) {
+          plCachePtr = Z.data();
+          plCacheN = nb_ - lmS;
+          plCacheEh = eqTab(Z.data(), plCacheN);
+        }
         Aff s;
-        for (u64 hi = 0; hi < eh.size(); hi++) affAdd(s, U3at(t, (a0 >> lmS) + hi), eh[hi]);
+        s.e.reserve(plCacheEh.size());
+        for (u64 hi = 0; hi < plCacheEh.size(); hi++) affAdd(s, U3at(t, (a0 >> lmS) + hi), plCacheEh[hi]);
         return s;
       };
       auto shV = [&](u64 t, u64 OFF, int nl, u64 J, u64 lam, u64 j) {
         Aff s;
+        s.e.reserve((size_t)nl);
         u64 sc = 1;
         for (int l = 0; l < nl; l++, sc *= 256) affAdd(s, U3at(t, OFF + ((u64)l * Lam + lam) * J + j), eI((i64)sc));
         return s;
       };
+      const Ex *xlCachePtr = nullptr;
+      vector<Ex> xlCacheEc;
       auto XL = [&](u64 t, const TenAt &X, u64 lam, u64 hd, const Ex *zc) {
-        const PointHighLow k = cutLast(zc, ldh, ls);
-        const vector<Ex> ec = eqTab(k.hi, k.nhi);
+        if (zc != xlCachePtr) {
+          const PointHighLow k = cutLast(zc, ldh, ls);
+          xlCachePtr = zc;
+          xlCacheEc = eqTab(k.hi, k.nhi);
+        }
         const u64 j0 = headFeat(X, hd, dh);
         Aff s;
-        for (u64 ch = 0; ch < ec.size(); ch++) {
+        s.e.reserve(xlCacheEc.size() * (size_t)X.nl);
+        for (u64 ch = 0; ch < xlCacheEc.size(); ch++) {
           u64 sc = 1;
           for (u64 l = 0; l < X.nl; l++, sc *= 256)
-            affAdd(s, U3at(t, tenCell(X, l, lam, j0) / S2 + ch), eS(ec[ch], sc));
+            affAdd(s, U3at(t, tenCell(X, l, lam, j0) / S2 + ch), eS(xlCacheEc[ch], sc));
         }
         return s;
       };
+      const Ex *ogCachePtr = nullptr;
+      vector<Ex> ogCacheEg;
       auto overG = [&](const Ex *zg, auto f) {
-        const vector<Ex> eg = eqTab(zg, lgk);
+        if (zg != ogCachePtr) {
+          ogCachePtr = zg;
+          ogCacheEg = eqTab(zg, lgk);
+        }
         Aff s;
-        for (u64 g = 0; g < G; g++) affAdd(s, f(g), eg[g]);
+        for (u64 g = 0; g < G; g++) affAdd(s, f(g), ogCacheEg[g]);
         return s;
       };
       // Prefix MLE evaluation:

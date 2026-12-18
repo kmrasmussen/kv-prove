@@ -26,7 +26,7 @@ size_t borderCmpF = 0; // Comparisons of placement records made; `runStage` chec
 {
   const u32 hb = statedTarget.hb - (u32)POW; // line `sec` minus `work positions`[0]; for PlaceF::hb
   hidPlans2.resize(NGr);
-  for (u64 g = 0; g < NGr; g++) {
+  parFor(NGr, [&](u64 g) {
     HPlan2 &P = hidPlans2[g];
     P.Fp.G_ = "G" + std::to_string(g) + ":";
     vector<TMat> mats = tails[g].mats;
@@ -136,29 +136,25 @@ size_t borderCmpF = 0; // Comparisons of placement records made; `runStage` chec
      * array of G_(g-1). That array's shape in G_g's plan must equal its shape in the owner's.
      * An `internal-` name is meant for a fault of the program: a checking call ends NOT CHECKED. */
     if (P.tl.ix.FT.size() != (g ? 1u : 0u)) refuse("internal-g-owner-shape");
-    if (g) {
-      const HPlan2 &O = hidPlans2[g - 1];
-      if (O.tl.ix.TX.empty() || P.tl.ix.FT.empty() ||
-          !t2SameShape(O.Tp.nt[O.tl.ix.TX.back()], O.Fp.trees[O.tl.ix.TX.back()], P.Tp.nt[P.tl.ix.FT[0]],
-                       P.Fp.trees[P.tl.ix.FT[0]]))
-        refuse("internal-g-owner-shape");
-    }
-    /* The reader's placement record for that array (PlaceF, vf_smallness_packing.h) must equal the
-     * owner's. "stream" means xbO. */
     P.tl.ownerIs((int)g);
-    if (g) {
-      const HPlan2 &O = hidPlans2[g - 1];
-      P.tl.borderMeans(0, (int)g - 1, (int)(O.tl.pkMat.size() + O.tl.ix.TX.size()) - 1);
-      const char *df = samePlaceF(hidPlans2[g - 1].tl.ownEntry("stream"), P.tl.plFor[0]);
-      if (*df) refuse(string("internal-g-owner-place-") + df);
-      borderCmpF++;
-    }
 
     // A message slot's index is a u32. The head's and attention's plans have the same limit, 2^30.
     if (msg >= (1ull << 30)) refuse("hid-g-slots");
     P.used = (u32)msg;
     P.ns = (u32)msg;
     trimL(P.Fp);
+  });
+  for (u64 g = 1; g < NGr; g++) {
+    HPlan2 &P = hidPlans2[g];
+    const HPlan2 &O = hidPlans2[g - 1];
+    if (O.tl.ix.TX.empty() || P.tl.ix.FT.empty() ||
+        !t2SameShape(O.Tp.nt[O.tl.ix.TX.back()], O.Fp.trees[O.tl.ix.TX.back()], P.Tp.nt[P.tl.ix.FT[0]],
+                     P.Fp.trees[P.tl.ix.FT[0]]))
+      refuse("internal-g-owner-shape");
+    P.tl.borderMeans(0, (int)g - 1, (int)(O.tl.pkMat.size() + O.tl.ix.TX.size()) - 1);
+    const char *df = samePlaceF(hidPlans2[g - 1].tl.ownEntry("stream"), P.tl.plFor[0]);
+    if (*df) refuse(string("internal-g-owner-place-") + df);
+    borderCmpF++;
   }
 
   /* A_g reads qa from G_g's first border array, PX_0: its shape in A_g's plan must equal the

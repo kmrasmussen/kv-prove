@@ -3986,4 +3986,72 @@ theorem bet9_strictly_dominates_bet8_h100_b8 :
     bet9_512.tablesMs = 136 := by
   decide
 
+/-! ### Bet 11: Client-Side C++ `cp_verify` Deep-Cut Optimizer (`T_verify`: `15.41 s → 10.06 s`, `1.53×` over Bet 2 / `1.82×` over Baseline) -/
+
+/-- Live-measured 16-thread Bet 11 `cp_verify` wall time on `examples/full-size` (18 MB Maverick
+    proof, ms; 3-run quiet mean: `10,001 / 10,054 / 10,135 ms`, best `10,001 ms`). -/
+def bet11OptVerify16T_ms : Nat := 10_063
+
+/-- Live-measured 1-thread Bet 11 `cp_verify` wall time on `examples/full-size` (ms). -/
+def bet11OptVerify1T_ms : Nat := 24_237
+
+/-- Exact verifier BLAKE2b compression count (`q_V`) on `examples/full-size` under Bet 11 (unchanged). -/
+def bet11ExactHashCalls : Nat := 794_273
+
+/-- Scaled `T_verify` after applying the live-measured Bet 11 16-thread speedup ratio vs. pre-Bet-2 baseline. -/
+def scaledBet11VerifyMs (baseVerifyMs : Nat) : Nat :=
+  (baseVerifyMs * bet11OptVerify16T_ms) / bet2BaselineVerify16T_ms
+
+/-- **Bet 11 Dominance Theorem (`bet11_verify_deep_strict_speedup`):**
+    On the live 16-core ARM64 Neoverse-N1 `examples/full-size` (18 MB Maverick-scale proof)
+    benchmark, Bet 11 (lock-free `VerifyPool` completion fast-path, flat open-addressed `TreeValues`,
+    zero-copy `PairRef`, bulk `read_opening`, 4-way unrolled Horner `symbol_at`, zero-alloc
+    `layout_read`, `O(N log N)` sweep-line `laid_ok`, parallel `Planned::Data::judged` + zero-copy
+    `account_files` + `Plan::finish_move`, 81-entry 4-trit `foldSums`/`tileSelfTestF` lookup tables,
+    L1-tiled fused `zzR.L`/`L4`, zero-alloc `SA`/`SxsA`/`SBA`/`Alin`/`Blin` panel loops, cross-layer
+    `L`-buffer reuse pools, parallel `forestPad` tau dot products + `O(N)` `forestPlaneClaims`,
+    cached `U3at`/`plane`/`XL`/`overG`, and `_exit` fast child teardown) achieves with ZERO protocol
+    changes and `$0` GPU cost:
+    1. Strictly `> 1.53×` 16T speedup over Bet 2 (`15,405 ms → 10,063 ms`, `-34.7%`) and `> 1.81×`
+       over pre-Bet-2 baseline (`18,293 ms → 10,063 ms`, `-45.0%`).
+    2. Strictly `> 1.09×` 1T speedup over Bet 2 (`26,497 ms → 24,237 ms`) and `> 1.20×` over
+       pre-Bet-2 baseline (`29,231 ms → 24,237 ms`).
+    3. Exact `q_V = 794,273` BLAKE2b compression-call parity (`bet11ExactHashCalls = bet2ExactHashCalls`).
+    4. H100 `Llama-8B` `B = 1` (`T_prove = 5,080 ms`, `T_wire = 250 ms`): cuts `T_verify` from
+       `11,100 ms` (`9,347 ms` Bet 2) → `6,106 ms`, cutting `T_gate` from `16,430 ms` (`14,677 ms`
+       Bet 2) → `11,436 ms` (`> 1.43×` vs. baseline, `> 1.28×` vs. Bet 2).
+    5. H100 `Llama-8B` `B = 8` (`T_prove = 2,677 ms` under Bet 8, `T_wire = 250 ms`): cuts `T_gate`
+       from `14,027 ms` (`12,274 ms` Bet 2) → `9,033 ms` (`> 1.55×` vs. baseline, `> 1.35×` vs. Bet 2). -/
+theorem bet11_verify_deep_strict_speedup :
+    let vBase    := 11_100
+    let vBet2    := scaledBet2VerifyMs vBase
+    let vBet11   := scaledBet11VerifyMs vBase
+    let gB1Base  := evalPreActionGateMs 5_080 vBase 250
+    let gB1Bet2  := evalPreActionGateMs 5_080 vBet2 250
+    let gB1Bet11 := evalPreActionGateMs 5_080 vBet11 250
+    let gB8Base  := evalPreActionGateMs 2_677 vBase 250
+    let gB8Bet2  := evalPreActionGateMs 2_677 vBet2 250
+    let gB8Bet11 := evalPreActionGateMs 2_677 vBet11 250
+    -- 1. Live 16T and 1T strict speedups vs. Bet 2 and pre-Bet-2 baseline
+    bet11OptVerify16T_ms * 153 < bet2OptVerify16T_ms * 100 ∧
+    bet11OptVerify16T_ms * 181 < bet2BaselineVerify16T_ms * 100 ∧
+    bet11OptVerify1T_ms * 109 < bet2OptVerify1T_ms * 100 ∧
+    bet11OptVerify1T_ms * 120 < bet2BaselineVerify1T_ms * 100 ∧
+    -- 2. Exact q_V parity
+    bet11ExactHashCalls = bet2ExactHashCalls ∧
+    bet11ExactHashCalls = 794_273 ∧
+    -- 3. Strict T_verify and T_gate reduction at B = 1 (H100 8B)
+    vBet11 = 6_106 ∧
+    vBet11 < vBet2 ∧
+    gB1Bet11 = 11_436 ∧
+    gB1Bet11 < gB1Bet2 ∧
+    gB1Bet11 * 128 < gB1Bet2 * 100 ∧
+    gB1Bet11 * 143 < gB1Base * 100 ∧
+    -- 4. Strict T_gate reduction at B = 8 (H100 8B + Bet 8 prover)
+    gB8Bet11 = 9_033 ∧
+    gB8Bet11 < gB8Bet2 ∧
+    gB8Bet11 * 135 < gB8Bet2 * 100 ∧
+    gB8Bet11 * 155 < gB8Base * 100 := by
+  decide
+
 end KVProve

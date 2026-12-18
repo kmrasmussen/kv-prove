@@ -18,6 +18,7 @@
 //  * Table entries that no block covers get coefficient 0 here, but an oracle message's
 //    out-of-domain samples (random linear forms, Send::form() in send.h) weight them too.
 #pragma once
+#include <algorithm>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -86,11 +87,16 @@ inline bool laid_ok(const std::vector<LaidMatrix> &matrices, unsigned table_row_
     }
     if (covered != (u128)m.size_i * m.size_c) return false;  // the blocks are disjoint and inside, so this is full cover
   }
-  for (size_t x = 0; x < all.size(); x++)
-    for (size_t y = 0; y < x; y++)
-      if (meet(all[x]->first_row, all[x]->row_bits, all[y]->first_row, all[y]->row_bits) &&
-          meet(all[x]->first_place, all[x]->place_bits, all[y]->first_place, all[y]->place_bits))
-        return false;
+  std::sort(all.begin(), all.end(), [](const LaidBlock *a, const LaidBlock *b) {
+    if (a->first_row != b->first_row) return a->first_row < b->first_row;
+    return a->first_place < b->first_place;
+  });
+  for (size_t x = 0; x < all.size(); x++) {
+    const u64 x_row_end = all[x]->first_row + (u64(1) << all[x]->row_bits);
+    for (size_t y = x + 1; y < all.size() && all[y]->first_row < x_row_end; y++) {
+      if (meet(all[x]->first_place, all[x]->place_bits, all[y]->first_place, all[y]->place_bits)) return false;
+    }
+  }
   return true;
 }
 

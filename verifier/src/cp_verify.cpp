@@ -632,19 +632,18 @@ static Lay layout(const Hdr &h, const CallLines &pc) {
   }
   y.tauFC.resize(65536);
   y.tauFL.resize(65536);
-  for (int t = 0; t < 65536; t++) {
-    int c = t - 32768;
-    c = c < -CLAMP ? -CLAMP : c > CLAMP ? CLAMP : c;
-    y.tauFC[t] = (u64)t + ((u64)(c + CLAMP + 1) << 28);
-    y.tauFL[t] = (u64)t + ((u64)(gateTableEntry(t) + 4096) << 28);
-  }
-  if (p3) {
-    y.tauFS.resize(65536);
-    // With gcl the clamp's entries (t >= 32768) add a flag, 2^40, that no SIG entry reaches. That a
-    // key of CG keeps the flag follows from F and G0 (the condition no-wrap-guard-flag-gate-clamp).
-    for (int t = 0; t < 65536; t++)
-      y.tauFS[t] = GCL && t >= 32768 ? (u64)t + ((u64)sigmoidClampTableEntry(t) << 28) + (1ull << 40) : (u64)t + ((u64)sigmoidClampTableEntry(t) << 17);
-  }
+  if (p3) y.tauFS.resize(65536);
+  parFor(16, [&](u64 blk) {
+    const int lo = (int)(blk * 4096), hi = lo + 4096;
+    for (int t = lo; t < hi; t++) {
+      int c = t - 32768;
+      c = c < -CLAMP ? -CLAMP : c > CLAMP ? CLAMP : c;
+      y.tauFC[t] = (u64)t + ((u64)(c + CLAMP + 1) << 28);
+      y.tauFL[t] = (u64)t + ((u64)(gateTableEntry(t) + 4096) << 28);
+      if (p3)
+        y.tauFS[t] = GCL && t >= 32768 ? (u64)t + ((u64)sigmoidClampTableEntry(t) << 28) + (1ull << 40) : (u64)t + ((u64)sigmoidClampTableEntry(t) << 17);
+    }
+  });
   // Lookup segments present: docs/format/11-2-feed-forward-segment.md, "The calls' segments".
   struct SD {
     string name, kind;
@@ -1268,6 +1267,9 @@ struct StageInputs {
    the stage key (`blk::check_key`), leaf (`blk::check_entry_if_tested`) or request
    (`blk::check_proof_if_tested`). Last line, status:
    "STAGE PASSED: <stage>" 3 (WITH WORK: 12), NOT-A-VERIFICATION 14, "NO: <name>" 1, PLAN ONLY 4. */
+// Set true only inside a forked verification stage child process (never in-process callers/tests).
+static bool inStageChild = false;
+
 static int runStage(const StageInputs &in) {
   // The bytes of the parameter file and the layout file: every parse and hash of them reads these.
   const string &polB = in.conf->pol;
@@ -1992,7 +1994,7 @@ static int runStage(const StageInputs &in) {
       if (std::memcmp(nextCkpt.H_kv, in.kvBlindedProof->expected_H_kv_out, 32) != 0)
         refuse("kv-blinded-out-hash-mismatch");
     }
-    for (u64 g = 0; g < NGr; g++) {
+    parFor(NGr, [&](u64 g) {
       AFork &A = AF[g];
       ACfg &c = A.cf;
       c.lt = lt;
@@ -2073,7 +2075,7 @@ static int runStage(const StageInputs &in) {
         }
         A = X.A;
       }
-    }
+    });
     {
       vector<u32> w;
       for (u64 u = 0; u < AF[0].u0; u++) w.push_back((u32)AF[0].Tt[u]);
@@ -2267,7 +2269,12 @@ static int runStage(const StageInputs &in) {
   const blk::Parameters &parH = confH->parameters(); // as parsed for the plans (not PS.frame)
   // acctOfH(), below, compares one file plan's accounting with the requested bits. oneTime: a key
   // or leaf file.
-  auto acctFormH = [&](const blk::FilePlan &plan) { return blk::account(blk::merged(confH->sized().d.set, {plan})); };
+  auto acctFormH = [&](const blk::FilePlan &plan) -> blk::Accounting {
+    if (&plan == &confH->proof()) return confH->file_account(0);
+    if (&plan == &confH->key()) return confH->file_account(1);
+    if (&plan == &confH->entry()) return confH->file_account(2);
+    return blk::account(blk::merged(confH->sized().d.set, {plan}));
+  };
   /* A key or leaf file's proximity terms (`closeness` in names and output) rest on the bound within
      a third of a code's distance (closeness[0]) or on the theorem on codes, taken as given
      (closeness[1]). oneTimeLineH prints the counts. */
@@ -2433,7 +2440,7 @@ static int runStage(const StageInputs &in) {
   // The call above compared the proof file's plan. The record for the parent is the whole call's:
   // all three files' plans together, as in a planning call. Stages key and leaf compare and record
   // their own.
-  acctNote = blk::account(blk::merged(confH->sized().d.set, {confH->key(), confH->entry(), confH->proof()}));
+  acctNote = blk::account_files(confH->sized().d.set, {&confH->key(), &confH->entry(), &confH->proof()});
 
   // The conditions of the standard parameter form; `Served` (vf_common.h) explains each. Three
   // cannot fail here, since such inputs are rejected earlier; they stay to keep the list complete:
@@ -2603,8 +2610,14 @@ static int runStage(const StageInputs &in) {
                          statedW().c_str(), (unsigned long long)parH.slots, (unsigned long long)factsH.place, hexOfH(factsH.seal).c_str(),
                          VF_SOURCE_DIGEST, DW) >= sizeof fields)
       refuse("internal-last-line"); // never truncated; the fields stay far under 1,024 characters
-    return lastLine(belowBar, notServed, LIDB, NMINH, "STAGE PASSED: request", 3, fields,
-                      "research code; the test on the weight table was checked");
+    const int rc = lastLine(belowBar, notServed, LIDB, NMINH, "STAGE PASSED: request", 3, fields,
+                            "research code; the test on the weight table was checked");
+    if (inStageChild) {
+      fflush(stdout);
+      fflush(stderr);
+      _exit(rc);
+    }
+    return rc;
   }
 }
 
@@ -2773,9 +2786,11 @@ static int cpStagesRun(const vector<CpStage> &stages, const char *good, int good
 #if BLK_COUNT_HASH_CALLS
       blk::reset_hash_calls(); // likewise for the blocks' hash
 #endif
+      inStageChild = true;
       const int s = stages[i].run();
       fflush(stdout);
-      exit(s);
+      fflush(stderr);
+      _exit(s);
     }
     close(p[1]);
     ch[i].pid = pid;
@@ -3544,7 +3559,7 @@ static int cpMain(int argc, char **argv) {
     };
     if (keyPart) return cpStagesRun({stageOn("key", 1, nthreads)}, "PART PASSED: key", 3, belowBar, asked, id);
     if (leafPart) return cpStagesRun({stageOn("leaf", 2, nthreads)}, "PART PASSED: leaf", 3, belowBar, asked, id);
-    const int few = std::max(1, nthreads / 8);
+    const int few = nthreads >= 8 ? 1 : std::max(1, nthreads / 8);
     return cpStagesRun({stageOn("key", 1, few), stageOn("leaf", 2, few), stageOn("request", 0, nthreads)}, "YES", 0, belowBar, asked, id,
                          [&](const string &result) { return cpCovered(about.request, about.entry, result); });
   }

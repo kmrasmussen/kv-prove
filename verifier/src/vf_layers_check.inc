@@ -22,6 +22,8 @@
 // Indexed by sub-proof: G_g at g, the output head at NGr and, in forkRan alone, A_g at NGr + 1 + g.
 vector<WsForkOut> forkOut(NGr + 1);
 vector<char> forkRan(2 * NGr + 1, 0);
+// Reusable L-vector pool across layer groups G_0..G_{NGr-1} to avoid repeated mmap/page-fault/munmap cycles.
+vector<vector<vector<Ex>>> reuseLayerL;
 // g: the layer group, 0 <= g < NGr. hp: its plan (shapes, counts; vf_layers_plan.inc). Fills forkOut[g].
 auto runForkHidG2 = [&](u64 g) {
   const double tf0 = now();
@@ -33,7 +35,35 @@ auto runForkHidG2 = [&](u64 g) {
   HFork F;
   F.G_ = "G" + std::to_string(g) + ":";
   F.trees = hp.Fp.trees;
-  fillL(F);
+  if (reuseLayerL.size() == F.trees.size()) {
+    struct ReuseJob { size_t ti, ri; u64 lo, hi; bool assign; };
+    vector<ReuseJob> jobs;
+    constexpr u64 ZERO_CHUNK = 65536;
+    for (size_t ti = 0; ti < F.trees.size(); ti++) {
+      const bool match = reuseLayerL[ti].size() == F.trees[ti].rows.size();
+      const u64 K = F.trees[ti].K;
+      for (size_t ri = 0; ri < F.trees[ti].rows.size(); ri++) {
+        if (match && reuseLayerL[ti][ri].size() == K) {
+          F.trees[ti].rows[ri].L.swap(reuseLayerL[ti][ri]);
+          for (u64 lo = 0; lo < K; lo += ZERO_CHUNK)
+            jobs.push_back(ReuseJob{ti, ri, lo, std::min(K, lo + ZERO_CHUNK), false});
+        } else {
+          jobs.push_back(ReuseJob{ti, ri, 0, K, true});
+        }
+      }
+    }
+    parFor(jobs.size(), [&](u64 idx) {
+      const ReuseJob &j = jobs[idx];
+      auto &L = F.trees[j.ti].rows[j.ri].L;
+      if (j.assign) {
+        L.assign(j.hi, eZ());
+      } else if (j.hi > j.lo) {
+        std::memset(static_cast<void *>(L.data() + j.lo), 0, (size_t)(j.hi - j.lo) * sizeof(Ex));
+      }
+    });
+  } else {
+    fillL(F);
+  }
   Tail2 T2 = hp.Tp;
   HTailF2 tl = hp.tl;
   const u32 iU3 = (u32)tl.ix.U[2]; // U3's index in F.trees; a layer sub-proof has no U1 or U2
@@ -256,10 +286,24 @@ auto runForkHidG2 = [&](u64 g) {
   auto pw = [&](u32 k) {
     return eI(1ll << k);
   };
+  const u64 u3Kw = F.trees[iU3].K;
+  auto pushU3 = [&](Aff &dst, u64 t, u64 tLen, u64 i, Ex w) {
+    if (i >= tLen) refuse(F.G_ + "internal-g-table-index");
+    const u64 pos = t + i;
+    if ((pos / u3Kw) >> 32) refuse(F.G_ + "internal-L-row");
+    dst.e.push_back(Ent{iU3, (u32)(pos / u3Kw), pos % u3Kw, w});
+  };
+  auto tabLenOf = [&](u64 t) {
+    const auto it = tabLen.find(t);
+    if (it == tabLen.end()) refuse(F.G_ + "internal-g-table-index");
+    return it->second;
+  };
   auto shortA = [&](u64 t, const Ten &X, u64 i, u64 j) {
     Aff s;
+    const u64 tLen = tabLenOf(t);
+    s.e.reserve((size_t)X.nl);
     u64 sc = 1;
-    for (int l = 0; l < X.nl; l++, sc *= 256) affAdd(s, U3at(t, tenCell(X.at(), l, i, j)), eI((i64)sc));
+    for (int l = 0; l < X.nl; l++, sc *= 256) pushU3(s, t, tLen, tenCell(X.at(), l, i, j), eI((i64)sc));
     return s;
   };
   auto tabAt = [&](const string &n) {
@@ -270,14 +314,18 @@ auto runForkHidG2 = [&](u64 g) {
   // Tensors read from the tables, as forms; limbs at radix 256. jh, kh: which block of S2 features.
   auto longA = [&](u64 t, const Ten &X, u64 i, u64 jh) {
     Aff s;
+    const u64 tLen = tabLenOf(t);
+    s.e.reserve((size_t)X.nl);
     u64 sc = 1;
-    for (int l = 0; l < X.nl; l++, sc *= 256) affAdd(s, U3at(t, tenCell(X.at(), l, i, 0) / S2 + jh), eI((i64)sc));
+    for (int l = 0; l < X.nl; l++, sc *= 256) pushU3(s, t, tLen, tenCell(X.at(), l, i, 0) / S2 + jh, eI((i64)sc));
     return s;
   };
   auto xbA = [&](u64 t, u64 kh) {
     Aff s;
+    const u64 tLen = tabLenOf(t);
+    s.e.reserve((size_t)y.xb.nl);
     u64 sc = 1;
-    for (u64 l = 0; l < y.xb.nl; l++, sc *= 256) affAdd(s, U3at(t, tenCell(y.xb, l, 0, 0) / S2 + kh), eI((i64)sc));
+    for (u64 l = 0; l < y.xb.nl; l++, sc *= 256) pushU3(s, t, tLen, tenCell(y.xb, l, 0, 0) / S2 + kh, eI((i64)sc));
     return s;
   };
   auto sumE = [&](const vector<Ex> &v) {
@@ -289,16 +337,31 @@ auto runForkHidG2 = [&](u64 g) {
   auto SA = [&](const vector<Ex> &wh, const string &X, u64 i, const string &Z) {
     const Ten &t = y.T_(X);
     const u64 tb = tabAt(string(mname[t.mat]) + "@" + Z);
+    const u64 tLen = tabLenOf(tb);
+    const TenAt xa = t.at();
     Aff s;
-    for (u64 xh = 0; xh < wh.size(); xh++) affAdd(s, longA(tb, t, i, xh), wh[xh]);
+    s.e.reserve(wh.size() * (size_t)t.nl);
+    for (u64 xh = 0; xh < wh.size(); xh++) {
+      u64 sc = 1;
+      for (int l = 0; l < t.nl; l++, sc *= 256)
+        pushU3(s, tb, tLen, tenCell(xa, l, i, 0) / S2 + xh, eS(wh[xh], sc));
+    }
     return s;
   };
   auto SxsA = [&](const vector<Ex> &wh, const string &Z, u64 sg) {
     const u64 tb = tabAt(string(sg == 0 ? "xbI" : sg == NW * Lam ? "xbO" : "af") + "@" + Z);
+    const u64 tLen = tabLenOf(tb);
     const Ten &txs = y.T_("xs");
+    const TenAt xa = txs.at();
+    const bool isXb = (sg == 0 || sg == NW * Lam);
+    const u64 nLimb = isXb ? y.xb.nl : (u64)txs.nl;
     Aff s;
-    for (u64 xh = 0; xh < d / S2; xh++)
-      affAdd(s, (sg == 0 || sg == NW * Lam) ? xbA(tb, xh) : longA(tb, txs, sg - 1, xh), wh[xh]);
+    s.e.reserve((d / S2) * (size_t)nLimb);
+    for (u64 xh = 0; xh < d / S2; xh++) {
+      u64 sc = 1;
+      for (u64 l = 0; l < nLimb; l++, sc *= 256)
+        pushU3(s, tb, tLen, (isXb ? tenCell(y.xb, l, 0, 0) : tenCell(xa, l, sg - 1, 0)) / S2 + xh, eS(wh[xh], sc));
+    }
     return s;
   };
   auto sumR = [&](const vector<Ex> &v, u64 a, u64 b) {
@@ -309,8 +372,15 @@ auto runForkHidG2 = [&](u64 g) {
   auto SBA = [&](const vector<Ex> &wh, u64 a, u64 b, const string &X, u64 i, const string &Z, u64 x0) {
     const Ten &t = y.T_(X);
     const u64 tb = tabAt(string(mname[t.mat]) + "@" + Z);
+    const u64 tLen = tabLenOf(tb);
+    const TenAt xa = t.at();
     Aff s;
-    for (u64 xh = a / S2; xh < b / S2; xh++) affAdd(s, longA(tb, t, i, xh - x0 / S2), wh[xh]);
+    s.e.reserve(((b - a) / S2) * (size_t)t.nl);
+    for (u64 xh = a / S2; xh < b / S2; xh++) {
+      u64 sc = 1;
+      for (int l = 0; l < t.nl; l++, sc *= 256)
+        pushU3(s, tb, tLen, tenCell(xa, l, i, 0) / S2 + (xh - x0 / S2), eS(wh[xh], sc));
+    }
     return s;
   };
   auto shA = [&](const string &X, const string &P, u64 i, u64 j) {
@@ -561,7 +631,9 @@ auto runForkHidG2 = [&](u64 g) {
   // CallD::used both come from s.pos, not from inside LINE(): a slip in a form is not seen.
   vector<u64> laid(fo.NT, 0);
   auto joinPart = [&](CallD &c, size_t q) {
-    const vector<Ex> el = eqTab(zl(c), ll), e = eqTab(zj(c), c.lJ);
+    if (eqJCache[q].empty()) eqJCache[q] = eqTab(zj(c), c.lJ);
+    const vector<Ex> el = eqTab(zl(c), ll);
+    const vector<Ex> &e = eqJCache[q];
     vector<char> weighed(Lam * c.J, 0);
     Aff lines;
     for (u64 lam = 0; lam < Lam; lam++)
@@ -593,10 +665,10 @@ auto runForkHidG2 = [&](u64 g) {
     u64 ni = 0, ny = 0;
     int wy = 0, w = 0;
     u64 off = 0;
-    std::function<Aff(u64, u64)> A, B;
+    std::function<void(Aff &, u64, u64, Ex)> A, B;
     vector<Ex> wt;
     vector<Ex> sl;    // tri: the selector's values at rt, as TSC(zt) has shown them (public numbers)
-    vector<Aff> xx; // tri: the column factor, unless it is never sent
+    u64 triTb = 0, triTLen = 0, triLm = 0; // tri: pre-resolved table for xr@rt when virt < 0
     long virt = -1;   // never-sent vector (lookup segment D): 0, A is Hh1; 1 + lm, xx is Hh2(lm, .)
     size_t listNo = 0;
   };
@@ -609,11 +681,15 @@ auto runForkHidG2 = [&](u64 g) {
     return pw(tOf(klM(l, i)));
   };
   const int le = clog2(NE ? NE : 1);
+  auto pushShortA = [&](Aff &dst, u64 tb, u64 tLen, const TenAt &xa, int nl, u64 i, u64 j, Ex w) {
+    u64 sc = 1;
+    for (int l = 0; l < nl; l++, sc *= 256) pushU3(dst, tb, tLen, tenCell(xa, l, i, j), eS(w, sc));
+  };
   /* `plain` appends a two-factor panel. Its row i is the group's layer lam = i or, if moeSet, the
    * mixture-of-experts layer 2 i + 1. A, B, wt take lam. Empty B: B is weights (a weight panel). */
   Ex ecNow = eZ(); // e_c of the call whose panels are being listed
-  auto plain = [&](size_t claim, bool moeSet, u64 ny, std::function<Aff(u64, u64)> A,
-                   std::function<Aff(u64, u64)> B, std::function<Ex(u64)> wt) {
+  auto plain = [&](size_t claim, bool moeSet, u64 ny, std::function<void(Aff &, u64, u64, Ex)> A,
+                   std::function<void(Aff &, u64, u64, Ex)> B, std::function<Ex(u64)> wt) {
     SBlk b;
     b.claim = claim;
     b.ec = ecNow;
@@ -622,12 +698,12 @@ auto runForkHidG2 = [&](u64 g) {
     b.wy = clog2(ny);
     b.w = clog2(b.ni) + b.wy;
     if (A)
-      b.A = [A, moeSet](u64 i, u64 yv) {
-        return A(moeSet ? 2 * i + 1 : i, yv);
+      b.A = [A, moeSet](Aff &dst, u64 i, u64 yv, Ex w) {
+        A(dst, moeSet ? 2 * i + 1 : i, yv, w);
       };
     if (B)
-      b.B = [B, moeSet](u64 i, u64 yv) {
-        return B(moeSet ? 2 * i + 1 : i, yv);
+      b.B = [B, moeSet](Aff &dst, u64 i, u64 yv, Ex w) {
+        B(dst, moeSet ? 2 * i + 1 : i, yv, w);
       };
     for (u64 i = 0; i < b.ni; i++) b.wt.push_back(wt(moeSet ? 2 * i + 1 : i));
     if (!B) {
@@ -639,7 +715,7 @@ auto runForkHidG2 = [&](u64 g) {
   };
   /* `tri` appends a three-factor panel ("selector" in 11-2): NE rows of nk, one coefficient wt and
    * one weight claim. */
-  auto tri = [&](size_t claim, u64 nk, vector<Ex> sl, vector<Aff> xx, long virt, Ex wt) {
+  auto tri = [&](size_t claim, u64 nk, vector<Ex> sl, u64 triTb, u64 triTLen, u64 triLm, long virt, Ex wt) {
     SBlk b;
     b.tri = true;
     b.claim = claim;
@@ -649,7 +725,9 @@ auto runForkHidG2 = [&](u64 g) {
     b.wy = clog2(nk);
     b.w = le + b.wy;
     b.sl = std::move(sl);
-    b.xx = std::move(xx);
+    b.triTb = triTb;
+    b.triTLen = triTLen;
+    b.triLm = triLm;
     b.virt = virt;
     b.wt.push_back(wt);
     b.v0 = nextV++;
@@ -659,39 +737,44 @@ auto runForkHidG2 = [&](u64 g) {
   auto lay = [&](u64 lam) {
     return g * Lam + lam;
   };
-  for (size_t ci = 0; ci < AC.size(); ci++) {
-    CallD &c = yy.calls[AC[ci]];
-    const vector<Ex> el = eqTab(zl(c), ll);
-    const string z = "zt";
-    ecNow = fo.e[AC[ci]];
-    for (auto &s : c.segs) {
-      const string sn = s.name;
-      if (sn == "G" || sn == "U") {
-        const bool up = sn == "U";
-        plain(
-            0, false, d, [&, z](u64 lam, u64 k2) { return shA("m", z, lam, k2); },
-            std::function<Aff(u64, u64)>(),
-            [&, el, up](u64 lam) { return el[lam] * kT(lay(lam), up ? Lku : Lkg); });
-      } else if (sn == "V")
-        plain(
-            0, false, d, [&, z](u64 lam, u64 k2) { return shA("a", z, lam, k2); },
-            std::function<Aff(u64, u64)>(), [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lkv); });
-      /* Lookup segment O: A is attention's output o at zt, from qa's short table. */
-      else if (sn == "O") {
-        plain(
-            0, false, dq, [&, z](u64 lam, u64 k2) { return shA("o", z, lam, k2); },
-            std::function<Aff(u64, u64)>(), [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lko); });
-      } else if (sn == "D") {
-        // A is never sent: Hh1(lam, k2) = sum_t eq(zt, t) hh(lam, k2, t), hh = s u, for all k2 < f.
-        // (On a mixture-of-experts layer B is 0 for k2 >= fe.) Here e_c and wt multiply B, not A,
-        // so that A's end value is om[0] times Hh1's multilinear extension at a point.
-        plain(0, false, f, std::function<Aff(u64, u64)>(), std::function<Aff(u64, u64)>(),
-              [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lkd); });
-        bl.back().virt = 0;
-      } else if (sn == "LR")
-        plain(
-            0, true, d, [&, z](u64 lam, u64 k2) { return shA("m", z, lam, k2); }, std::function<Aff(u64, u64)>(),
-            [&, el](u64 lam) { return el[lam] * kTM(lay(lam), 0); });
+  {
+    const Ten &tm_ = y.T_("m"), &ta_ = y.T_("a"), &to_ = y.T_("o");
+    const TenAt xaM = tm_.at(), xaA = ta_.at(), xaO = to_.at();
+    const u64 tbAdZt = tabAt("ad@zt"), tlAdZt = tabLenOf(tbAdZt);
+    const u64 tbQaZt = tabAt("qa@zt"), tlQaZt = tabLenOf(tbQaZt);
+    for (size_t ci = 0; ci < AC.size(); ci++) {
+      CallD &c = yy.calls[AC[ci]];
+      const vector<Ex> el = eqTab(zl(c), ll);
+      ecNow = fo.e[AC[ci]];
+      for (auto &s : c.segs) {
+        const string sn = s.name;
+        if (sn == "G" || sn == "U") {
+          const bool up = sn == "U";
+          plain(
+              0, false, d, [&, xaM, nl = tm_.nl, tbAdZt, tlAdZt](Aff &dst, u64 lam, u64 k2, Ex w) { pushShortA(dst, tbAdZt, tlAdZt, xaM, nl, lam, k2, w); },
+              std::function<void(Aff &, u64, u64, Ex)>(),
+              [&, el, up](u64 lam) { return el[lam] * kT(lay(lam), up ? Lku : Lkg); });
+        } else if (sn == "V")
+          plain(
+              0, false, d, [&, xaA, nl = ta_.nl, tbAdZt, tlAdZt](Aff &dst, u64 lam, u64 k2, Ex w) { pushShortA(dst, tbAdZt, tlAdZt, xaA, nl, lam, k2, w); },
+              std::function<void(Aff &, u64, u64, Ex)>(), [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lkv); });
+        /* Lookup segment O: A is attention's output o at zt, from qa's short table. */
+        else if (sn == "O") {
+          plain(
+              0, false, dq, [&, xaO, nl = to_.nl, tbQaZt, tlQaZt](Aff &dst, u64 lam, u64 k2, Ex w) { pushShortA(dst, tbQaZt, tlQaZt, xaO, nl, lam, k2, w); },
+              std::function<void(Aff &, u64, u64, Ex)>(), [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lko); });
+        } else if (sn == "D") {
+          // A is never sent: Hh1(lam, k2) = sum_t eq(zt, t) hh(lam, k2, t), hh = s u, for all k2 < f.
+          // (On a mixture-of-experts layer B is 0 for k2 >= fe.) Here e_c and wt multiply B, not A,
+          // so that A's end value is om[0] times Hh1's multilinear extension at a point.
+          plain(0, false, f, std::function<void(Aff &, u64, u64, Ex)>(), std::function<void(Aff &, u64, u64, Ex)>(),
+                [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lkd); });
+          bl.back().virt = 0;
+        } else if (sn == "LR")
+          plain(
+              0, true, d, [&, xaM, nl = tm_.nl, tbAdZt, tlAdZt](Aff &dst, u64 lam, u64 k2, Ex w) { pushShortA(dst, tbAdZt, tlAdZt, xaM, nl, lam, k2, w); }, std::function<void(Aff &, u64, u64, Ex)>(),
+              [&, el](u64 lam) { return el[lam] * kTM(lay(lam), 0); });
+      }
     }
   }
   for (size_t ti = 0; ti < TS.size(); ti++) {
@@ -700,50 +783,53 @@ auto runForkHidG2 = [&](u64 g) {
     const vector<Ex> el = eqTab(zl(c), ll);
     const string r = "rt", Y = "Y";
     ecNow = fo.e[TS[ti]];
+    const Ten &tm_ = y.T_("m"), &ta_ = y.T_("a");
+    const TenAt xaM = tm_.at(), xaA = ta_.at();
+    const u64 tbAdRt = tabAt("ad@rt"), tlAdRt = tabLenOf(tbAdRt);
     for (auto &s : c.segs) {
       const string sn = s.name;
       if (sn == "N1" || sn == "N2") {
         const u64 n2 = sn == "N2";
         const vector<Ex> wh = ewh(sn);
         plain(
-            claim, false, 1, [&, n2](u64 lam, u64) { return affC(F.shown(tT.sEnd + (u32)(2 * lam + n2))); },
-            [&, wh, Y, n2](u64 lam, u64) { return SxsA(wh, Y, 2 * lam + n2); }, [el](u64 lam) { return el[lam]; });
+            claim, false, 1, [&, n2](Aff &dst, u64 lam, u64, Ex w) { dst.c = dst.c + F.shown(tT.sEnd + (u32)(2 * lam + n2)) * w; },
+            [&, wh, Y, n2](Aff &dst, u64 lam, u64, Ex w) { affAdd(dst, SxsA(wh, Y, 2 * lam + n2), w); }, [el](u64 lam) { return el[lam]; });
       } else if (sn == "QK") {
         plain(
-            claim, false, d, [&, r](u64 lam, u64 k2) { return shA("a", r, lam, k2); },
-            std::function<Aff(u64, u64)>(), [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lkq); });
+            claim, false, d, [&, xaA, nl = ta_.nl, tbAdRt, tlAdRt](Aff &dst, u64 lam, u64 k2, Ex w) { pushShortA(dst, tbAdRt, tlAdRt, xaA, nl, lam, k2, w); },
+            std::function<void(Aff &, u64, u64, Ex)>(), [&, el](u64 lam) { return el[lam] * kT(lay(lam), Lkq); });
       } else if (!p3)
         continue;
       else if (sn == "XR") {
         const vector<Ex> ew = ewOf("XR");
         plain(
-            claim, true, 1, [&](u64 lam, u64) { return affC(F.shown(sSc + (u32)(lam / 2))); },
-            [&, r, ew](u64 lam, u64) {
-              Aff b;
-              for (u64 x = 0; x < d; x++) affAdd(b, shA("m", r, lam, x), ew[x]);
-              return b;
+            claim, true, 1, [&](Aff &dst, u64 lam, u64, Ex w) { dst.c = dst.c + F.shown(sSc + (u32)(lam / 2)) * w; },
+            [&, xaM, nl = tm_.nl, tbAdRt, tlAdRt, ew](Aff &dst, u64 lam, u64, Ex w) {
+              dst.e.reserve(dst.e.size() + d * (size_t)nl);
+              for (u64 x = 0; x < d; x++) pushShortA(dst, tbAdRt, tlAdRt, xaM, nl, lam, x, w * ew[x]);
             },
             [el](u64 lam) { return el[lam]; });
       } else if (sn == "DD" || sn == "MR") {
         const vector<Ex> ew = ewOf(sn);
         const Ex wS = sn == "DD" ? sumE(ew) : ew[0];
+        const Ten &tlr = y.T_("lr");
+        const TenAt xaLr = tlr.at();
+        const u64 tbArRt = tabAt("ar@rt"), tlArRt = tabLenOf(tbArRt);
         plain(
-            claim, true, NE, [&](u64 lam, u64 e) { return affC(F.shown(sSel + (u32)((lam / 2) * NE + e))); },
-            [&, r](u64 lam, u64 e) { return shA("lr", r, lam / 2, e); },
+            claim, true, NE, [&](Aff &dst, u64 lam, u64 e, Ex w) { dst.c = dst.c + F.shown(sSel + (u32)((lam / 2) * NE + e)) * w; },
+            [&, xaLr, nl = tlr.nl, tbArRt, tlArRt](Aff &dst, u64 lam, u64 e, Ex w) { pushShortA(dst, tbArRt, tlArRt, xaLr, nl, lam / 2, e, w); },
             [el, wS](u64 lam) { return el[lam] * wS; });
       } else if (sn == "G" || sn == "U" || sn == "D")
         for (u64 lm = 0; lm < LamM; lm++) {
           const u64 lam = 2 * lm + 1;
           vector<Ex> sl;
-          vector<Aff> xx;
           for (u64 e = 0; e < NE; e++) sl.push_back(F.shown(sSel + (u32)(lm * NE + e)));
           if (sn == "D") {
             // xx is never sent: Hh2(lm, k2) = sum_t eq(rt, t) hh(2 lm + 1, fe + k2, t).
-            tri(claim, fe, sl, xx, 1 + (long)lm, el[lam] * kT(lay(lam), Lkd));
+            tri(claim, fe, std::move(sl), 0, 0, lm, 1 + (long)lm, el[lam] * kT(lay(lam), Lkd));
           } else {
             const bool up = sn == "U";
-            for (u64 k2 = 0; k2 < d; k2++) xx.push_back(shA("xr", r, lm, k2));
-            tri(claim, d, sl, xx, -1, el[lam] * kTM(lay(lam), up ? 2 : 1));
+            tri(claim, d, std::move(sl), tbAdRt, tlAdRt, lm, -1, el[lam] * kTM(lay(lam), up ? 2 : 1));
           }
         }
     }
@@ -793,6 +879,9 @@ auto runForkHidG2 = [&](u64 g) {
   int wD = 0;       // w of the panel whose A is Hh1
   {
     Ex As = F.shown(sA0), Bs = F.shown(sB0);
+    const Ten *txrPtr = p3 ? &y.T_("xr") : nullptr;
+    const TenAt xaXr = txrPtr ? txrPtr->at() : TenAt{};
+    const int nlXr = txrPtr ? txrPtr->nl : 0;
     for (auto &b : bl) {
       const Ex sb = eqLowAt(st.rs, b.w, st.lam, b.off >> b.w);
       const vector<Ex> EY = eqLow(st.rs, 0, b.wy), EI = eqLow(st.rs, b.wy, b.w);
@@ -803,8 +892,12 @@ auto runForkHidG2 = [&](u64 g) {
         if (b.virt >= 0) { // xx is Hh2: hd2's point takes the lowest lfe coordinates
           if (b.wy != lfe) refuse(F.G_ + "internal-stack");
           As = As + co * b.wt[0] * s1 * F.shown(sH1 + (u32)b.virt);
-        } else
-          for (u64 k2 = 0; k2 < b.ny; k2++) affAdd(Alin, b.xx[k2], co * b.wt[0] * s1 * EY[k2]);
+        } else {
+          const Ex baseW = co * b.wt[0] * s1;
+          Alin.e.reserve(Alin.e.size() + b.ny * (size_t)nlXr);
+          for (u64 k2 = 0; k2 < b.ny; k2++)
+            pushShortA(Alin, b.triTb, b.triTLen, xaXr, nlXr, b.triLm, k2, baseW * EY[k2]);
+        }
         Bs = Bs + sb * F.shown(sV + (u32)b.v0);
         continue;
       }
@@ -815,10 +908,14 @@ auto runForkHidG2 = [&](u64 g) {
         for (u64 i = 0; i < b.ni; i++) Bs = Bs + sb * EI[i] * b.ec * b.wt[i] * F.shown(sV + (u32)b.v0 + (u32)i);
         continue;
       }
+      if (b.A) Alin.e.reserve(Alin.e.size() + b.ni * b.ny * 2);
+      if (b.v0 < 0 && b.B) Blin.e.reserve(Blin.e.size() + b.ni * b.ny * 2);
       for (u64 i = 0; i < b.ni; i++) {
+        const Ex aRow = co * b.wt[i] * EI[i];
+        const Ex bRow = sb * EI[i];
         for (u64 yv = 0; yv < b.ny; yv++) {
-          affAdd(Alin, b.A(i, yv), co * b.wt[i] * EI[i] * EY[yv]);
-          if (b.v0 < 0) affAdd(Blin, b.B(i, yv), sb * EI[i] * EY[yv]);
+          b.A(Alin, i, yv, aRow * EY[yv]);
+          if (b.v0 < 0) b.B(Blin, i, yv, bRow * EY[yv]);
         }
         if (b.v0 >= 0) Bs = Bs + sb * EI[i] * F.shown(sV + (u32)b.v0 + (u32)i);
       }
@@ -910,19 +1007,23 @@ auto runForkHidG2 = [&](u64 g) {
         const string sn = s.name;
         if (sn == "QK") {
           const vector<Ex> et = eqTab(tT.r.data(), lt);
-          for (u64 lam = 0; lam < Lam; lam++) {
-            vector<Ex> kap(dh);
+          // Precompute all Lam * (dh/2) RoPE inner products in parallel.
+          vector<vector<Ex>> kaps(Lam, vector<Ex>(dh));
+          const u64 halfDh = dh / 2;
+          parFor(Lam * halfDh, [&](u64 idx) {
+            const u64 lam = idx / halfDh, i = idx % halfDh;
             const u64 l = g * Lam + lam;
-            for (u64 i = 0; i < dh / 2; i++) {
-              Ex Ct = eZ(), St = eZ();
-              for (u64 t = 0; t < T; t++) {
-                const i64 cv = ropeC(l, t, i, false), sv = ropeC(l, t, i, true);
-                if (cv) Ct = Ct + eS(et[t], fint(cv));
-                if (sv) St = St + eS(et[t], fint(sv));
-              }
-              kap[2 * i] = Ct * lfc[2 * i] + St * lfc[2 * i + 1];
-              kap[2 * i + 1] = Ct * lfc[2 * i + 1] - St * lfc[2 * i];
+            Ex Ct = eZ(), St = eZ();
+            for (u64 t = 0; t < T; t++) {
+              const i64 cv = ropeC(l, t, i, false), sv = ropeC(l, t, i, true);
+              if (cv) Ct = Ct + eS(et[t], fint(cv));
+              if (sv) St = St + eS(et[t], fint(sv));
             }
+            kaps[lam][2 * i] = Ct * lfc[2 * i] + St * lfc[2 * i + 1];
+            kaps[lam][2 * i + 1] = Ct * lfc[2 * i + 1] - St * lfc[2 * i];
+          });
+          for (u64 lam = 0; lam < Lam; lam++) {
+            const vector<Ex> &kap = kaps[lam];
             claim(0, lam, [&](const WsGrp &G) {
               WsFac x;
               if (!strcmp(G.name, "hd"))
@@ -983,11 +1084,15 @@ auto runForkHidG2 = [&](u64 g) {
   if (hasE) sVa.push_back(sVE = F.claimsIn(tr, slot, 1));
   WsForkOut wo = wsForkEnd(F, tr, slot, wsLay, claims, sVa);
   // All points are known: laterPhi's tables get phi. Then the root of U3 (W in rejection names).
-  for (auto &x : laterPhi) {
-    const auto it = pt.find(x.point);
-    if (it == pt.end() || it->second.size() != (size_t)(x.lng ? la : lt)) refuse(F.G_ + "internal-g-table-point");
-    const vector<Ex> phi = x.lng ? longPhi(it->second.data(), ls, lt) : eqTab(it->second.data(), lt);
-    for (size_t q = 0; q < x.count; q++) fun[x.first + q].phi = phi;
+  {
+    std::map<std::pair<string, bool>, vector<Ex>> phiCache;
+    for (auto &x : laterPhi) {
+      const auto it = pt.find(x.point);
+      if (it == pt.end() || it->second.size() != (size_t)(x.lng ? la : lt)) refuse(F.G_ + "internal-g-table-point");
+      auto &cached = phiCache[{x.point, x.lng}];
+      if (cached.empty()) cached = x.lng ? longPhi(it->second.data(), ls, lt) : eqTab(it->second.data(), lt);
+      for (size_t q = 0; q < x.count; q++) fun[x.first + q].phi = cached;
+    }
   }
   rootInH(F, tr, {(int)iU3});
   tl.closeFuns(fun);
@@ -1207,6 +1312,17 @@ auto runForkHidG2 = [&](u64 g) {
     if (F.nClaim != F.planClaimsF) refuse(F.G_ + "internal-f-draws");
     F.kapAllTakenF();
     tl.foldAllTakenF(F);
+  }
+  // Park L vectors for the next layer group (or release after the last group).
+  if (g + 1 < NGr) {
+    reuseLayerL.resize(F.trees.size());
+    for (size_t ti = 0; ti < F.trees.size(); ti++) {
+      reuseLayerL[ti].resize(F.trees[ti].rows.size());
+      for (size_t ri = 0; ri < F.trees[ti].rows.size(); ri++)
+        reuseLayerL[ti][ri].swap(F.trees[ti].rows[ri].L);
+    }
+  } else {
+    reuseLayerL.clear();
   }
   // The results: wo, for wsPending() (vf_weights_pending_claim.h), and the log's line.
   forkOut[g] = std::move(wo);

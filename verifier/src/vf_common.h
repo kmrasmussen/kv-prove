@@ -151,11 +151,13 @@ static bool readWholeFile(const char *path, string &out) {
   if (!pathIsRegularFile(path)) return false;
   FILE *fp = fopen(path, "rb");
   if (!fp) return false;
-  if (!openFileIsRegular(fp)) {
+  struct stat sb;
+  if (fstat(fileno(fp), &sb) || !S_ISREG(sb.st_mode)) {
     fclose(fp);
     return false;
   }
   out.clear();
+  if (sb.st_size > 0) out.reserve((size_t)sb.st_size);
   char b[65536];
   size_t n;
   while ((n = fread(b, 1, sizeof b, fp)) > 0) out.append(b, n);
@@ -914,17 +916,34 @@ struct Tr {
 };
 // Returns t with t[c] = eq(z, c) for all c < 2^len; z[0] belongs to the top bit of c.
 static vector<Ex> eqTab(const Ex *z, int len) {
-  vector<Ex> t(1, eO());
-  for (int v = 0; v < len; v++) {
+  if (len <= 11) {
+    vector<Ex> t((size_t)1 << len);
+    t[0] = eO();
+    for (int v = 0; v < len; v++) {
+      const size_t nt = (size_t)1 << v;
+      const Ex zv = z[v];
+      Ex *d = t.data();
+      for (size_t c = nt; c-- > 0;) {
+        const Ex a = d[c];
+        const Ex hi = a * zv;
+        d[2 * c + 1] = hi;
+        d[2 * c] = a - hi;
+      }
+    }
+    return t;
+  }
+  vector<Ex> t = eqTab(z, 11);
+  for (int v = 11; v < len; v++) {
     const size_t nt = t.size();
     vector<Ex> n2(2 * nt);
-    // Plain pointers skip the index checks of -D_GLIBCXX_ASSERTIONS: c < nt; n2 has 2 nt entries.
     const Ex zv = z[v];
     const Ex *a = t.data();
     Ex *d = n2.data();
-    parFor((nt + ENTRIES_PER_PARALLEL_JOB - 1) / ENTRIES_PER_PARALLEL_JOB, [&](u64 b) {
-      for (size_t c = b * ENTRIES_PER_PARALLEL_JOB; c < nt && c < (b + 1) * ENTRIES_PER_PARALLEL_JOB; c++) {
-        Ex hi = a[c] * zv;
+    const size_t blk = std::max<size_t>(1024, nt / 32);
+    parFor((nt + blk - 1) / blk, [&](u64 b) {
+      const size_t lo = (size_t)b * blk, hiEnd = std::min(nt, lo + blk);
+      for (size_t c = lo; c < hiEnd; c++) {
+        const Ex hi = a[c] * zv;
         d[2 * c + 1] = hi;
         d[2 * c] = a[c] - hi;
       }

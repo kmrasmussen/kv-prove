@@ -46,6 +46,7 @@
 
 #include "numbers/blocks.h"
 #include "numbers/plan.h"
+#include "parallel.h"
 
 namespace blk {
 
@@ -138,61 +139,146 @@ inline Accounting account(const Planned &p, int part = -1) {
   a.target = p->set.target, a.digest_bits = 8 * p->set.digest_bytes;
   a.circle = p->set.circle;
   const PlanRound *worst = nullptr;
+  Real worst_err;
   for (int i = 0; i < 6; ++i)
     for (int j = 0; j < 3; ++j) a.work[i][j] = p->set.work[i][j];
   Real sum, sum_lists;
   a.holds = p->cause() != Cause::REFUSED;  // Cause::TWO_DISTANCES is not checked: see above
   const unsigned block = p->set.hash_block_bytes;
   const Real unit = p->capped();
-  for (auto &r : p->rounds_) {
-    if (part >= 0 && (int)r.part != part) continue;
-    if (r.word_fault()) a.holds = false;  // as in the plan's own verdict (plan.h), also at error 0
-    if (r.priced == Priced::ON_THE_CALLERS_WORD) a.on_a_word += r.count;  // also at error 0
-    a.rounds += r.count;
-    if (r.kind != RoundKind::EMPTY) a.queries += r.count;
-    /* The compression-function calls of this round's query, its input to the hash chain: one per
-       hash_block_bytes, rounded up, of the prover's message plus chain_extra_bytes. Without proof
-       of work these also give the first chain_free_words 64-bit words of the verifier's message;
-       with it they give none, because the work's test block takes that place. Every eight further
-       words cost one call, whatever the message's length. An element of the extension field E
-       takes one word per coordinate, a position one word, a matrix entry (`draw_trits`) two bits.
-       Words that a draw skips are not planned: a run whose draws skip words can make more calls in
-       a round than are counted here. */
-    const u64 words = r.draw_E * p->set.degree + r.draw_positions + (r.draw_trits + 31) / 32, free = r.work_bits ? 0 : p->set.chain_free_words;
-    a.planned_calls += r.count * ((r.message_bytes + p->set.chain_extra_bytes + block - 1) / block + (words > free ? (words - free + 7) / 8 : 0));
-    const Real error = p->whole_error(r, unit);
-    if (error.zero()) continue;
-    if (!p->holds(r, unit)) a.holds = false;
-    if (!(error <= Real::two_to(-(long)p->set.target))) a.needs_work = true, a.by_work += r.count;
-    if (p->holds(r, unit) && bits_of(error) + r.work_bits < p->set.target + 0.01) {
-      a.near += r.count;
-      if (r.why == ErrorKind::SMALL) a.near_small += r.count;
-      if (r.why == ErrorKind::CLOSENESS) a.near_closeness[(int)r.rests] += r.count;
-    }
-    if (r.why == ErrorKind::CLOSENESS) a.closeness[(int)r.rests] += r.count;
-    /* The range check's round. `plan_rng` (blocks/numbers/blocks.h) sets draw_trits = columns x N
-       and combinations = N, so the division recovers `columns`. A run's matrix has the same shape:
-       `require_combinations` (blocks/chain/rounds.h) ends the process if the run's N is not the
-       plan's, and the channel (`Rounds`, same file), through which a protocol block draws, requires
-       that exactly draw_trits entries are drawn. */
-    if (r.draw_trits) {
-      const u64 N = r.combinations;
-      const u64 columns = N ? r.draw_trits / N : 0;
-      const double bits = bits_of(Real::mul(error, Real(columns), Dir::UP));
-      if (columns && (!a.small_columns || bits + r.work_bits < a.small_union.all())) {
-        a.small_columns = columns;
-        a.small_union.bits = bits, a.small_union.work = r.work_bits, a.small_union.rounds = r.count;
-        a.small_union.name = r.where.empty() ? r.name : r.name + " (" + r.where + ")";
+  const Real nz_unit = p->nonzero_unit();
+  const Real target_real = Real::two_to(-(long)p->set.target);
+
+  struct AcctChunk {
+    bool holds = true;
+    bool needs_work = false;
+    u64 rounds = 0, queries = 0, planned_calls = 0;
+    u64 closeness[2] = {0, 0};
+    u64 near = 0, near_small = 0, near_closeness[2] = {0, 0}, by_work = 0, on_a_word = 0;
+    AccountGroup small_union;
+    u64 small_columns = 0;
+    const PlanRound *worst = nullptr;
+    Real worst_err;
+    Real sum, sum_lists;
+    struct DedupGroup {
+      AccountGroup g;
+      double cut_bits = 0;
+    };
+    std::vector<DedupGroup> groups;
+  };
+
+  auto run_chunk = [&](size_t lo, size_t hi, AcctChunk &c) {
+    const std::string *last_name = nullptr;
+    const std::string *last_where = nullptr;
+    std::string cached_hash_name;
+    for (size_t idx = lo; idx < hi; ++idx) {
+      const PlanRound &r = p->rounds_[idx];
+      if (part >= 0 && (int)r.part != part) continue;
+      if (r.word_fault()) c.holds = false;  // as in the plan's own verdict (plan.h), also at error 0
+      if (r.priced == Priced::ON_THE_CALLERS_WORD) c.on_a_word += r.count;  // also at error 0
+      c.rounds += r.count;
+      if (r.kind != RoundKind::EMPTY) c.queries += r.count;
+      const u64 words = r.draw_E * p->set.degree + r.draw_positions + (r.draw_trits + 31) / 32, free = r.work_bits ? 0 : p->set.chain_free_words;
+      c.planned_calls += r.count * ((r.message_bytes + p->set.chain_extra_bytes + block - 1) / block + (words > free ? (words - free + 7) / 8 : 0));
+      const Real error = p->whole_error(r, unit, nz_unit);
+      if (error.zero()) continue;
+      const bool holds_r = p->holds(r, unit, nz_unit);
+      if (!holds_r) c.holds = false;
+      if (!(error <= target_real)) c.needs_work = true, c.by_work += r.count;
+      const double err_bits = bits_of(error);
+      if (holds_r && err_bits + r.work_bits < p->set.target + 0.01) {
+        c.near += r.count;
+        if (r.why == ErrorKind::SMALL) c.near_small += r.count;
+        if (r.why == ErrorKind::CLOSENESS) c.near_closeness[(int)r.rests] += r.count;
+      }
+      if (r.why == ErrorKind::CLOSENESS) c.closeness[(int)r.rests] += r.count;
+      if (r.draw_trits) {
+        const u64 N = r.combinations;
+        const u64 columns = N ? r.draw_trits / N : 0;
+        const double bits = bits_of(Real::mul(error, Real(columns), Dir::UP));
+        if (columns && (!c.small_columns || bits + r.work_bits < c.small_union.all())) {
+          c.small_columns = columns;
+          c.small_union.bits = bits, c.small_union.work = r.work_bits, c.small_union.rounds = r.count;
+          c.small_union.name = r.where.empty() ? r.name : r.name + " (" + r.where + ")";
+        }
+      }
+      const Real weighted = Real::mul(error, Real::two_to(-(long)r.work_bits), Dir::UP);
+      if (!c.worst || c.worst_err < weighted) c.worst = &r, c.worst_err = weighted;
+      const Real all = Real::mul(error, Real(r.count), Dir::UP);
+      c.sum_lists = Real::add(c.sum_lists, all, Dir::UP);
+      c.sum = Real::add(c.sum, Real::mul(all, Real::two_to(-(long)r.work_bits), Dir::UP), Dir::UP);
+      if (!last_name || *last_name != r.name || *last_where != r.where) {
+        last_name = &r.name;
+        last_where = &r.where;
+        cached_hash_name = digits_as_hash(r.where.empty() ? r.name : r.name + " (" + r.where + ")");
+      }
+      const double cb = cut2(err_bits);
+      bool found = false;
+      for (auto &dg : c.groups) {
+        if (dg.g.work == r.work_bits && dg.cut_bits == cb && dg.g.name == cached_hash_name) {
+          dg.g.rounds += r.count;
+          dg.g.holds = dg.g.holds && holds_r;
+          if (err_bits < dg.g.bits) dg.g.bits = err_bits, dg.g.list = (r.why == ErrorKind::QUERY);
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        AcctChunk::DedupGroup dg;
+        dg.g.bits = err_bits, dg.g.work = r.work_bits, dg.g.rounds = r.count, dg.g.holds = holds_r, dg.g.list = r.why == ErrorKind::QUERY;
+        dg.g.name = cached_hash_name;
+        dg.cut_bits = cb;
+        c.groups.push_back(std::move(dg));
       }
     }
-    if (!worst || Real::mul(p->whole_error(*worst, unit), Real::two_to(-(long)worst->work_bits), Dir::UP) < Real::mul(error, Real::two_to(-(long)r.work_bits), Dir::UP)) worst = &r;
-    const Real all = Real::mul(error, Real(r.count), Dir::UP);
-    sum_lists = Real::add(sum_lists, all, Dir::UP);
-    sum = Real::add(sum, Real::mul(all, Real::two_to(-(long)r.work_bits), Dir::UP), Dir::UP);
-    AccountGroup g;
-    g.bits = bits_of(error), g.work = r.work_bits, g.rounds = r.count, g.holds = p->holds(r, unit), g.list = r.why == ErrorKind::QUERY;
-    g.name = digits_as_hash(r.where.empty() ? r.name : r.name + " (" + r.where + ")");
-    a.groups.push_back(g);
+  };
+
+  const size_t n_rounds = p->rounds_.size();
+  const int nt = verify_threads();
+  if (n_rounds >= 1024 && nt > 1) {
+    const size_t nchunks = std::min<size_t>((size_t)nt * 2, (n_rounds + 511) / 512);
+    std::vector<AcctChunk> chunks(nchunks);
+    parallel_for_range(nchunks, 1, [&](size_t b, size_t e) {
+      for (size_t ci = b; ci < e; ++ci) {
+        const size_t lo = (n_rounds * ci) / nchunks;
+        const size_t hi = (n_rounds * (ci + 1)) / nchunks;
+        run_chunk(lo, hi, chunks[ci]);
+      }
+    });
+    for (auto &c : chunks) {
+      if (!c.holds) a.holds = false;
+      if (c.needs_work) a.needs_work = true;
+      a.rounds += c.rounds;
+      a.queries += c.queries;
+      a.planned_calls += c.planned_calls;
+      a.closeness[0] += c.closeness[0], a.closeness[1] += c.closeness[1];
+      a.near += c.near, a.near_small += c.near_small;
+      a.near_closeness[0] += c.near_closeness[0], a.near_closeness[1] += c.near_closeness[1];
+      a.by_work += c.by_work, a.on_a_word += c.on_a_word;
+      if (c.small_columns && (!a.small_columns || c.small_union.all() < a.small_union.all())) {
+        a.small_columns = c.small_columns;
+        a.small_union = std::move(c.small_union);
+      }
+      if (c.worst && (!worst || worst_err < c.worst_err)) worst = c.worst, worst_err = c.worst_err;
+      sum_lists = Real::add(sum_lists, c.sum_lists, Dir::UP);
+      sum = Real::add(sum, c.sum, Dir::UP);
+      for (auto &dg : c.groups) a.groups.push_back(std::move(dg.g));
+    }
+  } else {
+    AcctChunk c;
+    run_chunk(0, n_rounds, c);
+    if (!c.holds) a.holds = false;
+    a.needs_work = c.needs_work;
+    a.rounds = c.rounds, a.queries = c.queries, a.planned_calls = c.planned_calls;
+    a.closeness[0] = c.closeness[0], a.closeness[1] = c.closeness[1];
+    a.near = c.near, a.near_small = c.near_small;
+    a.near_closeness[0] = c.near_closeness[0], a.near_closeness[1] = c.near_closeness[1];
+    a.by_work = c.by_work, a.on_a_word = c.on_a_word;
+    a.small_columns = c.small_columns, a.small_union = std::move(c.small_union);
+    worst = c.worst;
+    sum_lists = c.sum_lists, sum = c.sum;
+    a.groups.reserve(c.groups.size());
+    for (auto &dg : c.groups) a.groups.push_back(std::move(dg.g));
   }
   for (auto &m : p->messages_)
     if (part < 0 || (int)m.part == part) a.planned_calls += m.hash_calls * m.count;
@@ -201,6 +287,184 @@ inline Accounting account(const Planned &p, int part = -1) {
   /* Rounds with the same name and work whose errors print alike are merged into one group, which
      keeps the largest of their errors. The groups are then sorted by their unrounded errors, so
      that the first group contains the round named in `worst` even if two groups print alike. */
+  std::stable_sort(a.groups.begin(), a.groups.end(), [](const AccountGroup &x, const AccountGroup &y) {
+    if (x.name != y.name) return x.name < y.name;
+    if (x.work != y.work) return x.work < y.work;
+    return x.bits < y.bits;
+  });
+  std::vector<AccountGroup> o;
+  for (auto &x : a.groups)
+    if (!o.empty() && o.back().name == x.name && o.back().work == x.work && cut2(o.back().bits) == cut2(x.bits))
+      o.back().rounds += x.rounds, o.back().holds = o.back().holds && x.holds;
+    else
+      o.push_back(x);
+  a.groups.swap(o);
+  std::stable_sort(a.groups.begin(), a.groups.end(), [](const AccountGroup &x, const AccountGroup &y) {
+    if (x.all() != y.all()) return x.all() < y.all();
+    return x.name < y.name;
+  });
+  a.lists = a.groups[0];
+  for (auto &x : a.groups)
+    if (x.bits < a.lists.bits) a.lists = x;
+  a.sum = bits_of(sum), a.sum_lists = bits_of(sum_lists);
+  a.worst = worst->where.empty() ? worst->name : worst->name + " (" + worst->where + ")";
+  a.formed = true;
+  return a;
+}
+
+// Accounts directly across multiple Planned chains sharing the same Setting without merging/copying
+// their PlanRound vectors. Assumes none of the plans are refused and all share `plans[0]->set`.
+inline Accounting account_plans(const std::vector<const Planned *> &plans, u64 extra_calls = 0) {
+  if (plans.empty()) return Accounting();
+  const Planned &p0 = *plans[0];
+  Accounting a;
+  a.target = p0->set.target, a.digest_bits = 8 * p0->set.digest_bytes;
+  a.circle = p0->set.circle;
+  const PlanRound *worst = nullptr;
+  Real worst_err;
+  for (int i = 0; i < 6; ++i)
+    for (int j = 0; j < 3; ++j) a.work[i][j] = p0->set.work[i][j];
+  Real sum, sum_lists;
+  a.holds = true;
+  a.planned_calls = extra_calls;
+  const unsigned block = p0->set.hash_block_bytes;
+  const Real unit = p0->capped();
+  const Real nz_unit = p0->nonzero_unit();
+  const Real target_real = Real::two_to(-(long)p0->set.target);
+
+  struct AcctChunk {
+    bool holds = true;
+    bool needs_work = false;
+    u64 rounds = 0, queries = 0, planned_calls = 0;
+    u64 closeness[2] = {0, 0};
+    u64 near = 0, near_small = 0, near_closeness[2] = {0, 0}, by_work = 0, on_a_word = 0;
+    AccountGroup small_union;
+    u64 small_columns = 0;
+    const PlanRound *worst = nullptr;
+    Real worst_err;
+    Real sum, sum_lists;
+    struct DedupGroup {
+      AccountGroup g;
+      double cut_bits = 0;
+    };
+    std::vector<DedupGroup> groups;
+  };
+
+  auto run_chunk = [&](const Planned &p, size_t lo, size_t hi, AcctChunk &c) {
+    const std::string *last_name = nullptr;
+    const std::string *last_where = nullptr;
+    std::string cached_hash_name;
+    for (size_t idx = lo; idx < hi; ++idx) {
+      const PlanRound &r = p->rounds_[idx];
+      if (r.word_fault()) c.holds = false;
+      if (r.priced == Priced::ON_THE_CALLERS_WORD) c.on_a_word += r.count;
+      c.rounds += r.count;
+      if (r.kind != RoundKind::EMPTY) c.queries += r.count;
+      const u64 words = r.draw_E * p->set.degree + r.draw_positions + (r.draw_trits + 31) / 32, free = r.work_bits ? 0 : p->set.chain_free_words;
+      c.planned_calls += r.count * ((r.message_bytes + p->set.chain_extra_bytes + block - 1) / block + (words > free ? (words - free + 7) / 8 : 0));
+      const Real error = p->whole_error(r, unit, nz_unit);
+      if (error.zero()) continue;
+      const bool holds_r = p->holds(r, unit, nz_unit);
+      if (!holds_r) c.holds = false;
+      if (!(error <= target_real)) c.needs_work = true, c.by_work += r.count;
+      const double err_bits = bits_of(error);
+      if (holds_r && err_bits + r.work_bits < p->set.target + 0.01) {
+        c.near += r.count;
+        if (r.why == ErrorKind::SMALL) c.near_small += r.count;
+        if (r.why == ErrorKind::CLOSENESS) c.near_closeness[(int)r.rests] += r.count;
+      }
+      if (r.why == ErrorKind::CLOSENESS) c.closeness[(int)r.rests] += r.count;
+      if (r.draw_trits) {
+        const u64 N = r.combinations;
+        const u64 columns = N ? r.draw_trits / N : 0;
+        const double bits = bits_of(Real::mul(error, Real(columns), Dir::UP));
+        if (columns && (!c.small_columns || bits + r.work_bits < c.small_union.all())) {
+          c.small_columns = columns;
+          c.small_union.bits = bits, c.small_union.work = r.work_bits, c.small_union.rounds = r.count;
+          c.small_union.name = r.where.empty() ? r.name : r.name + " (" + r.where + ")";
+        }
+      }
+      const Real weighted = Real::mul(error, Real::two_to(-(long)r.work_bits), Dir::UP);
+      if (!c.worst || c.worst_err < weighted) c.worst = &r, c.worst_err = weighted;
+      const Real all = Real::mul(error, Real(r.count), Dir::UP);
+      c.sum_lists = Real::add(c.sum_lists, all, Dir::UP);
+      c.sum = Real::add(c.sum, Real::mul(all, Real::two_to(-(long)r.work_bits), Dir::UP), Dir::UP);
+      if (!last_name || *last_name != r.name || *last_where != r.where) {
+        last_name = &r.name;
+        last_where = &r.where;
+        cached_hash_name = digits_as_hash(r.where.empty() ? r.name : r.name + " (" + r.where + ")");
+      }
+      const double cb = cut2(err_bits);
+      bool found = false;
+      for (auto &dg : c.groups) {
+        if (dg.g.work == r.work_bits && dg.cut_bits == cb && dg.g.name == cached_hash_name) {
+          dg.g.rounds += r.count;
+          dg.g.holds = dg.g.holds && holds_r;
+          if (err_bits < dg.g.bits) dg.g.bits = err_bits, dg.g.list = (r.why == ErrorKind::QUERY);
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        AcctChunk::DedupGroup dg;
+        dg.g.bits = err_bits, dg.g.work = r.work_bits, dg.g.rounds = r.count, dg.g.holds = holds_r, dg.g.list = r.why == ErrorKind::QUERY;
+        dg.g.name = cached_hash_name;
+        dg.cut_bits = cb;
+        c.groups.push_back(std::move(dg));
+      }
+    }
+  };
+
+  auto merge_chunk = [&](AcctChunk &c) {
+    if (!c.holds) a.holds = false;
+    if (c.needs_work) a.needs_work = true;
+    a.rounds += c.rounds;
+    a.queries += c.queries;
+    a.planned_calls += c.planned_calls;
+    a.closeness[0] += c.closeness[0], a.closeness[1] += c.closeness[1];
+    a.near += c.near, a.near_small += c.near_small;
+    a.near_closeness[0] += c.near_closeness[0], a.near_closeness[1] += c.near_closeness[1];
+    a.by_work += c.by_work, a.on_a_word += c.on_a_word;
+    if (c.small_columns && (!a.small_columns || c.small_union.all() < a.small_union.all())) {
+      a.small_columns = c.small_columns;
+      a.small_union = std::move(c.small_union);
+    }
+    if (c.worst && (!worst || worst_err < c.worst_err)) worst = c.worst, worst_err = c.worst_err;
+    sum_lists = Real::add(sum_lists, c.sum_lists, Dir::UP);
+    sum = Real::add(sum, c.sum, Dir::UP);
+    for (auto &dg : c.groups) a.groups.push_back(std::move(dg.g));
+  };
+
+  const int nt = verify_threads();
+  for (const Planned *pp : plans) {
+    const Planned &p = *pp;
+    const size_t n_rounds = p->rounds_.size();
+    if (n_rounds >= 1024 && nt > 1) {
+      const size_t nchunks = std::min<size_t>((size_t)nt * 2, (n_rounds + 511) / 512);
+      std::vector<AcctChunk> chunks(nchunks);
+      parallel_for_range(nchunks, 1, [&](size_t b, size_t e) {
+        for (size_t ci = b; ci < e; ++ci) {
+          const size_t lo = (n_rounds * ci) / nchunks;
+          const size_t hi = (n_rounds * (ci + 1)) / nchunks;
+          run_chunk(p, lo, hi, chunks[ci]);
+        }
+      });
+      for (auto &c : chunks) merge_chunk(c);
+    } else if (n_rounds > 0) {
+      AcctChunk c;
+      run_chunk(p, 0, n_rounds, c);
+      merge_chunk(c);
+    }
+    for (auto &m : p->messages_) a.planned_calls += m.hash_calls * m.count;
+  }
+  if (!a.holds) {
+    for (const Planned *pp : plans)
+      if (!(*pp)->why_not().empty()) {
+        a.why_not = (*pp)->why_not();
+        break;
+      }
+  }
+  if (a.groups.empty()) return a;
   std::stable_sort(a.groups.begin(), a.groups.end(), [](const AccountGroup &x, const AccountGroup &y) {
     if (x.name != y.name) return x.name < y.name;
     if (x.work != y.work) return x.work < y.work;

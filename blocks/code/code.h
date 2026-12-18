@@ -168,11 +168,36 @@ inline void generator_row(const Code &c, u64 x, F *on_message, F *on_tail) {
     for (size_t j = 0; j < c.r; j++) on_tail[j] *= g.tail_scale;
   }
 }
+// Zero-allocation 4-way unrolled Horner evaluation of sum_{j < len} v[j] * z^j over F or E.
+template <class T> BLK_HD inline T horner_eval_4way(const T *v, size_t len, F z) {
+  if (len == 0) return T::zero();
+  if (len <= 8) {
+    T acc = v[len - 1];
+    for (size_t i = len - 1; i-- > 0;) acc = acc * z + v[i];
+    return acc;
+  }
+  const F z2 = z * z;
+  const F z4 = z2 * z2;
+  const size_t r = len & 3;
+  const size_t base = len - r;
+  T a0 = r > 0 ? v[base] : T::zero();
+  T a1 = r > 1 ? v[base + 1] : T::zero();
+  T a2 = r > 2 ? v[base + 2] : T::zero();
+  T a3 = T::zero();
+  for (size_t i = base; i > 0;) {
+    i -= 4;
+    a0 = a0 * z4 + v[i];
+    a1 = a1 * z4 + v[i + 1];
+    a2 = a2 * z4 + v[i + 2];
+    a3 = a3 * z4 + v[i + 3];
+  }
+  return (a0 + a2 * z2) + (a1 + a3 * z2) * z;
+}
 // The symbol at x of the row with this message and tail, over F or E: about ell + r products.
 template <class T> inline T symbol_at(const Code &c, u64 x, const T *message, const T *tail) {
-  const GeneratorRow g = generator_at(c, x);
-  return product_dot(message, c.ell, g.f, c.log_ell()) * g.message_scale +
-         product_dot(tail, c.r, g.f, c.log_r()) * g.tail_scale;
+  const F z = F{gl64_point(c.log_n, x)};
+  const F m_scale = pow(z, c.message_at());
+  return horner_eval_4way(message, c.ell, z) * m_scale + horner_eval_4way(tail, c.r, z);
 }
 
 // The fast transform's table for one length, built at the first call and shared by later calls
