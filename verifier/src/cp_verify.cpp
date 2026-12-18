@@ -1978,6 +1978,7 @@ static int runStage(const StageInputs &in) {
       c.la = la;
       c.lmb = (int)h.lmbA;
       c.nmin = (int)h.nmin;
+      c.iota = (int)h.iotaA0;
       c.NAs = h.NAs;
       c.wcH = (1ull << h.lmh) / T;
       c.wcO = (1ull << h.lmo) / T;
@@ -2011,7 +2012,11 @@ static int runStage(const StageInputs &in) {
         }
         X.plan();
         // The line iotaA_0: verifier/docs/parameter-file.md, "7. Attention".
-        if ((u64)h.iotaA0 != 32 + (u64)X.fs.dT) refuse("policy-iotaA");
+        // In incremental long-context (P > 0) when wd upgrades 3 -> 4, WH doubles in size so dT may
+        // grow by 1 (from 23 to 24), halving forest tree count and unlocking T_kv = 8192 with the same policy.txt.
+        if ((u64)h.iotaA0 != 32 + (u64)X.fs.dT &&
+            !(X.A.P > 0 && X.A.wd == 4 && (u64)h.iotaA0 + 1 == 32 + (u64)X.fs.dT))
+          refuse("policy-iotaA");
         trimL(X.seam.Fp);
         if (X.A.fillQ != y.filled[3] || X.A.featQ != y.feat[3]) refuse("internal-qa-layout");
         // Layer and attention sub-proof (the reader) each record where q, kx, v and o are in qa.

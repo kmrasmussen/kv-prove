@@ -223,6 +223,8 @@ inline const char *req_frame(const std::vector<FrameLink> &links, const LayoutLi
     // (e.g., KV-Prove P > 0 rectangular attention arrays). When P == 0, nothing mismatches and file_in is used verbatim.
     using GKey = std::tuple<unsigned, unsigned, unsigned>;
     std::map<std::tuple<unsigned, unsigned, unsigned>, std::map<unsigned, std::pair<u64, bool>>> grp_area;
+    std::map<std::pair<unsigned, unsigned>, unsigned> grp_count;
+    for (const LayoutGroup &g : file_in.groups) grp_count[{g.link, g.moment}]++;
     u64 max_end_place = 0;
     for (const LayoutBlock &b : file_in.blocks) {
       const u64 end_p = b.at.first_place + (1ull << b.at.place_bits);
@@ -236,6 +238,10 @@ inline const char *req_frame(const std::vector<FrameLink> &links, const LayoutLi
     for (const auto &[gk, amap] : grp_area) {
       const unsigned l = std::get<0>(gk), m = std::get<1>(gk);
       if (l >= links.size() || m >= links[l].moment.size()) continue;
+      if (grp_count[{l, m}] == 1 && links[l].moment[m].size() != amap.size()) {
+        need_repack[gk] = true;
+        any_repack = true;
+      }
       for (const auto &[arr_idx, info] : amap) {
         if (arr_idx >= links[l].moment[m].size()) continue;
         const FrameArray &fa = links[l].moment[m][arr_idx];
@@ -257,9 +263,19 @@ inline const char *req_frame(const std::vector<FrameLink> &links, const LayoutLi
         const GKey gk{g.link, g.moment, g.group};
         if (!need_repack[gk]) continue;
         std::vector<std::tuple<unsigned, u64, u64, bool>> arrs;
-        for (const auto &[arr_idx, info] : grp_area[gk]) {
-          const FrameArray &fa = links[g.link].moment[g.moment][arr_idx];
-          arrs.push_back({arr_idx, fa.rows, fa.columns, info.second});
+        if (grp_count[{g.link, g.moment}] == 1 && links[g.link].moment[g.moment].size() > grp_area[gk].size()) {
+          const bool def_low = grp_area[gk].empty() ? false : grp_area[gk].begin()->second.second;
+          for (unsigned arr_idx = 0; arr_idx < links[g.link].moment[g.moment].size(); arr_idx++) {
+            const FrameArray &fa = links[g.link].moment[g.moment][arr_idx];
+            auto it = grp_area[gk].find(arr_idx);
+            const bool i_low = (it != grp_area[gk].end()) ? it->second.second : def_low;
+            arrs.push_back({arr_idx, fa.rows, fa.columns, i_low});
+          }
+        } else {
+          for (const auto &[arr_idx, info] : grp_area[gk]) {
+            const FrameArray &fa = links[g.link].moment[g.moment][arr_idx];
+            arrs.push_back({arr_idx, fa.rows, fa.columns, info.second});
+          }
         }
         u64 rows_new = 0;
         if (!repack_group_buddy(g.link, g.moment, g.group, arrs, places, rows_new, new_blocks[gk]))

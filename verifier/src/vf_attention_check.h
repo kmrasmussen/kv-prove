@@ -222,7 +222,7 @@ struct AttentionSubProof {
             own.score.push_back({(unsigned)nvKF(s), (unsigned)np});
           }
     }
-    msg += 7 + lt_kv + sc3Slots(nvE(), NP);
+    msg += (A.wd == 4 ? 11 : 7) + lt_kv + sc3Slots(nvE(), NP);
     msg += 2 + sc3Slots(nvVM(), NP) + sc3Slots(nvVD(), NP);
     msg += NP + sc3Slots(nvF(), NP) + sumcheckSlotsDegrees(scdDegrees(), Lam + NP * lt_kv, (int)lt_kv + 1) +
            sc3Slots(nvH(), NP);
@@ -233,7 +233,7 @@ struct AttentionSubProof {
       const size_t segH = c.wcH, segO = (size_t)(c.wcO * T >> c.la), segQ = (size_t)(c.wcQ * T >> c.la);
       // The terms in order: claims 1, 2 (the lookup's); 3 to 5; A-J, the join of the keys to the
       // lookup; 6; 7 and 8; 9 (3 claims); one claim for each of the nKFp + 5 SC3s; one for the SCD.
-      nLin = forestLins(fs) + 3 * nKRp + (6 * nKFp + 2 * sumNp) + (5 + lt_kv + 2 * NP) + 1 + (1 + 4 * NP) +
+      nLin = forestLins(fs) + 3 * nKRp + (6 * nKFp + 2 * sumNp) + ((A.wd == 4 ? 9 : 5) + lt_kv + 2 * NP) + 1 + (1 + 4 * NP) +
              (4 * NP + Lam + NP * lt_kv) + 3 + (nKFp + 5 + 1);
       if (seam.tl.NM != c.NAs + 4) refuse("internal-a-claim-count");
       // lins() takes the number of reads. A table in U3 with a vector of length L on a matrix of m
@@ -244,8 +244,8 @@ struct AttentionSubProof {
       // of the element that batches the claims, so that element's round counts them too.
       own.rows = nLin + seam.tl.equationsF(reads);
     }
-    own.lt = (unsigned)lt, own.lt_kv = (unsigned)lt_kv, own.lgk = (unsigned)c.lgk, own.pairs = (unsigned)NP,
-    own.Lam = (unsigned)Lam;
+    own.lt = (unsigned)lt, own.lt_kv = (unsigned)lt_kv, own.lgk = (unsigned)c.lgk, own.wd = (unsigned)A.wd,
+    own.pairs = (unsigned)NP, own.Lam = (unsigned)Lam;
     own.plane_messages = (unsigned)nKRp;
     own.e = (unsigned)nvE(), own.value_m = (unsigned)nvVM(), own.value_d = (unsigned)nvVD(),
     own.attained = (unsigned)nvF();
@@ -469,10 +469,13 @@ struct AttentionSubProof {
     const vector<Ex> ZW = inner(*cWL, sWL), ZX = inner(*cIX, sIX), ZH = inner(*cW, sWH);
     const Ex zsl = ZW[0];
     const Ex *zgW = ZW.data() + 1, *ziW = zgW + lgk, *zcW = ziW + lt, *zgX = ZX.data(), *ziX = zgX + lgk;
-    // IB_k, RH2, RHP2: docs/format/11-3-attention-segment.md, "The scalars by name", row 5.
-    const Ex *zgH = ZH.data(), *ziH = zgH + lgk, *zcH = ziH + lt;
-    const u32 s5 = send(5), sIB = send((size_t)lt_kv), s5h = send(2);
-    const u32 sACC = s5, sZO = s5 + 1, sZC = s5 + 2, sRH = s5 + 3, sRHP = s5 + 4;
+    // IB_k, RH2, RHP2 (and RG, RGP, RH4, RHP4 when wd == 4): docs/format/11-3-attention-segment.md, row 5.
+    const bool w4 = A.wd == 4;
+    const Ex zsH = w4 ? ZH[0] : eZ();
+    const Ex *zgH = ZH.data() + (w4 ? 1 : 0), *ziH = zgH + lgk, *zcH = ziH + lt;
+    const u32 s5 = send(w4 ? 7 : 5), sIB = send((size_t)lt_kv), s5h = send(w4 ? 4 : 2);
+    const u32 sACC = s5, sZO = s5 + 1, sZC = s5 + 2, sRH = s5 + 3, sRHP = s5 + 4,
+              sRG = w4 ? s5 + 5 : 0, sRGP = w4 ? s5 + 6 : 0;
     const Ex LWW = sumW(pwW), LWX = sumW(pwX), LWH = sumW(pwH);
     auto timesW = [&](const vector<PW> &pw, Ex f) {
       vector<Ex> W(pw.size());
@@ -867,6 +870,17 @@ struct AttentionSubProof {
         F.lin(zc_);
         F.lin(rh);
         F.lin(rhp);
+        if (w4) {
+          Aff rg_ = S_(sRG), rgp_ = S_(sRGP);
+          for (auto &w : pwW) {
+            affAdd(rg_, overG(zgW, [&](u64 g) { return XL(tO, TenAt{A.oRh4, 1, Lam, dq}, w.lam, g * HA + w.a, zcW); }),
+                   m1 * w.wp);
+            affAdd(rgp_, overG(zgW, [&](u64 g) { return XL(tO, TenAt{A.oRhp4, 1, Lam, dq}, w.lam, g * HA + w.a, zcW); }),
+                   m1 * w.wp);
+          }
+          F.lin(rg_);
+          F.lin(rgp_);
+        }
         for (int k = 0; k < lt_kv; k++) {
           Aff f = S_(sIB + (u32)k);
           for (auto &w : pwX)
@@ -877,13 +891,28 @@ struct AttentionSubProof {
         }
         F.lin(r2);
         F.lin(r2p);
+        if (w4) {
+          Aff r4 = S_(s5h + 2), r4p = S_(s5h + 3);
+          for (auto &w : pwH) {
+            affAdd(r4, overG(zgH, [&](u64 g) { return XL(tO, TenAt{A.oRh4, 1, Lam, dq}, w.lam, g * HA + w.a, zcH); }),
+                   m1 * w.wp);
+            affAdd(r4p, overG(zgH, [&](u64 g) { return XL(tO, TenAt{A.oRhp4, 1, Lam, dq}, w.lam, g * HA + w.a, zcH); }),
+                   m1 * w.wp);
+          }
+          F.lin(r4);
+          F.lin(r4p);
+        }
         const Aff REM = S_(sACC) * eI(2) + S_(sZC) - S_(sZO) * eI(2);
         Aff ib;
         for (int k = 0; k < lt_kv; k++) affAdd(ib, S_(sIB + (u32)k), eI(1ll << k));
         // tw0, tw1: WL's keys; tIX: IX's. docs/format/11-3-attention-segment.md,
         // "The claims, in order", group 5.
-        const Aff tw0 = REM - (S_(sRH) + affC(eS(LWW, 128))) * eI(65536),
-              tw1 = S_(sZC) * eI(2) - affC(LWW) - REM - (S_(sRHP) + affC(eS(LWW, 128))) * eI(65536);
+        Aff tw0 = REM - (S_(sRH) + affC(eS(LWW, 128))) * eI(65536),
+            tw1 = S_(sZC) * eI(2) - affC(LWW) - REM - (S_(sRHP) + affC(eS(LWW, 128))) * eI(65536);
+        if (w4) {
+          tw0 = tw0 - (S_(sRG) + affC(eS(LWW, 128))) * eI(1ll << 24);
+          tw1 = tw1 - (S_(sRGP) + affC(eS(LWW, 128))) * eI(1ll << 24);
+        }
         const Aff tWL = tw0 * (eO() - zsl) + tw1 * zsl;
         const Aff tIX = (affC(LWX * (eI((i64)P_pref) + idOf(ziX, lt))) - ib) * eI(1ll << (16 - lt_kv));
         for (size_t q = 0; q < NC; q++)
@@ -894,9 +923,14 @@ struct AttentionSubProof {
             KF[q] = v;
             joined[q]++;
           }
-        // WH's key: (rh + 128) + 2^20 (rhp + 128), from RH2 and RHP2.
+        // WH's key: (rh + 128) + 2^20 (rhp + 128), from RH2 and RHP2 (and byte 3 when wd == 4).
         const size_t qW = (size_t)(cW - &calls[0]);
-        KF[qW] = (S_(s5h) + affC(eS(LWH, 128))) + (S_(s5h + 1) + affC(eS(LWH, 128))) * eI(1ll << 20);
+        Aff jW = (S_(s5h) + affC(eS(LWH, 128))) + (S_(s5h + 1) + affC(eS(LWH, 128))) * eI(1ll << 20);
+        if (w4) {
+          const Aff jW1 = (S_(s5h + 2) + affC(eS(LWH, 128))) + (S_(s5h + 3) + affC(eS(LWH, 128))) * eI(1ll << 20);
+          jW = jW * (eO() - zsH) + jW1 * zsH;
+        }
+        KF[qW] = jW;
         joined[qW]++;
         F.lin(scE.rowU);
         const Ex *rgE = scE.r.data();

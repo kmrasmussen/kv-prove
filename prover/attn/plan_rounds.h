@@ -51,6 +51,7 @@ inline PscSize attention_scd(unsigned lt, unsigned lt_kv, unsigned lgk, unsigned
 // segment (enum ASeg, prover/attn/plan.cuh) is a named list of a lookup call's keys.
 struct AttentionRounds {
   unsigned lt = 0, lt_kv = 0, lgk = 0;
+  unsigned wd = 3; // remainder byte width: 3 (default) or 4 (when lt_kv + S + 1 > 24)
   unsigned pairs = 0, Lam = 0; // NP = Lam * HA, and Lam
   unsigned plane_messages = 0; // lookup segments RM, RD present in calls of kind KR; 3 scalars each
   // For each lookup segment FM, FD that is present, in the order of the calls: (variables, pieces).
@@ -115,7 +116,8 @@ inline void plan_attention_own(Plan &p, const std::string &where, const Attentio
     plan_psc(p, where + ", scores", attention_sc3(s.first, s.second));
   }
   const unsigned ltkv = x.lt_kv ? x.lt_kv : x.lt;
-  plan_scalars(p, "sums, index bits, remainders", where, 5 + (u64)ltkv + 2);
+  const u64 rem_scalars = (x.wd == 4 ? 7ull : 5ull) + (u64)ltkv + (x.wd == 4 ? 4ull : 2ull);
+  plan_scalars(p, "sums, index bits, remainders", where, rem_scalars);
   plan_psc(p, where + ", Z o", attention_sc3(x.e, x.pairs));
   plan_bat_sigma(p, where + ", numerator and denominator", 2);
   plan_scalars(p, "the value product's two sums", where, 2);
