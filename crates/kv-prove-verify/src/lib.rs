@@ -26,6 +26,7 @@ pub mod blake2b;
 pub mod checkpoint;
 pub mod field;
 pub mod hex_util;
+pub mod iop;
 pub mod merkle;
 pub mod pki;
 pub mod pq_sig;
