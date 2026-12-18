@@ -1,8 +1,8 @@
 \section{Artifact and Implementation Mapping}
 \label{app:artifact}
 
-To keep the main paper self-contained and free of repository-specific identifiers, Table~\ref{tab:artifact-map} maps the conceptual components in Sections~\ref{sec:background}--\ref{sec:eval} to their concrete Lean~4 modules, executables, compiler flags, and benchmark targets.
-Table~\ref{tab:soundness-modules} summarizes all 10 machine-checked security modules in \texttt{kv-prove-soundness/Soundness/} (544 theorems, 0~\texttt{sorry}, strictly standard axioms \texttt{[propext, Classical.choice, Quot.sound]}), accompanied by 600 theorems in the Mathlib-free \texttt{kv-prove/} core.
+To keep the main paper self-contained and free of repository-specific identifiers, Table~\ref{tab:artifact-map} maps the conceptual components in Sections~\ref{sec:background}--\ref{sec:eval} to their concrete Lean modules, executables, compiler flags, and benchmark targets.
+Table~\ref{tab:soundness-modules} summarizes the 10 machine-checked security modules in \texttt{kv-prove-soundness/Soundness/}, accompanied by the Mathlib-free \texttt{kv-prove/} protocol and cost core.
 
 \begin{table}[htbp]
 \centering
@@ -14,9 +14,9 @@ Table~\ref{tab:soundness-modules} summarizes all 10 machine-checked security mod
 \textbf{Paper Concept} & \textbf{Repository Path / Identifier} \\
 \midrule
 Exact integer Transformer model & \FlashProve{} \texttt{IntegerModel.Model} / \texttt{IntegerTransformer.model} \\
-Incremental prover, verifier \& equivalence & \texttt{kv-prove/} (600 theorems, 0~\texttt{sorry}), CLI \texttt{kv-prove-cli} \\
+Incremental prover, verifier \& equivalence & \texttt{kv-prove/}, CLI \texttt{kv-prove-cli} \\
 Analytical cost model \& asymptotics & \texttt{KVProve/CostModel.lean}, \texttt{KVProve/Asymptotics.lean}, \texttt{kv-cost-report}, \texttt{docs/figures.tsv} \\
-Machine-checked 3-pillar ROM security & \texttt{kv-prove-soundness/Soundness/} (10 modules, 544 theorems; Table~\ref{tab:soundness-modules}) \\
+Machine-checked 3-pillar ROM security & \texttt{kv-prove-soundness/Soundness/} (10 modules; Table~\ref{tab:soundness-modules}) \\
 CUDA$\leftrightarrow$Lean differential suite & \texttt{prover/tests/cuda\_lean\_diff\_vectors.cu} $\leftrightarrow$ \texttt{KVProve/DiffTest.lean} (52/52 checks, 7 categories on L4) \\
 Post-quantum signature \& agent harness & \texttt{kv-prove/harness/} (\texttt{pq\_hash\_sig}, \texttt{ProviderManifest}, \texttt{InputReceipt}, \texttt{SpanPolicy}, \texttt{session\_bundle.json}) \\
 Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \texttt{cp\_verify}); Ada profile \texttt{-DFP\_COMPACT\_SMEM\_96K} (\texttt{sm\_89}) \\
@@ -27,38 +27,36 @@ Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \t
 
 \begin{table}[htbp]
 \centering
-\caption{Summary of all 10 machine-checked formal security modules in \texttt{kv-prove-soundness/Soundness/} (544 theorems total, 0~\texttt{sorry}, strictly standard Lean~4 axioms \texttt{[propext, Classical.choice, Quot.sound]}).}
+\caption{Summary of the 10 machine-checked formal security modules in \texttt{kv-prove-soundness/Soundness/}.}
 \label{tab:soundness-modules}
 \scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.06}
-\begin{tabularx}{\textwidth}{@{}l r l >{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Module} & \textbf{Thms} & \textbf{Pillar / Scope} & \textbf{Key Proved Theorems \& Explicit Error Bounds} \\
+\textbf{Module} & \textbf{Pillar / Scope} & \textbf{Key Proved Theorems \& Explicit Error Bounds} \\
 \midrule
-\texttt{Bridges.lean} & 20 & Algebraic / ROM bridges & Maps \texttt{OnBytes.E} to \texttt{Cb.Gl.E}; lifts \texttt{verifySumcheck} to \texttt{RoundFormat.count\_bad\_le}, \texttt{verifyLogUp} to \texttt{Alg.Lookup}, and Merkle paths to \texttt{Compile.climbF}. \\
-\texttt{KVFoldSound.lean} & 11 & Pillar 1: Past-KV binding & \texttt{kvFold\_sound}: binds Turn-$t$ cross-turn attention to extracted $(K_{\le t-1}, V_{\le t-1})$ via \texttt{BCHKS46RowsAt} + \texttt{MerklePure} with error $\le \frac{t-2}{|\Ext|} + \varepsilon_{\mathrm{RS}} + \varepsilon_{\mathrm{Merkle}}$. \\
-\texttt{MultiTurnSound.lean} & 30 & Pillar 1: Multi-turn comp. & \texttt{intToE\_injective\_of\_abs\_lt}, \texttt{singleTurnStepSound\_of\_primitives}, \texttt{multiTurnSound\_underPolicy} ($\le N\varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$), exact \& span-adaptive corollaries. \\
-\texttt{ZeroKnowledge.lean} & 13 & Pillar 3: ZK / hiding & \texttt{kvBlock\_hides\_across\_turns} (exact uniformity for $\le r_{\mathrm{KV}}$ queries via \texttt{hides\_table}), \texttt{multiTurn\_hvzk}, refusal \& budget preservation. \\
-\texttt{OnBytesKV.lean} & 82 & Byte-level KV $\RomOComp$ & Canonical LE codecs with injective \texttt{decode\_encode\_roundtrip} for KV commitments/openings; \texttt{kvFoldBytes\_sound} inside $\RomOComp$. \\
-\texttt{OnBytesTurn.lean} & 112 & Byte-level Turn $\RomOComp$ & End-to-end codecs for \texttt{TurnVerdict}/\allowbreak\texttt{SuccinctTurnProof}; \texttt{refusedTurnBytes\_empty} ($0\text{ B}$); \texttt{multiTurnSoundBytes\_exact}, \texttt{\_spanAdaptive}. \\
-\texttt{CrossLayerSound.lean} & 64 & Cross-layer batched IOP & RLC soundness $\le (L-1)/|\Ext|$, batched masked sumcheck HVZK, single-query-set Trace PCS hiding, and full $\RomOComp$ byte-stream soundness. \\
-\texttt{LSMReblindSound.lean} & 60 & Unbounded LSM re-blinding & Degree-1 merge binding $\le 1/|\Ext|$ ($\le (\lfloor\log_2 t\rfloor + 1)/|\Ext|$ per turn), unbounded-$N$ hiding (\texttt{m47a\_reblindedBlock\_hides\_unbounded}), and $\RomOComp$. \\
-\texttt{VirtualTraceSound.lean} & 58 & Virtual res.\ \& KV dedup & MLE residual linearity (\texttt{mle\_add\_linearity\_three}), Schwartz--Zippel $\le v/|\Ext|$, $(K,V)$ cross-commitment binding, reduced-row ZK, and $\RomOComp$. \\
-\texttt{M48Sound.lean} & 94 & Batched KV + Pooled LogUp & Cross-layer KV RLC ($\le (2L-1)/|\Ext|$, $\le (LB-1)/|\Ext|$), 4-table pooled LogUp pole cancellation ($\le (|T|+|S_{\mathrm{out}}|-1)/|\Ext|$), single-limb $\Fp$ injectivity, and $\RomOComp$. \\
-\midrule
-\textbf{Total} & \textbf{544} & \textbf{All 3 Pillars + $\RomOComp$} & \textbf{0 \texttt{sorry}}, strictly standard axioms; accompanied by \textbf{600} theorems in \texttt{kv-prove/}. \\
+\texttt{Bridges.lean} & Algebraic / ROM bridges & Maps \texttt{OnBytes.E} to \texttt{Cb.Gl.E}; lifts \texttt{verifySumcheck} to \texttt{RoundFormat.count\_bad\_le}, \texttt{verifyLogUp} to \texttt{Alg.Lookup}, and Merkle paths to \texttt{Compile.climbF}. \\
+\texttt{KVFoldSound.lean} & Pillar 1: Past-KV binding & \texttt{kvFold\_sound}: binds Turn-$t$ cross-turn attention to extracted $(K_{\le t-1}, V_{\le t-1})$ via \texttt{BCHKS46RowsAt} + \texttt{MerklePure} with error $\le \frac{t-2}{|\Ext|} + \varepsilon_{\mathrm{RS}} + \varepsilon_{\mathrm{Merkle}}$. \\
+\texttt{MultiTurnSound.lean} & Pillar 1: Multi-turn comp. & \texttt{intToE\_injective\_of\_abs\_lt}, \texttt{singleTurnStepSound\_of\_primitives}, \texttt{multiTurnSound\_underPolicy} ($\le N\varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$), exact \& span-adaptive corollaries. \\
+\texttt{ZeroKnowledge.lean} & Pillar 3: ZK / hiding & \texttt{kvBlock\_hides\_across\_turns} (exact uniformity for $\le r_{\mathrm{KV}}$ queries via \texttt{hides\_table}), \texttt{multiTurn\_hvzk}, refusal \& budget preservation. \\
+\texttt{OnBytesKV.lean} & Byte-level KV $\RomOComp$ & Canonical LE codecs with injective \texttt{decode\_encode\_roundtrip} for KV commitments/openings; \texttt{kvFoldBytes\_sound} inside $\RomOComp$. \\
+\texttt{OnBytesTurn.lean} & Byte-level Turn $\RomOComp$ & End-to-end codecs for \texttt{TurnVerdict}/\allowbreak\texttt{SuccinctTurnProof}; \texttt{refusedTurnBytes\_empty} ($0\text{ B}$); \texttt{multiTurnSoundBytes\_exact}, \texttt{\_spanAdaptive}. \\
+\texttt{CrossLayerSound.lean} & Cross-layer batched IOP & RLC soundness $\le (L-1)/|\Ext|$, batched masked sumcheck HVZK, single-query-set Trace PCS hiding, and full $\RomOComp$ byte-stream soundness. \\
+\texttt{LSMReblindSound.lean} & Unbounded LSM re-blinding & Degree-1 merge binding $\le 1/|\Ext|$ ($\le (\lfloor\log_2 t\rfloor + 1)/|\Ext|$ per turn), unbounded-$N$ hiding (\texttt{m47a\_reblindedBlock\_hides\_unbounded}), and $\RomOComp$. \\
+\texttt{VirtualTraceSound.lean} & Virtual res.\ \& KV dedup & MLE residual linearity (\texttt{mle\_add\_linearity\_three}), Schwartz--Zippel $\le v/|\Ext|$, $(K,V)$ cross-commitment binding, reduced-row ZK, and $\RomOComp$. \\
+\texttt{M48Sound.lean} & Batched KV + Pooled LogUp & Cross-layer KV RLC ($\le (2L-1)/|\Ext|$, $\le (LB-1)/|\Ext|$), 4-table pooled LogUp pole cancellation ($\le (|T|+|S_{\mathrm{out}}|-1)/|\Ext|$), single-limb $\Fp$ injectivity, and $\RomOComp$. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \paragraph{Differential Validation and Formalization Note.}
-Our CUDA$\leftrightarrow$Lean~4 differential test suite executes on NVIDIA L4 (\texttt{sm\_89}) silicon and archives 52/52 compile-time Lean~4 \texttt{decide} checks across 7 categories (Goldilocks $\Fp$ arithmetic, $\Ext$ multiplication/folding, 16-element MLE, sumcheck round-0 polynomial, BLAKE2b-256 transcript sealing, 16-leaf Merkle trees, and 5 negative 1-bit tamper controls) with zero bit divergence.
+Our CUDA$\leftrightarrow$Lean differential test suite executes on NVIDIA L4 (\texttt{sm\_89}) silicon and archives 52/52 compile-time Lean \texttt{decide} checks across 7 categories (Goldilocks $\Fp$ arithmetic, $\Ext$ multiplication/folding, 16-element MLE, sumcheck round-0 polynomial, BLAKE2b-256 transcript sealing, 16-leaf Merkle trees, and 5 negative 1-bit tamper controls) with zero bit divergence.
 During formalization of \texttt{MultiTurnSound.lean}, attempting to discharge \texttt{singleTurnStepSound\_of\_primitives} revealed that an early prototype verifier checked argmax policy compliance on raw \texttt{Int} logits while the final-head sumcheck bound logits only modulo $\pGold$; adding mandatory $(-\pGold/2, \pGold/2)$ range checks and proving \texttt{intToE\_injective\_of\_abs\_lt} closed the wraparound vector (base \FlashProve{} is unaffected because its Second Chain range-checks all tensors).
 
 \section{Calibrated Analytical Cost Model Projections}
 \label{app:cost-model}
 
 To guide protocol design at frontier scales ($8\text{B}$--$400\text{B}$) prior to full multi-GPU H100 silicon sweeps, we developed an internal two-layer H100 SXM5 Roofline and NVLink/PCIe cost model (\texttt{KVProve/CostModel.lean}, \texttt{kv-cost-report}), calibrated within $0.02\%$ of \FlashProve{}'s published Llama-4 Maverick 400B baselines (\texttt{docs/figures.tsv}, $N=1, c=1024$: $58.79\text{ s}$ vs.\ $58.80\text{ s}$ at $B=1$, $13.41\text{ s}$ vs.\ $13.41\text{ s}$ at $B=8$, $9.20\text{ s}$ vs.\ $9.21\text{ s}$ at $B=24$, and $18.78\text{ MB}$ proof size).
-Table~\ref{tab:five-regime} reports the 5-regime projection across Llama-3.1~8B~\cite{llama3herd2024}, Llama-3.1~70B, and Llama-4 Maverick~400B, and Table~\ref{tab:ablation} reports the 10-stage optimization ablation on Llama-3.1~8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn), with every stage backed by an extrinsic Lean~4 dominance theorem.
+Table~\ref{tab:five-regime} reports the 5-regime projection across Llama-3.1~8B~\cite{llama3herd2024}, Llama-3.1~70B, and Llama-4 Maverick~400B, and Table~\ref{tab:ablation} reports the 10-stage optimization ablation on Llama-3.1~8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn), with every stage backed by an extrinsic Lean dominance theorem.
 Across $N \in \{10, 65, 256, 512\}$ turns ($c=128, q=128$), static KV masking grows from $1.8\%$ to $99.8\%$ ($33.49\text{M}$ mask symbols at $N=512$), whereas explicit LSM re-blinding holds mask overhead constant at $0.2\%$ ($655\text{K}$ symbols).
 Under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhands2024} (median $77\text{ s}$ over 10 turns with $2.0\text{ s}$ read-only tool calls), overlapping trace proving with read-only tool calls and gating $m=2$ irreversible turns projects $+0.2\%$--$+1.5\%$ end-to-end wall-clock overhead and $\$3.50/\text{M}$ tokens on Maverick 400B ($8\times\text{H100}, B=24$ at $\$4/\text{GPU-hr}$) with a 2K shared system-prompt KV prefix.
 
@@ -83,7 +81,7 @@ Under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhan
 
 \begin{table}[htbp]
 \centering
-\caption{\textbf{Analytical Model Projection:} Step-by-step optimization ablation on Llama-3.1 8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn). Every stage is backed by an extrinsic Lean~4 dominance theorem.}
+\caption{\textbf{Analytical Model Projection:} Step-by-step optimization ablation on Llama-3.1 8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn). Every stage is backed by an extrinsic Lean dominance theorem.}
 \label{tab:ablation}
 \footnotesize\setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%

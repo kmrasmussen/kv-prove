@@ -19,14 +19,16 @@ Under Grouped-Query Attention (GQA)~\cite{ainslie2023gqa}, $(K,V)$ accounts for 
 By persisting blinded, append-only commitments to past $(K, V)$ blocks across turns and proving each new $c$-token chunk against those commitments, we eliminate cross-turn re-computation while preserving soundness, completeness, and zero-knowledge without recursive SNARKs or IVC.
 
 \paragraph{Contributions.}
-We design, implement, and formally verify \KVProve{}, an end-to-end incremental multi-turn verifiable inference protocol built on \FlashProve{}:
+We design, implement, and formally verify \KVProve{} as a direct extension (fork) of \FlashProve{}'s open-source implementation and Lean formalization~\cite{flashprove2026}.
+Building directly on \FlashProve{} allows us to reuse its exact integer Transformer model and construct our multi-turn soundness, completeness, and zero-knowledge proofs on top of its existing formalization.
+Specifically, we make the following contributions:
 \begin{itemize}[leftmargin=*,nosep]
   \item \textbf{Incremental Multi-Turn Protocol and Span-Adaptive Policies (\S\ref{sec:method-state}).}
   We isolate the minimal $(K,V)$ cross-turn state, prove bit-for-bit equivalence between incremental chunk execution and full-prefix execution across dense GQA and MoE architectures, and decouple acceptance policies (exact greedy argmax on high-stakes tool-call spans versus clipped-gap tolerance on prose) from cryptographic binding.
   \item \textbf{Unbounded-Horizon LSM Re-Blinding and Cross-Layer Optimizations (\S\ref{sec:method-lsm}--\S\ref{sec:method-opt}).}
   We combine: (a) binary LSM-tree KV-block compaction with \emph{explicit re-blinding}, achieving $O(\log t)$ active roots per turn and constant $O(1)$ mask-to-data overhead for unbounded horizons $N \to \infty$; (b) virtualized residual additions and $(K,V)$ cross-commitment trace deduplication; (c) cross-layer batched masked sumchecks and cross-layer batched KV polynomial commitment openings (collapsing $L$ openings to $1$ per turn and cutting multi-GPU barriers by $32\times$--$80\times$); and (d) native single-limb Goldilocks ($\Fp$) packing with global 4-table pooled LogUp (reducing committed per-token trace elements by $47.9\%$--$48.6\%$).
-  \item \textbf{Machine-Checked Security in Lean~4 (\S\ref{sec:security}).}
-  We machine-check our end-to-end equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge theorems in Lean~4 (1{,}144 theorems, zero admitted lemmas, strictly standard axioms).
+  \item \textbf{Machine-Checked Security in Lean (\S\ref{sec:security}).}
+  We machine-check our end-to-end equivalence, multi-turn ROM soundness, and unbounded-horizon zero-knowledge theorems in Lean.
   \item \textbf{Proven Asymptotics and Real-Silicon Evaluation (\S\ref{sec:eval-asymptotics}--\S\ref{sec:eval-silicon}).}
   We prove optimal multi-turn activation ($\Theta(Nc)$) and attention ($\Theta(N^2 c^2)$) bounds alongside $O(\log t)$ active roots and $O(1)$ unbounded-horizon mask overhead, and report real-silicon RTX~4090 end-to-end benchmarks across Small ($T=64\dots 512$) through 125M, 500M, Llama-1B, and 1.8B models ($0.94$--$3.85\text{ s}$, $3.96$--$9.87\text{ MiB}$ proofs, $4.88$--$9.17\text{ GB}$ VRAM, all verified).
   \item \textbf{Proof-of-Concept Agentic Gating Harness (\S\ref{sec:method-pq}, \S\ref{sec:eval-harness}).}

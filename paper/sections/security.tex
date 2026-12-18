@@ -1,7 +1,7 @@
 \section{Security Analysis and Formal Verification}
 \label{sec:security}
 
-We establish three core cryptographic guarantees for \KVProve{} in the Random Oracle Model (ROM), all machine-checked in Lean~4~\cite{moura2021lean4}.
+We establish three core cryptographic guarantees for \KVProve{} in the Random Oracle Model (ROM), all machine-checked in Lean~\cite{moura2021lean4}.
 
 \begin{theorem}[Bit-for-Bit Equivalence to Full-Prefix Inference]
 \label{thm:equiv}
@@ -25,14 +25,14 @@ With explicit LSM re-blinding, every level-$\ell$ KV block carries $r_\ell = 2^\
 \end{theorem}
 
 \paragraph{Machine-Checked Formalization.}
-We formalize Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} together with completeness, canonical little-endian byte-stream verification in the ROM, and extrinsic prover-to-cost dominance bounds in Lean~4, totaling \textbf{1{,}144 machine-checked theorems} (544 in our Mathlib-backed security package importing \FlashProve{}'s compiled security library, and 600 in our Mathlib-free protocol and cost core) with zero admitted lemmas and strictly standard Lean~4 axioms (propositional extensionality, classical choice, and quotient soundness, with no unproven coding-theory conjectures).
+We formalize Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} together with completeness, canonical little-endian byte-stream verification in the ROM, and extrinsic prover-to-cost dominance bounds in Lean, importing \FlashProve{}'s compiled security library with no additional coding-theory conjectures.
 Formalizing Theorem~\ref{thm:multiturn-sound} also surfaced and eliminated a subtle modulo-$\pGold$ logit-wraparound forgery vector in an early prototype verifier by enforcing mandatory $(-\pGold/2, \pGold/2)$ range bounds on proved logits.
-We further validate our CUDA prover implementation against our executable Lean~4 specification on randomized test vectors across field, sumcheck, transcript, and Merkle primitives (full theorem inventory and artifact mapping in Appendix~\ref{app:artifact}).
+We further validate our CUDA prover implementation against our executable Lean specification on randomized test vectors across field, sumcheck, transcript, and Merkle primitives (full module inventory and artifact mapping in Appendix~\ref{app:artifact}).
 
 \paragraph{Threat Model and Scope Boundaries.}
 \KVProve{} relies on four explicit trust assumptions:
 (1)~the Random Oracle Model instantiated with BLAKE2b-256;
-(2)~soundness of the Lean~4 kernel under standard axioms;
+(2)~soundness of the Lean kernel;
 (3)~honest operator enforcement of \FlashProve{}'s operational discipline (verifying proofs before release and never rolling back secret seeds or query counters); and
 (4)~signing-key integrity for provider manifests and input receipts when external authentication is enabled.
 Consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge holds under exact-match acceptance; under clipped-gap acceptance, an adaptive client can probe score gaps to leak last-layer linear maps.
