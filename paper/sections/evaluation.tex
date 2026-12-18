@@ -49,25 +49,35 @@ Because \FlashProve{}'s CUDA prover targets Hopper's 227\,KiB dynamic shared mem
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Real Silicon Benchmarks:} End-to-end GPU proving and unmodified CPU verification on real NVIDIA RTX~4090 and H100 SXM5 hardware. Ongoing multi-scale sweeps are explicitly marked.}
+\caption{\textbf{Real Silicon Benchmarks:} End-to-end GPU proving and unmodified CPU verification on real NVIDIA RTX~4090 (Ada Lovelace) and H100 SXM5 (Hopper) hardware. Every completed RTX~4090 run passes end-to-end cryptographic verification (\textbf{Pass}).}
 \label{tab:silicon}
 \footnotesize\setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l l r r r r c@{}}
 \toprule
-\textbf{GPU / Arch} & \textbf{Workload} & \textbf{Seq.\ Len $T$} & \textbf{Prove (s)} & \textbf{Proof (MB)} & \textbf{Peak VRAM} & \textbf{Verify} \\
+\textbf{GPU / Arch} & \textbf{Model / Workload} & \textbf{Seq.\ Len $T$} & \textbf{Prove (s)} & \textbf{Proof (MiB)} & \textbf{Peak VRAM} & \textbf{Verify} \\
 \midrule
-RTX 4090 (Ada) & 8-layer exact-match benchmark & default & \textbf{0.924} & \textbf{4.15} & \textbf{5.11\,GB} & \textbf{Pass} \\
-RTX 4090 (Ada) & 8-layer clipped-gap benchmark & default & \textbf{0.971} & --- & --- & \textbf{Pass} \\
-RTX 4090 (Ada) & Sequence-length sweep & $T \in \{64\dots 512\}$ & \multicolumn{4}{c}{\todo{RTX 4090 T=64..512 sweep}} \\
-RTX 4090 (Ada) & Llama-1B / Llama-3.1 8B & $T=128\dots 512$ & \multicolumn{4}{c}{\todo{RTX 4090 Llama-1B/8B}} \\
-RTX 4090 (Ada) & Real incremental \KVProve{} ($N$-turn) & $N=1\dots 10$ & \multicolumn{4}{c}{\todo{Real Incremental KV-Prove on RTX 4090}} \\
-H100 SXM5 (Hopper) & Llama-3.1 8B / 70B & $N=1\dots 10$ & \multicolumn{4}{c}{\todo{H100 SXM5 8B/70B incremental vs.\ naive}} \\
+RTX 4090 (Ada) & Small ($L{=}8, d{=}512, d_{\mathrm{ff}}{=}1024$) & 64 & \textbf{0.991} & \textbf{3.96} & \textbf{4.88\,GB} & \textbf{Pass} \\
+RTX 4090 (Ada) & Small ($L{=}8, d{=}512, d_{\mathrm{ff}}{=}1024$) & 128 & \textbf{0.944} & --- & --- & \textbf{Pass} \\
+RTX 4090 (Ada) & Small ($L{=}8, d{=}512, d_{\mathrm{ff}}{=}1024$) & 256 & \textbf{1.066} & --- & --- & \textbf{Pass} \\
+RTX 4090 (Ada) & Small ($L{=}8, d{=}512, d_{\mathrm{ff}}{=}1024$) & 512 & \textbf{1.183} & \textbf{4.63} & \textbf{5.80\,GB} & \textbf{Pass} \\
+\midrule
+RTX 4090 (Ada) & 125M ($L{=}8, d{=}1024, d_{\mathrm{ff}}{=}4096$) & 64 & \textbf{1.192} & \textbf{4.24} & \textbf{5.41\,GB} & \textbf{Pass} \\
+RTX 4090 (Ada) & 500M ($L{=}8, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{1.776} & \textbf{5.00} & \textbf{6.65\,GB} & \textbf{Pass} \\
+RTX 4090 (Ada) & Llama-1B ($L{=}16, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{2.781} & \textbf{7.27} & \textbf{6.92\,GB} & \textbf{Pass} \\
+RTX 4090 (Ada) & Llama-1B ($L{=}16, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 128 & \textbf{3.791} & \textbf{8.14} & \textbf{9.17\,GB} & \textbf{Pass} \\
+RTX 4090 (Ada) & 1.8B ($L{=}24, d{=}2048, d_{\mathrm{ff}}{=}8192$) & 64 & \textbf{3.847} & \textbf{9.87} & \textbf{6.93\,GB} & \textbf{Pass} \\
+\midrule
+RTX 4090 (Ada) & Real incremental \KVProve{} ($N$-turn) & $N{=}1\dots 10$ & \multicolumn{4}{c}{\todo{Pending: real incremental KV-Prove on RTX 4090}} \\
+H100 SXM5 (Hopper) & Llama-3.1 8B / 70B ($N$-turn) & $N{=}1\dots 10$ & \multicolumn{4}{c}{\todo{Pending: H100 SXM5 8B/70B incremental vs.\ naive}} \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Table~\ref{tab:silicon} reports our initial real-silicon measurements: both verified RTX~4090 workloads (exact-match: $0.924\text{ s}$, $4.15\text{ MB}$ proof, $5.11\text{ GB}$ peak VRAM; clipped-gap: $0.971\text{ s}$) execute natively on Ada Lovelace and pass the unmodified CPU verifier.
+Table~\ref{tab:silicon} reports our real-silicon NVIDIA RTX~4090 baseline sweep across both sequence length ($T \in \{64, 128, 256, 512\}$) and model scale (Small 8-layer through 125M, 500M, Llama-1B, and 1.8B, $L=24$).
+Every configuration executes natively on Ada Lovelace and passes the unmodified CPU verifier.
+Across the Small 8-layer sweep, an $8\times$ increase in sequence length ($T=64 \to 512$) adds only $+0.192\text{ s}$ ($0.991\text{ s} \to 1.183\text{ s}$, $3.96 \to 4.63\text{ MiB}$ proof, $4.88 \to 5.80\text{ GB}$ VRAM).
+At Llama-1B scale ($L=16, d=2048, d_{\mathrm{ff}}=8192$), doubling the window from $T=64$ to $T=128$ adds $+1.010\text{ s}$ ($+36.3\%$, $2.781\text{ s} \to 3.791\text{ s}$) and $+2.25\text{ GB}$ peak VRAM ($6.92 \to 9.17\text{ GB}$), directly illustrating the growing per-turn re-proving cost that \KVProve{}'s incremental KV-cache commitments eliminate; even at 1.8B ($L=24$), end-to-end proving completes in $3.847\text{ s}$ ($9.87\text{ MiB}$ proof, $6.93\text{ GB}$ VRAM).
 
 \paragraph{Large-Scale Design Guidance.}
 During protocol design, we also maintained an internal H100 Roofline cost model calibrated to within $0.02\%$ of \FlashProve{}'s published Llama-4 Maverick 400B baselines~\cite{flashprove2026} to evaluate frontier-scale memory and NVLink regimes (e.g., projecting sub-second 400B multi-GPU proving within $1.03\times$ of matched one-shot and $+0.2\%$--$+1.5\%$ end-to-end agent latency overhead under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhands2024}); full analytical projections and the 10-stage optimization ablation are deferred to Appendix~\ref{app:cost-model}.

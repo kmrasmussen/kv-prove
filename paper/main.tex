@@ -1,21 +1,10 @@
-\documentclass[11pt]{article}
+\documentclass{article}
+\usepackage{iclr2025_conference,times}
 
-% Clean modern ML/systems preprint geometry (ICLR / NeurIPS / DeepMind style)
-\usepackage[
-  letterpaper,
-  margin=1.05in,
-  headheight=22pt,
-  headsep=18pt,
-  footskip=26pt
-]{geometry}
-
-% Crisp typography (Latin Modern + microtype + generous line leading)
+% Typography & encoding
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{lmodern}
-\linespread{1.07}
 \usepackage{microtype}
-\usepackage[skip=6pt plus 2pt, indent=0pt]{parskip}
 \emergencystretch=1.5em
 \let\origunderscore\_
 \renewcommand{\_}{\origunderscore\ifmmode\else\allowbreak\fi}
@@ -23,7 +12,7 @@
 % Mathematics & Theorems
 \usepackage{amsmath,amssymb,amsthm,mathtools}
 
-% Tables, lists, graphics, colors, captions
+% Tables, lists, graphics, colors
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{multirow}
@@ -31,49 +20,18 @@
 \usepackage{enumitem}
 \usepackage{graphicx}
 \usepackage[dvipsnames]{xcolor}
-\usepackage[font=small,labelfont=bf,labelsep=period,skip=8pt]{caption}
 
 % Generous table breathing room
-\renewcommand{\arraystretch}{1.20}
+\renewcommand{\arraystretch}{1.15}
 
-% Refined color palette
+% Refined muted link palette
 \definecolor{LinkBlue}{HTML}{1B4F72}
 \definecolor{CiteBlue}{HTML}{1F618D}
-\definecolor{RuleSlate}{HTML}{2C3E50}
-\definecolor{AbstractBg}{HTML}{F6F8FA}
-\definecolor{AbstractRule}{HTML}{D0D7DE}
-\definecolor{MutedGray}{HTML}{57606A}
-\definecolor{PendingRed}{HTML}{B03A2E}
 
 % Algorithms
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 
-% Subtle running header & footer
-\usepackage{fancyhdr}
-\pagestyle{fancy}
-\fancyhf{}
-\fancyhead[L]{\footnotesize\color{MutedGray}\textsc{KV-Prove}: Incremental Multi-Turn Verifiable LLM Inference}
-\fancyhead[R]{\footnotesize\color{MutedGray}Preprint}
-\fancyfoot[C]{\footnotesize\color{MutedGray}\thepage}
-\renewcommand{\headrulewidth}{0.4pt}
-\renewcommand{\headrule}{\hbox to\headwidth{\color{AbstractRule}\leaders\hrule height \headrulewidth\hfill}}
-\fancypagestyle{plain}{%
-  \fancyhf{}%
-  \fancyfoot[C]{\footnotesize\color{MutedGray}\thepage}%
-  \renewcommand{\headrulewidth}{0pt}%
-}
-
-% Clean section typography
-\usepackage{titlesec}
-\titleformat{\section}{\large\bfseries\color{RuleSlate}}{\thesection}{0.7em}{}
-\titleformat{\subsection}{\normalsize\bfseries\color{RuleSlate}}{\thesubsection}{0.6em}{}
-\titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{0pt}{}
-\titlespacing*{\section}{0pt}{2.2ex plus 0.4ex minus 0.2ex}{0.9ex plus 0.15ex}
-\titlespacing*{\subsection}{0pt}{1.7ex plus 0.3ex minus 0.2ex}{0.6ex plus 0.1ex}
-\titlespacing*{\paragraph}{0pt}{0.9ex plus 0.2ex}{0.6em}
-
-% Hyperlinks & Citations (muted navy/slate blue — no boxes)
-\usepackage[numbers,sort&compress]{natbib}
+% Hyperlinks & URLs (muted dark blue, no boxes)
 \usepackage[hyphens]{url}
 \usepackage[
   colorlinks=true,
@@ -83,25 +41,9 @@
   pdfborder={0 0 0}
 ]{hyperref}
 
-% Clean shaded abstract environment
-\newsavebox{\abstractbox}
-\renewenvironment{abstract}{%
-  \vspace{0.2em}%
-  \begin{lrbox}{\abstractbox}%
-    \begin{minipage}{\dimexpr\textwidth-24pt-1pt\relax}%
-      \small%
-      \noindent\textbf{\color{RuleSlate}Abstract.}\hspace{0.4em}%
-      \ignorespaces
-}{%
-    \end{minipage}%
-  \end{lrbox}%
-  \begin{center}%
-    \setlength{\fboxsep}{12pt}%
-    \setlength{\fboxrule}{0.5pt}%
-    \fcolorbox{AbstractRule}{AbstractBg}{\usebox{\abstractbox}}%
-  \end{center}%
-  \vspace{0.6em}%
-}
+% All inline citations in this manuscript are parenthetical (~\cite{...});
+% map \cite to \citep for idiomatic ICLR author-year citations.
+\let\cite\citep
 
 % Theorem environments
 \newtheorem{theorem}{Theorem}[section]
@@ -128,26 +70,21 @@
 \newcommand{\KVProve}{\texorpdfstring{\textsc{KV-Prove}}{KV-Prove}}
 \newcommand{\FlashProve}{\texorpdfstring{\textsc{FlashProve}}{FlashProve}}
 
-% Cleanly marked pending-measurement placeholder macro
-\newcommand{\todo}[1]{%
-  \textcolor{PendingRed}{\textbf{[PENDING SILICON: #1]}}%
+% Subtle placeholder styling for pending silicon measurements
+\newcommand{\todo}[1]{\textit{\textcolor{gray}{[#1]}}}
+
+\title{KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference}
+
+\author{Kasper Rasmussen \\
+\normalfont \KVProve{} / \FlashProve{} Project
 }
 
-\begin{document}
-\thispagestyle{plain}
+\iclrfinalcopy
 
-% ICLR / NeurIPS-style title block with crisp top/bottom horizontal rules
-\begin{center}
-  {\color{RuleSlate}\rule{\textwidth}{1.6pt}}\\[0.9em]
-  {\LARGE\bfseries\color{RuleSlate}
-    KV-Prove: Incremental Multi-Turn Verifiable LLM Inference\\[0.25em]
-    for Live Cryptographic Gating of Agentic Workloads\par}
-  \vspace{0.7em}
-  {\color{RuleSlate}\rule{\textwidth}{0.6pt}}\\[1.1em]
-  {\large\textbf{Kasper Rasmussen}}\\[0.3em]
-  {\normalsize\color{MutedGray}\KVProve{} / \FlashProve{} Project}
-\end{center}
-\vspace{0.3em}
+\begin{document}
+
+\maketitle
+\lhead{Preprint.}
 
 \input{sections/abstract}
 
@@ -158,7 +95,7 @@
 \input{sections/evaluation}
 \input{sections/discussion}
 
-\bibliographystyle{plainnat}
+\bibliographystyle{iclr2025_conference}
 \bibliography{references}
 
 \clearpage

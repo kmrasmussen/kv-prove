@@ -29,8 +29,8 @@ Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \t
 \centering
 \caption{Summary of all 10 machine-checked formal security modules in \texttt{kv-prove-soundness/Soundness/} (544 theorems total, 0~\texttt{sorry}, strictly standard Lean~4 axioms \texttt{[propext, Classical.choice, Quot.sound]}).}
 \label{tab:soundness-modules}
-\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.08}
-\begin{tabularx}{\textwidth}{@{}l r l X@{}}
+\scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.06}
+\begin{tabularx}{\textwidth}{@{}l r l >{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{Module} & \textbf{Thms} & \textbf{Pillar / Scope} & \textbf{Key Proved Theorems \& Explicit Error Bounds} \\
 \midrule
@@ -39,7 +39,7 @@ Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \t
 \texttt{MultiTurnSound.lean} & 30 & Pillar 1: Multi-turn comp. & \texttt{intToE\_injective\_of\_abs\_lt}, \texttt{singleTurnStepSound\_of\_primitives}, \texttt{multiTurnSound\_underPolicy} ($\le N\varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$), exact \& span-adaptive corollaries. \\
 \texttt{ZeroKnowledge.lean} & 13 & Pillar 3: ZK / hiding & \texttt{kvBlock\_hides\_across\_turns} (exact uniformity for $\le r_{\mathrm{KV}}$ queries via \texttt{hides\_table}), \texttt{multiTurn\_hvzk}, refusal \& budget preservation. \\
 \texttt{OnBytesKV.lean} & 82 & Byte-level KV $\RomOComp$ & Canonical LE codecs with injective \texttt{decode\_encode\_roundtrip} for KV commitments/openings; \texttt{kvFoldBytes\_sound} inside $\RomOComp$. \\
-\texttt{OnBytesTurn.lean} & 112 & Byte-level Turn $\RomOComp$ & End-to-end codecs for \texttt{TurnVerdict}/\texttt{SuccinctTurnProof}; \texttt{refusedTurnBytes\_empty} ($0\text{ B}$); \texttt{multiTurnSoundBytes\_exact}, \texttt{\_spanAdaptive}. \\
+\texttt{OnBytesTurn.lean} & 112 & Byte-level Turn $\RomOComp$ & End-to-end codecs for \texttt{TurnVerdict}/\allowbreak\texttt{SuccinctTurnProof}; \texttt{refusedTurnBytes\_empty} ($0\text{ B}$); \texttt{multiTurnSoundBytes\_exact}, \texttt{\_spanAdaptive}. \\
 \texttt{CrossLayerSound.lean} & 64 & Cross-layer batched IOP & RLC soundness $\le (L-1)/|\Ext|$, batched masked sumcheck HVZK, single-query-set Trace PCS hiding, and full $\RomOComp$ byte-stream soundness. \\
 \texttt{LSMReblindSound.lean} & 60 & Unbounded LSM re-blinding & Degree-1 merge binding $\le 1/|\Ext|$ ($\le (\lfloor\log_2 t\rfloor + 1)/|\Ext|$ per turn), unbounded-$N$ hiding (\texttt{m47a\_reblindedBlock\_hides\_unbounded}), and $\RomOComp$. \\
 \texttt{VirtualTraceSound.lean} & 58 & Virtual res.\ \& KV dedup & MLE residual linearity (\texttt{mle\_add\_linearity\_three}), Schwartz--Zippel $\le v/|\Ext|$, $(K,V)$ cross-commitment binding, reduced-row ZK, and $\RomOComp$. \\
@@ -162,8 +162,8 @@ Table~\ref{tab:sm89-audit} lists all 13 \texttt{cudaFuncAttribute\-MaxDynamic\-S
 \centering
 \caption{Complete audit of all 13 dynamic shared-memory opt-in sites in \texttt{prover/} under \texttt{-DFP\_COMPACT\_SMEM\_96K} (\texttt{sm\_89}) vs.\ default Hopper (\texttt{sm\_90a}). All sites produce bit-for-bit identical proof bytes.}
 \label{tab:sm89-audit}
-\scriptsize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.12}
-\begin{tabularx}{\textwidth}{@{}l l r r X@{}}
+\scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.10}
+\begin{tabularx}{\textwidth}{@{}l l r r >{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{File} & \textbf{Kernel(s)} & \textbf{Hopper} & \textbf{Ada} & \textbf{Bit-Exact Portability Strategy} \\
 \midrule
@@ -173,10 +173,10 @@ Table~\ref{tab:sm89-audit} lists all 13 \texttt{cudaFuncAttribute\-MaxDynamic\-S
 \texttt{hiding/count\_keys16.cuh} & \texttt{k\_count\_keys16} & 128\,KiB (2 pass) & \textbf{64\,KiB} (4 pass) & 4-pass 16,384-bin disjoint partition \\
 \texttt{hiding/forest\_table.cuh} & \texttt{h\_idk<1>} & 128\,KiB & \textbf{64\,KiB} & Route $k=15$ through 64\,KiB \texttt{count\_keys16} \\
 \texttt{hiding/forest\_keys.cuh} & \texttt{k\_build}, \texttt{k\_digits\_*}, \texttt{k\_fold\_*} & 128.25\,KiB & \textbf{256\,B} & Read immutable \texttt{tab8}/\texttt{ctab} via \texttt{\_\_ldg} \\
-\texttt{hiding/forest\_fused.cuh} & \texttt{ff::k\_pass} & $\le$197.4\,KiB & \textbf{$\le$69.4\,KiB} & Inherits 256\,B \texttt{Form<S>::shared}; cap 96\,KiB \\
+\texttt{hiding/forest\_fused.cuh} & \texttt{ff::k\_pass} & $\le$197.4\,KiB & \textbf{$\le$69.4\,KiB} & Inherits 256\,B \texttt{Form<S>::\allowbreak shared}; cap 96\,KiB \\
 \texttt{hiding/forest\_fused.cuh} & \texttt{ff::k\_stored} & 214.0\,KiB (2x) & \textbf{54.0\,KiB} (1x) & Single-buffer digit tiles; \texttt{\_\_ldg} for \texttt{J.L/R/eqlo} \\
 \texttt{forest\_fused\_first.cuh} & \texttt{ff::k\_first\_range} & 94.375\,KiB & \textbf{94.375\,KiB} & Already $\le$96\,KiB; guarded by \texttt{static\_assert} \\
-\texttt{forest\_fused\_folds.cuh} & \texttt{k\_fold\_values}, \texttt{k\_fold64\_*} & 188.75\,KiB & \textbf{48.75\,KiB} & Inherits 256\,B \texttt{Form<S>::shared}; \texttt{static\_assert} \\
+\texttt{forest\_fused\_folds.cuh} & \texttt{k\_fold\_values}, \texttt{k\_fold64\_*} & 188.75\,KiB & \textbf{48.75\,KiB} & Inherits 256\,B \texttt{Form<S>::\allowbreak shared}; \texttt{static\_assert} \\
 \texttt{forest\_fused\_second.cuh} & \texttt{ff::k\_second\_range} & 162.0\,KiB (2x) & \textbf{81.0\,KiB} (1x) & Single-buffer \texttt{PAIR + 8*NEAR}; sync tile loop \\
 \texttt{hiding/tails.cuh} & \texttt{k\_tails} & $\sim$52.8\,KiB & \textbf{$\sim$52.8\,KiB} & Already $\le$96\,KiB; guarded by \texttt{static\_assert} \\
 \texttt{experts\_in\_one\_launch.cuh} & \texttt{pk::k\_grouped\_blocks} & $>$99\,KiB & \textbf{Disabled} & Falls back cleanly to standard exact decode + GEMM \\
