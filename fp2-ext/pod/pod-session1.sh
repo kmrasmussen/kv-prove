@@ -174,20 +174,20 @@ if [ "$K" -gt 1 ]; then ones=(a); [ "${S1_ABLATION:-1}" = 1 ] || ones=(); else o
 T0=$(date +%s)
 
 # 5. ALL CPU planning, now, in parallel on the pod's cores; the GPU lanes start at once and wait only for what they need --
-plan_all() {
+plan_all() {  # a failed planner marks its folder (.plan-failed) at once: the lanes stop waiting for its plans
   local pids=()
   for r in "${ones[@]}"; do   # k = 1: plain shapes 1..8; the incremental chain (skeletons, chain, finals)
-    S1_K=1 python3 "$HERE/series.py" preplan "$GR/gN$r" $(seq 1 8) > "$OUT/plan-gN$r.log" 2>&1 & pids+=($!)
+    { S1_K=1 python3 "$HERE/series.py" preplan "$GR/gN$r" $(seq 1 8) > "$OUT/plan-gN$r.log" 2>&1 || { touch "$GR/gN$r/.plan-failed"; false; }; } & pids+=($!)
     if [ "$KEYS" = real ]; then
-      python3 "$HERE/preturns.py" skel "$GR/gI$r" $(seq 1 "$TURNS") > "$OUT/plan-gI$r-skel.log" 2>&1 & pids+=($!)
-      python3 "$HERE/preturns.py" chain "$GR/gI$r" "$TURNS" > "$OUT/plan-gI$r-chain.log" 2>&1 & pids+=($!)
-      for t in $(seq 1 "$TURNS"); do python3 "$HERE/preturns.py" final "$GR/gI$r" "$t" > "$OUT/plan-gI$r-final$t.log" 2>&1 & pids+=($!); done
+      { python3 "$HERE/preturns.py" skel "$GR/gI$r" $(seq 1 "$TURNS") > "$OUT/plan-gI$r-skel.log" 2>&1 || { touch "$GR/gI$r/.plan-failed"; false; }; } & pids+=($!)
+      { python3 "$HERE/preturns.py" chain "$GR/gI$r" "$TURNS" > "$OUT/plan-gI$r-chain.log" 2>&1 || { touch "$GR/gI$r/.plan-failed"; false; }; } & pids+=($!)
+      for t in $(seq 1 "$TURNS"); do { python3 "$HERE/preturns.py" final "$GR/gI$r" "$t" > "$OUT/plan-gI$r-final$t.log" 2>&1 || { touch "$GR/gI$r/.plan-failed"; false; }; } & pids+=($!); done
     fi
   done
   if [ "$K" -gt 1 ]; then     # k = K: the batch drivers' own planning, if they offer it
     for rep in $(seq 1 "$REPS"); do
-      python3 "$HERE/series.py" prepare "$GR/gN$rep" 8 plain > "$OUT/plan-gN$rep.log" 2>&1 & pids+=($!)
-      python3 "$HERE/series.py" prepare "$GR/gI$rep" "$TURNS" > "$OUT/plan-gI$rep.log" 2>&1 & pids+=($!)
+      { python3 "$HERE/series.py" prepare "$GR/gN$rep" 8 plain > "$OUT/plan-gN$rep.log" 2>&1 || { touch "$GR/gN$rep/.plan-failed"; false; }; } & pids+=($!)
+      { python3 "$HERE/series.py" prepare "$GR/gI$rep" "$TURNS" > "$OUT/plan-gI$rep.log" 2>&1 || { touch "$GR/gI$rep/.plan-failed"; false; }; } & pids+=($!)
     done
   fi
   local fail=0; for p in "${pids[@]}"; do wait "$p" || fail=1; done

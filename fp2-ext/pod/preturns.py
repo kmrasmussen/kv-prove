@@ -52,9 +52,12 @@ def store(out, pre):
 
 
 def wait_for(path, what, limit=7200):
+    """Waits for a planner's marker; stops at once when a planner of the folder failed (pod-session1.sh: .plan-failed)."""
     for _ in range(limit):
         if Path(path).exists():
             return
+        if (Path(path).parent / ".plan-failed").exists():
+            sys.exit(f"gave up waiting for {what}: a planner of {Path(path).parent.name} failed (.plan-failed)")
         time.sleep(1)
     sys.exit(f"gave up waiting for {what}")
 

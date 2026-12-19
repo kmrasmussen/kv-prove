@@ -110,6 +110,11 @@ def provenance():
             "host": os.uname().nodename, "nproc": os.cpu_count()}
 
 
+def planning_failed(out):
+    """pod-session1.sh plan_all marks a folder whose planner failed (.plan-failed): its plans will not come."""
+    return (Path(out) / ".plan-failed").exists()
+
+
 def preplan_one(out, t):
     out = Path(out)
     provider, client = S.Provider(out), S.Client(out)  # planning is the CPU provider's (the GPU's subclass adds nothing)
@@ -179,18 +184,22 @@ def run(out, rep, order):
         if kind == "n" and K == 1:
             marker = out / f".preplanned-{t}"
             for _ in range(7200):  # planned ahead on the pod's cores: wait for it (never plan the same folder twice)
-                if marker.exists() or not (AHEAD or (out / ".preplanning").exists()):
+                if marker.exists() or planning_failed(out) or not (AHEAD or (out / ".preplanning").exists()):
                     break
                 time.sleep(1)
         before_smi, start = smi(), time.time()
         try:
+            ready = out / (f".preplanned-{t}" if kind == "n" else f".final-{t}")
+            if K == 1 and AHEAD and (kind == "n" or KEYS == "real") and not ready.exists() and planning_failed(out):
+                sys.exit(f"{out.name}: a planner failed (.plan-failed; see out/plan-*.log), so {ready.name} will not come")
             if MOCK:  # the gate: the item's plans must be ready; no GPU
-                ready = out / (f".preplanned-{t}" if kind == "n" else f".final-{t}")
                 if K == 1 and AHEAD and (kind == "n" or KEYS == "real"):
-                    for _ in range(7200):
-                        if ready.exists():
+                    for _ in range(7200):  # stops at once when a planner of this folder failed
+                        if ready.exists() or planning_failed(out):
                             break
                         time.sleep(1)
+                    if not ready.exists() and planning_failed(out):
+                        sys.exit(f"{out.name}: a planner failed (.plan-failed; see out/plan-*.log), so {ready.name} will not come")
                 ok = K > 1 or ready.exists() or kind == "i"
             elif BT is not None:  # K sessions in one batch
                 if not (out / ".batch-init").exists():
