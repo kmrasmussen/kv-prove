@@ -74,9 +74,10 @@ if [ -f "$PODS/pod-root-setup.sh" ]; then
   if bash "$PODS/pod-root-setup.sh" > "$GATE/root-setup.log" 2>&1; then note root-setup PASS "$(tail -1 "$GATE/root-setup.log"); /dev/shm/kv -> $(realpath /dev/shm/kv)"
   else note root-setup FAIL "pod-root-setup.sh: $(tail -2 "$GATE/root-setup.log" | tr '\n' ' ')"; report; fi
 else
-  note root-setup INFO "no pod-root-setup.sh beside $SCRIPT"; id tester > /dev/null 2>&1 || useradd -m -s /bin/bash tester; mkdir -p /dev/shm/kv; chown tester: /dev/shm/kv
+  note root-setup INFO "no pod-root-setup.sh beside $SCRIPT"; id tester > /dev/null 2>&1 || useradd -m -s /bin/bash tester; mkdir -p /dev/shm/kv; chown tester: /dev/shm/kv; echo "S1_ROOT=/dev/shm/kv" > "$GATE/root-setup.log"
 fi
-KV=/dev/shm/kv; REALKV=$(realpath "$KV")
+KV=$(sed -n 's/^S1_ROOT=//p' "$GATE/root-setup.log" 2> /dev/null | tail -1); KV=${KV:-/dev/shm/kv}   # newer root setups print the session's root
+REALKV=$(realpath "$KV")
 as_tester() { su - tester -c "$1"; }
 
 # 4. Lead side, off the pod: precompute.sh (venv tarball, plans of plain 1..8 per rep) at the pod's path, as tester ------
@@ -120,11 +121,11 @@ chown -R tester: "$REALKV" || pushed=0
 exec 2>&3 3>&-
 [ $pushed = 1 ] || { note push FAIL "copying to $KV failed: $(tail -c 1500 "$GATE/push.log" | tr '\n' ' ') | $(df -h "$REALKV" | tail -1)"; report; }
 note disk INFO "$(df -h "$REALKV" | tail -1)"
-KV=/dev/shm/kv
+KV=$(sed -n 's/^S1_ROOT=//p' "$GATE/root-setup.log" 2> /dev/null | tail -1); KV=${KV:-/dev/shm/kv}
 note push PASS "copied the run's artifacts, manifest, run.json, artifacts.json, $(ls "$PRE" | wc -l) precompute files and the pod scripts to $KV"
 
 # 6. The session script's dry run (the pod lane's gate contract): exit 0 and "DRY RUN: ... passed" ---------------------------
-as_tester "cd $KV && env S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
+as_tester "cd $KV && env S1_ROOT=$KV S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
 if [ $rc = 0 ] && grep -q 'DRY RUN.*passed' "$REALKV/out/verdicts.txt"; then note dry-run PASS "S1_DRYRUN=1 $SCRIPT: $(grep 'DRY RUN' "$REALKV/out/verdicts.txt" | tail -1)"
 else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc: $(grep -E 'STOP|FAILED' "$REALKV/out/verdicts.txt" "$REALKV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
 mv "$REALKV/out" "$GATE/out-dry"; rm -f /dev/shm/out-s1.tgz
@@ -143,7 +144,7 @@ note mocks INFO "nvidia-smi (H100, driver ${GATE_MOCK_DRIVER:-580.95.05}), libcu
 # 8. The session script in its GPU mode, unchanged, as the pod's user, with the stand-ins ----------------------------------
 say "GPU-mode rehearsal: $SCRIPT $RUN as tester (deadline ${DEADLINE} min)"
 start=$(date +%s)
-timeout -k 60 "${DEADLINE}m" su - tester -c "cd $KV && env PATH=/opt/gate/bin:\$PATH PYTHONPATH=/opt/gate/py GATE_MOCK=/opt/gate/py/mock_prove.py \
+timeout -k 60 "${DEADLINE}m" su - tester -c "cd $KV && env S1_ROOT=$KV PATH=/opt/gate/bin:\$PATH PYTHONPATH=/opt/gate/py GATE_MOCK=/opt/gate/py/mock_prove.py \
   GATE_GPU_PROVERS=$PROVERS GATE_LOG=$GATE/calls.jsonl GATE_DIR=$GATE GATE_EXEC_MAX_T=$MAXT S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN > $GATE/session.out 2>&1 < /dev/null"
 rc=$?
 pkill -KILL -u tester 2> /dev/null
@@ -157,5 +158,5 @@ mkdir -p "$GATE/report/pod"
 cp -r "$REALKV/out" "$GATE/report/pod/" 2> /dev/null; cp -r "$GATE/out-dry" "$GATE/report/pod/" 2> /dev/null
 for f in "$REALKV"/g*/series.jsonl "$KV"/g*/times.jsonl; do [ -f "$f" ] && cp "$f" "$GATE/report/pod/$(basename "$(dirname "$f")")-$(basename "$f")"; done
 cp "$GATE/calls.jsonl" "$GATE/session.out" "$GATE/harness.jsonl" "$GATE/build.json" "$GATE/fetch.log" "$GATE/precompute.log" "$GATE/dry.out" "$GATE/pre/pre-s1.json" "$GATE/report/" 2> /dev/null
-[ -f /dev/shm/out-s1.tgz ] && note tarball INFO "the script packed /dev/shm/out-s1.tgz ($(stat -c %s /dev/shm/out-s1.tgz) bytes)"
+t=$(ls -t /dev/shm/out-s1.tgz "$REALKV"/../out-s1.tgz "$REALKV"/out-s1.tgz 2> /dev/null | head -1); [ -n "$t" ] && note tarball INFO "the script packed $t ($(stat -c %s "$t") bytes)"
 report
