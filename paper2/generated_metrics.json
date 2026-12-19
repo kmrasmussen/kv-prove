@@ -1,0 +1,359 @@
+{
+ "mCommitModelFirst": {
+  "value": 279.3,
+  "formatted": "279",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:2",
+  "formula": null
+ },
+ "mIncProveOne": {
+  "value": 160.0,
+  "formatted": "160",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:3",
+  "formula": null
+ },
+ "mIncWitnessOne": {
+  "value": 165.2,
+  "formatted": "165",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:3",
+  "formula": null
+ },
+ "mIncCommitKvOne": {
+  "value": 2.9,
+  "formatted": "2.9",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:3",
+  "formula": null
+ },
+ "mIncProofOne": {
+  "value": 1.995106,
+  "formatted": "2.00",
+  "unit": "MB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:3",
+  "formula": "bytes / 1e6"
+ },
+ "mIncProofBytesOne": {
+  "value": 1995106,
+  "formatted": "1,995,106",
+  "unit": "B",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:3",
+  "formula": null
+ },
+ "mIncTieOne": {
+  "value": 132.394,
+  "formatted": "132",
+  "unit": "kB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:3",
+  "formula": "bytes / 1e3"
+ },
+ "mIncVerifyOne": {
+  "value": 0.3,
+  "formatted": "0.3",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:4",
+  "formula": null
+ },
+ "mIncProveTwo": {
+  "value": 172.1,
+  "formatted": "172",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:7",
+  "formula": null
+ },
+ "mIncWitnessTwo": {
+  "value": 176.1,
+  "formatted": "176",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:7",
+  "formula": null
+ },
+ "mIncCommitKvTwo": {
+  "value": 2.8,
+  "formatted": "2.8",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:7",
+  "formula": null
+ },
+ "mIncProofTwo": {
+  "value": 2.023522,
+  "formatted": "2.02",
+  "unit": "MB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:7",
+  "formula": "bytes / 1e6"
+ },
+ "mIncProofBytesTwo": {
+  "value": 2023522,
+  "formatted": "2,023,522",
+  "unit": "B",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:7",
+  "formula": null
+ },
+ "mIncTieTwo": {
+  "value": 132.058,
+  "formatted": "132",
+  "unit": "kB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:7",
+  "formula": "bytes / 1e3"
+ },
+ "mIncVerifyTwo": {
+  "value": 0.3,
+  "formatted": "0.3",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:8",
+  "formula": null
+ },
+ "mPlainProveOne": {
+  "value": 166.1,
+  "formatted": "166",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:11",
+  "formula": null
+ },
+ "mPlainVerifyOne": {
+  "value": 0.3,
+  "formatted": "0.3",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:11",
+  "formula": null
+ },
+ "mPlainProofOne": {
+  "value": 1.977122,
+  "formatted": "1.98",
+  "unit": "MB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:11",
+  "formula": "bytes / 1e6"
+ },
+ "mPlainProofBytesOne": {
+  "value": 1977122,
+  "formatted": "1,977,122",
+  "unit": "B",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:11",
+  "formula": null
+ },
+ "mPlainProveTwo": {
+  "value": 196.8,
+  "formatted": "197",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:14",
+  "formula": null
+ },
+ "mPlainVerifyTwo": {
+  "value": 0.3,
+  "formatted": "0.3",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:14",
+  "formula": null
+ },
+ "mPlainProofTwo": {
+  "value": 2.002266,
+  "formatted": "2.00",
+  "unit": "MB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:14",
+  "formula": "bytes / 1e6"
+ },
+ "mPlainProofBytesTwo": {
+  "value": 2002266,
+  "formatted": "2,002,266",
+  "unit": "B",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:14",
+  "formula": null
+ },
+ "mIncProveThree": {
+  "value": 204.7,
+  "formatted": "205",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:17",
+  "formula": null
+ },
+ "mIncWitnessThree": {
+  "value": 22.1,
+  "formatted": "22",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:17",
+  "formula": null
+ },
+ "mIncCommitKvThree": {
+  "value": 3.7,
+  "formatted": "3.7",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:17",
+  "formula": null
+ },
+ "mIncProofThree": {
+  "value": 1.95041,
+  "formatted": "1.95",
+  "unit": "MB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:17",
+  "formula": "bytes / 1e6"
+ },
+ "mIncProofBytesThree": {
+  "value": 1950410,
+  "formatted": "1,950,410",
+  "unit": "B",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:17",
+  "formula": null
+ },
+ "mIncTieThree": {
+  "value": 131.898,
+  "formatted": "132",
+  "unit": "kB",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:17",
+  "formula": "bytes / 1e3"
+ },
+ "mIncVerifyThree": {
+  "value": 0.3,
+  "formatted": "0.3",
+  "unit": "s",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:18",
+  "formula": null
+ },
+ "mTurnsMeasured": {
+  "value": 3,
+  "formatted": "3",
+  "unit": "turns",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl",
+  "formula": "count of 'turn' records"
+ },
+ "mPlainMeasured": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "runs",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl",
+  "formula": "count of 'plain' records"
+ },
+ "mIncCumBoth": {
+  "value": 332.1,
+  "formatted": "332",
+  "unit": "s",
+  "source": null,
+  "formula": "sum of incremental prove over turns [1, 2]"
+ },
+ "mPlainCumBoth": {
+  "value": 362.9,
+  "formatted": "363",
+  "unit": "s",
+  "source": null,
+  "formula": "sum of plain prove over turns [1, 2]"
+ },
+ "mCumRatioBoth": {
+  "value": 1.0927431496537185,
+  "formatted": "1.09",
+  "unit": "x",
+  "source": null,
+  "formula": "mPlainCumBoth / mIncCumBoth"
+ },
+ "mTampersRun": {
+  "value": 8,
+  "formatted": "8",
+  "unit": "tests",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl",
+  "formula": "count of 'tamper' records"
+ },
+ "mTampersRejected": {
+  "value": 8,
+  "formatted": "8",
+  "unit": "tests",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl",
+  "formula": "count with rejected=true"
+ },
+ "mTamperByteBatchOne": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:19",
+  "formula": null
+ },
+ "mTamperByteTieOne": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:20",
+  "formula": null
+ },
+ "mTamperByteBatchTwo": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:21",
+  "formula": null
+ },
+ "mTamperByteTieTwo": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:22",
+  "formula": null
+ },
+ "mTamperSwapped": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:23",
+  "formula": null
+ },
+ "mTamperFlipK": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:26",
+  "formula": null
+ },
+ "mTamperPad": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:29",
+  "formula": null
+ },
+ "mTamperWrongCOne": {
+  "value": "rejected",
+  "formatted": "rejected",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/times.jsonl:32",
+  "formula": null
+ },
+ "mCompareCountOne": {
+  "value": 40,
+  "formatted": "40",
+  "unit": "tensors",
+  "source": "data/raw_logs/thinkpad_s2/compare1.txt:41",
+  "formula": null
+ },
+ "mCompareResultOne": {
+  "value": "all bit-equal",
+  "formatted": "all bit-equal",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/compare1.txt:41",
+  "formula": null
+ },
+ "mCompareSafeguardOne": {
+  "value": "equal",
+  "formatted": "equal",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/compare1.txt:2",
+  "formula": null
+ },
+ "mCompareCountTwo": {
+  "value": 39,
+  "formatted": "39",
+  "unit": "tensors",
+  "source": "data/raw_logs/thinkpad_s2/compare2.txt:41",
+  "formula": null
+ },
+ "mCompareResultTwo": {
+  "value": "all bit-equal",
+  "formatted": "all bit-equal",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/compare2.txt:41",
+  "formula": null
+ },
+ "mCompareSafeguardTwo": {
+  "value": "differs",
+  "formatted": "differs",
+  "unit": "",
+  "source": "data/raw_logs/thinkpad_s2/compare2.txt:2",
+  "formula": null
+ }
+}

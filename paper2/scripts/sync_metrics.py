@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Raw-log-to-LaTeX metrics for paper2 (KV-Prove on FlashProve 2).
+
+Reads the committed raw logs in paper2/data/raw_logs/ (copied read-only from the proving host) and writes
+  paper2/generated_metrics.json   every value with its source file:line, or the formula it is derived from
+  paper2/generated_metrics.tex    one \\newcommand per value (letters-only names), with the source in a comment
+
+No number in the paper's measurement sections is typed by hand: each is a macro from this file.
+
+Usage:
+  python3 scripts/sync_metrics.py          # write both files
+  python3 scripts/sync_metrics.py --check  # also print the ledger
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+PAPER = Path(__file__).resolve().parent.parent
+RAW = PAPER / "data" / "raw_logs" / "thinkpad_s2"
+LEDGER = {}
+WORDS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
+
+
+def rel(path):
+    return path.relative_to(PAPER).as_posix()
+
+
+def put(macro, value, unit, fmt, source=None, formula=None):
+    assert re.fullmatch(r"m[A-Za-z]+", macro), macro
+    assert macro not in LEDGER, macro
+    LEDGER[macro] = {"value": value, "formatted": fmt.format(value) if not isinstance(value, str) else value,
+                     "unit": unit, "source": source, "formula": formula}
+
+
+def times():
+    """times.jsonl: one JSON record per line, written by spike/session.py note()."""
+    path = RAW / "times.jsonl"
+    rows = [(n, json.loads(line)) for n, line in enumerate(path.read_text().splitlines(), 1) if line.strip()]
+    src = lambda n: f"{rel(path)}:{n}"
+    first_model = next((n, r) for n, r in rows if r["what"] == "commit model")
+    put("mCommitModelFirst", first_model[1]["seconds"], "s", "{:.0f}", src(first_model[0]))
+    inc, plain = {}, {}
+    for n, r in rows:
+        if r["what"] == "turn":
+            t, w = r["t"], WORDS[r["t"]]
+            inc[t] = r
+            put(f"mIncProve{w}", r["prove"], "s", "{:.0f}", src(n))
+            put(f"mIncWitness{w}", r["witness"], "s", "{:.0f}", src(n))
+            put(f"mIncCommitKv{w}", r["commit_kv"], "s", "{:.1f}", src(n))
+            put(f"mIncProof{w}", r["proof"] / 1e6, "MB", "{:.2f}", src(n), "bytes / 1e6")
+            put(f"mIncProofBytes{w}", r["proof"], "B", "{:,}", src(n))
+            put(f"mIncTie{w}", r["tie"] / 1e3, "kB", "{:.0f}", src(n), "bytes / 1e3")
+        elif r["what"] == "verify" and r.get("ok"):
+            put(f"mIncVerify{WORDS[r['t']]}", r["seconds"], "s", "{:.1f}", src(n))
+        elif r["what"] == "plain":
+            t, w = r["t"], WORDS[r["t"]]
+            plain[t] = r
+            put(f"mPlainProve{w}", r["prove"], "s", "{:.0f}", src(n))
+            put(f"mPlainVerify{w}", r["verify"], "s", "{:.1f}", src(n))
+            put(f"mPlainProof{w}", r["proof"] / 1e6, "MB", "{:.2f}", src(n), "bytes / 1e6")
+            put(f"mPlainProofBytes{w}", r["proof"], "B", "{:,}", src(n))
+    both = sorted(inc.keys() & plain.keys())
+    put("mTurnsMeasured", len(inc), "turns", "{}", rel(path), "count of 'turn' records")
+    put("mPlainMeasured", len(plain), "runs", "{}", rel(path), "count of 'plain' records")
+    ci, cp = sum(inc[t]["prove"] for t in both), sum(plain[t]["prove"] for t in both)
+    put("mIncCumBoth", ci, "s", "{:.0f}", None, f"sum of incremental prove over turns {both}")
+    put("mPlainCumBoth", cp, "s", "{:.0f}", None, f"sum of plain prove over turns {both}")
+    put("mCumRatioBoth", cp / ci, "x", "{:.2f}", None, "mPlainCumBoth / mIncCumBoth")
+    tampers = [(n, r) for n, r in rows if r["what"] == "tamper"]
+    put("mTampersRun", len(tampers), "tests", "{}", rel(path), "count of 'tamper' records")
+    put("mTampersRejected", sum(r["rejected"] for _, r in tampers), "tests", "{}", rel(path), "count with rejected=true")
+    for n, r in tampers:
+        name = "".join(WORDS[int(c)] if c.isdigit() else c.capitalize() for c in re.split(r"[-]|(\d)", r["kind"]) if c)
+        put(f"mTamper{name}", "rejected" if r["rejected"] else "ACCEPTED", "", "{}", src(n))
+
+
+def compares():
+    for t in (1, 2):
+        path = RAW / f"compare{t}.txt"
+        lines = path.read_text().splitlines()
+        n, last = len(lines), lines[-1]
+        m = re.fullmatch(r"compared (\d+) tensors: (ALL BIT-EQUAL|NOT EQUAL)", last)
+        assert m, last
+        put(f"mCompareCount{WORDS[t]}", int(m.group(1)), "tensors", "{}", f"{rel(path)}:{n}")
+        put(f"mCompareResult{WORDS[t]}", "all bit-equal" if m.group(2) == "ALL BIT-EQUAL" else "not equal", "", "{}", f"{rel(path)}:{n}")
+        sg = [(i, x) for i, x in enumerate(lines, 1) if x.startswith("head/safeguard logits")]
+        if sg:
+            i, x = sg[0]
+            put(f"mCompareSafeguard{WORDS[t]}", "equal" if x.split(":")[1].split()[0].lower() == "equal" else "differs", "", "{}", f"{rel(path)}:{i}")
+
+
+def main():
+    times()
+    compares()
+    (PAPER / "generated_metrics.json").write_text(json.dumps(LEDGER, indent=1) + "\n")
+    out = ["% AUTO-GENERATED by paper2/scripts/sync_metrics.py from paper2/data/raw_logs/. Do not edit by hand.", ""]
+    for macro, r in LEDGER.items():
+        origin = r["source"] or f"derived({r['formula']})"
+        out.append(f"\\newcommand{{\\{macro}}}{{{r['formatted']}}}% [{r['unit']}] <- {origin}")
+    (PAPER / "generated_metrics.tex").write_text("\n".join(out) + "\n")
+    if "--check" in sys.argv:
+        for macro, r in LEDGER.items():
+            print(f"{macro:28} {r['formatted']:>14} {r['unit']:8} {r['source'] or 'derived: ' + r['formula']}")
+
+
+if __name__ == "__main__":
+    main()

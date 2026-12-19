@@ -1,0 +1,64 @@
+\section{Introduction}\label{sec:intro}
+
+LLM agents act on their replies.
+A reply may call a tool that runs code, sends a message or moves money.
+A client that wants to know which model produced a reply has to check that before the action runs.
+We call this \emph{pre-action gating}.
+It needs a proof for each turn, delivered while the session is live.
+A proof of the whole transcript after the session ends~\cite{wang2026zkagent} comes too late to gate an action.
+
+\FP{}~\cite{flashprove2_2026,fp2source} lets a provider prove that its replies are consistent with a model it committed to in advance, without revealing the weights.
+One proof covers a batch of requests: 104 to 344 requests, depending on the variant \fp{guide/performance.md:9-14}.
+A request in a multi-turn session carries its whole history.
+The release post states the consequence: ``Real traffic costs more, since requests are padded and chat history is proved again at each turn. On synthetic loads, the fast variant took 6--16 times vLLM's serving time for chats and 160--190 times as long for long agent sessions''~\cite{flashprove2_2026}.
+The repository says the same: ``A chat's history is proved again with each reply, while vLLM keeps it'' \fp{guide/performance.md:36}.
+These figures are for the fast variant, on synthetic loads, and against vLLM's serving time.
+The same page also counts padding to length keys, so not all of the overhead comes from history.
+
+If turn $t$ of a session re-proves all $tc$ tokens before it, a session of $N$ turns proves $\Theta(N^2c)$ tokens and $\Theta(N^3c^2)$ attention pairs (\S\ref{sec:costmodel}).
+The serving engine does not pay this.
+It keeps the keys and values (the \emph{KV cache}) of earlier tokens and computes only the new ones.
+
+\paragraph{This paper.}
+We give a proof-side analogue of the KV cache on top of \FP{}.
+Turn $t$ commits the keys and values of its own tokens into a commitment $C_t$.
+Later turns read $C_1,\dots,C_{t-1}$ instead of recomputing them.
+The design problem is that \FP{} binds keys and values only inside one proof.
+In \FP{}, $q$, $k$ and $v$ are \emph{prescribed} tables \fp{functions/ints/FUNCTION.md:128}.
+A prescribed table is ``never committed in full'' \fp{spec/PROTOCOL.md:10}: its syndromes bind it within one stage of one batch.
+A later proof cannot reopen it.
+So each turn must \emph{export} its new rows into a commitment that outlives the batch, and prove the export correct.
+
+\paragraph{Contributions.}
+All of them are at the scope of a first version (v1): toy scale, one session per batch, no merging of commitments.
+\begin{enumerate}
+\item \textbf{A construction} (\S\ref{sec:construction}).
+  KV block commitments $C_t$ follow \FP{}'s commitment flow (first table, copy, tie, ID) and are bound to their session by a nonce, a chain hash, the prefix length and the turn length.
+  An export rule constrains every row of $C_t$: token rows equal the turn's computed $k$ and $v$, and all other rows are $0$.
+  Later turns read prefix keys and values by openings of the committed stacks.
+  We list the changes that make a turn's semantics relative to its prefix, the client's state, and a read budget per commitment.
+\item \textbf{Definitions and conditional theorems} (\S\ref{sec:security}).
+  We define multi-turn knowledge soundness and zero knowledge in the random oracle model (ROM).
+  We prove session soundness by induction over turns, and session zero knowledge by one joint simulator.
+  Both proofs are on paper.
+  Both are conditional on two named assumptions, \ref{as:extract} and \ref{as:sim}, which say that \FP{}'s extraction and simulation extend to the new commitments.
+  We state why each is plausible and what is missing to prove it.
+\item \textbf{A mechanized equivalence} (Lemma~\ref{lem:equiv}).
+  The lemma that turns soundness of one turn into soundness for the joined history is a theorem in Lean, proved against \FP{}'s own model of its integer transformer's evaluation, with no side conditions at that level.
+  We also prove that the naive, turn-relative semantics is wrong.
+\item \textbf{A cost model} (\S\ref{sec:costmodel}) of the prover, verifier and client, per turn and per session, for three regimes: incremental proofs, \FP{} re-proving the history each turn, and one proof after the session.
+\item \textbf{A toy-scale prototype} on \FP{} 0.20.0's CPU prover (\S\ref{sec:implementation}) and its measurements (\S\ref{sec:evaluation}).
+\end{enumerate}
+
+\paragraph{What we do not claim.}
+We report no full-size measurements.
+The only mechanized result is Lemma~\ref{lem:equiv}, about evaluation; it does not say that any circuit computes that evaluation.
+The theorems on soundness and zero knowledge are on paper.
+\FP{}'s theorems hold only for keys whose schedules Lean has checked \fp{guide/what-is-proved.md:7}, and only ``without chats'' \fp{spec/LIMITS.md:32}.
+Our turn programs add rules and a third commitment kind, so they are not covered by those theorems as published.
+This is why our theorems are conditional.
+
+\paragraph{Conventions.}
+A reference of the form \fp{path:line} points into the \FP{} source tree, version 0.20.0, at commit \texttt{c0b9013}~\cite{fp2source}.
+We quote its wording where we rely on it.
+

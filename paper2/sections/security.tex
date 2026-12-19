@@ -1,0 +1,182 @@
+\section{Security}\label{sec:security}
+
+\subsection{Definitions}
+
+We work in the ROM with hash $\Hash$.
+Let $\Rs$ be \FP{}'s relation $\Rfp$, applied to the joined request $\hist_{t-1}\|x_t$ with reply $y_t$, with the noise indexed as in \S\ref{sec:semantics} and with per-turn safeguard bits.
+At $G = 0$, $(W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$ says that $y_t$ is the reply of the integer model with weights $W$ to the whole history.
+
+\begin{definition}[Multi-turn knowledge soundness]\label{def:sound}
+Consider a malicious prover $\mathcal{A}$ that makes at most $q$ queries to $\Hash$.
+$\mathcal{A}$ outputs $C_W$; then, for $t = 1, \dots, N$, it chooses $s_t = (x_t, y_t)$ and outputs $(D_t, \tau_t, \pi_t)$.
+An honest client with a fresh $\sigma$ and honest verifier keys checks each turn as in \S\ref{sec:client}.
+The scheme is \emph{$\eps$-sound for $N$ turns} if there is an extractor $\mathcal{E}$ that, given $C_W$ and $\mathcal{A}$'s query trace, outputs $\hat W$ of the function's format such that
+\[
+  \Pr\big[\text{the client accepts turns } 1..N \ \wedge\ \exists t \leq N:\ (\hat W;\ \hist_{t-1}\|x_t, y_t) \notin \Rs\big] \leq \eps .
+\]
+\end{definition}
+
+The prover chooses $x_t$ as well as $y_t$, so the definition covers any client strategy.
+
+\begin{definition}[Multi-turn zero knowledge]\label{def:zk}
+Consider an honest provider with weights $W$ and a malicious client $\mathcal{B}$ that runs any number of sessions, and any number of turns and forks in each, adaptively.
+Let the leakage $\Lambda$ be the public parameters, $C_W$, the replies and safeguard bits, \FP{}'s own leakage per batch, and one bit per refused turn.
+The scheme is \emph{$\eps$-zero-knowledge} if there is a simulator $\mathcal{S}$, which programs $\Hash$ and sees only $\Lambda$, such that $\mathcal{B}$'s view with the provider and its view with $\mathcal{S}$ differ in statistical distance by at most $\eps$.
+\end{definition}
+
+\subsection{Assumptions}
+
+The theorems rest on two assumptions about \FP{} and on one lemma about its integer function.
+
+\begin{assumption}[Extraction extends to tied, ID'd KV stacks]\label{as:extract}
+There is a trace-indexed extractor that maps each commitment ID in an accepted proof to rows, such that, for every $\mathcal{A}$ with $q$ queries, except with probability $\eps_1(q, N)$:
+(i) every accepted proof that names an ID sees the same extracted rows for it; and
+(ii) for each accepted $(\tau_t, \pi_t)$, the batch's constraints hold for the extracted $\hat W$, which is of the function's format, the extracted past rows $\hat K_1, \dots, \hat K_{t-1}$, and the extracted $\hat K_t$, including the export rules~\eqref{eq:export}.
+\end{assumption}
+
+\paragraph{Why \ref{as:extract} is plausible.}
+\FP{}'s extractor takes a digest and a query log and ``depends on no model class, protocol or key'' \fp{lean-spec/Statements/Core.lean:33}.
+$C_t$ has exactly the structure that \FP{}'s consistency argument uses: a first table whose outside points come from its root and description, a copy fixed by a tie, an ID that hashes the answers, and rows that every program reads in one code and at one share \fp{spec/SECURITY.md:196}.
+Because the statement of $C_t$ is absorbed before any challenge of $\pi_t$, the prover cannot choose $C_t$ after seeing challenges; grinding is counted by $q$.
+The export rules are linear constraints batched into the running claim, like any other constraint.
+\emph{What is missing:} \FP{}'s theorems have two secrets and no proof that creates a commitment (\S\ref{sec:background}); there is no extractor for a \texttt{"kv"} kind and no uniqueness lemma for it; no theorem composes a proof whose output is a commitment with a proof that reads it; and our programs are not kept by Lean.
+A plausible error has the form of \FP{}'s error for several commitments \fp{lean-spec/Statements/Core.lean:36-42}, summed over the $N$ batches and ties.
+
+\begin{assumption}[The joint simulator extends to KV stacks]\label{as:sim}
+For every client that keeps each KV copy within its read budget (\S\ref{sec:budget}), \FP{}'s joint simulator, extended to KV stacks with fresh PRF keys, produces the joint view of all batches and ties within statistical distance $\eps_2$ of the real one, given $\Lambda$.
+\end{assumption}
+
+\paragraph{Why \ref{as:sim} is plausible.}
+\FP{}'s zero knowledge comes from one simulator in which a shared stack's openings repeat across batches, and which needs a row's randomness to cover all positions ever opened \fp{spec/SECURITY.md:181}.
+On paper it is perfect while a copy's randomness lasts, apart from exact constraints \fp{spec/PROTOCOL.md:188}.
+A KV stack has the same parts as a weight stack: rows with encoding randomness and pad, fresh keys, counted openings.
+The read budget is what makes the premise ``while a copy's randomness lasts'' true when the client chooses the reads.
+No KV stack holds weights verbatim, since position $0$ is not exported, and non-token rows are $0$.
+\emph{What is missing:} \FP{}'s hiding accounting is stated for setup-time commitments counted by the provider \fp{spec/PROTOCOL.md:147}; its Lean hiding claim does not cover a third kind of stack; and whether its error is per commitment or summed over many per-session commitments has not been checked.
+We expect $\eps_2$ to have the form of \FP{}'s error, not $N$ times it, because there is one joint simulator rather than a hybrid over batches.
+
+\begin{lemma}[Prefix-relative equivalence; mechanized]\label{lem:equiv}
+Let $F'$ be the integer function with the changes (a), (b) and (d) of \S\ref{sec:semantics}, at offset $P = |\hist|$, with past rows $K$.
+If $K = \kv(W, \hist)$, then for every segment $s$ and every position of $s$, the activations, logits and saturation bit of $F'_W(K; s)$ equal those of $F_W$ on $\hist\|s$ at the same absolute position, and the $k, v$ rows that $F'_W(K; s)$ returns equal $\kv(W, \hist\|s)$.
+\end{lemma}
+
+\paragraph{The mechanized proof.}
+The lemma is a theorem in Lean, proved in \FP{}'s own model of the evaluation of its integer transformer (\texttt{int\_transformer}, the scheme of \path{lean/KL/EvalRunTransformer.lean}).
+We added one file, \path{KL/TurnEquiv.lean} (316 lines), to a copy of \FP{}'s \path{lean/} tree at \texttt{c0b9013}, and edited no existing file.
+It defines \texttt{evalTurn N P cache turn i}: the first $i$ layers on the turn's tokens at absolute positions $P, P+1, \dots$, reading keys and values below $P$ from \texttt{cache}.
+Its attention uses the same formulas as \FP{}'s \texttt{Attention.apply} \fp{lean/KL/EvalTransformer.lean:198}, with the query, rotary angles, temperature, chunk mask and softmax rule taken at $P + j$, and saturation counted at $P + j$.
+Two theorems carry the lemma:
+\begin{itemize}
+\item \texttt{evalTurn\_eq}: given the cache \texttt{kvOf N pre i}, which is the plain evaluation of the prefix alone, the turn's streams at local $j$ equal those of the joined text \texttt{pre ++ turn} at $|\texttt{pre}| + j$, and the returned cache \emph{equals} \texttt{kvOf N (pre ++ turn) i} as a function on all positions.
+  So the theorem chains over turns: turn $t+1$'s input cache is turn $t$'s output.
+\item \texttt{run\_eq\_turn}: the run's logits, saturation bit and every layer's activation on \texttt{pre ++ turn.take (j+1)} equal those read off the turn's evaluation, for every $j$ in the turn.
+\end{itemize}
+The file has no \texttt{sorry}.
+\texttt{\#print axioms} gives \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound} for both, the standard axioms of Lean's mathematics library.
+The proof uses \FP{}'s causality theorems for the scheme \fp{lean/KL/EvalRunTransformer.lean:53} and for a network step \fp{lean/KL/EvalPass.lean:55}, and that rotation does not depend on the text's length \fp{lean/KL/EvalRunTransformer.lean:20}.
+
+\paragraph{No side conditions at this level.}
+In the Lean model, every position rule reads the absolute index (rotary angles, chunk start, the blockwise softmax rule, temperature, the first row, and whether clamps count \fp{lean/KL/EvalTransformer.lean:281}).
+So the theorem needs no 32-alignment, no bound on $P$, and holds when a mask chunk begins inside the prefix.
+The 32-position tiles and the 8{,}191 limit, conditions (c) and (e) of \S\ref{sec:semantics}, belong to the circuits and keys, not to the semantics.
+
+\paragraph{Turn-relative positions are wrong.}
+The lemma needs change (a).
+In the Lean model, the key and value at position $0$ are \texttt{firstK} and \texttt{firstV} whatever the token \fp{lean/KL/EvalTransformer.lean:163-167}.
+The theorem \texttt{relative\_key\_zero} proves that the key at relative position $0$ is the same for every text.
+In the joined text, position $P > 0$ has a key that depends on its token and on the angles at $P$.
+So evaluating a turn from position $0$, even with the prefix's cache spliced in, is not the joined evaluation once $P > 0$.
+The other position rules (rotary angles, chunk start, softmax rule, temperature, clamps) likewise read $j$ instead of $P + j$.
+
+\paragraph{Position 0.}
+The theorem \texttt{blockKV\_zero} proves that every block's cache row at position $0$ is the same for every text, since it is \texttt{firstK}, \texttt{firstV} rotated at $0$.
+So row $0$ can always be taken from the weights, which justifies never exporting it (\S\ref{sec:export}).
+The Lean cache still carries row $0$; a variant that never stores it is not formalized.
+
+\paragraph{What the mechanization does not cover.}
+\begin{itemize}
+\item It is about evaluation only.
+  It does not prove that a turn's circuit, key or description computes \texttt{evalTurn}.
+  That link is separate work in progress, and it is where conditions (c) and (e) live.
+\item It covers the integer transformer scheme only.
+  \FP{}'s bf16, general and hybrid schemes are not covered; hybrid models carry recurrent state, which needs a state cache, not $k, v$ rows.
+\item \texttt{evalTurn} is a new definition beside \FP{}'s \texttt{eval}.
+  \FP{}'s validity predicates for proofs do not mention it.
+\item In Lean a text is a list of tokens, with no pad, question or end rows.
+  That a turn's circuit hides such rows of earlier turns from the key span, and takes row $0$ from the weights, is again a claim about circuits.
+\end{itemize}
+The prototype also compares the two sides bit for bit, through the circuit (\S\ref{sec:e1}).
+
+\subsection{Theorems}
+
+\begin{theorem}[Session soundness, conditional]\label{thm:sound}
+Under \ref{as:extract} and Lemma~\ref{lem:equiv}, the scheme of \S\ref{sec:construction} is $\eps$-sound for $N$ turns with
+$\eps \leq \eps_1(q, N) + q^2/2^{\lambda}$, where $\lambda$ is the output length of $\Hash$ in bits.
+\end{theorem}
+
+\begin{proof}
+Let $\mathcal{E}$ run the extractor of \ref{as:extract} and output $\hat W$ for $C_W$.
+Exclude two bad events: the event of probability at most $\eps_1(q,N)$ in \ref{as:extract}, and a collision of $\Hash$ among $\mathcal{A}$'s queries, of probability at most $q^2/2^{\lambda}$.
+Outside them, consider a session that the client accepts.
+
+\emph{The stacks are the session's, in order.}
+The client recomputes $\chi_t$ from $\sigma$, its own list of IDs, $P_t$, $c_t$ and $s_t$, and checks $D_t$.
+Since $\ID_t$ hashes $D_t$ and $\chi_t$ hashes $\ID_{t-1}$, without a collision the head of $\pi_t$ names exactly the stacks that the client accepted in turns $1, \dots, t-1$, in order.
+By \ref{as:extract}(i), $\pi_t$ sees for each $C_s$ the same rows $\hat K_s$ that $\pi_s$ exported, and the same $\hat W$ in every turn.
+
+\emph{Induction.}
+We show that for all $t$: $\hat K_t$ equals $\kv_t(\hat W)$ on token rows and is $0$ elsewhere, and $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$.
+
+Base, $t = 1$.
+The turn reads no past stack.
+By \ref{as:extract}(ii), $\pi_1$'s constraints hold for $\hat W$ and $\hat K_1$.
+These are \FP{}'s constraints on the request $x_1$ at offset $0$, plus the export rules.
+So $(\hat W;\ x_1, y_1) \in \Rs$, and by~\eqref{eq:export} $\hat K_1$ equals the computed $k, v$ on token rows and $0$ elsewhere.
+
+Step.
+Assume the claim for all $s < t$.
+Then the past rows that $\pi_t$ reads are $\hat K_{<t}$, which on token rows equal $\kv(\hat W, \hist_{t-1})$, and whose other rows are excluded from the key span.
+By \ref{as:extract}(ii), $\pi_t$'s constraints hold for $\hat W$, $\hat K_{<t}$ and $\hat K_t$.
+They state that $y_t$ is within score of $F'_{\hat W}(\hat K_{<t}; s_t)$ and that $\hat K_t$ is its own $k,v$, by~\eqref{eq:export}.
+By Lemma~\ref{lem:equiv}, $F'_{\hat W}(\hat K_{<t}; s_t)$ has the logits of $F_{\hat W}$ on $\hist_t$, and its own rows are $\kv_t(\hat W)$.
+So $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$ and $\hat K_t = \kv_t(\hat W)$ on token rows.
+\end{proof}
+
+\begin{theorem}[Session zero knowledge, conditional]\label{thm:zk}
+Under \ref{as:sim}, and with the provider rules of \S\ref{sec:budget} and \S\ref{sec:commit}, the scheme is $\eps_2$-zero-knowledge.
+\end{theorem}
+
+\begin{proof}
+The client's view consists of the statements of the KV stacks, the ties $\tau_t$, the batch proofs $\pi_t$, the replies and bits, and refusals.
+Because the provider refuses any read past $R_{\max}$, every client strategy keeps every KV copy within its budget.
+Because the provider reads a stack only for its owning session, a client sees only stacks of its own sessions.
+Refusals are in $\Lambda$.
+So the premise of \ref{as:sim} holds for every client.
+The simulator $\mathcal{S}$ runs the extended joint simulator of \ref{as:sim} on $\Lambda$, and outputs a refusal bit wherever $\Lambda$ has one.
+Its output is within $\eps_2$ of the real view.
+\end{proof}
+
+\begin{remark}[What this does not cover]
+Theorem~\ref{thm:zk} does not cover timing, rates of given-up batches, or what a provider reveals outside the protocol.
+\FP{} notes that a given-up batch shows, and that the bound on hiding does not count it \fp{spec/LIMITS.md:52}.
+Theorem~\ref{thm:sound} needs honest verifier keys for every turn shape.
+\end{remark}
+
+\subsection{What is assumed, what is mechanized, and what is next}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.44\linewidth}p{0.22\linewidth}p{0.26\linewidth}@{}}
+\toprule
+Statement & Status & Next \\
+\midrule
+Per-turn extraction for KV stacks (\ref{as:extract}) & assumed & Lean: KV in \FP{}'s statement layer; extractor and uniqueness for KV \\
+Export binding (eq.~\ref{eq:export}) & paper argument & Lean \\
+Joint simulation with KV stacks (\ref{as:sim}) & assumed & Lean: hiding of KV stacks within budget \\
+Prefix-relative equivalence (Lemma~\ref{lem:equiv}) & \textbf{mechanized} in Lean (eval level, \texttt{int\_transformer}); tested & circuits compute \texttt{evalTurn} \\
+Session composition (Theorems~\ref{thm:sound}, \ref{thm:zk}) & paper proof & Lean, with assumptions listed \\
+Turn programs kept by Lean & no (toy, unkept) & keys kept per shape \\
+\bottomrule
+\end{tabular}
+\end{center}
+

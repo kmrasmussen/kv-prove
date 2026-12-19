@@ -1,0 +1,114 @@
+\section{Cost model}\label{sec:costmodel}
+
+This section counts the work that the proofs cover.
+It is a model, not a measurement.
+Calibration against the prototype (\S\ref{sec:calibration}) and the projection to full size (\S\ref{sec:projection}) are labelled as such.
+
+\subsection{Model terms}\label{sec:terms}
+
+Take a session of $N$ turns of $c$ tokens each, so turn $t$ has $P_t = (t-1)c$.
+Let $L$ be the number of layers and $d_{kv}$ the width of $k$ (and of $v$) per layer.
+The model has five unit costs and one fixed cost:
+\begin{itemize}
+\item $a$ per token of token-local trace: projections, MLP and the rest, which scale with the parameters read per token;
+\item $b$ per query--key pair of attention;
+\item $e$ per new token whose $2Ld_{kv}$ key and value entries are exported, encoded, hashed and tied;
+\item $f$ per prefix token whose entries are read (folded) by one turn;
+\item $g$ per KV stack that the verifier checks in one turn (its head, its opening and its Merkle paths);
+\item $\kappa$ per batch: \FP{}'s fixed costs, which a single request pays in full, since it ``takes a whole batch, with filler'' \fp{guide/performance.md:35}.
+\end{itemize}
+$b$, $e/c$-scaled terms and $f$ are all $\Theta(Ld_{kv})$ per token or pair, up to the heads' grouping; $a$ is much larger for any real model.
+We count a causal triangle of $n$ tokens as $n^2/2$ pairs.
+
+\subsection{Three regimes}\label{sec:regimes}
+
+\paragraph{Re-proving (\FP{} today).}
+Turn $t$ proves all $tc$ tokens as one request: $\kappa + a\,tc + b\,(tc)^2/2$.
+Over the session:
+\[
+  T_{\mathrm{re}} = N\kappa + a\,c\,\frac{N(N+1)}{2} + b\,c^2\,\frac{N(N+1)(2N+1)}{12}
+  = \Theta(N^2c)\ \text{trace} + \Theta(N^3c^2)\ \text{attention}.
+\]
+
+\paragraph{Incremental (this paper).}
+Turn $t$ proves its $c$ tokens with attention over the prefix, exports them, and reads the prefix:
+$\kappa + a\,c + b\,(c\,P_t + c^2/2) + e\,c + f\,P_t$.
+Over the session:
+\[
+  T_{\mathrm{inc}} = N\kappa + a\,Nc + b\,\frac{N^2c^2}{2} + e\,Nc + f\,c\,\frac{N(N-1)}{2}.
+\]
+The verifier checks $t$ stacks in turn $t$ (one it receives, $t-1$ it reads), so $g\,N(N+1)/2$ over the session.
+
+\paragraph{One post-hoc proof.}
+One proof of the whole transcript after the session, as in~\cite{wang2026zkagent}: $T_{\mathrm{post}} = \kappa + a\,Nc + b\,(Nc)^2/2$.
+It cannot gate an action, since no turn is proved before the session ends.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Per session ($N$ turns of $c$ tokens) & Re-proving & Incremental & Post-hoc \\
+\midrule
+Token-local trace (tokens) & $c\,N(N+1)/2$ & $Nc$ & $Nc$ \\
+Attention (query--key pairs) & $c^2 N(N+1)(2N+1)/12$ & $c^2N^2/2$ & $c^2N^2/2$ \\
+KV export (tokens) & --- & $Nc$ & --- \\
+KV read (prefix tokens, summed over turns) & --- & $cN(N-1)/2$ & --- \\
+Batches (fixed cost $\kappa$) & $N$ & $N$ & $1$ \\
+KV stacks checked by the verifier & --- & $N(N+1)/2$; $O(N\log N)$ with merges & --- \\
+Gates each action & yes & yes & no \\
+\bottomrule
+\end{tabular}
+\caption{The cost model's terms per session, in the units of \S\ref{sec:terms}. These are counts of proved work, not times.}
+\label{tab:costs}
+\end{table}
+
+\subsection{Properties of the model}\label{sec:modelprops}
+
+\begin{proposition}[Savings over re-proving]\label{prop:ratios}
+In the model, the trace term of $T_{\mathrm{re}}$ is $(N+1)/2$ times that of $T_{\mathrm{inc}}$, and the attention term is $(N+1)(2N+1)/(6N)$ times.
+\end{proposition}
+\begin{proof}
+Trace: $c\,N(N+1)/2$ against $Nc$.
+Attention: $\sum_{t=1}^{N} (tc)^2/2 = c^2N(N+1)(2N+1)/12$ against $\sum_{t=1}^N c^2(t-1) + c^2/2 = c^2N^2/2$.
+\end{proof}
+The attention ratio is $1$ at $N = 1$, $3.85$ at $N = 10$ and $33.8$ at $N = 100$; it grows as about $N/3$.
+The trace ratio is $5.5$ at $N = 10$.
+
+\begin{proposition}[Incremental attention is post-hoc attention]\label{prop:posthoc}
+In the model, $T_{\mathrm{inc}} - T_{\mathrm{post}} = (N-1)\kappa + e\,Nc + f\,c\,N(N-1)/2$.
+\end{proposition}
+\begin{proof}
+The trace terms are both $a\,Nc$, and the attention terms are both $b\,c^2N^2/2$.
+\end{proof}
+So gating every turn costs, over one proof after the session, only the per-batch fixed costs, the export, and the reads.
+The read term grows with $P_t$, like attention, but per prefix token rather than per pair: its session total is about a $f/(bc)$ fraction of the attention term.
+
+\pending{further theorems about the model, from lane CM: e.g.\ the break-even $N$ against re-proving once $\kappa$, $e$ and $f$ are counted; the effect of uneven turn lengths; and the effect of merges on $g$.}
+
+\paragraph{Verifier, proof and client state.}
+Turn $t$ names $t$ KV stacks in its head and opens $t-1$ of them, each in its own Merkle tree.
+So the verifier's work and the proof's size beyond plain \FP{} grow as $O(t)$ per turn, and $O(N^2)$ per session.
+The client verifies one tie per turn and keeps $O(t)$ digests.
+A \emph{merge}, an append twin proving $C_{\mathrm{merged}} = C_a \| C_b$, would bound the number of live stacks by $O(\log t)$ in the manner of Bentley and Saxe~\cite{bentley1980decomposable} and LSM trees~\cite{oneil1996lsm} (\S\ref{sec:scale}).
+
+\paragraph{Budget cost.}
+Each KV row carries $t\,(R_{\max}+1)$ spare coefficients (\S\ref{sec:budget}), so the stored size of a stack grows linearly in $R_{\max}$, and $R_{\max} \geq N$.
+
+\paragraph{Batch economics.}
+An incremental turn of one session in one batch pays $\kappa$ for a whole batch.
+The savings above turn into time savings only when $\kappa$ is small next to the turn's work, or when turns of many sessions share a batch (\S\ref{sec:scale}).
+
+\subsection{Calibration}\label{sec:calibration}
+
+\emph{Method.} Fit the unit costs of \S\ref{sec:terms} by least squares on prove times of some toy turns, predict the prove times of the other turns and of plain \FP{} runs, and report the relative error of each prediction.
+The data available now are three incremental turns and two plain runs of one toy session (\S\ref{sec:e3}).
+That is too few to fit five unit costs.
+\pending{lane CM: fitted unit costs with their fit set; predictions and measured times for held-out turns; relative error per prediction.}
+
+\subsection{Projection to full size}\label{sec:projection}
+
+\emph{This subsection is a projection from the model, not a measurement.}
+\FP{} has proved batches of Llama 4 Maverick at full size \fp{guide/your-model.md:35}.
+\pending{lane CM: unit costs at Maverick scale, with the source of each (\FP{}'s published full-size figures, or scaling from the toy fit, stated as such); projected $T_{\mathrm{re}}$, $T_{\mathrm{inc}}$ and $T_{\mathrm{post}}$ for chosen $(N, c)$; the uncertainty of each projected figure.}
+Lemma~\ref{lem:equiv} is mechanized for \FP{}'s integer transformer scheme; whether \FP{}'s Maverick specification falls under that scheme is not checked here.
+
