@@ -1,0 +1,318 @@
+name: Build FlashProve 2 GPU artifacts (Big Iron)
+
+# BI-0: every binary the H100 pod runs is built here, never on the pod.
+# Upstream FlashProve 2 (anthropics/FlashProve at the commit in SERIES) + a patch series from fp2-ext/patches/,
+# built for sm_90a with CUDA 13.4 and CUTLASS 4.5.0 (flashinfer-python's wheel, pinned by hash in run/writer.txt).
+# The patch series is taken from the ref the run is started on (gh workflow run --ref ...).
+# Pod side: fp2-ext/ci/fetch-artifacts.sh RUN_ID. Regenerating patches: fp2-ext/patches/README.md.
+
+on:
+  # A push to a ci/fp2-* branch that changes a series or this file builds the default series. This also makes the
+  # workflow known to GitHub before it is on main, which `gh workflow run --ref` needs.
+  push:
+    branches: ["ci/fp2-*"]
+    paths: ["fp2-ext/**", ".github/workflows/build-fp2-gpu.yml"]
+  workflow_dispatch:
+    inputs:
+      series:
+        description: "Patch series folder (in the ref the run starts on)"
+        required: false
+        default: "fp2-ext/patches/gpu-B2b"
+        type: string
+      jobs:
+        description: "make -j for the GPU builds (nvcc on CUTLASS needs a few GB per job)"
+        required: false
+        default: "4"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SERIES_DIR: ${{ inputs.series || 'fp2-ext/patches/gpu-B2b' }}
+  CUDA_IMAGE: nvidia/cuda:13.4.3-devel-ubuntu24.04
+
+jobs:
+  series:
+    name: Read and check the patch series
+    runs-on: ubuntu-24.04
+    outputs:
+      upstream: ${{ steps.read.outputs.upstream }}
+      upstream_repo: ${{ steps.read.outputs.upstream_repo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - id: read
+        run: |
+          set -euo pipefail
+          cd "kv/$SERIES_DIR"
+          sha256sum -c SHA256SUMS
+          cat SERIES
+          echo "upstream=$(sed -n 's/^upstream=//p' SERIES)" >> "$GITHUB_OUTPUT"
+          echo "upstream_repo=$(sed -n 's/^upstream_repo=//p' SERIES)" >> "$GITHUB_OUTPUT"
+
+  gpu:
+    name: GPU prover sm_90a (${{ matrix.variant }})
+    needs: series
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    container:
+      image: nvidia/cuda:13.4.3-devel-ubuntu24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: release
+            build_dir: build
+            make_extra: ""
+          - variant: testing
+            build_dir: build-testing
+            make_extra: "TESTING=1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends -qq build-essential g++-13 make git ca-certificates python3 python3-venv xz-utils binutils file
+          nvcc --version; g++ --version | head -1; df -h / | tail -1; nproc; free -g | head -2
+
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - name: Checkout upstream FlashProve 2
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.series.outputs.upstream_repo }}
+          ref: ${{ needs.series.outputs.upstream }}
+          path: fp2
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Apply patch series
+        run: |
+          git config --global --add safe.directory '*'
+          kv/fp2-ext/ci/apply-series.sh "kv/$SERIES_DIR" fp2
+
+      - name: CUTLASS 4.5.0 from the pinned flashinfer-python wheel
+        run: |
+          set -euo pipefail
+          python3 -m venv /opt/venv
+          grep ^flashinfer_python fp2/run/writer.txt | tee /tmp/cutlass-pin.txt
+          /opt/venv/bin/pip download -q --no-deps --require-hashes -d /tmp/wheel -r /tmp/cutlass-pin.txt
+          python3 -m zipfile -e /tmp/wheel/flashinfer*.whl /tmp/wheel
+          mv -T /tmp/wheel/flashinfer/data/cutlass /opt/cutlass
+          rm -rf /tmp/wheel
+          grep -E '#define CUTLASS_(MAJOR|MINOR|PATCH) ' /opt/cutlass/include/cutlass/version.h || true
+
+      - name: Build ${{ matrix.build_dir }}/prove (${{ matrix.variant }})
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          set -euo pipefail
+          cd fp2
+          start=$(date +%s)
+          make -j"${{ inputs.jobs || '4' }}" BUILD=${{ matrix.build_dir }} ${{ matrix.make_extra }} CUDA=/usr/local/cuda CUTLASS=/opt/cutlass ${{ matrix.build_dir }}/prove
+          echo "build seconds: $(( $(date +%s) - start ))"
+          ls -l ${{ matrix.build_dir }}/prove; file ${{ matrix.build_dir }}/prove
+          readelf -d ${{ matrix.build_dir }}/prove | grep -E 'NEEDED|RUNPATH|RPATH'
+          cuobjdump --list-elf ${{ matrix.build_dir }}/prove | sed 's/.*\.\(sm_[0-9a-z]*\)\..*/\1/' | sort | uniq -c
+          df -h / | tail -1
+
+      - name: Stage artifact
+        run: |
+          set -euo pipefail
+          export BUILD_INFO_JSON=$(python3 - <<'EOF'
+          import json, os, subprocess as sp
+          run = lambda *a: sp.run(a, capture_output=True, text=True, cwd="fp2").stdout.strip()
+          print(json.dumps({
+            "artifact": "fp2-gpu-${{ matrix.variant }}",
+            "make": "make BUILD=${{ matrix.build_dir }} ${{ matrix.make_extra }} CUDA=/usr/local/cuda CUTLASS=/opt/cutlass ${{ matrix.build_dir }}/prove",
+            "testing": "${{ matrix.variant }}" == "testing",
+            "arch": "sm_90a (Makefile: nvcc -gencode arch=compute_90a,code=sm_90a; host -march=x86-64-v3)",
+            "container": os.environ["CUDA_IMAGE"],
+            "nvcc": run("nvcc", "--version").splitlines()[-2:],
+            "gxx": run("g++", "--version").splitlines()[0],
+            "cutlass_pin": open("/tmp/cutlass-pin.txt").read().strip(),
+            "fp2_head": run("git", "rev-parse", "HEAD"),
+            "fp2_tree": run("git", "rev-parse", "HEAD^{tree}"),
+            "needed": [l.split("[")[1].rstrip("]") for l in run("readelf", "-d", "${{ matrix.build_dir }}/prove").splitlines() if "NEEDED" in l],
+            "runpath": [l.split("[")[1].rstrip("]") for l in run("readelf", "-d", "${{ matrix.build_dir }}/prove").splitlines() if "RUNPATH" in l or "RPATH" in l],
+          }))
+          EOF
+          )
+          kv/fp2-ext/ci/stage.sh fp2-gpu-${{ matrix.variant }} fp2 /tmp/stage ${{ matrix.build_dir }}/prove
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fp2-gpu-${{ matrix.variant }}
+          path: /tmp/stage
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+  cpu:
+    name: Client, verifiers, CPU prover, source
+    needs: series
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - name: Checkout upstream FlashProve 2
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.series.outputs.upstream_repo }}
+          ref: ${{ needs.series.outputs.upstream }}
+          path: fp2
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Apply patch series
+        run: kv/fp2-ext/ci/apply-series.sh "kv/$SERIES_DIR" fp2
+
+      - name: Tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends -qq g++-13 make xz-utils
+          g++ --version | head -1; g++ -dumpversion; rustup --version
+          cd fp2 && ./build.sh fetch
+
+      # build.sh and proved/build.sh choose x86-64-v4 (AVX-512) code when /proc/cpuinfo shows AVX-512, which hosted runners
+      # usually have. The pod's CPU is unknown, so the Rust programs are built for x86-64-v3 by hiding avx512* from them.
+      - name: Rust client (road, proved fv) and verifier, for x86-64-v3
+        run: |
+          set -euo pipefail
+          sed -E 's/\<avx512[a-z0-9_]*\>//g; s/\<avx10[a-z0-9_.]*\>//g' /proc/cpuinfo > /tmp/cpuinfo-v3
+          sudo unshare -m sh -c "mount --bind /tmp/cpuinfo-v3 /proc/cpuinfo && exec sudo -u $(id -un) env PATH='$PATH' HOME='$HOME' sh -c 'grep -c avx512 /proc/cpuinfo || true; cd fp2 && sh build.sh road proved verifier'"
+          cd fp2; ls -l client/target/release/road verifier/target/release/verifier proved/out/fv
+
+      - name: CPU prover (cpu/prove)
+        run: |
+          set -euo pipefail
+          make -C fp2/cpu -j"$(nproc)" prove
+          ls -l fp2/cpu/prove; readelf -d fp2/cpu/prove | grep NEEDED
+
+      - name: Stage artifacts
+        run: |
+          set -euo pipefail
+          export BUILD_INFO_JSON=$(python3 - <<'EOF'
+          import json, subprocess as sp
+          run = lambda *a: sp.run(a, capture_output=True, text=True, cwd="fp2").stdout.strip()
+          pin = run("sed", "-n", 's/^channel = "\\(.*\\)"$/\\1/p', "rust-toolchain.toml")
+          print(json.dumps({
+            "artifact": "fp2-cpu",
+            "built": ["sh build.sh road proved verifier (x86-64-v3: avx512 hidden from /proc/cpuinfo)", "make -C cpu prove (-march=x86-64-v3)"],
+            "gxx": run("g++", "--version").splitlines()[0],
+            "rustc": run("rustup", "run", pin, "rustc", "-vV").splitlines(),
+            "fp2_head": run("git", "rev-parse", "HEAD"),
+            "fp2_tree": run("git", "rev-parse", "HEAD^{tree}"),
+            "cpu_prove_needed": [l.split("[")[1].rstrip("]") for l in run("readelf", "-d", "cpu/prove").splitlines() if "NEEDED" in l],
+          }))
+          EOF
+          )
+          cd fp2
+          proved=$(ls -d proved/out/* | grep -v '/crates$')
+          ../kv/fp2-ext/ci/stage.sh fp2-cpu . /tmp/stage-cpu \
+            client/target/release/road client/target/release/road.from \
+            verifier/target/release/verifier verifier/target/release/verifier.from \
+            $proved cpu/prove
+          # The patched source tree itself, so the pod needs no clone (git archive: no .git, no build products).
+          mkdir -p /tmp/src && git archive --format=tar HEAD | tar -x -C /tmp/src
+          BUILD_INFO_JSON="{\"artifact\": \"fp2-source\", \"fp2_head\": \"$(git rev-parse HEAD)\", \"fp2_tree\": \"$(git rev-parse 'HEAD^{tree}')\"}" \
+            ../kv/fp2-ext/ci/stage.sh fp2-source /tmp/src /tmp/stage-src . > /dev/null
+          ls -l /tmp/stage-src
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fp2-cpu
+          path: /tmp/stage-cpu
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fp2-source
+          path: /tmp/stage-src
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+  python:
+    name: Python lock for the pod (wheels only, installed and imported)
+    needs: series
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - name: Checkout upstream FlashProve 2
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.series.outputs.upstream_repo }}
+          ref: ${{ needs.series.outputs.upstream }}
+          path: fp2
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Apply patch series
+        run: kv/fp2-ext/ci/apply-series.sh "kv/$SERIES_DIR" fp2
+      - name: Lock = requirements.txt + fp2-ext/python/overrides.txt; every hash checked on PyPI
+        run: |
+          set -euo pipefail
+          mkdir -p fp2/pod
+          python3 kv/fp2-ext/ci/pod-lock.py fp2/requirements.txt kv/fp2-ext/python/overrides.txt fp2/pod/requirements-pod.txt
+          python3 kv/fp2-ext/ci/check-wheels.py fp2/pod/requirements-pod.txt fp2/pod/python-wheels.json
+      - name: Install the lock from wheels alone (Python 3.12) and import it
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/py && sudo chown "$(id -u):$(id -g)" /mnt/py
+          python3 --version
+          python3 -m venv /mnt/py/venv
+          /mnt/py/venv/bin/pip install -q --no-cache-dir --require-hashes --only-binary=:all: -r fp2/pod/requirements-pod.txt
+          /mnt/py/venv/bin/python -c "import numpy, scipy, torch, tokenizers, jinja2, transformers, safetensors, ortools, z3, pandas; print('imports ok: numpy', numpy.__version__, 'torch', torch.__version__, 'ortools', ortools.__version__)"
+          /mnt/py/venv/bin/pip freeze > fp2/pod/pip-freeze-py312.txt
+          /mnt/py/venv/bin/python --version >> fp2/pod/pip-freeze-py312.txt
+      - name: Stage artifact
+        run: |
+          set -euo pipefail
+          export BUILD_INFO_JSON="{\"artifact\": \"fp2-python\", \"fp2_head\": \"$(git -C fp2 rev-parse HEAD)\", \"fp2_tree\": \"$(git -C fp2 rev-parse 'HEAD^{tree}')\", \"installed_with\": \"$(python3 --version) on ubuntu-24.04, pip --require-hashes --only-binary=:all:\"}"
+          kv/fp2-ext/ci/stage.sh fp2-python fp2 /tmp/stage-py pod/requirements-pod.txt pod/python-wheels.json pod/pip-freeze-py312.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fp2-python
+          path: /tmp/stage-py
+          retention-days: 30
+          if-no-files-found: error
+
+  manifest:
+    name: Manifest and checksums
+    needs: [series, gpu, cpu, python]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - uses: actions/download-artifact@v4
+        with:
+          path: arts
+          pattern: fp2-*
+      - name: Write MANIFEST.json
+        run: python3 kv/fp2-ext/ci/manifest.py arts "kv/$SERIES_DIR" /tmp/manifest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: /tmp/manifest
+          retention-days: 30
+          if-no-files-found: error

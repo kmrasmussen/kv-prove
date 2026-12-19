@@ -1,0 +1,1422 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 16:11:25 +0100
+Subject: [PATCH 12/13] B2b: GPU ints_attend reads past KV stacks (key axis
+ m+n, causal offset, past-tile row map, hidden past rows); CPU reference
+ harness; sm_90a build; H100 driver and runbook
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/B2b-attention.md             | 214 ++++++++++++++
+ docs/b2b-evidence/ref-data.sha256 |  43 +++
+ functions/ints/attend.cu          | 127 ++++++--
+ functions/ints/attend.cuh         |  19 +-
+ functions/ints/project.cu         |   8 +-
+ spike/b2/attend_ref.py            | 463 ++++++++++++++++++++++++++++++
+ spike/b2/compile-b2b.sh           |  43 +++
+ spike/b2/gpu_session.py           | 282 ++++++++++++++++++
+ 8 files changed, 1171 insertions(+), 28 deletions(-)
+ create mode 100644 docs/B2b-attention.md
+ create mode 100644 docs/b2b-evidence/ref-data.sha256
+ create mode 100644 spike/b2/attend_ref.py
+ create mode 100755 spike/b2/compile-b2b.sh
+ create mode 100644 spike/b2/gpu_session.py
+
+diff --git a/docs/B2b-attention.md b/docs/B2b-attention.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..a051b455ecd62084a69aa41ed5785b2083b7206b
+--- /dev/null
++++ b/docs/B2b-attention.md
+@@ -0,0 +1,214 @@
++# B2b: FlashProve 2's GPU attention reads past KV
++
++Lane B2b. Tree: git worktree `~/zk-inference/fp2-gpu-B2b`, branch `gpu/B2b`. B2's work (`gpu/B2`, docs/B2-gpu.md) was rebased onto the spike's HEAD `76a2cecd` (spike/S1), so that the CPU reference is the spike's current one: R3, row 0 of every turn from the weights; real keys; per-session key slot. Line numbers are of this branch.
++
++**Goal.** `ints_attend` on the GPU (functions/ints/attend.cu) for a session turn that reads kv1 .. kv⟨t−1⟩. Its outputs must equal the CPU reference `functions/ints/model.py` `Call.attend` bit for bit, so that incremental turns run on the GPU prover without `--replay`.
++
++Status in one line: the kernel change is written and compiles for sm_90a. A CPU emulation of its index algebra equals model.py on real and synthetic shapes (§3). **Nothing has run on a GPU.**
++
++## 1. What the reference computes (spike 76a2cecd)
++
++`functions/ints/model.py` `Call.attend` and `functions/ints/rules.py` `session_axes`/`weigh`/`attend`, for a turn with `config.session.past = [[kv1, n1, ·], …]`, n own positions, m = 32 Σ nj past keys:
++
++- **Key axis m + n.** The keys are the past stacks' rows in order (`past_k0`, `past_k1`, …), then the turn's own. Values the same (`past_v<j>`; if missing, `past_k<j>`).
++- **Causal offset m.** Own key a − m is seen by own queries from a − m on (the upper triangle of the own block is hidden). Every past key is before every own query.
++- **Hidden past rows.** Key i of past stack j, with i in 0 .. 32 nj − 1, is hidden iff i ≥ `session.real` or i = 0. This is `session.py past_hidden`.
++  - Row 0 of every turn is the session's position 0. Its k and v come from the weights in every turn and are never exported (R3), so no turn reads it from a stack.
++  - In `ints_project` (`functions/ints/project.cu`), row 0 takes `first_k`/`first_v` in *every* turn. That is upstream's behaviour, so B2's `atZero` change there is **reverted** (it mirrored the spike before R3).
++- **Top, P, totals, mix** run over all m + n keys, with hidden keys excluded: `top = max(where(hidden, −bound, scores))`, `gap = where(hidden, ceiling, top) − scores`, P = coarse · fine of the curve.
++- **Table order.** Tiles are 32 × 32: first the own triangle (`layout.tiles`), then for each past stack j, each own query span s and each key span r of j, the tile (s, firsts[j] + r) (`session.past_tiles`). There are `own + spans · m/32` tiles per slot; row = 32 · tile + query.
++
++## 2. The change (`git diff 76a2cecd -- functions prover`)
++
++### 2.1 `functions/ints/attend.cuh`, `Sizes` (:15-43)
++
++- `past` (:21): m, 0 by default, so every other user of `Sizes` is unchanged.
++- `keys()` = m + n and `keyBands()` = ⌈(m + n)/128⌉ (:24-25).
++- `firstKeys` (:27) is 0 with past keys. The planner refuses cut triangles in a session.
++- **`lastKeys(band)`** (:29-32) = min(⌊(m + 128 b + 127)/128⌋, keyBands − 1), the last 128-key block that band b's queries see. It was `band`.
++- **`before(band)`** (:33-38): with past keys, Σ over earlier bands of (lastKeys + 1 − firstKeys), the blocks before band b. Without them, the upstream formula as it was.
++- `block()` is unchanged in form, so it now counts the generalized blocks.
++
++### 2.2 `functions/ints/attend.cu`
++
++| where | what |
++|-|-|
++| `Run` :15-17 | `last` (the last seen key) becomes **`hide`**, a 32-bit mask of the keys that the thread does not see, plus `mapped`. For an own span, `hide = __funnelshift_lc(0, ~0, max(last + 1, 0))`: exactly the set {i > last} that every `i > run.last` test meant, and exactly the plane that LayScores already laid. A past span's mask comes from the map, since {i ≥ real − 32r} ∪ {i = 0 when r = 0} is not a suffix. |
++| `ScoreRule` :30-33 | `pastTiles`: the host-built map (null without past keys). |
++| `Scores::advance` :68-81 | **causal offset:** `spans = span + 1 + m/32 − 4·tile.y`, `distance = position + m − 32·keySpan`. **Row map:** for a mapped run, each thread computes the row of its own key span: an own span gives tile `before(span) + keySpan − m/32`, a past span gives `pastTiles[span · m/32 + keySpan]`. **Hidden rows:** a past span's `hide = pastTiles[spans · m/32 + keySpan]`. |
++| `Scores::operator()` :104, :117, :123 | `i > run.last` → `run.hide >> i & 1`; `__any_sync(run.last < 31)` → `__any_sync(run.hide != 0)`. |
++| `Scores::prepare` :132 | the tile list's key blocks run to `lastKeys(band)`, not `band`. |
++| `LayScores` :195 | a mapped run's storing lane takes the row of key span `lane/4%4` from lane `lane/4%4` (`__shfl_sync`). These four lanes are the warp's first position with thread%4 = 0..3. Upstream instead adds 32 per span, which holds only inside one triangle row. |
++| `LayScores` :215, :240, :250 | the lift test and the hidden-key plane (`planes[gates − 1]` / `planes[later]`) are `run.hide`. For a past tile this plane is the `later` table field, to which rules.py adds `past_hidden`. |
++| `turnValues` :286-287 | keys run over `size.keys()` (slot stride m + n; last-rows clamp at m + n − 4); grid x = `keyBands()` (:463). |
++| `Mix::prepare` :326-327 | the value line is `128 · keyBands()`; a band contracts over its blocks firstKeys .. lastKeys. So **past and own keys sit in one contraction**, and `finish` turns the whole Σ P·v into o, as before. |
++| `Past`, `pastOf`, `pastMap`, `joinPast` :350-403 | host side. `pastOf` reads `past_k<j>`/`past_v<j>` and checks digits and row counts. `pastMap` builds the tile map and hidden masks. `joinPast` lays the joined key or value buffer, slot after slot: m past rows in stack order, then n own rows (`cudaMemcpy2DAsync` per digit and stack). |
++| `CALL(ints_attend)` :413-419, :432-443, :460-463 | B2's refusal (`:339-341` of gpu/B2) is gone. A call with `config.session` and `past_k0` builds `Sizes{…, m}`. It refuses what the planner refuses in a session (folded, `far`/blind, packing lists `layout`/`last`, cut triangles), then sets `slotTiles = own + spans · m/32` and `pastTiles`, and joins k (and v when mix is asked) *before* `joinHeads`, so joined heads see the joined axis. |
++
++What does not change: Lists and the curve's cells, the byte digits of q·k and of P, Weigh's piece layout within a block, layRowWords (per query word), Average (`finish`), the codes and table bit planes. All of these are indexed by query word or by (block, position, key-in-block), and those are generalized above. The GPU derives P, coarse, fine and at_top from `codes` through its generic coded views (prover/planes.cu), so laying the past tiles' codes at the right rows covers them.
++
++A turn without past keys (turn 1, plain FlashProve 2) takes `past = 0`. Every formula then reduces to upstream's. The only code-level change on that path is `last` → `hide`, an exact rewrite.
++
++### 2.3 Elsewhere
++
++- `functions/ints/project.cu`: back to upstream (see §1).
++- `prover/kept.cu`: B2's three stack-name sites (`isSession`/`frameOf` :41-49, `"kv-sample"` :175, `"kv"`/`"kv-link"` :266), unchanged. They still match the spike HEAD's `cpu/commit.cpp` `is_session`/`frame_of` and `verifier/src/stacks.rs` `words()`.
++- `spike/b2/attend_ref.py` (new): the harness of §3. `spike/b2/compile-b2b.sh` (new): §4. `spike/b2/gpu_session.py` (new): the H100 driver of §5.
++- Nothing in `plan/`, `verifier/`, `cpu/`, `functions/ints/*.py` or `spike/session.py` changes. The port needed no planner or spike change.
++
++## 3. CPU reference harness (`spike/b2/attend_ref.py`)
++
++**What it is.** A numpy transcription of the kernel's index algebra, run against the spike's real `Call.attend` (functions/ints/model.py at 76a2cecd, imported unchanged). The emulation runs each step of §2 for every (slot, head, tile, thread): `joinPast` → `Sizes` → the tile list → `advance` (spans, distance, hide, row, block, word) → FindTops → Weigh → turnValues → Mix (per band, over blocks firstKeys .. lastKeys) → LayScores' rows (the lane shuffle, four lanes per row).
++
++**What it does not emulate,** because B2b leaves it unchanged:
++
++- the curve's cell lists, so P = coarse · fine is taken from `settings.curve_planes`/`curve_value`, as model.py does;
++- the byte digits of the products and of P;
++- the bit planes of the table and the codes;
++- `Average`.
++
++**What it compares,** bit for bit, per slot, head and position:
++
++- tops (+ bound), the totals of P, the ties, and mix = Σ P·v;
++- for every table row in model.py's tile order: P, at_top, and the hidden-key plane;
++- that every row of every slot's `own + spans · m/32` tiles is laid exactly once, and none past the table.
++
++**Inputs.**
++
++- **Real:** the three attention calls of the spike's 2- and 3-turn toy session `s2` on the ThinkPad (`~/fp2-spike/out/s2/t2`, `t3`, made at spike `S1` state 13:32, before R3). Their q, k, v are the CPU model's replay files of the `ints_project` line; past rows are the stacks' row files `plan/0/both/kv<j>/layer<i>/{k,v}`. Copied to `/tmp/b2b-ref` on the lead host; program hashes are in `docs/b2b-evidence/ref-data.sha256`. Lines: t2 266 (layer 0, one past stack), t3 288 (layer 0, two stacks), t3 1172 (layer 1, two stacks, u64 score path).
++- **Synthetic:** 8 random shapes: no past (plain path); 1, 3 and uneven (1, 2, 1) stacks; 128 and 256 positions (two query bands, up to 7 key blocks, so `lastKeys` clamps and `before` sums over unequal bands); `real` of 40 .. 250.
++
++**Cross-check against an actual CPU run.** s2 predates R3, so its replay files follow the old rule (a past turn's row 0 seen). With that rule (`old_mask`), the emulation must also equal the CPU prover's own `mix` output of those calls. The replay's `tops` file is not compared: the CPU model never writes that raw buffer, and its replay file is the fill 0x5A5A… .
++
++**Mutants (does the harness catch a wrong map?).** Three broken kernels must each DIFFER from model.py on t3 line 288: the old hidden rule, past stacks' tiles in reverse order, and no causal offset.
++
++**Results** (lead host, `python3 spike/b2/attend_ref.py`; logs `docs/b2b-evidence/b2b-ref.log` and `b2b-ref-mutants.log`):
++
++```
++s2 t2 line 266:  vs model.py EQUAL;  vs the CPU run's replay (old rule) EQUAL
++s2 t3 line 288:  vs model.py EQUAL;  vs the CPU run's replay (old rule) EQUAL
++s2 t3 line 1172: vs model.py EQUAL;  vs the CPU run's replay (old rule) EQUAL
++synthetic 1 .. 8: vs model.py EQUAL
++ALL EQUAL                                   (exit 0)
++mutants old-mask, swap, offset: each DIFFER   ALL MUTANTS CAUGHT (exit 0)
++```
++
++**What this does and does not show.**
++
++- It shows that the *algorithm* written in attend.cu (its index and mask formulas, transcribed) computes model.py's outputs.
++- It does not show that the CUDA compiles to that algorithm, or that CUTLASS's contraction reads the joined buffers as the strides say. Only the GPU test of §5 step A shows that.
++- The transcription was written by the same author as the CUDA. A shared misreading of a CUDA line would pass here and fail on the GPU.
++
++## 4. Compile (sm_90a, ThinkPad, under the shared lock)
++
++ThinkPad (`coordinator@kasper-thinkpad-2`), tree `~/fp2-gpu-B2b` (rsync of this worktree), toolchain of B2 (`spike/b2/cuda.nix`: nvcc 13.4.92, g++ 13.5.0; CUTLASS 4.5 from the pinned flashinfer wheel; read from `~/fp2-gpu-B2/out` via `B2_OUT`). Flags: the Makefile's own, `-gencode arch=compute_90a,code=sm_90a`, `-DLONG -DCHAIN`.
++
++`spike/b2/compile-b2b.sh` builds **each object under its own lock**: `flock /tmp/kvprove-prove.lock nice -n 10 make … OBJECT`, so another agent's proves wait one object at most. The link runs under the lock too.
++
++| step | result | log (`docs/b2b-evidence/`) |
++|-|-|-|
++| touched objects: `functions/ints/attend.cu.o`, `project.cu.o`, `prover/kept.cu.o`, and `functions/planes/whole.cu.o`, `functions/menu/far.cu.o` (both include attend.cuh) | **compiled**, no errors (attend.cu.o 6.1 MB) | `b2b-compile-touched.log` |
++| all 178 objects (`ALL=1`) | **compiled**, no errors | `b2b-compile-all-1.log` |
++| link of `build-b2b/prove` | **failed** first: nix's nvcc compiled its `crt/link.stub` without `$CUDA/include` (environment, not code). Fixed with an nvcc shim in compile-b2b.sh that adds `-I$CUDA/include` | `b2b-compile-all-1.log` (end) |
++| relink of `build-b2b/prove` | **linked**: ELF, 177,032,272 bytes, sha256 `f01b0b54246ea359b63d6e674df8cde685f37329ba8e7d06d88218cdae6a94d3`; `build-b2b/prove --help` prints its usage (no GPU on the host, so nothing beyond that ran) | `b2b-compile-all.log` |
++
++**Warnings.** 31, all in upstream lines:
++
++- attend.cu :198 `% folded` with `PLAIN` (upstream :182);
++- :175 `IS_PLAIN` unused;
++- upstream `#68-D` and `-Wsign-compare` elsewhere.
++
++None is in a line B2b changed. The TESTING build (`build-b2b-test`, for §5 A) was **not** built here; it is a second build on the pod.
++
++## 5. H100 test (owner's pod): exact commands and expected outputs
++
++Status: **not run.** One H100 pod, as in docs/B2-gpu.md §4 ("Pod", steps 0–2: toolchain, Python, Rust, CUTLASS). Sync *this* tree: `rsync -a --exclude .git --exclude out --exclude 'build*' --exclude __pycache__ -e "ssh -p PORT" ~/zk-inference/fp2-gpu-B2b/ root@IP:/dev/shm/fp2/`. Then, on the pod in `/dev/shm/fp2`, run long steps under `nohup … &` and look in from time to time.
++
++```sh
++# 3. Builds: the spike's client, verifier and CPU prover; then the GPU prover twice, normal and TESTING (for --test-keys/--dump)
++export PATH=/usr/local/cuda-13.4/bin:$PATH CUDA=/usr/local/cuda-13.4
++nohup python3 start.py build client verifier cpu gpu > /dev/shm/build.log 2>&1 &     # gpu: build/prove from this tree
++make -j$(nproc) BUILD=build-b2b CUDA=$CUDA CUTLASS=$HOME/cutlass build-b2b/prove > /dev/shm/b2b.log 2>&1
++make -j$(nproc) BUILD=build-b2b-test TESTING=1 CUDA=$CUDA CUTLASS=$HOME/cutlass build-b2b-test/prove > /dev/shm/b2b-test.log 2>&1
++#    regression of the path without past keys: upstream route 4 on this tree's kernels
++nohup python3 start.py demo /dev/shm/out/route4 --gpus 1 > /dev/shm/route4.log 2>&1 &   # last line: AS EXPECTED
++export FP2_GPUS=1
++```
++
++**A. Kernel equality vs the CPU, toy shapes (test keys: a correctness test only; its seconds are not results).** The spike's CPU route makes a 3-turn session under test keys, writing the CPU model's outputs of every call (`replay/LINE.ROLE`). Then the GPU TESTING build proves each turn's batch **live** (no `--replay`), with `--dump last`. Every buffer that an `ints_attend` call writes must equal the CPU's byte for byte: `scores`, `codes`, `heads`, `mix`, `o`, `code`, `table`, but not `tops`, a raw scratch buffer the CPU never writes. The GPU's proof must equal `batch.cpu.proof`, as cpu/TRACE.md claims for both provers under test keys.
++
++```sh
++export K=/dev/shm/k3
++for t in 1 2 3; do SPIKE_TEST_KEYS=1 python3 spike/session.py turn $K $t; done      # each: "turn T: client ACCEPTS"
++for t in 1 2 3; do python3 spike/b2/gpu_session.py kernel $K $t; done
++#   expected, each turn: "gpu kernel test, turn T: N attention outputs, ALL EQUAL; proof SAME the CPU's batch.cpu.proof"
++#   turn 1 has no past keys (the upstream path), turn 2 one past stack, turn 3 two
++```
++
++If a buffer DIFFERs, the run keeps `$K/provider/t<T>/plan/0/dump/` (`trace`, `log`, `batch.proof.last.*`). The first differing attention role localizes the fault:
++
++- **tops-dependent** (`heads` top/ties, `scores`): FindTops or the hide masks;
++- **`mix`/`o` only:** joinPast, turnValues or Mix;
++- **`scores`/`codes` rows:** the row map or the shuffle.
++
++`python3 spike/b2/attend_ref.py` reproduces the same call on the CPU from those files. Turns 2–3 reuse turn 1's model setups (model-keep/cards-test).
++
++**B. The 2-turn session, real keys, no `--replay`, no `--test-keys`, with its client's verdict.** Every proof the client sees comes from `build-b2b/prove`, its calls computed on the GPU. The client is the spike's own (`spike/session.py` Client: it plans its programs from public texts and checks the handed-over public files only). Turn t's k/v rows (the witness) still come from the CPU (§6).
++
++```sh
++export G=/dev/shm/g2
++python3 spike/b2/gpu_session.py turn $G 1     # "gpu turn 1: witness (CPU) … batch proved on the GPU in … s … (real keys, no replay)"
++                                              # then "gpu turn 1: client ACCEPTS (YES) in … s"
++python3 spike/b2/gpu_session.py turn $G 2     # the same for turn 2, which reads kv1: "client ACCEPTS"
++grep -c -- --replay $G/provider/t2/plan/0/batch.cards.log; grep '"what": "gpu turn"' $G/times.jsonl   # 0; "keys": "real", "replay": false
++```
++
++**C. Naive re-proving and post-hoc single-shot, the same prompts, on the GPU.**
++
++```sh
++python3 spike/b2/gpu_session.py plain $G 1    # naive turn 1: plain FlashProve 2 on turn 1's text: "client ACCEPTS"
++python3 spike/b2/gpu_session.py plain $G 2    # naive turn 2 = post-hoc single-shot for N = 2: the joined text 1..2: "client ACCEPTS"
++python3 spike/b2/gpu_session.py table $G      # per turn and cumulative GPU seconds of the three regimes
++tar czf /dev/shm/b2b-results.tgz -C /dev/shm k3/times.jsonl g2/times.jsonl build.log b2b.log b2b-test.log route4.log \
++  $(cd /dev/shm && ls -d k3/provider/t*/plan/0/dump/log 2>/dev/null)
++```
++
++How to read the result:
++
++- This is a **bring-up**, n = 1. Under the lead's run rules a measured result needs n ≥ 3 on an otherwise idle pod, with all three regimes under one accounting (DEFINITION-OF-DONE).
++- For N = 2, post-hoc single-shot and naive turn 2 are the same proof (plain 2). For a real comparison, use N ≥ 3 and run `plain N` once more as its own post-hoc measurement.
++- The table's incremental column is the GPU's kv⟨t⟩ setup and tie plus the batch. The witness and the CPU's own commitments are recorded apart (`witness`, `cpu_side` in times.jsonl) and are **not** in the GPU column.
++
++**What would mean what:**
++
++| outcome | meaning |
++|-|-|
++| A: ALL EQUAL, proof SAME (turns 1–3) | the GPU kernel equals the CPU reference on these toy shapes, end to end |
++| A: turn 1 differs | a regression of the plain path (the `last` → `hide` rewrite, or Sizes): compare with route 4's demo |
++| A: turns 2–3 differ, turn 1 equal | a bug in the past-key path; dumps localize it (above) |
++| A: equal outputs, proof differs | not the kernel; a prover-side difference (keep, stack names): `--trace` on both and `cpu/diff.py` |
++| B: REJECT | if A passed: the GPU's real-key kv path (§6.1) or the driver; the client's line says which check |
++
++## 6. Open items and risks
++
++1. **Session key slot on the GPU (prover side, not attention).**
++   - The spike's CPU prover (e5730758) gives kv stacks their own key and ledger (`--session-key`, `cpu/commit.cpp` `salt`/`spend`). The GPU prover has no such option: a kv stack's salts come from `c.secrets("weights", salt)`, and its ledger is the keep folder's `key` (prover/kept.cu :71-80, :177).
++   - So in §5 B the GPU's kv stacks draw randomness from the provider's weights key slot. Distinct per-session salt labels (B4's opaque labels) and the per-stack ledger should keep tails from being reused, but this is **not the design's R1 key separation**, and it is unreviewed.
++   - Fix (est. 0.5 day): a session key folder on the GPU, mirroring the CPU's. It is not a planner or spike change.
++2. **Witness on the CPU.** Turn t's k/v rows come from the spike's CPU witness pass (CPU prover + Python model, under a scratch key), so the pod's CPU also needs the model's CPU setups (once per provider). A GPU witness (docs/B2-gpu.md §5.2) remains to do. Until then the GPU columns exclude witness time, and the report must say so.
++3. **Untested CUDA risks,** in the order I would look:
++   - TMA zero-fill of the key blocks past m + n (the N mode's span count is no longer a multiple of 4: e.g. m + n = 192). Upstream relies on the same zero-fill only when positions < 128.
++   - `__shfl_sync` of `run.row` in LayScores: all 32 lanes must take that branch together. `run.mapped` is uniform per launch, so they do.
++   - `before()`'s loop in device code (bands ≤ 64).
++   - `cudaMemcpy2DAsync` pitches in `joinPast`.
++   - The kernels' register use with `Run` grown by one word.
++4. **`--strict`/served runs** were not considered; the toy's path only. **Folded triangles, `far`, packing and chunks** are refused in a session by REQUIRE (attend.cu :435), as the planner refuses them.
++5. **B2's spike/gpu.py** (replay driver) targets the pre-HEAD session.py and is superseded by `spike/b2/gpu_session.py`; it was left in place and not run.
++
++## 7. Time to readiness (estimate, not measured)
++
++- Pod set-up and builds: about 1 h (B2 §4; two GPU builds of about 10–15 min each on 16+ cores).
++- §5 A: the CPU test-key session (3 turns) about 1–2 h on the pod's CPU, mostly the CPU route's proofs; GPU kernel tests minutes.
++- If A passes first time: §5 B + C about 1–2 h. **Best case: half a day of pod time to "GPU kernel equal + 2-turn real-key session accepted".**
++- Likely case: one or two debug rounds on the risks of §6.3, each needing the pod: **1–2 days**.
++- Not included: §6.1 (session key slot, about 0.5 day, no GPU needed to write; a GPU to test), §6.2 (GPU witness, 1–2 days), and n ≥ 3 measured runs.
+diff --git a/docs/b2b-evidence/ref-data.sha256 b/docs/b2b-evidence/ref-data.sha256
+new file mode 100644
+index 0000000000000000000000000000000000000000..efa320501d845b44a4e6a59d51eafc2ff98963fa
+--- /dev/null
++++ b/docs/b2b-evidence/ref-data.sha256
+@@ -0,0 +1,43 @@
++38385754b856e374a708c9c25bd5c035c84181690d85ccef87f4a3595076943e  /tmp/b2b-ref/t2/proof.jsonl
++ef2f4b02e6dd958c544c910424c00f5d0385e834895299eb540717e09d16ae95  /tmp/b2b-ref/t3/proof.jsonl
++/tmp/b2b-ref/t3/both:
++embedding
++head
++input
++kv1
++kv2
++kv3
++layer0
++layer1
++layer2
++layer3
++requests
++safeguard
++settings.json
++tape
++tapes
++
++/tmp/b2b-ref/t3/replay:
++1165.k
++1165.keys
++1165.q
++1165.queries
++1165.v
++1172.code
++1172.heads
++1172.mix
++1172.o
++1172.table
++1172.tops
++281.k
++281.k_sum
++281.q
++281.q_sum
++281.v
++281.v_sum
++288.code
++288.heads
++288.mix
++288.o
++288.table
++288.tops
+diff --git a/functions/ints/attend.cu b/functions/ints/attend.cu
+index c2da169cf69d1eba5fe3e81590652710f1f1ecfa..1dc23ca78e6f7586bc16a26bcfe80dabd9ef7ab0 100644
+--- a/functions/ints/attend.cu
++++ b/functions/ints/attend.cu
+@@ -12,7 +12,9 @@ namespace {
+ struct Run {
+   int block, place, turn, head;  // A position's heads come in turns, as the slots of one of its places.
+   int row, spans;                // the warp's first among all tiles' rows, and how many of its spans exist
+-  int word, distance, last;      // the last key that it sees
++  int word, distance;
++  u32 hide;     // the keys that it doesn't see, a bit each: those after the last that it sees, or a past turn's that aren't text
++  bool mapped;  // B2b: whether row is this thread's own span's (a session turn's rows come from a map, not in a run of 4)
+ };
+ 
+ struct ScoreRule {
+@@ -25,6 +27,10 @@ struct ScoreRule {
+   Word *tops;  // plus the bound
+   bool folded;  // Then a run's row is the number of its warp's first position.
+   int slotTiles = size.tiles.before(size.tiles.spans);
++  // B2b: a session turn's map of tiles. For query span s and past key span r: its tile at pastTiles[s * past / 32 + r],
++  // after the own triangle as functions/ints/session.py past_tiles orders them; and at pastTiles[spans * past / 32 + r]
++  // the keys of past span r that are hidden (past_hidden). Null without past keys.
++  const int *pastTiles = nullptr;
+ };
+ 
+ // q k on both digits of each. A tile is 64 positions by 128 keys. Every thread gives "use" its run and a way to look
+@@ -59,11 +65,20 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+     } else {
+       const int4 tile = own.walk.tile;
+       const u32 slot = min(own.walk.slot, size.slots - 1), position = 64 * tile.x + thread / 4u, span = position / 32, keySpan = 4 * tile.y + thread % 4u;
++      const int pastSpans = size.past / 32;
+       run.block = size.block(slot, position / 128, tile.y), run.place = tile.w, run.word = size.word(slot, tile.z, position);
+       run.row = 32 * (slot * slotTiles + size.tiles.before(span) + 4 * (tile.y - size.firstKeys(position / 128))) + (position & 24);
+       if (!PLAIN && folded) run.row = slot * size.positions + (position & ~7);
+-      run.spans = position < size.positions ? span + 1 - 4 * tile.y : 0, run.distance = position - 32 * keySpan;
+-      run.last = thread % 4 < run.spans && seen(slot * size.tiles.spans, span, keySpan) ? run.distance : -1;
++      run.spans = position < size.positions ? span + 1 + pastSpans - 4 * tile.y : 0, run.distance = position + size.past - 32 * keySpan;
++      const bool sees = int(thread % 4) < run.spans && seen(slot * size.tiles.spans, span, keySpan);
++      run.hide = sees ? __funnelshift_lc(0, ~0u, max(run.distance + 1, 0)) : ~0u;  // the keys after distance
++      run.mapped = pastTiles;
++      if (pastTiles && run.spans > 0) {  // B2b: each thread's own span; a past one's tile and hidden keys are listed
++        const bool past = (int)keySpan < pastSpans;
++        const int at = past ? __ldg(pastTiles + span * pastSpans + keySpan) : size.tiles.before(span) + keySpan - pastSpans;
++        run.row = 32 * (slot * slotTiles + at) + (position & 24);
++        if (past && sees) run.hide = __ldg(pastTiles + size.tiles.spans * pastSpans + keySpan);
++      }
+     }
+     run.head = own.walk.tile.z;
+     if (LISTED) own.top = __ldg(tops + run.word);
+@@ -86,7 +101,7 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+       if constexpr (LISTED) {
+         const Gap window = cells.count << cells.shift, top = highest - window - 1, factor = -(Gap)boost;
+         use(run, thread, shared, [&](int i) {  // The second result is the curve's argument less one window.
+-          const bool hidden = hides && i > run.last;
++          const bool hidden = hides && (run.hide >> i & 1);
+           const Gap lowered = product(i) * factor + (hidden ? (Gap)bound : top) + loss(i);
+           int cell = (int)lowered >> cells.shift;
+           if (hidden || lowered < ~window) cell &= cells.past - 1;
+@@ -99,13 +114,13 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+       } else {
+         using Score = std::make_signed_t<Gap>;
+         Score best = -bound;
+-        UNROLL for (int i = 0; i < 32; i++) best = hides && i > run.last ? best : max(best, Score(hides ? product(i) * boost - loss(i) : product(i)));
++        UNROLL for (int i = 0; i < 32; i++) best = hides && (run.hide >> i & 1) ? best : max(best, Score(hides ? product(i) * boost - loss(i) : product(i)));
+         if (!hides) best *= boost;
+         UNROLL for (int i = 1; i < 4; i *= 2) best = max(best, __shfl_xor_sync(~0u, best, i));
+         if (thread % 4 == 0) atomicMax(tops + run.word, Gap(best + bound));
+       }
+     };
+-    if (sizeof(Gap) > 4 || __any_sync(~0u, run.last < 31)) work(std::true_type{});
++    if (sizeof(Gap) > 4 || __any_sync(~0u, run.hide != 0)) work(std::true_type{});
+     else work(std::false_type{});
+   }
+ 
+@@ -114,7 +129,7 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+     const Sizes &s = size;
+     std::vector<int4> all;
+     for (int band = 0; band < s.bands(); band++)
+-      for (int keys = s.firstKeys(band); keys <= band; keys++)
++      for (int keys = s.firstKeys(band); keys <= s.lastKeys(band); keys++)
+         for (int place = 0; place < s.heads / turns; place++)
+           for (int half : {0, 1}) all.push_back({2 * band + half, keys, place / skip * turns * skip + place % skip, place});
+     tiles = {c.constant(all), (u32)all.size(), (u32)s.slots, (u32)turns, (u32)skip};
+@@ -177,6 +192,7 @@ template <bool CELLS, bool LIFTED = false, bool PLAIN = false> struct LayScores
+     u32(*runs)[81] = shared.runs + (thread - lane), *planes = runs[lane] + waiting, words[2][32], listed[32];
+     // Four threads store 16 words of a run, for four positions.
+     u32 row = run.row + lane / 4 % 4 * 32 + lane / 16 * 4, step = 1;
++    if (run.mapped) row = __shfl_sync(~0u, run.row, lane / 4 % 4) + lane / 16 * 4;  // B2b: lane s < 4 has span s's row
+     bool wanted = int(lane / 4 % 4) < run.spans;
+     if (folded) {
+       const int span = run.row / 32 % folded;
+@@ -196,7 +212,7 @@ template <bool CELLS, bool LIFTED = false, bool PLAIN = false> struct LayScores
+     u32 code[32];
+     UNROLL for (int i = 0; i < 32; i++) {
+       const auto [entry, lowered] = look(i);
+-      const u64 laid = lowered + (LIFTED && i > run.last ? lift : 0);
++      const u64 laid = lowered + (LIFTED && (run.hide >> i & 1) ? lift : 0);
+       listed[i] = entry >> 32, code[i] = entry, words[0][i] = laid, words[1][i] = laid >> 32;
+     }
+     UNROLL for (int i = 0; i < 8; i++) {
+@@ -221,7 +237,7 @@ template <bool CELLS, bool LIFTED = false, bool PLAIN = false> struct LayScores
+         if (i < Lists::PINS) planes[low + i] |= listed[i];
+         else planes[gates + i - Lists::PINS] = listed[i];
+       }
+-      planes[gates - 1] = __funnelshift_lc(0, ~0u, max(run.last + 1, 0));
++      planes[gates - 1] = run.hide;
+     } else {
+       UNROLL for (int i = 0; i < BITS; i++) {
+         if (i % 8 == 0) toPlanes(words[i / 32] + i % 32);
+@@ -231,7 +247,7 @@ template <bool CELLS, bool LIFTED = false, bool PLAIN = false> struct LayScores
+         if (i % 4 == 3 && i < low) break;
+         if (i >= low) planes[i + 2] = words[i / 32][i % 32] & listed[0];
+       }
+-      UNROLL for (int i = 0; i < 6; i++) planes[later + i] = i ? 0 : __funnelshift_lc(0, ~0u, max(run.last + 1, 0));
++      UNROLL for (int i = 0; i < 6; i++) planes[later + i] = i ? 0 : run.hide;
+       UNROLL for (int i = 0; i < 32; i++) {
+         if (i % 8 == 0 && i > 8 && gates + i - 2 >= table.width) break;
+         if (i % 8 == 0 && i) toPlanes(listed + i);
+@@ -260,15 +276,15 @@ __global__ void joinHeads(const u32 *in, u32 *out, u32 mask) {
+   out[(i64)blockIdx.x * HEAD + threadIdx.x] = in[(i64)blockIdx.x * HEAD / 2 + threadIdx.x % (HEAD / 2)] & (own ? ~0u : mask);
+ }
+ 
+-// v with the keys last: (slot, head, line, band, key).
++// v with the keys last: (slot, head, line, band, key). In a session turn the keys are the past ones and then the own ones.
+ // The lines are in the order that Mix wants, and the keys as in a piece.
+ __global__ void __launch_bounds__(256) turnValues(Sizes size, Digits v, i8 *out) {
+   __shared__ u32 turned[2 * HEAD][33];
+   int slot = blockIdx.z, head = blockIdx.y, lane = threadIdx.x % 32, warp = threadIdx.x / 32, first = 128 * blockIdx.x;
+   UNROLL for (int i = warp; i < 64; i += 8) {
+     u32 w[4];
+-    int key = min(first + i / 8 % 4 * 32 + i / 32 * 16 + i / 2 % 4 * 4, size.positions - 4);
+-    const i8 *in = v.p + i % 2 * v.n + (((i64)slot * size.positions + key) * size.stored + head) * HEAD + 4 * lane;
++    int key = min(first + i / 8 % 4 * 32 + i / 32 * 16 + i / 2 % 4 * 4, size.keys() - 4);
++    const i8 *in = v.p + i % 2 * v.n + (((i64)slot * size.keys() + key) * size.stored + head) * HEAD + 4 * lane;
+     UNROLL for (int k = 0; k < 4; k++) w[k] = *(const u32 *)(in + k * size.stored * HEAD);
+     turnBytes(w);
+     UNROLL for (int k = 0; k < 4; k++) turned[i % 2 * HEAD + 32 * k + lane][i / 2] = w[k];
+@@ -307,8 +323,8 @@ struct Mix : Average {
+ 
+   Step prepare(Card &c, const u8 *pieces, const i8 *values) const {
+     const Sizes &s = size;
+-    const i64 block = 2ll * DIGITS * PIECE * s.heads, line = 128 * s.bands(), head = 2 * HEAD * line;
+-    return Contraction<Mix, u8>::prepare(c, *this, {{128 * DIGITS, s.heads / s.keyHeads}, 2 * HEAD, {128, band + 1 - s.firstKeys(band)}, {s.keyHeads, s.slots}},
++    const i64 block = 2ll * DIGITS * PIECE * s.heads, line = 128 * s.keyBands(), head = 2 * HEAD * line;
++    return Contraction<Mix, u8>::prepare(c, *this, {{128 * DIGITS, s.heads / s.keyHeads}, 2 * HEAD, {128, s.lastKeys(band) + 1 - s.firstKeys(band)}, {s.keyHeads, s.slots}},
+                                          pieces + s.before(band) * block, {{128, 2 * DIGITS * PIECE * s.keyHeads}, {{}, block}, {2 * DIGITS * PIECE, s.before(s.bands()) * block}},
+                                          values + 128 * s.firstKeys(band), {line, {{}, 128}, {head, s.keyHeads * head}});
+   }
+@@ -331,19 +347,76 @@ __global__ void layRowWords(Sizes size, Table table, WordFields f, const Word *t
+   totals[word] = m;
+ }
+ 
++// B2b: an earlier turn's stack that a session turn reads, with its spans of 32 rows (session.py "past").
++struct Past {
++  Digits k, v;
++  int spans;
++};
++
++std::vector<Past> pastOf(Card &c, const Json &j, const Json &session, const Digits &own, int stored) {
++  std::vector<Past> all;
++  const i64 slots = c.config()["slots"].num();
++  for (const Json &stack : session["past"]) {
++    const std::string at = std::to_string(all.size());
++    Past x{{c, j, "past_k" + at}, {c, j, "past_v" + at}, (int)stack[1].num()};
++    if (!x.v.p) x.v = x.k;
++    for (const Digits *d : {&x.k, &x.v}) REQUIRE(d->p && d->count == own.count && d->n == slots * 32 * x.spans * stored * HEAD);
++    all.push_back(x);
++  }
++  REQUIRE(all.size() && !j["bufs"].has("past_k" + std::to_string(all.size())));
++  return all;
++}
++
++// For query span s and past key span r (counted over all stacks): its tile's number among a slot's tiles, as
++// functions/ints/session.py past_tiles and model.py tiles(); then, by past key span, the keys that are hidden: those
++// at or past "real" in their turn, and its row 0 (session.py past_hidden; position 0 comes from the weights, R3).
++std::vector<int> pastMap(const Sizes &size, const std::vector<Past> &past, int real) {
++  const int spans = size.tiles.spans, pastSpans = size.past / 32, own = size.tiles.before(spans);
++  std::vector<int> map(spans * pastSpans + pastSpans);
++  for (int j = 0, first = 0, before = own; j < (int)past.size(); first += past[j].spans, before += spans * past[j].spans, j++)
++    for (int r = 0; r < past[j].spans; r++) {
++      for (int s = 0; s < spans; s++) map[s * pastSpans + first + r] = before + s * past[j].spans + r;
++      u32 hidden = 0;
++      for (int key = 0; key < 32; key++) hidden |= u32(32 * r + key >= real || 32 * r + key == 0) << key;
++      map[spans * pastSpans + first + r] = hidden;
++    }
++  return map;
++}
++
++// The rows of each slot: the past stacks' in order, then the own ones. Digits lie d * n apart, a slot's rows in a run.
++Digits joinPast(Card &c, std::vector<Step> &steps, const Sizes &size, const std::vector<Past> &past, const Digits &own, bool values) {
++  const i64 row = (i64)size.stored * HEAD, n = size.slots * size.keys() * row;
++  Digits all{};
++  all.p = c.scratch<i8>(own.count * n), all.n = n, all.count = own.count;
++  steps.push_back([=, &c] {
++    i64 at = 0;
++    auto put = [&](const Digits &x, i64 rows) {
++      for (int d = 0; d < x.count; d++)
++        CUDA(cudaMemcpy2DAsync(all.p + d * n + at * row, size.keys() * row, x.p + d * x.n, rows * row, rows * row, size.slots, cudaMemcpyDeviceToDevice, c.stream));
++      at += rows;
++    };
++    for (const Past &x : past) put(values ? x.v : x.k, 32 * x.spans);
++    put(own, size.positions);
++  });
++  return all;
++}
++
+ CALL(ints_attend) {
+ #ifdef LONG
+   if (j["args"].has("chunk")) return spread::attend(c, j);
+ #endif
+   const Json &args = j["args"], &bufs = j["bufs"], &config = c.config();
+-  // Spike S1 / B2: a turn that reads earlier turns' stacks (bufs past_k0, ...) has tiles that these kernels don't lay yet.
+-  // Its calls come from the Python model (cpu/TRACE.md, --replay), which skips this preparation.
+-  if (bufs.has("past_k0")) fail("ints_attend of a session turn with past stacks runs under --replay only (docs/B2-gpu.md)");
+   Digits q(c, j, "q"), k(c, j, "k"), v(c, j, "v"), mix(c, j, "mix");
+   std::vector<i64> far = args["far"].nums();
+   const bool joined = args["joined"].flag(), blind = args.has("joined") && !skipsPadding(c);  // Then every model takes the long paths.
+   const int tokens = tokensOf(c), stored = k.n / HEAD / tokens, depth = HEAD << (joined || blind);
+-  const Sizes size{(int)config["slots"].num(), (int)config["positions"].num(), int(q.n / HEAD / tokens), keyHeadsOf(c, j, stored), stored, Tiles(config)};
++  // B2b: a session turn (functions/ints/session.py) reads the k and v rows of earlier turns from their stacks, bufs
++  // past_k0, past_v0, ... (past_v missing: past_k, as model.py). They are joined before the own rows into one key axis.
++  const Json *session = config.has("session") && bufs.has("past_k0") ? &config["session"] : nullptr;
++  const std::vector<Past> past = session ? pastOf(c, j, *session, k, stored) : std::vector<Past>{};
++  int pastKeys = 0;
++  for (const Past &x : past) pastKeys += 32 * x.spans;
++  const Sizes size{(int)config["slots"].num(), (int)config["positions"].num(), int(q.n / HEAD / tokens), keyHeadsOf(c, j, stored), stored, Tiles(config), pastKeys};
+   if (blind || far.size()) far.resize(128 * size.bands()), far.insert(far.begin(), 127, 0);
+   const int cell = args["exp"]["cell"].num();
+   const std::vector<i64> coarse = j["coded"]["coarse"]["steps"].nums();
+@@ -356,6 +429,18 @@ CALL(ints_attend) {
+   REQUIRE(q.count == 2 && k.count == 2 && bound < 1ll << 39 && (!bufs.has("tops") || c.buffer(bufs["tops"]).n >= 8 * words));
+ 
+   std::vector<Step> steps;
++  if (session) {
++    // What the planner refuses for a session's turn (rules.py session_axes, Llama): packed slots, a folded or cut
++    // triangle, chunks, and a score's loss by distance. These kernels' maps assume their absence.
++    REQUIRE(!rule.folded && !rule.far && !bufs.has("layout") && !bufs.has("last") && size.tiles.longest == size.tiles.spans);
++    rule.slotTiles = size.tiles.before(size.tiles.spans) + size.tiles.spans * pastKeys / 32;
++    rule.pastTiles = c.constant(pastMap(size, past, (int)(*session)["real"].num(size.positions)));
++    k = joinPast(c, steps, size, past, k, false);
++    if (mix.count) {
++      REQUIRE(v.count == 2);
++      v = joinPast(c, steps, size, past, v, true);
++    }
++  }
+   for (Digits *x : {&q, &k}) {
+     if (depth == HEAD) break;
+     Digits single = *x;
+@@ -372,10 +457,10 @@ CALL(ints_attend) {
+   if (mix.count) {
+     Word *totals = c.scratch<Word>(words);
+     const int bands = size.bands();
+-    i8 *values = c.scratch<i8>(2ll * HEAD * 128 * bands * size.keyHeads * size.slots);
++    i8 *values = c.scratch<i8>(2ll * HEAD * 128 * size.keyBands() * size.keyHeads * size.slots);
+     steps.push_back([=, &c] {
+       for (Word *x : {tops, totals}) CUDA(cudaMemsetAsync(x, 0, 8 * words, c.stream));
+-      turnValues<<<dim3(bands, size.keyHeads, size.slots), 256, 0, c.stream>>>(size, v, values);
++      turnValues<<<dim3(size.keyBands(), size.keyHeads, size.slots), 256, 0, c.stream>>>(size, v, values);
+     });
+     multiply(FindTops{}, size.keyHeads, 1);
+ 
+diff --git a/functions/ints/attend.cuh b/functions/ints/attend.cuh
+index db910d8db262b55659bf10500e1dd720b1ff3235..367353b0e6ab2779d396642b7ea0c944078ad013 100644
+--- a/functions/ints/attend.cuh
++++ b/functions/ints/attend.cuh
+@@ -17,11 +17,26 @@ struct Sizes {
+   int slots, positions, heads, keyHeads;
+   int stored;  // the heads in a row of k and v, which may repeat
+   Tiles tiles;
++  // B2b (KV-Prove session turn): the keys of earlier turns, a multiple of 32, which come before the own ones. Key a < past
++  // is a past key; key a >= past is own key a - past, seen by positions from a - past on (docs/B2b-attention.md).
++  int past = 0;
+ 
+   HD int bands() const { return (positions + 127) / 128; }
++  HD int keys() const { return past + positions; }
++  HD int keyBands() const { return (keys() + 127) / 128; }
+   HD int word(int slot, int head, int position) const { return (slot * heads + head) * 128 * bands() + position; }
+-  HD int firstKeys(int band) const { return tiles.firstKey(4 * band) / 4; }
+-  HD int before(int band) const { return band * (band + 1) / 2 - tiles.skipped(4 * band) / 16; }
++  HD int firstKeys(int band) const { return past ? 0 : tiles.firstKey(4 * band) / 4; }
++  // The last block of keys that a band's queries see.
++  HD int lastKeys(int band) const {
++    const int last = (past + 128 * band + 127) / 128;
++    return !past ? band : last < keyBands() ? last : keyBands() - 1;
++  }
++  HD int before(int band) const {
++    if (!past) return band * (band + 1) / 2 - tiles.skipped(4 * band) / 16;
++    int n = 0;
++    for (int b = 0; b < band; b++) n += lastKeys(b) + 1 - firstKeys(b);
++    return n;
++  }
+   HD int block(int slot, int band, int keys) const { return slot * before(bands()) + before(band) + keys - firstKeys(band); }
+ };
+ 
+diff --git a/functions/ints/project.cu b/functions/ints/project.cu
+index 7f7c0f658518b6c62b1734cb2afb3af04709f610..9ea6202a8bfe39efc2103f2fc54a25613fb4fde7 100644
+--- a/functions/ints/project.cu
++++ b/functions/ints/project.cu
+@@ -105,11 +105,10 @@ struct Values {
+ };
+ 
+ // The sums may have only so many heads, which then repeat. They are written out in full, where there is a buffer for that.
+-// atZero: whether the batch holds the session's position 0 (spike S1: a later turn's first row is an ordinary token).
+-__global__ void __launch_bounds__(THREADS) roundKeys(Rounding k, Values v, u32 heads, Digits fullK, Digits fullV, Digits firstK, Digits firstV, Table table, bool atZero) {
++__global__ void __launch_bounds__(THREADS) roundKeys(Rounding k, Values v, u32 heads, Digits fullK, Digits fullV, Digits firstK, Digits firstV, Table table) {
+   const u32 row = (blockIdx.x * THREADS + threadIdx.x) / 4, token = row / k.heads, head = row % k.heads, pair = threadIdx.x % 4 * 16;
+   const i64 at = (i64)row * HEAD + pair, from = (i64)(token * heads + head % heads) * HEAD + pair;
+-  const bool starts = atZero && k.position(token) == 0;
++  const bool starts = k.position(token) == 0;
+   u32 keys[2][16], values[2][16], codes[16];
+   loadSums(starts ? firstK.p + head * HEAD + pair : k.sums.p + from, starts ? +firstK.n : +k.sums.n, keys);
+   loadSums(starts ? firstV.p + head * HEAD + pair : v.sums.p + from, starts ? +firstV.n : +v.sums.n, values, 3 + (v.finer && !starts));
+@@ -195,8 +194,7 @@ CALL(ints_project) {
+   const int queryBlocks = tokens / 32 * q.first.heads, keyBlocks = tokens / 32 * k.first.heads;
+   const int queryBytes = 4 * THREADS / queries.slots * queries.rows, keyBytes = 4 * THREADS / keys.slots * keys.rows;
+   Digits fullK(c, j, "k_sum"), fullV(c, j, "v_sum");
+-  const bool atZero = !(config.has("session") && config["session"]["offset"].num());  // as functions/ints/model.py at_zero
+-  auto layKeys = [=, &c] { roundKeys<<<keyBlocks, THREADS, keyBytes, c.stream>>>(k.first, v, v.sums.n / tokens / HEAD, fullK, fullV, firstK, firstV, keys, atZero); };
++  auto layKeys = [=, &c] { roundKeys<<<keyBlocks, THREADS, keyBytes, c.stream>>>(k.first, v, v.sums.n / tokens / HEAD, fullK, fullV, firstK, firstV, keys); };
+ 
+   return [=, &c] {
+     for (const Step &step : steps) step();
+diff --git a/spike/b2/attend_ref.py b/spike/b2/attend_ref.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..457701b77c43bda58163533bd8f1b3e3a56efc77
+--- /dev/null
++++ b/spike/b2/attend_ref.py
+@@ -0,0 +1,463 @@
++#!/usr/bin/env python3
++"""B2b: a CPU emulation of the GPU kernel ints_attend (functions/ints/attend.cu) for a session turn that reads past
++stacks, checked against the CPU reference functions/ints/model.py Call.attend (the spike's, at 76a2cecd).
++
++What is emulated, by transcription of the CUDA, index by index:
++  joinPast       the joined key and value buffers (cudaMemcpy2DAsync: past stacks in order, then the own rows)
++  Sizes          bands, keyBands, firstKeys, lastKeys, before, block
++  Scores         the tile list of prepare(), and for every (tile, thread) of advance(): spans, distance, hide, row,
++                 block, word; the products q.k of the 32 keys of a thread's span (keys past the buffer: 0, as TMA)
++  FindTops       tops[word] = max(0, max over seen keys of boost * product + bound)
++  Weigh          pieces[block, head, half, position, key] = P (0 where hidden), totals and ties by word
++  turnValues     the value lines by key, with its clamp of the last rows
++  Mix            per band, the sum over key blocks firstKeys..lastKeys of pieces times values
++  LayScores      which table row each (position, key span) lands in (the shuffle of a mapped run's row), and the
++                 hidden-key plane (planes[gates - 1] / planes[later]) that it lays there
++What is not emulated: the curve's lists of cells (Lists), the byte digits of the products and of P, the bit planes of
++the table and of the codes, Average. Those are unchanged by B2b; the emulation takes P = coarse * fine from the curve
++(functions/ints/settings.py curve_planes and curve_value), as model.py does.
++
++Compared bit for bit with model.py, per slot, head and position: tops; P, at_top and the hidden mask, row by row in the
++table's order (model.py tiles(): own triangle, then session.py past_tiles); the totals of P; the ties; P v (mix).
++Also checked: every row of every slot's tiles is laid exactly once.
++
++Real cases: a spike session's own buffers (out/s2 on the ThinkPad, made before the spike's R3 commit), whose replay
++files are the CPU prover's model outputs under the earlier hidden rule (a past turn's row 0 seen). With --old-mask the
++emulation takes that rule, and must equal those replay files too (tops, mix): a check against an actual CPU run.
++
++  python3 spike/b2/attend_ref.py [--data /tmp/b2b-ref]     run all cases; exit 1 on any difference
++"""
++
++import argparse
++import json
++import sys
++from pathlib import Path
++from types import SimpleNamespace
++
++import numpy as np
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++from functions.ints import model, session  # noqa: E402
++from functions.ends import layout  # noqa: E402
++from functions.ints.settings import curve_planes, curve_value  # noqa: E402
++
++HEAD = 128
++ALL = 0xFFFFFFFF
++
++
++def funnel(shift):
++    """__funnelshift_lc(0, ~0u, shift): the keys from shift on."""
++    return (ALL << min(max(shift, 0), 32)) & ALL
++
++
++class Sizes:
++    """attend.cuh Sizes, with B2b's past."""
++
++    def __init__(self, slots, positions, heads, key_heads, stored, past):
++        self.slots, self.positions, self.heads, self.keyHeads, self.stored, self.past = slots, positions, heads, key_heads, stored, past
++        self.spans = positions // 32  # Tiles: a session has longest == spans, so nothing is skipped
++
++    def bands(self):
++        return (self.positions + 127) // 128
++
++    def keys(self):
++        return self.past + self.positions
++
++    def keyBands(self):
++        return (self.keys() + 127) // 128
++
++    def word(self, slot, head, position):
++        return (slot * self.heads + head) * 128 * self.bands() + position
++
++    def firstKeys(self, band):
++        return 0  # tiles.firstKey is 0 without skipped tiles, and B2b's past path returns 0
++
++    def lastKeys(self, band):
++        if not self.past:
++            return band
++        return min((self.past + 128 * band + 127) // 128, self.keyBands() - 1)
++
++    def before(self, band):
++        if not self.past:
++            return band * (band + 1) // 2
++        return sum(self.lastKeys(b) + 1 - self.firstKeys(b) for b in range(band))
++
++    def block(self, slot, band, keys):
++        return slot * self.before(self.bands()) + self.before(band) + keys - self.firstKeys(band)
++
++    def tiles_before(self, span):
++        return span * (span + 1) // 2
++
++
++def past_map(size, past, real):
++    """attend.cu pastMap."""
++    spans, pastSpans, own = size.spans, size.past // 32, size.tiles_before(size.spans)
++    m = [0] * (spans * pastSpans + pastSpans)
++    first, before = 0, own
++    for n in past:
++        for r in range(n):
++            for s in range(spans):
++                m[s * pastSpans + first + r] = before + s * n + r
++            hidden = 0
++            for key in range(32):
++                hidden |= int(32 * r + key >= real or 32 * r + key == 0) << key
++            m[spans * pastSpans + first + r] = hidden
++        first, before = first + n, before + spans * n
++    return m
++
++
++def join_past(size, pasts, own):
++    """attend.cu joinPast, on one card's values: a flat buffer, slot after slot, of keys() rows each."""
++    row = size.stored * HEAD
++    out = np.zeros(size.slots * size.keys() * row, np.int64)
++    at = 0
++    for x, rows in [*pasts, (own, size.positions)]:
++        for slot in range(size.slots):  # cudaMemcpy2DAsync: height slots, dpitch keys() * row, spitch rows * row
++            out[slot * size.keys() * row + at * row :][: rows * row] = x[slot * rows * row :][: rows * row]
++        at += rows
++    return out
++
++
++def emulate(card, size, args, past_spans, real, old_mask=False, mutate=None):
++    """One card's call. card: q (slots*positions*heads*HEAD), k, v (own), pk, pv (lists of past stacks)."""
++    S, n, H, KH = size.slots, size.positions, size.heads, size.keyHeads
++    mapped = size.past > 0
++    pastSpans = size.past // 32
++    row = size.stored * HEAD
++    pastTiles = past_map(size, past_spans, real) if mapped else None
++    if mapped and old_mask:  # the spike's rule before R3: only rows at or past real are hidden
++        first = 0
++        for nn in past_spans:
++            for r in range(nn):
++                pastTiles[size.spans * pastSpans + first + r] = sum(int(32 * r + key >= real) << key for key in range(32))
++            first += nn
++    if mapped and mutate == "swap":  # a broken map: the past stacks' tiles in reverse order
++        for s_ in range(size.spans):
++            row_ = pastTiles[s_ * pastSpans : (s_ + 1) * pastSpans]
++            pastTiles[s_ * pastSpans : (s_ + 1) * pastSpans] = row_[::-1]
++    slotTiles = size.tiles_before(size.spans) + size.spans * pastSpans
++    pk = [(x, 32 * s) for x, s in zip(card.pk, past_spans)]
++    pv = [(x, 32 * s) for x, s in zip(card.pv, past_spans)]
++    K = join_past(size, pk, card.k) if mapped else card.k
++    V = join_past(size, pv, card.v) if mapped else card.v
++    Q = card.q.reshape(S, n, H, HEAD)
++    keys_total = size.keys()
++    Kr = K.reshape(S, keys_total, size.stored, HEAD)
++    Vr = V.reshape(S, keys_total, size.stored, HEAD)
++    boost, bound, ceiling, exp = args.get("boost", 1), args["bound"], args["ceiling"], args["exp"]
++
++    # Scores' tile list (prepare): band, keys, place (all heads here), half
++    tiles = [(2 * band + half, keys) for band in range(size.bands()) for keys in range(size.firstKeys(band), size.lastKeys(band) + 1) for half in (0, 1)]
++
++    def runs():
++        """Every (slot, head, tile, thread) with advance()'s fields."""
++        for slot in range(S):
++            for head in range(H):
++                for tx, ty in tiles:
++                    for thread in range(256):
++                        position, t4 = 64 * tx + thread // 4, thread % 4
++                        span, keySpan = position // 32, 4 * ty + t4
++                        r = SimpleNamespace(slot=slot, head=head, tx=tx, ty=ty, thread=thread, position=position, keySpan=keySpan, span=span)
++                        r.block = size.block(slot, position // 128, ty)
++                        r.word = size.word(slot, head, position)
++                        r.row = 32 * (slot * slotTiles + size.tiles_before(span) + 4 * (ty - size.firstKeys(position // 128))) + (position & 24)
++                        r.spans = span + 1 + pastSpans - 4 * ty if position < n else 0
++                        r.distance = position + (0 if mutate == "offset" else size.past) - 32 * keySpan
++                        sees = t4 < r.spans  # seen(): no layout lists in a session
++                        r.hide = funnel(r.distance + 1) if sees else ALL
++                        if mapped and r.spans > 0:
++                            past = keySpan < pastSpans
++                            at = pastTiles[span * pastSpans + keySpan] if past else size.tiles_before(span) + keySpan - pastSpans
++                            r.row = 32 * (slot * slotTiles + at) + (position & 24)
++                            if past and sees:
++                                r.hide = pastTiles[size.spans * pastSpans + keySpan]
++                        yield r
++
++    # q k over the joined key axis, keys past its end read as 0 (TMA); then each run takes its 32
++    padded = 32 * ((keys_total + 127) // 128 * 4)
++    full = np.zeros((S, H, n, padded), np.int64)
++    for slot in range(S):
++        for head in range(H):
++            full[slot, head, :, :keys_total] = model.times(Q[slot, :, head], Kr[slot, :, head % KH])
++
++    def products(r):
++        if r.position >= n:
++            return np.zeros(32, np.int64)  # rows past the queries' end: TMA reads 0
++        return full[r.slot, r.head, r.position, 32 * r.keySpan : 32 * r.keySpan + 32]
++
++    all_runs = list(runs())
++    prods = {id(r): products(r) for r in all_runs}
++    hidden_of = lambda r: np.array([(r.hide >> i) & 1 for i in range(32)], bool)
++
++    # FindTops
++    words = size.word(S, 0, 0)
++    tops = np.zeros(words, np.int64)
++    for r in all_runs:
++        h = hidden_of(r)
++        best = -bound
++        for i in range(32):
++            if not h[i]:
++                best = max(best, boost * prods[id(r)][i])
++        tops[r.word] = max(tops[r.word], best + bound)
++
++    # Weigh, LayScores' rows
++    nblocks = size.block(S, 0, 0)
++    pieces = np.zeros((nblocks, H, 2, 64, 128), np.int64)
++    totals = np.zeros(words, np.int64)
++    ties = np.zeros(words, np.int64)
++    laidP = {}  # (row, head) -> (P[32], at_top[32], hide)
++    by_warp = {}
++    for r in all_runs:
++        h = hidden_of(r)
++        score = boost * prods[id(r)]
++        gap = (tops[r.word] - bound) - score
++        planes = curve_planes(exp, gap)
++        P = curve_value(exp["forms"][0], planes) * curve_value(exp["forms"][1], planes)
++        P = np.where(h, 0, P)
++        top = (~h) & (gap == 0)
++        pieces[r.block, r.head, (r.word // 64) % 2, r.position % 64, 32 * (r.thread % 4) :][:32] = P
++        totals[r.word] += P.sum()
++        ties[r.word] += top.sum()
++        by_warp.setdefault((r.slot, r.head, r.tx, r.ty, r.thread // 32), {})[r.thread % 32] = (r, P, top)
++    for (slot, head, tx, ty, warp), lanes in by_warp.items():
++        for lane in range(0, 32, 4):  # store(): lane takes span lane / 4 % 4 of positions lane / 16 * 4 + 0..3; lanes
++            own = lanes[lane][0]           # lane + 1..3 store the other words (lane % 4 * 4) of the same rows
++            sidx, group = lane // 4 % 4, lane // 16 * 4
++            base = lanes[sidx][0].row if mapped else own.row + sidx * 32
++            rowNo = base + group
++            wanted = sidx < own.spans
++            for i in range(4):
++                src = lanes[4 * (group + i) + sidx]
++                r, P, top = src
++                if wanted:
++                    key = (rowNo + i, head)
++                    if key in laidP:
++                        raise AssertionError(f"row {key} laid twice")
++                    laidP[key] = (P, top, r.hide)
++
++    # turnValues and Mix
++    lines = np.zeros((S, KH, HEAD, 128 * size.keyBands()), np.int64)
++    for a in range(128 * size.keyBands()):
++        src = min(a - a % 4, keys_total - 4) + a % 4
++        lines[:, :, :, a] = Vr[:, src, :KH, :]
++    mix = np.zeros((S, n, H, HEAD), np.int64)
++    for band in range(size.bands()):
++        first, last = size.firstKeys(band), size.lastKeys(band)
++        for slot in range(S):
++            for position in range(128 * band, min(128 * band + 128, n)):
++                for head in range(H):
++                    acc = np.zeros(HEAD, np.int64)
++                    for y in range(first, last + 1):
++                        p = pieces[slot * size.before(size.bands()) + size.before(band) + y - first, head, (position // 64) % 2, position % 64]
++                        acc += lines[slot, head % KH, :, 128 * y : 128 * y + 128] @ p
++                    mix[slot, position, head] = acc
++    return SimpleNamespace(tops=tops, totals=totals, ties=ties, mix=mix, laid=laidP, slotTiles=slotTiles)
++
++
++class Captured(model.Call):
++    """model.py's Call, keeping what attend gives average()."""
++
++    def average(self, *by_row):
++        self.by_row = by_row
++        return super().average(*by_row)
++
++    def scores(self, products):
++        self.score_values = super().scores(products)
++        return self.score_values
++
++
++def reference(cards, slots, positions, key_heads, past_spans, real, args, q, k, v, pk, pv):
++    """model.py Call.attend on all cards' buffers (arrays [cards, n])."""
++    config = {"cards": cards, "slots": slots, "positions": positions, "key_heads": key_heads}
++    if past_spans:
++        config["session"] = {"past": [[f"kv{j + 1}", s, ""] for j, s in enumerate(past_spans)], "real": real}
++    H = q.shape[1] // slots // positions // HEAD
++    m = 32 * sum(past_spans)
++    T = positions // 32 * (positions // 32 + 1) // 2 + positions // 32 * sum(past_spans)
++    bufs = {"q": q.copy(), "k": k.copy(), "v": v.copy(), "P": np.zeros(cards * slots * T * 32 * H * 32, np.int64), "at_top": np.zeros(cards * slots * T * 32 * H * 32, np.int64)}
++    for j in range(len(past_spans)):
++        bufs[f"past_k{j}"], bufs[f"past_v{j}"] = pk[j].copy(), pv[j].copy()
++    gaps = []
++    real_planes = model.curve_planes
++    model.curve_planes = lambda curve, gap: (gaps.append(gap), real_planes(curve, gap))[1]
++    try:
++        call = Captured({"down": False, "shift": 40} | args | {"scale": args["scale"] if len(args.get("scale", ())) == H else [1] * H}, bufs, config)
++        call.attend()
++    finally:
++        model.curve_planes = real_planes
++    top, ties, total, mix = call.by_row
++    scores, gap = call.score_values, gaps[0]
++    hidden = (gap + scores == args["ceiling"]) & (top != args["ceiling"])  # gap = where(hidden, ceiling, top) - scores
++
++    def tiles(x):  # model.py attend's tiles(), here on hidden
++        own = x[..., m:].reshape(len(x), -1, positions // 32, 32, positions // 32, 32).transpose(0, 2, 4, 3, 1, 5)
++        own = own[(slice(None), *layout.tiles(config))]
++        if not past_spans:
++            return own
++        firsts = np.cumsum([0] + past_spans)
++        past = [[f"kv{j}", s] for j, s in enumerate(past_spans)]
++        rows, columns = np.array([(s, firsts[j] + r) for s, j, r in session.past_tiles(positions // 32, past)]).T
++        x = x[..., :m].reshape(len(x), -1, positions // 32, 32, m // 32, 32).transpose(0, 2, 4, 3, 1, 5)
++        return np.concatenate([own, x[:, rows, columns]], 1)
++
++    shape = (cards * slots, T, 32, H, 32)
++    flat = lambda x: x.reshape(cards * slots, H, positions).transpose(0, 2, 1)  # (S, g, kh, n, 1) -> (S, n, H)
++    return SimpleNamespace(
++        top=flat(top),
++        ties=flat(ties),
++        total=flat(total),
++        mix=mix.reshape(cards * slots, H, positions, HEAD).transpose(0, 2, 1, 3),
++        P=bufs["P"].reshape(shape),
++        at_top=bufs["at_top"].reshape(shape),
++        hidden=tiles(hidden),
++        T=T,
++    )
++
++
++def compare(name, cards, slots, positions, key_heads, past_spans, real, args, q, k, v, pk, pv, replay=None, old_mask=False, mutate=None):
++    H = q.shape[1] // slots // positions // HEAD
++    stored = k.shape[1] // slots // positions // HEAD
++    ref = reference(cards, slots, positions, key_heads, past_spans, real, args, q, k, v, pk, pv) if not old_mask or mutate else None
++    bad = []
++    for c in range(cards):
++        size = Sizes(slots, positions, H, key_heads, stored, 32 * sum(past_spans))
++        card = SimpleNamespace(q=q[c], k=k[c], v=v[c], pk=[x[c] for x in pk], pv=[x[c] for x in pv])
++        e = emulate(card, size, args, past_spans, real, old_mask, mutate)
++        S = slice(c * slots, (c + 1) * slots)
++        words = lambda x: x[: size.word(slots, 0, 0)].reshape(slots, H, 128 * size.bands())[:, :, :positions].transpose(0, 2, 1)
++        if replay is not None:  # the CPU prover's own output of this call, under the old rule. Not tops: the CPU's model
++            if not np.array_equal(e.mix, replay.mix[c].reshape(slots, positions, H, HEAD)):
++                bad.append(f"card {c}: mix differs from the CPU run's replay ({np.sum(e.mix != replay.mix[c].reshape(slots, positions, H, HEAD))} entries)")
++            continue
++        checks = {
++            "tops": (words(e.tops), ref.top[S] + args["bound"]),
++            "totals": (words(e.totals), ref.total[S]),
++            "ties": (words(e.ties), ref.ties[S]),
++            "mix": (e.mix, ref.mix[S]),
++        }
++        for what, (a, b) in checks.items():
++            if not np.array_equal(a, b):
++                bad.append(f"card {c}: {what} differ in {np.sum(a != b)} of {a.size}")
++        # the table's rows: P, at_top and the hidden plane, in model.py's tile order; each row once
++        T = ref.T
++        for slot in range(slots):
++            for head in range(H):
++                for t in range(T):
++                    for qpos in range(32):
++                        rowNo = 32 * (slot * e.slotTiles + t) + qpos
++                        got = e.laid.get((rowNo, head))
++                        if got is None:
++                            bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: never laid")
++                            continue
++                        P, top, hide = got
++                        want = ref.P[c * slots + slot, t, qpos, head]
++                        hid = sum(int(b) << i for i, b in enumerate(ref.hidden[c * slots + slot, t, qpos, head]))
++                        if not np.array_equal(P, want) or not np.array_equal(top, ref.at_top[c * slots + slot, t, qpos, head]) or hide != hid:
++                            bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: laid row differs")
++        extra = [key for key in e.laid if key[0] >= 32 * slots * e.slotTiles]
++        if extra:
++            bad.append(f"card {c}: {len(extra)} rows laid past the table")
++    verdict = "EQUAL" if not bad else "DIFFER"
++    what = f"BROKEN kernel ({mutate}) vs model.py Call.attend, must DIFFER" if mutate else "emulated kernel vs the CPU run's replay files (old rule)" if old_mask else "emulated kernel vs model.py Call.attend"
++    print(f"{name}: past spans {past_spans}, positions {positions}, real {real}: {what}: {verdict}")
++    for b in bad[:10]:
++        print("   ", b)
++    return not bad
++
++
++def digits(raw, count, n):
++    """A buffer's bytes as the GPU holds them (digit d at d * n, signed) to int64."""
++    b = np.frombuffer(raw, np.int8).astype(np.int64).reshape(count, n)
++    return sum(b[d] << (8 * d) for d in range(count))
++
++
++def real_case(data, turn, line, with_replay):
++    program = [json.loads(x) for x in open(Path(data) / turn / "proof.jsonl") if x.strip()]
++    header, j = program[0], program[line - 1]
++    assert j.get("name") == "ints_attend" and "mix" in j["bufs"], j.get("tag")
++    bufs = {x["name"]: x for x in program if x.get("op") == "buf"}
++    config, cards = header["config"], header["cards"]
++    project = next(i for i in range(line - 1, 0, -1) if program[i - 1].get("name") == "ints_project")
++
++    def load(role, path, each_first=True):
++        b = bufs[j["bufs"][role]]
++        raw = open(path, "rb").read()
++        count, n = b.get("digits", 1), b["n"]
++        if each_first:  # replay: card after card, each its digits
++            return np.stack([digits(raw[c * count * n :][: count * n], count, n) for c in range(cards)])
++        per = np.frombuffer(raw, np.int8).astype(np.int64).reshape(count, cards, n)  # fetch: digit-major, then card
++        return np.stack([sum(per[d, c] << (8 * d) for d in range(count)) for c in range(cards)])
++
++    rp = Path(data) / turn / "replay"
++    q, k, v = (load(r, rp / f"{project}.{r}") for r in "qkv")
++    past_spans = [x[1] for x in config["session"]["past"]]
++    layer = j["bufs"]["q"].split("/")[0]
++    pk = [load(f"past_k{i}", Path(data) / turn / "both" / f"kv{i + 1}" / layer / "k", False) for i in range(len(past_spans))]
++    pv = [load(f"past_v{i}", Path(data) / turn / "both" / f"kv{i + 1}" / layer / "v", False) for i in range(len(past_spans))]
++    args = {key: j["args"][key] for key in ("exp", "bound", "ceiling", "boost", "scale", "shift") if key in j["args"]}
++    replay = None
++    if with_replay:
++        tops_raw = open(rp / f"{line}.tops", "rb").read()
++        n_tops = bufs[j["bufs"]["tops"]]["n"]
++        mixb = bufs[j["bufs"]["mix"]]
++        replay = SimpleNamespace(
++            tops=[np.frombuffer(tops_raw[c * n_tops :][:n_tops], "<u8").astype(np.int64) for c in range(cards)],
++            mix=load("mix", rp / f"{line}.mix"),
++        )
++    return dict(cards=cards, slots=config["slots"], positions=config["positions"], key_heads=config["key_heads"], past_spans=past_spans, real=config["session"]["real"], args=args, q=q, k=k, v=v, pk=pk, pv=pv), replay
++
++
++def synthetic(seed, cards, slots, positions, key_heads, groups, past_spans, real, args, spread=24):
++    g = np.random.default_rng(seed)
++    H = key_heads * groups
++    rnd = lambda size: g.integers(-spread, spread + 1, size=(cards, size), dtype=np.int64)
++    q = rnd(slots * positions * H * HEAD)
++    k, v = rnd(slots * positions * key_heads * HEAD), rnd(slots * positions * key_heads * HEAD)
++    pk = [rnd(slots * 32 * s * key_heads * HEAD) for s in past_spans]
++    pv = [rnd(slots * 32 * s * key_heads * HEAD) for s in past_spans]
++    return dict(cards=cards, slots=slots, positions=positions, key_heads=key_heads, past_spans=past_spans, real=real, args=args, q=q, k=k, v=v, pk=pk, pv=pv)
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument("--data", default="/tmp/b2b-ref", help="a spike session's files (see docs/B2b-attention.md)")
++    p.add_argument("--quick", action="store_true", help="the small synthetic cases only")
++    p.add_argument("--mutants", action="store_true", help="only: broken variants of the kernel's maps, each of which must differ")
++    o = p.parse_args()
++    ok = True
++    if o.mutants:
++        case, _ = real_case(o.data, "t3", 288, False)
++        for kind, old in (("old-mask", True), ("swap", False), ("offset", False)):
++            ok &= not compare("s2 t3 line 288", **case, old_mask=old, mutate=kind)
++        print("ALL MUTANTS CAUGHT" if ok else "A MUTANT PASSED")
++        sys.exit(0 if ok else 1)
++    real_lines = [("t2", 266), ("t3", 288), ("t3", 1172)]
++    args0 = None
++    if Path(o.data, "t3", "proof.jsonl").exists():
++        for turn, line in real_lines:
++            case, replay = real_case(o.data, turn, line, True)
++            args0 = args0 or case["args"]
++            ok &= compare(f"s2 {turn} line {line}", **case)
++            ok &= compare(f"s2 {turn} line {line}", **case, replay=replay, old_mask=True)
++    else:
++        print(f"no spike session files in {o.data}: real cases skipped")
++    if args0:
++        cases = [
++            (1, 1, 2, 64, 2, 2, [], 64),
++            (2, 1, 2, 64, 2, 2, [2], 61),
++            (3, 1, 2, 64, 2, 2, [2, 2, 2], 61),
++            (4, 1, 1, 64, 1, 2, [1, 2, 1], 40),
++            (5, 1, 1, 128, 2, 1, [4], 125),
++            (6, 1, 1, 128, 2, 1, [4, 4, 4], 100),
++            (7, 1, 1, 256, 1, 1, [8, 2], 250),
++        ]
++        if not o.quick:
++            cases.append((8, 1, 1, 256, 1, 1, [8, 8, 8], 200))
++        for seed, cards, slots, positions, kh, gr, past, real in cases:
++            ok &= compare(f"synthetic {seed}", **synthetic(seed, cards, slots, positions, kh, gr, past, real, args0))
++    print("ALL EQUAL" if ok else "SOME DIFFER")
++    sys.exit(0 if ok else 1)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/spike/b2/compile-b2b.sh b/spike/b2/compile-b2b.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..7ac59f5816d5050bbbcf66df5834d5ff366fff83
+--- /dev/null
++++ b/spike/b2/compile-b2b.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# B2b compile check (docs/B2b-attention.md section 4): sm_90a objects with CUDA 13.4 and g++ 13 from spike/b2/cuda.nix,
++# CUTLASS 4.5 from the pinned flashinfer wheel. No GPU is needed.
++#   spike/b2/compile-b2b.sh                 the objects that B2b changes or that include functions/ints/attend.cuh
++#   ALL=1 spike/b2/compile-b2b.sh           every object, one at a time, then the link of build-b2b/prove
++# Each object is built under the shared lock on its own (flock /tmp/kvprove-prove.lock nice -n 10), so that other
++# provers on the machine wait for one object at most, not for the whole build.
++# CUDA and CUTLASS default to those that spike/b2/compile.sh made (out/b2-cuda, out/cutlass), or set B2_OUT.
++set -euo pipefail
++cd "$(dirname "$0")/../.."
++OUT=${B2_OUT:-$PWD/out}
++[ -e "$OUT/b2-cuda/bin/nvcc" ] || flock /tmp/kvprove-prove.lock nice -n 10 nix-build spike/b2/cuda.nix -o "$OUT/b2-cuda"
++CUDA=$OUT/b2-cuda
++CUTLASS=${CUTLASS:-$OUT/cutlass}
++export PATH="$CUDA/bin:$PATH"
++nvcc --version | tail -2; g++ --version | head -1
++GXX=$(command -v g++)
++# The Makefile wants `$(CXX) -dumpversion` to print 13; nix's g++ 13.5 prints 13.5.0. A shim answers that one question.
++mkdir -p out/b2b-gxx && printf '#!/bin/sh\n[ "$1" = -dumpversion ] && echo 13 && exit 0\nexec %s "$@"\n' "$GXX" > out/b2b-gxx/g++ && chmod +x out/b2b-gxx/g++
++# nix's nvcc compiles its device-link stub (crt/link.stub) without $CUDA/include, and the Makefile's link line takes no
++# FLAGS (and unexports CPATH). A shim nvcc adds the include folder; for the objects it repeats FLAGS' -I, which is harmless.
++mkdir -p out/b2b-nvcc && printf '#!/bin/sh\nexec %s -I%s "$@"\n' "$CUDA/bin/nvcc" "$CUDA/include" > out/b2b-nvcc/nvcc && chmod +x out/b2b-nvcc/nvcc
++export PATH="$PWD/out/b2b-nvcc:$PATH"
++MAKE_ARGS=(BUILD=build-b2b CUDA="$CUDA" CUTLASS="$CUTLASS" CXX="$PWD/out/b2b-gxx/g++" FLAGS="-ccbin $GXX -I$CUDA/include")
++if [ "${ALL:-}" = 1 ]; then
++  printf 'print-%%:\n\t@echo $($*)\n' > out/b2b-print.mk
++  OBJECTS=$(make -s -f Makefile -f out/b2b-print.mk "${MAKE_ARGS[@]}" print-OBJECTS)
++else
++  OBJECTS="build-b2b/functions/ints/attend.cu.o build-b2b/functions/ints/project.cu.o build-b2b/prover/kept.cu.o build-b2b/functions/planes/whole.cu.o build-b2b/functions/menu/far.cu.o"
++fi
++n=0; total=$(wc -w <<< "$OBJECTS")
++for o in $OBJECTS; do
++  n=$((n + 1)); echo "[$n/$total] $o $(date +%T)"
++  flock /tmp/kvprove-prove.lock nice -n 10 make -s "${MAKE_ARGS[@]}" "$o"
++done
++if [ "${ALL:-}" = 1 ]; then
++  echo "link $(date +%T)"
++  time flock /tmp/kvprove-prove.lock nice -n 10 make -s "${MAKE_ARGS[@]}" build-b2b/prove
++  ls -l build-b2b/prove
++else
++  ls -l $OBJECTS
++fi
++echo "compile-b2b: done $(date +%T)"
+diff --git a/spike/b2/gpu_session.py b/spike/b2/gpu_session.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..6334d745ceb2c8674b65f3fec3dbce5c9162dc2c
+--- /dev/null
++++ b/spike/b2/gpu_session.py
+@@ -0,0 +1,282 @@
++#!/usr/bin/env python3
++# B2b (docs/B2b-attention.md section 5): the spike's toy session with every proof made by the GPU prover, live.
++"""A session whose provider proves on the GPU (build-b2b/prove): no --replay, no --test-keys. Its client is the spike's
++own (spike/session.py Client: it plans its own programs from public texts and checks only handed-over public files).
++
++What stays on the CPU: the witness pass, which computes turn t's k and v rows before kv<t> is committed
++(spike/session.py Provider.witness: the CPU prover with the Python model, under a scratch session key; its proof is
++thrown away). For that the CPU also keeps its own commitments of the model and of kv1 .. kv<t> (plan/0/cpu). All that
++the client sees is the GPU's: the model's setups and one-time proofs, kv<t>'s first table, copy and tie, and the batch,
++from the GPU's keep plan/0/cards, whose real keys the GPU prover makes and books there (prover/kept.cu).
++
++    python3 spike/b2/gpu_session.py turn OUT T       incremental: GPU turn T (needs turns 1 .. T-1 in OUT); client check
++    python3 spike/b2/gpu_session.py plain OUT T      plain FlashProve 2 on the joined text of turns 1 .. T, on the GPU;
++                                                     naive re-proving is plain 1 .. N, post-hoc single-shot is plain N
++    python3 spike/b2/gpu_session.py table OUT        OUT/times.jsonl as a table
++    python3 spike/b2/gpu_session.py kernel OUT T     the kernel's equality test, on a session made with SPIKE_TEST_KEYS=1:
++                                                     the TESTING build (FP2_GPU_TEST_PROVER, default build-b2b-test/prove)
++                                                     proves turn T's batch live under --test-keys with --dump last; every
++                                                     buffer that an ints_attend call writes must equal the CPU model's
++                                                     (replay/LINE.ROLE), and the proof the CPU's batch.cpu.proof, byte for byte
++
++FP2_GPUS=N gives the prover --gpus N (the toy has two cards; on one H100 they share it). FP2_GPU_PROVER names the binary
++(default build-b2b/prove). Times are the prover's wall seconds (process start and CUDA set-up included).
++
++Not done here (docs/B2b-attention.md section 6): a session key slot of its own for kv stacks on the GPU (the CPU prover
++has one, --session-key; the GPU prover draws a kv stack's salts from its keep's weights key), and a GPU witness pass.
++"""
++
++import json
++import os
++import shutil
++import sys
++import time
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path[:0] = [str(ROOT / "spike")]
++import session as S  # noqa: E402  (spike/session.py, unchanged; it puts ROOT and tests/ on the path)
++import kit  # noqa: E402
++import row  # noqa: E402
++from plan import members  # noqa: E402
++
++BY = "cards"
++GPU = ROOT / os.environ.get("FP2_GPU_PROVER", "build-b2b/prove")
++OPTIONS = [*(["--gpus", os.environ["FP2_GPUS"]] if os.environ.get("FP2_GPUS") else [])]
++log, note = S.log, S.note
++
++
++def gpu(*words, check=True, out=None):
++    done, seconds = S.run(GPU, *words, *OPTIONS, check=check)
++    if out:
++        Path(out).write_text(done.stdout)
++    return done, seconds
++
++
++class GpuProvider(S.Provider):
++    """The spike's provider, proving on the GPU. self.cpu is the spike's CPU provider on the same folders, for the
++    witness pass and the CPU's own commitments that it needs."""
++
++    def __init__(self, out):
++        super().__init__(out)
++        self.cpu = S.Provider(out)
++
++    def keep(self, plan):
++        return plan / "0" / BY
++
++    def gpu_model(self, plan):
++        """The model's setups, indexes and one-time proofs on the GPU (row.commit), the model's kept once per provider."""
++        start, keep, saved = time.time(), self.keep(plan), self.home / "model-keep" / BY
++        if saved.exists():
++            shutil.copytree(saved / BY, keep, dirs_exist_ok=True)
++            for name in ("weights", "safeguard"):
++                shutil.copy(saved / f"{name}.{BY}.proof", plan / "0" / f"{name}.{BY}.proof")
++        row.commit(plan, "0", keep, *OPTIONS, prover=str(GPU.relative_to(ROOT)))
++        note(self.out, what="gpu commit model", run=plan.parent.name, seconds=round(time.time() - start, 1), reused=saved.exists())
++        if not saved.exists():
++            shutil.copytree(keep, saved / BY, ignore=lambda folder, names: [x for x in names if x.startswith(("index", "kv"))])
++            for name in ("weights", "safeguard"):
++                shutil.copy(plan / "0" / f"{name}.{BY}.proof", saved / f"{name}.{BY}.proof")
++
++    def gpu_kv_files(self, plan, name):
++        keep = self.keep(plan)
++        return [p for folder in (keep, keep / "master", keep / "public") if folder.exists() for p in folder.glob(f"{name}.*")]
++
++    def gpu_kv(self, plan, name):
++        """kv<t>'s first table and copy from plan/0/weights/kv<t> (the witness's rows), and its tie, on the GPU."""
++        keep, weights = self.keep(plan), plan / "0/weights"
++        for path in self.gpu_kv_files(plan, name):
++            path.unlink()  # the GPU prover writes over no file
++        (keep / "master").mkdir(parents=True, exist_ok=True)
++        first, setup, tie = S.kv_programs(plan, name)
++        seconds = gpu(first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master")[1]
++        seconds += gpu(setup, keep / f"{name}.unused", "--weights", weights, "--keep", keep)[1]
++        proof = plan / "0" / f"{name}.{BY}.proof"
++        proof.unlink(missing_ok=True)
++        seconds += gpu(tie, proof, "--weights", weights, "--keep", keep, "--check")[1]
++        return proof, seconds
++
++    def gpu_past(self, plan, t):
++        """kv1 .. kv<t-1>: the GPU's files of each, from the turns that made them (their rows come with cpu.bring_past)."""
++        for j in range(1, t):
++            source = self.home / f"t{j}/plan"
++            for path in self.gpu_kv_files(source, f"kv{j}"):
++                own = self.keep(plan) / path.relative_to(self.keep(source))
++                own.parent.mkdir(parents=True, exist_ok=True)
++                shutil.copy(path, own)
++
++    def gpu_prove(self, plan):
++        """The batch, all calls computed on the GPU (no --replay)."""
++        home, keep = plan / "0", self.keep(plan)
++        files = {name: home / f"{name}.{BY}" for name in ("receipts", "openings", "layout")} | {"proof": home / f"batch.{BY}.proof"}
++        for path in files.values():
++            path.unlink(missing_ok=True)
++        words = [w for name in ("receipts", "openings", "layout") for w in (f"--{name}", files[name])]
++        return gpu(members.own(plan, home, "proof"), files["proof"], *row.both(plan, "0", keep), "--requests", home / "batches/0",
++                   *words, "--check", out=home / f"batch.{BY}.log")
++
++    def turn(self, nonce, t, tamper=None, change=None, past=None):
++        assert not (tamper or change or past), "tampers: the spike's CPU driver"
++        s = self.begin(nonce)
++        if t > 1 and f"kv{t - 1}" not in s["stacks"]:
++            sys.exit(f"the provider has no kv{t - 1}")
++        kv = S.session_record(nonce, s["stacks"], t)
++        plan = self.plan(f"t{t}", S.prompt(t), S.C, kv)
++        # The witness, on the CPU: its model's and past stacks' commitments, then k and v of this turn into kv<t>'s rows
++        start = time.time()
++        self.cpu.commit_model(plan)
++        self.cpu.bring_past(plan, t)
++        witness = self.cpu.witness(plan, t)
++        S.write_kv(plan, t)
++        self.cpu.commit_kv(plan, f"kv{t}")  # the CPU's own commitment of kv<t>: the next turns' witness passes read it
++        cpu_seconds = time.time() - start
++        # The proofs, on the GPU
++        self.gpu_model(plan)
++        self.gpu_past(plan, t)
++        tie, kv_seconds = self.gpu_kv(plan, f"kv{t}")
++        before = S.others()
++        done, seconds = self.gpu_prove(plan)
++        after = S.others()
++        root = (self.keep(plan) / f"public/kv{t}.names").read_bytes()[4:].hex()
++        s["stacks"][f"kv{t}"] = {"description": kv["description"], "root": root}
++        self.save(s)
++        proof = plan / "0" / f"batch.{BY}.proof"
++        note(self.out, what="gpu turn", t=t, c=S.TEXT, witness=round(witness, 1), cpu_side=round(cpu_seconds, 1),
++             kv_setup_tie=round(kv_seconds, 1), prove=round(seconds, 1), proof=proof.stat().st_size, tie=tie.stat().st_size,
++             before=before, after=after, keys="real", replay=False)
++        log(f"gpu turn {t}: witness (CPU) {witness:.0f} s, kv{t} set up and tied on the GPU in {kv_seconds:.0f} s, "
++            f"batch proved on the GPU in {seconds:.0f} s, {proof.stat().st_size} bytes (real keys, no replay)")
++        return plan
++
++    def plain(self, t):
++        tokens = [5, *(x for j in range(1, t) for x in S.text(j)), *S.prompt(t)[1:]]
++        plan = self.plan(f"plain{t}", tokens, S.C * t, None)
++        self.gpu_model(plan)
++        before = S.others()
++        done, seconds = self.gpu_prove(plan)
++        after = S.others()
++        proof = plan / "0" / f"batch.{BY}.proof"
++        note(self.out, what="gpu plain", t=t, c=S.TEXT, prove=round(seconds, 1), proof=proof.stat().st_size, before=before,
++             after=after, keys="real", replay=False)
++        log(f"gpu plain {t}: proved on the GPU in {seconds:.0f} s, {proof.stat().st_size} bytes")
++        return plan
++
++    def hand_over(self, plan, inbox, stacks=()):
++        """As the spike's: public files only, here the GPU's."""
++        home, keep = plan / "0", self.keep(plan)
++        S.wipe(inbox)
++        (inbox / "public").mkdir(parents=True)
++        files = {"batch.proof": home / f"batch.{BY}.proof", "receipts": home / f"receipts.{BY}", "openings": home / f"openings.{BY}",
++                 "layout": home / f"layout.{BY}", "index.seal": keep / "index.seal", "ranges.index.seal": keep / "ranges.index.seal",
++                 "guard.index.seal": keep / "guard.index.seal", "weights.proof": home / f"weights.{BY}.proof",
++                 "safeguard.proof": home / f"safeguard.{BY}.proof"}
++        files |= {f"public/{x}.names": keep / f"public/{x}.names" for x in ("weights", "safeguard", *stacks)}
++        files |= {f"{x}.proof": home / f"{x}.{BY}.proof" for x in stacks}
++        for name, path in files.items():
++            if path.exists():
++                shutil.copy(path, inbox / name)
++        return inbox
++
++
++def kernel(out, t):
++    """Turn t's batch, made by `SPIKE_TEST_KEYS=1 spike/session.py turn OUT t`, proved live by the GPU's TESTING build under
++    the test keys (test keys hide nothing: this is a test of the kernels' equality, not a run to time or show)."""
++    global GPU, OPTIONS, BY
++    GPU = ROOT / os.environ.get("FP2_GPU_TEST_PROVER", "build-b2b-test/prove")
++    OPTIONS, BY = [*OPTIONS, "--test-keys"], "cards-test"
++    out = Path(out).resolve()
++    provider = GpuProvider(out)
++    plan, home = provider.home / f"t{t}/plan", provider.home / f"t{t}/plan/0"
++    if not (home / "batch.cpu.proof").exists() or not (home / "replay").is_dir():
++        sys.exit(f"run `SPIKE_TEST_KEYS=1 python3 spike/session.py turn {out} {t}` first")
++    provider.gpu_model(plan)
++    for j in range(1, t + 1):  # the GPU's own commitments of kv1 .. kv<t>, from the rows in plan/0/weights
++        provider.gpu_kv(plan, f"kv{j}")
++    dumps = home / "dump"
++    S.wipe(dumps)
++    dumps.mkdir()
++    keep, proof = provider.keep(plan), dumps / "batch.proof"
++    words = [w for name in ("receipts", "openings", "layout") for w in (f"--{name}", dumps / name)]
++    done, seconds = gpu(members.own(plan, home, "proof"), proof, *row.both(plan, "0", keep), "--requests", home / "batches/0",
++                        *words, "--dump", "last", "--trace", dumps / "trace", check=False, out=dumps / "log")
++    log(f"gpu kernel test, turn {t}: the prover {'finished' if done.returncode == 0 else 'stopped (exit %d)' % done.returncode} in {seconds:.0f} s")
++    lines = S.program_lines(plan)
++    bufs = {x["name"]: x for x in lines if x.get("op") == "buf"}
++    good, checked = True, 0
++    for number, line in enumerate(lines, 1):
++        if line.get("op") != "call" or line["name"] != "ints_attend":
++            continue
++        for role in line.get("writes", ()):
++            if role not in line["bufs"] or bufs[line["bufs"][role]]["kind"] == "raw":
++                continue  # raw buffers (tops) are scratch: the CPU's model never writes them
++            name, cpu = line["bufs"][role], home / "replay" / f"{number}.{role}"
++            gpu_file = proof.parent / f"{proof.name}.last.{name.replace('/', '_')}"
++            if not gpu_file.exists():
++                log(f"  line {number} {role}: no dump {gpu_file.name}")
++                good = False
++                continue
++            a, b = gpu_file.read_bytes(), cpu.read_bytes()
++            same = a == b or (len(b) % len(a) == 0 and b[: len(a)] == a)  # a dump may hold the first card's part alone
++            checked += 1
++            if not same:
++                good = False
++                log(f"  line {number} {line['tag']} {role}: GPU {len(a)} bytes, CPU {len(b)}: DIFFER")
++    same_proof = proof.exists() and proof.read_bytes() == (home / "batch.cpu.proof").read_bytes()
++    log(f"gpu kernel test, turn {t}: {checked} attention outputs, {'ALL EQUAL' if good and checked else 'NOT ALL EQUAL'}; "
++        f"proof {'SAME' if same_proof else 'differs from'} the CPU's batch.cpu.proof")
++    return good and checked > 0 and same_proof
++
++
++def turn(out, t):
++    out = Path(out).resolve()
++    out.mkdir(parents=True, exist_ok=True)
++    provider, client = GpuProvider(out), S.Client(out)
++    plan = provider.turn(client.state()["nonce"], t)
++    inbox = provider.hand_over(plan, client.home / "inbox" / f"t{t}", [f"kv{t}"])
++    ok, said, seconds = client.turn(t, inbox)
++    note(out, what="gpu verify", t=t, seconds=round(seconds, 1), ok=ok)
++    log(f"gpu turn {t}: client {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
++    return ok
++
++
++def plain(out, t):
++    out = Path(out).resolve()
++    out.mkdir(parents=True, exist_ok=True)
++    provider, client = GpuProvider(out), S.Client(out)
++    plan = provider.plain(t)
++    inbox = provider.hand_over(plan, client.home / "inbox" / f"plain{t}")
++    ok, said, seconds = client.plain(t, inbox)
++    note(out, what="gpu plain verify", t=t, seconds=round(seconds, 1), ok=ok)
++    log(f"gpu plain {t}: client {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
++    return ok
++
++
++def table(out):
++    """Per turn and cumulative GPU seconds of the three regimes, from OUT/times.jsonl (measured, n = 1 per row)."""
++    records = [json.loads(x) for x in open(Path(out) / "times.jsonl")]
++    turns = {r["t"]: r for r in records if r.get("what") == "gpu turn"}
++    plains = {r["t"]: r for r in records if r.get("what") == "gpu plain"}
++    print("| t | incremental: kv setup+tie + batch (GPU s) | cumulative | naive: plain t (GPU s) | cumulative | post-hoc: plain t once |")
++    print("|-|-|-|-|-|-|")
++    inc = naive = 0.0
++    for t in sorted(turns):
++        a, b = turns[t], plains.get(t)
++        inc += a["kv_setup_tie"] + a["prove"]
++        naive += b["prove"] if b else float("nan")
++        print(f"| {t} | {a['kv_setup_tie'] + a['prove']:.1f} | {inc:.1f} | {b['prove'] if b else float('nan'):.1f} | {naive:.1f} | "
++              f"{b['prove'] if b else float('nan'):.1f} |")
++    print("Witness (CPU) and the CPU's own commitments are outside these columns; see times.jsonl (witness, cpu_side).")
++
++
++if __name__ == "__main__":
++    task, out, *rest = sys.argv[1:]
++    if task == "turn":
++        sys.exit(0 if turn(out, int(rest[0])) else 1)
++    if task == "plain":
++        sys.exit(0 if plain(out, int(rest[0])) else 1)
++    if task == "kernel":
++        sys.exit(0 if kernel(out, int(rest[0])) else 1)
++    if task == "table":
++        table(out)
++    else:
++        sys.exit(__doc__)
