@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:13:10 +0100
+Subject: [PATCH 22/29] RK-11: invariant map line numbers after the last
+ sessionkeys.cpp edit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 4cb1a2a241b2f5657a4a2c5d4a581de1e0e8b55e)
+---
+ docs/rk11-evidence/README.md | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/docs/rk11-evidence/README.md b/docs/rk11-evidence/README.md
+index 4bb3e55d5f77762386fed94b98d9c65bd30d9697..403eeaadb5b8ac4dea97a4db1e98a9800a6d425e 100644
+--- a/docs/rk11-evidence/README.md
++++ b/docs/rk11-evidence/README.md
+@@ -31,15 +31,15 @@ No kernel changed: kernels draw through `Secrets` (`prover/hash.h`), which takes
+ | 2 | `--session-keys` with `--test-keys` refused: `--session-keys takes real keys` | `cpu/main.cpp:261` | `prover/sessionkeys.cpp:59` |
+ | 3 | Both files of every line pass `check_key_file`: regular, owner = euid, `mode & 077 == 0`, one link; length ≥ 104 and ≡ 32 mod 72; bytes 32..103 = the keyed-streams record; key bytes not all equal. `a key file is in doubt: <reason>`, exit 12, with upstream's reasons, in the same order | `cpu/main.cpp:108-116`, `:269` | `prover/sessionkeys.cpp:46-56` (`checkSessionKeyFile`), `:67` |
+ | 4 | The model's key files are checked the same way (CPU: `--weights-key`/`--master-key` unless `--test-keys`) | `cpu/main.cpp:297-301` | Upstream's `openKey` already checks `keep/key` and `keep/master/key` (`prover/ledger.cpp:121-129`), but skipped them on toys; with `--evidence` it checks them on toys too (`ledger.cpp:121`). **Difference:** a toy run without `--evidence` still skips them, as upstream |
+-| 5 | Key of a kv stack: `session:<stack>` = the copy file's first 32 bytes, `session-master:<stack>` = the first-table file's; test keys: constants 4 and 5; else `no key for <name>: --session-keys must name the stack` | `cpu/main.cpp:271`, `cpu/commit.cpp:208-213` | `prover/sessionkeys.cpp:72-91` (`sessionKeyPath`, `sessionKey`); `Card::key` `prover/main.cpp:407`; `keyed()` is true for these names (`main.cpp`, `keyed`, last case), as the CPU never puts them in `plain_keys` |
++| 5 | Key of a kv stack: `session:<stack>` = the copy file's first 32 bytes, `session-master:<stack>` = the first-table file's; test keys: constants 4 and 5; else `no key for <name>: --session-keys must name the stack` | `cpu/main.cpp:271`, `cpu/commit.cpp:208-213` | `prover/sessionkeys.cpp:72-89` (`sessionKeyPath`, `sessionKey`); `Card::key` `prover/main.cpp:407`; `keyed()` is true for these names (`main.cpp`, `keyed`, last case), as the CPU never puts them in `plain_keys` |
+ | 6 | Salt of a kv stack: `secret_block(KEY, salt label, 0, i)[:32]`, KEY = `session-master:` for `master/<stack>`, else `session:` | `cpu/commit.cpp:215-218` | leaves `prover/commit.cu:33`; seal `prover/kept.cu:181-183`; name `prover/sessionkeys.cpp:44` (`sessionKeyOf`) |
+ | 7 | `random` with a `session…` key (tails, pads) draws from that key | `cpu/arithmetic.cpp:229` | via `Card::secrets` → `Card::key` (`main.cpp:407`): `arrays.cu:260` (field), `bitcommit.cu:338` (bytes), `matrix.cu:314` (signs) |
+ | 8 | The redraw check ("drawn again by other code") reads the key from its file | n/a (CPU has none) | `prover/ledger.cpp:105` `keyPath` → `secrets.cpp` `keyAgain` |
+-| 9 | A kv stack books in its own files: `master/<stack>` in the first-table file, any other op on `<stack>` in the copy file; never in the model's key file (I-K2); `no key file for <stack>` without a map line | `cpu/commit.cpp:316-323` | `prover/kept.cu:63-84` (`counts`, `spend`, `spendPad`), `prover/sessionkeys.cpp:93-97` (`sessionLedger`) |
+-| 10 | Bookings: entry `H(own name; 26)`, pad entry `H("pad" ‖ that; 26)`; values limit `tails − max(16, tails/256)`, pad limit 16 (`SAMPLES`); save/tie book 2 values + 2 pad points | `cpu/commit.cpp:332-333`, `:337`, `save`/`tie` | `prover/kept.cu:75-84` (limits, `nameOf`, pad name), booking `prover/sessionkeys.cpp:100-118` |
+-| 11 | Lock on a sidecar `<canonical path>.lock` (`O_RDWR|O_CREAT|O_CLOEXEC`, 0600), never renamed or deleted, held from before the read until after the rename | `cpu/commit.cpp:326-331` | `prover/sessionkeys.cpp:102-110` |
+-| 12 | Checks and messages: size ≡ 32 mod 72 and the entry on a record boundary, else `a key file is in doubt` exit 12; a second root under a name `these tails already hide other weights` (I-K3 within a file); count top bits or limit `the tails are used up` exit 11 | `cpu/commit.cpp:334-337` | `prover/sessionkeys.cpp:111-118` |
+-| 13 | Whole-or-nothing write: `<path>.writing.<pid>` (O_EXCL, 0600), fsync, rename over the key file, fsync the folder | `cpu/commit.cpp:340-345` | `prover/sessionkeys.cpp:121-135` |
++| 9 | A kv stack books in its own files: `master/<stack>` in the first-table file, any other op on `<stack>` in the copy file; never in the model's key file (I-K2); `no key file for <stack>` without a map line | `cpu/commit.cpp:316-323` | `prover/kept.cu:63-84` (`counts`, `spend`, `spendPad`), `prover/sessionkeys.cpp:91-95` (`sessionLedger`) |
++| 10 | Bookings: entry `H(own name; 26)`, pad entry `H("pad" ‖ that; 26)`; values limit `tails − max(16, tails/256)`, pad limit 16 (`SAMPLES`); save/tie book 2 values + 2 pad points | `cpu/commit.cpp:332-333`, `:337`, `save`/`tie` | `prover/kept.cu:75-84` (limits, `nameOf`, pad name), booking `prover/sessionkeys.cpp:98-116` |
++| 11 | Lock on a sidecar `<canonical path>.lock` (`O_RDWR|O_CREAT|O_CLOEXEC`, 0600), never renamed or deleted, held from before the read until after the rename | `cpu/commit.cpp:326-331` | `prover/sessionkeys.cpp:100-108` |
++| 12 | Checks and messages: size ≡ 32 mod 72 and the entry on a record boundary, else `a key file is in doubt` exit 12; a second root under a name `these tails already hide other weights` (I-K3 within a file); count top bits or limit `the tails are used up` exit 11 | `cpu/commit.cpp:334-337` | `prover/sessionkeys.cpp:109-116` |
++| 13 | Whole-or-nothing write: `<path>.writing.<pid>` (O_EXCL, 0600), fsync, rename over the key file, fsync the folder | `cpu/commit.cpp:340-345` | `prover/sessionkeys.cpp:118-133` |
+ | 14 | No `--test-keys` in an evidence run (rule 1, I-K6) | driver: `spike/session.py` `run()` asserts (RK-3) | `--evidence`: `an evidence run takes no test keys` / `… no test build`, exit 2 (`prover/main.cpp:867-868`); a kv stack without its key files is refused at its first booking (`kept.cu:65` → `sessionLedger`) |
+ | 15 | I-K1, I-K4, I-K5 (key bytes in one file; a key file holds its own stack's entries only; counts only grow) | audit: `spike/keys_audit.py`, `spike/ledger.py` (RK-3, RK-9) | Not the prover's to check. The GPU writes the same file format (test, part 4), books only the stack's own two entries (I-K4 by construction, row 9-10), and only adds (row 12) |
+ 

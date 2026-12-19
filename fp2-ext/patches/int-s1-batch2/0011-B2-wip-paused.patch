@@ -1,0 +1,746 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 15:27:00 +0100
+Subject: [PATCH 11/29] B2: wip (paused)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/B2-gpu.md            | 234 +++++++++++++++++++++++++
+ functions/ints/attend.cu  |   3 +
+ functions/ints/project.cu |   8 +-
+ prover/kept.cu            |  14 +-
+ spike/b2/compile.sh       |  24 +++
+ spike/b2/cuda.nix         |  15 ++
+ spike/gpu.py              | 347 ++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 639 insertions(+), 6 deletions(-)
+ create mode 100644 docs/B2-gpu.md
+ create mode 100755 spike/b2/compile.sh
+ create mode 100644 spike/b2/cuda.nix
+ create mode 100644 spike/gpu.py
+
+diff --git a/docs/B2-gpu.md b/docs/B2-gpu.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..92206bcfa052335f22cb1648e7473027826810e3
+--- /dev/null
++++ b/docs/B2-gpu.md
+@@ -0,0 +1,234 @@
++# B2: the spike's KV session on FlashProve 2's GPU prover (route 4)
++
++Lane B2 of `~/communication/agent-review/PLAN-FP2-DAG.md`. Tree: git worktree `~/zk-inference/fp2-gpu-B2`, branch `gpu/B2`, based on the spike at `902c03fa` (S1: kv stacks, export, prefix read, session driver). Design: `DESIGN-KV-LAYER-FP2.md` with §9 (R1–R6). Upstream line numbers are of `c0b9013`; those in the files B2 changes are of this branch.
++
++## 1. How the GPU prover consumes plans, compared with the CPU prover
++
++**One program, two interpreters.** The planner writes one program (JSON lines: `buf`, `commit`, `given`, `open`, `tie`, `once`, sum-checks, `call ...`). The CPU prover (`cpu/`) and the GPU prover (`prover/`) both interpret it line by line. Under `--test-keys` they are built to write **the same proof byte for byte** (`cpu/TRACE.md`, first paragraph).
++
++- **GPU loading:** the header is read generically (`prover/program.cpp:419-437`). Each line goes to an op from a registry by name (`prover/machine.h:257-259` `CALL(name)` → `"call name"`, and `INSTRUCTION`). See `prover/main.cpp:465-474`.
++- **No header allowlist.** Unlike the Rust verifier (`verifier/src/main.rs:713`, patched by the spike), the GPU loader has no allowlist, so new header keys `kv<N>` pass.
++
++**So the spike's planner changes carry over without GPU work:**
++
++- the export rules (`functions/ints/rules.py` `project`);
++- the past tiles and masks (`session_axes`, `weigh`);
++- the extra running fold per kv stack (`plan/commitments.py` `fold_of`/`all_folds`);
++- the kv layout IDs (`plan/function.py`);
++- the kv setup and tie programs (`plan/common.py` `part`, `plan/link.py`).
++
++All of these become ordinary lines: `commit`/`given`/`open` with `"stack": "kv<N>"`, fold sum-checks, and statements. The GPU runs them through the same generic code as the model's stacks:
++
++- `prover/kept.cu` `commitKept`/`given`/`openKept`/`save`/`tie`;
++- `prover/commit.cu:30-32` (PRF slot: `"weights"`/`"master"` with the line's salt label, as on the CPU, `cpu/commit.cpp:206`);
++- `prover/requests.cpp:199` (the batch's statement of each stack, as `cpu/seals.cpp:98`);
++- `prover/fetch.cu:206,224` (the rows of `kv<t>` from `--weights`, digit-major then card: the layout the spike writes);
++- `prover/kept.cu:148` `folderOf` (`kv*` lives in `--keep`).
++
++**What had to change for a third commitment kind.** Exactly the three places where the CPU prover names stacks, which the spike patched in `cpu/commit.cpp:283-290,320,355`. Their GPU twins are all in `prover/kept.cu`:
++
++| CPU (spike) | GPU (upstream line → B2) | What |
++|-|-|-|
++| `is_session`, `frame_of` (`cpu/commit.cpp:283-291`) | `frameOf` `:41` → `isSession` `:42-45`, `frameOf` `:46-49` | a kv stack's frame is its own header key `kv<N>` (its description: nonce, chain hash, P, c), not `"model"`. `idOf`/`statementOf` take it from here, so the stack's ID and the batch's statement bind the description (R1) |
++| `commit_kept` sample label (`:320`) | `:167` → `:175` | the sample's chain name `"kv-sample"` |
++| `once` chain label (`:355`) | `:258` → `:266` | the one-time (tie) proof's chain name `"kv"`, or `"kv-link"` for a link |
++
++These must match the verifier's `verifier/src/stacks.rs` `words()` (spike: `["kv<N>", "kv", "kv-link", "kv-sample"]`). Otherwise the GPU's kv ties and batches are rejected.
++
++**What had to change for reads of a non-model stack.** Nothing in `prover/`. A read is an opening of a committed stack at the batch's fold points, and that path is generic. The GPU's **model kernels** are different: `functions/*/*.cu`, linked into `build/prove` (`Makefile:25`). The CPU prover has no model code; it asks the Python model (`--model functions/ints/model.py`, `cpu/calls.py`). The spike changed only the Python model, in two places:
++
++1. **`ints_project`:** first_k/first_v only at the session's absolute position 0 (`model.py` `at_zero`).
++   - GPU twin: `functions/ints/project.cu` `roundKeys`, upstream `:111` `starts = k.position(token) == 0`.
++   - **B2 mirrors it** (`project.cu:108-112,198-199`): `atZero = !(config.session.offset)`.
++2. **`ints_attend`:** keys of earlier turns first, rows past c hidden, and the past tiles laid after the own tiles in `session.past_tiles` order (`model.py` `scores`/`tiles`).
++   - GPU twin: `functions/ints/attend.cu` `CALL(ints_attend)` `:334-417`. It is a CUTLASS sm_90a contraction over a fixed band/tile walk (`Sizes`, `Tiles(config)`, `ListedTiles`; `attend.cuh:16-26`). Its stages:
++     - FindTops (`atomicMax` over keys);
++     - Weigh into P pieces by (band, key-block);
++     - `Mix`, one GEMM per band whose `finish` turns the whole Σ P·v into o (so past and own keys must sit in the *same* contraction);
++     - `LayScores`, which places each tile's planes by `run.row` from the own-triangle layout.
++   - A past turn needs all of these to see the past keys: a key axis of m + n, causal offset m, rows ≥ c of each past turn hidden, and a row map from tile to the spike's order.
++   - **B2 does not port this yet.** Without a GPU to test on, a blind port of that kernel would be guesswork. Instead, `attend.cu:339-341` now *fails loudly* if a live GPU call meets `past_k0`, rather than computing wrong scores.
++
++**How B2 runs a session on the GPU anyway: replay.** The GPU prover has `--replay DIR`: each `call` line reads the roles it writes from `DIR/LINE.ROLE`, the files that the CPU prover's Python model wrote (`prover/main.cpp:96,468-474`, `prover/testing.cu:108-125`, `cpu/TRACE.md` "Other calls"). `fetch` is never replayed, so the rows of `kv<t>` and the weights still come from `--weights`.
++
++- **Per turn:**
++  1. The spike's CPU turn computes the witness: the CPU prover with `--model --replay`, `spike/session.py turn`.
++  2. The GPU then runs everything else from the same plan: setup and tie of `kv<t>`, the model's setups, the index, all sum-checks, openings and folds.
++- **What this measures:** the GPU's proving of a session turn; witness generation is excluded.
++  - Plain FlashProve 2 is timed both ways, replayed like the session (apples to apples) and live (upstream route 4), so the replay cost is visible.
++  - Witness generation is ≪ proving on a toy, but it is *not* on the GPU. A per-turn GPU witness is the remaining B2-full item (§5).
++
++## 2. The changes (`git -C ~/zk-inference/fp2-gpu-B2 diff 902c03fa`)
++
++- `prover/kept.cu`: the three stack-name sites above (+11 −3).
++- `functions/ints/project.cu`: `atZero` for a turn after the first (+4 −2).
++- `functions/ints/attend.cu`: the loud refusal of a live call with past stacks (+3).
++- `spike/gpu.py` (new): the GPU driver. It imports `spike/session.py` unchanged and adds the GPU's files beside the CPU's in the same folders: keep `plan/0/cards`, proofs `*.cards.proof`, model keep cache `OUT/model-keep/cards`, client heads `OUT/client-cards`. After each step it says whether the GPU's proof equals the CPU's byte for byte.
++- `spike/b2/cuda.nix`, `spike/b2/compile.sh` (new): a compile-only CUDA 13.4 + g++ 13 toolchain from nixpkgs, and the check that §3 ran.
++
++Nothing in `plan/`, `verifier/`, `cpu/` or the spike's Python changes.
++
++## 3. What compiled
++
++GPU work was stopped by the owner's decision (2026-12-19, go/no-go narrowing). What follows is all of it, with evidence. Logs are on the ThinkPad at `~/fp2-gpu-B2/out/b2-compile.log` and `out/dry.log`.
++
++**Compiled:** nvcc 13.4.92 (nixos-unstable `23bf3288`, `spike/b2/cuda.nix`), g++ 13.5.0, CUTLASS from the hash-pinned flashinfer 0.7.0.post1 wheel, `-gencode arch=compute_90a,code=sm_90a`, the Makefile's own flags (`-DLONG -DCHAIN`). The run was under `flock /tmp/kvprove-prove.lock nice -n 10`, one job.
++
++| object | result |
++|-|-|
++| `prover/kept.cu.o` (the kv stack names) | **compiled**, 314 KB, no errors |
++| `functions/ints/project.cu.o` (`atZero`) | **compiled**, 993 KB, no errors |
++| `functions/ints/attend.cu.o` (the live-call refusal) | 5.8 MB written at the moment the build was stopped; **completeness unconfirmed** (no errors in the log; nvcc writes `-o` last) |
++| `build/prove` (link of all objects) | **not attempted** |
++
++All 29 warnings are upstream template warnings (`#177-D` and similar), none in B2's lines. A Makefile quirk: its g++ check wants `-dumpversion` = `13`, and nix's g++ says `13.5.0`, so `compile.sh` passes a shim as `CXX`. Ubuntu 24.04's g++-13 needs no shim.
++
++**Driver dry run** (`FP2_PROVER=cpu/prove spike/gpu.py turn`, the CPU prover replaying, on a copy of the spike's `s2` session):
++
++- **Reached:** the model's setups and one-time proofs into keep `cards` (2017 s, then 312 s, niced on 4 cores), and **kv1's first table, copy and tie**.
++- **Not reached:** the batch. It first failed on a stale-file artifact of my own cleanup, and was then stopped under the lead's lock rule.
++
++So the driver's batch, verify and tamper paths have **never run**.
++
++**Untested, plainly:** nothing has run on a GPU, and nothing in §4 has been executed. Byte equality CPU = GPU (`cpu/TRACE.md`) is expected under test keys but unobserved. Whether the spike's planner output runs unchanged on `build/prove` is argued from the source (§1), not observed.
++
++## 4. Runbook: one H100 pod (RunPod-style), from zero to the benchmark
++
++> **Status: NOT YET COMPLIANT with the lead's run rules of 2026-12-19.** The rules are: no `--test-keys`; a real client/provider boundary, where the client gets public files only; all three regimes (post-hoc single shot, naive re-proving, incremental) under identical end-to-end accounting; n ≥ 3; nothing else running. Steps 1–3 below (pod, toolchain, builds, upstream route-4 baseline) stand as written. Steps 4–6 are a **correctness bring-up under test keys only**, and their seconds are not results. What is missing before a measured run:
++>
++> 1. **Real keys.**
++>    - A toy may run with real kept keys and still take `--replay` on a normal build: `doorsOpen()`, `prover/main.cpp:177-178`. `--test-keys` is refused once a keep holds a real key (`:811`).
++>    - So `spike/gpu.py` drops `--test-keys` from `OPTIONS` and lets the setups make keys. CPU = GPU byte equality then no longer applies; it holds under test keys only.
++> 2. **Replay must be narrowed.**
++>    - A whole-batch replay from a test-key CPU run is unsafe under real keys if any call reads a transcript-derived buffer (`cpu/TRACE.md`: "a call may read queried places").
++>    - The safe form is `--live 1` with *only* the session's `ints_attend` lines (those with `past_k0`) replayed. They read q, k, v and the past rows alone.
++>    - That is a one-line predicate at `prover/main.cpp:472`, **not implemented**. The real fix is the CUDA port of §5.1.
++> 3. **The boundary.** The client must run `check.py` on a kit (`kit.py make`, as `examples/toy.py:65-84` does) plus the public `*.names`, ID and tie files it was handed. Today `spike/session.py verify` reads the provider's plan folder.
++> 4. **Three regimes, one accounting.** Each regime's per-turn cost is witness + setups/ties + batch + client check, all inside the timed region:
++>    - post-hoc single shot: one plain proof of the whole N-turn text at the end;
++>    - naive: plain t at every turn;
++>    - incremental: session turn t.
++>
++>    Repeat ≥ 3 times on a pod with nothing else running, and report the median and spread.
++
++**Pod:**
++
++- 1× H100 80 GB SXM; 2× if offered, which halves nothing on a toy but tests the two-card path.
++- **Image:** Ubuntu 24.04, which has g++ 13 as its g++.
++- **Driver:** must run CUDA 13. `nvidia-smi` should say "CUDA Version: 13.x"; the R580 series or newer.
++- **Resources:** ≥ 64 GB RAM (the CPU witness route wants 24 GB free, `start.py:131-133`), ≥ 16 vCPUs, ≥ 60 GB container disk.
++
++The tree and all outputs go in `/dev/shm`, which RunPod sizes at about half the RAM; the venv and CUDA go on the container disk. `IP` and `PORT` are the pod's direct-TCP ssh.
++
++```sh
++# 0. From the machine that has the tree (this host, or the ThinkPad's ~/fp2-gpu-B2): send it, without .git and out/
++rsync -a --exclude .git --exclude out --exclude __pycache__ -e "ssh -p PORT" ~/zk-inference/fp2-gpu-B2/ root@IP:/dev/shm/fp2/
++ssh root@IP -p PORT
++```
++
++On the pod, as root. Run long steps under `nohup … &` with logs, and look in from time to time; never wait in the foreground.
++
++```sh
++# 1. System packages and CUDA 13.4 (NVIDIA's repo; the toolkit only, the driver is the host's)
++nvidia-smi                                   # H100(s), "CUDA Version: 13.x"; else stop: this pod can't run CUDA 13
++apt-get update && apt-get install -y --no-install-recommends g++-13 g++ make python3 python3-venv rustup xz-utils util-linux rsync wget
++wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb && dpkg -i cuda-keyring_1.1-1_all.deb
++apt-get update && apt-get install -y cuda-toolkit-13-4
++export PATH=/usr/local/cuda-13.4/bin:$PATH CUDA=/usr/local/cuda-13.4
++nvcc --version | tail -1; g++ --version | head -1     # 13.4 and 13.x
++grep -c avx2 /proc/cpuinfo | head -1; free -g | head -2; df -h /dev/shm
++
++# 2. Python, Rust, CUTLASS 4.5 (README.md "Hardware and software", verbatim but for the venv's place)
++cd /dev/shm/fp2
++python3 -m venv /root/venv && . /root/venv/bin/activate && pip install -r requirements.txt     # 7 GB, 5 min
++./build.sh fetch
++grep ^flashinfer_python run/writer.txt | pip download --no-deps --require-hashes -d out/wheel -r /dev/stdin
++python3 -m zipfile -e out/wheel/flashinfer*.whl out/wheel && mv -nT out/wheel/flashinfer/data/cutlass ~/cutlass
++
++# 3. Builds: client, the spike's verifier (it knows kv<N> stacks), the CPU prover (witness) and the GPU prover
++#    (5 min on 28 cores, 15 on 8). Then upstream route 4 on these builds, as a baseline of the pod itself.
++nohup python3 start.py build client verifier cpu gpu > /dev/shm/build.log 2>&1 &     # last line of the log: no error
++nohup python3 start.py demo /dev/shm/out/route4 --gpus 1 > /dev/shm/route4.log 2>&1 &   # about 5 min; last line AS EXPECTED
++```
++
++Step 3's demo is upstream FlashProve 2 on a toy. If it does not end `AS EXPECTED`, the pod or toolchain is at fault, not B2; fix that first. `FP2_GPUS=1` below makes two cards share one H100 (`prover/main.cpp:44`); leave it unset on a 2× pod.
++
++```sh
++# 4. The 2-turn toy session: CPU witness and CPU proof (the spike), then the same turn on the GPU
++export FP2_GPUS=1 O=/dev/shm/s2
++python3 spike/session.py turn $O 1 && python3 spike/gpu.py turn $O 1    # each ends "client ACCEPTS"
++python3 spike/session.py turn $O 2 && python3 spike/gpu.py turn $O 2
++python3 spike/session.py plain $O 2 && python3 spike/gpu.py plain $O 2 && python3 spike/gpu.py plain $O 2 --live
++python3 spike/session.py compare $O 2                                    # "ALL BIT-EQUAL" (turn 2 against plain 2, logits included)
++```
++
++Expected per GPU turn: `gpu turn T: … the CPU's bytes: batch SAME, tie SAME` then `client ACCEPTS`.
++
++- **"differ" with an ACCEPT** is not a soundness failure. It does break `cpu/TRACE.md`'s claim on this program, so keep both proofs. Find the first differing line with `--trace` on both provers and `python3 cpu/diff.py`.
++- **A REJECT of an honest GPU turn is a B2 bug.** The likely cause is a stack-name site that the CPU and the verifier have but `kept.cu` lacks.
++
++```sh
++# 5. Tampers on the GPU's files. Each first runs the spike's CPU tamper (it makes the folder, the changed rows and the
++#    replay), then the GPU's commit, proof and the client's check; each must end "NO, as expected".
++python3 spike/session.py turn $O 3 && python3 spike/gpu.py turn $O 3     # "swapped" needs a third turn
++for k in flip-k pad wrong-c1 other-chain swapped; do python3 spike/session.py tamper $O $k; done
++python3 spike/gpu.py tamper $O flip-k pad wrong-c1 other-chain swapped byte-batch-1 byte-tie-1 byte-batch-2 byte-tie-2
++```
++
++The tamper kinds:
++
++- **flip-k:** kv1 holds one changed k entry, so the export rules fail.
++- **pad:** a vacant slot's row is not 0 (R2).
++- **wrong-c1:** turn 2 reads a kv1′, set up and tied anew. The client, holding kv1, says NO, and the same proof under kv1′ says YES. So it is the binding to kv1 that rejects.
++- **other-chain:** a kv1 tied under another session's description.
++- **swapped:** kv1 and kv2 swapped at turn 3.
++- **byte-\*:** one flipped byte in a GPU batch proof or tie.
++
++```sh
++# 6. The N-turn benchmark, incremental against plain FlashProve 2 re-proving the history (N = 8: 512 positions, well
++#    under R5's 8,191). One call does it all, in order, and writes $O/bench.md; it runs about 1-2 h, mostly the CPU's
++#    witness and plain runs. Tampers are included (they need N >= 3).
++export O=/dev/shm/s8
++nohup python3 spike/gpu.py session $O 8 > /dev/shm/s8.log 2>&1 &
++grep -E "gpu (turn|plain)|client|tamper|BIT" /dev/shm/s8.log        # progress
++python3 spike/gpu.py bench $O                                       # the table again, from $O/times.jsonl
++
++# 7. Bring the results home before the pod goes (all of out is in RAM)
++tar czf /dev/shm/b2-results.tgz -C /dev/shm s2/times.jsonl s2/compare2.txt s8/times.jsonl s8/bench.md s8/compare*.txt build.log route4.log s8.log
++#   from home: scp -P PORT root@IP:/dev/shm/b2-results.tgz ~/zk-inference/fp2-gpu-B2/out/
++```
++
++**The table** (`bench.md`) has one row per turn t, prefix P = 61(t−1):
++
++- the session's GPU seconds (kv⟨t⟩'s setup and tie, plus the batch), and their running sum;
++- plain FlashProve 2's GPU seconds on the joined text 1..t (replayed calls, and live), and the running sum of replayed. That sum is the cost of re-proving the whole history at every turn;
++- client verify seconds for both;
++- proof bytes (batch plus tie, against plain's batch);
++- whether the GPU's bytes equal the CPU's.
++
++A second table lists the tampers and their verdicts.
++
++**Reading it honestly:**
++
++- The prover's wall time includes process start and CUDA initialization, which dominates a toy. Report the slope over t, not the absolute toy seconds.
++- The witness (CPU) is outside both columns.
++- A toy turn is 64 positions on 2 cards, so the cost of the past reads (t − 1 stacks opened per turn, O(t) verifier work, design §6) shows up as a growing session column. That is expected in v1, which has no merges.
++
++**If something breaks:**
++
++| Symptom | Cause, and what to do |
++|-|-|
++| `make` says "This needs CUDA 13.4 or a newer 13, and g++ 13" | PATH lacks `/usr/local/cuda-13.4/bin`, or g++ isn't 13 (`update-alternatives`, or `make CXX=g++-13`) |
++| the GPU prover: "a file is there already" | rerun of a step: `PROVE_REPLACES=1` or remove the step's `*.cards.*` outputs |
++| "ints_attend of a session turn with past stacks runs under --replay only" | `spike/gpu.py` always replays; a hand-made call lacks `--replay plan/0/replay` |
++| "can't read …/replay/N.role" | the CPU turn didn't finish (`spike/session.py turn` stopped early): rerun it |
++| `start.py` gates on memory | the CPU route wants 20 GB *free*: stop other jobs, or take a larger pod |
++
++## 5. What remains for B2-full (Phase 1, PLAN §B2)
++
++1. **A GPU witness for a session turn,** that is, `ints_attend` with past keys in CUDA.
++   - **Concatenation, not extra tiles.** `turnValues`, FindTops, Weigh and Mix each need a key axis of m + n with the causal map offset by m. `Mix`'s `finish` needs Σ P·v over past and own keys in one contraction, so the past keys must be *concatenated*, not added as separate tiles.
++   - **`LayScores`** needs a row map from (own tile | past tile) to the planner's order (`session.past_tiles`). It also needs the hidden-row mask `session.past_hidden` folded into `run.last`/`Seen`.
++   - **A test exists already:** under `--test-keys` the live GPU turn must equal the replayed one byte for byte (`--trace` both, `cpu/diff.py`).
++2. **A GPU witness pass for the export.** Today the CPU computes k,v before `kv<t>` is committed. On the GPU this would be a live run up to the last `ints_project`, then `--dump` of its `k`/`v`, or better a planner split so that the export's commitment follows the projection within one prover run. The ordering argument (design §3.1, R1) is unchanged by either.
++3. **Cross-session batching** (design §5, v2) is a server change (`serve.py`, `batches.py`), not the prover's.
+diff --git a/functions/ints/attend.cu b/functions/ints/attend.cu
+index 3a266b5bbe941b997bcfef7a0c6a08d54a85c140..c2da169cf69d1eba5fe3e81590652710f1f1ecfa 100644
+--- a/functions/ints/attend.cu
++++ b/functions/ints/attend.cu
+@@ -336,6 +336,9 @@ CALL(ints_attend) {
+   if (j["args"].has("chunk")) return spread::attend(c, j);
+ #endif
+   const Json &args = j["args"], &bufs = j["bufs"], &config = c.config();
++  // Spike S1 / B2: a turn that reads earlier turns' stacks (bufs past_k0, ...) has tiles that these kernels don't lay yet.
++  // Its calls come from the Python model (cpu/TRACE.md, --replay), which skips this preparation.
++  if (bufs.has("past_k0")) fail("ints_attend of a session turn with past stacks runs under --replay only (docs/B2-gpu.md)");
+   Digits q(c, j, "q"), k(c, j, "k"), v(c, j, "v"), mix(c, j, "mix");
+   std::vector<i64> far = args["far"].nums();
+   const bool joined = args["joined"].flag(), blind = args.has("joined") && !skipsPadding(c);  // Then every model takes the long paths.
+diff --git a/functions/ints/project.cu b/functions/ints/project.cu
+index 9ea6202a8bfe39efc2103f2fc54a25613fb4fde7..7f7c0f658518b6c62b1734cb2afb3af04709f610 100644
+--- a/functions/ints/project.cu
++++ b/functions/ints/project.cu
+@@ -105,10 +105,11 @@ struct Values {
+ };
+ 
+ // The sums may have only so many heads, which then repeat. They are written out in full, where there is a buffer for that.
+-__global__ void __launch_bounds__(THREADS) roundKeys(Rounding k, Values v, u32 heads, Digits fullK, Digits fullV, Digits firstK, Digits firstV, Table table) {
++// atZero: whether the batch holds the session's position 0 (spike S1: a later turn's first row is an ordinary token).
++__global__ void __launch_bounds__(THREADS) roundKeys(Rounding k, Values v, u32 heads, Digits fullK, Digits fullV, Digits firstK, Digits firstV, Table table, bool atZero) {
+   const u32 row = (blockIdx.x * THREADS + threadIdx.x) / 4, token = row / k.heads, head = row % k.heads, pair = threadIdx.x % 4 * 16;
+   const i64 at = (i64)row * HEAD + pair, from = (i64)(token * heads + head % heads) * HEAD + pair;
+-  const bool starts = k.position(token) == 0;
++  const bool starts = atZero && k.position(token) == 0;
+   u32 keys[2][16], values[2][16], codes[16];
+   loadSums(starts ? firstK.p + head * HEAD + pair : k.sums.p + from, starts ? +firstK.n : +k.sums.n, keys);
+   loadSums(starts ? firstV.p + head * HEAD + pair : v.sums.p + from, starts ? +firstV.n : +v.sums.n, values, 3 + (v.finer && !starts));
+@@ -194,7 +195,8 @@ CALL(ints_project) {
+   const int queryBlocks = tokens / 32 * q.first.heads, keyBlocks = tokens / 32 * k.first.heads;
+   const int queryBytes = 4 * THREADS / queries.slots * queries.rows, keyBytes = 4 * THREADS / keys.slots * keys.rows;
+   Digits fullK(c, j, "k_sum"), fullV(c, j, "v_sum");
+-  auto layKeys = [=, &c] { roundKeys<<<keyBlocks, THREADS, keyBytes, c.stream>>>(k.first, v, v.sums.n / tokens / HEAD, fullK, fullV, firstK, firstV, keys); };
++  const bool atZero = !(config.has("session") && config["session"]["offset"].num());  // as functions/ints/model.py at_zero
++  auto layKeys = [=, &c] { roundKeys<<<keyBlocks, THREADS, keyBytes, c.stream>>>(k.first, v, v.sums.n / tokens / HEAD, fullK, fullV, firstK, firstV, keys, atZero); };
+ 
+   return [=, &c] {
+     for (const Step &step : steps) step();
+diff --git a/prover/kept.cu b/prover/kept.cu
+index 179800519c56e9416b90975b3fd33e62631feccc..10e880b0e736855eda6f76e30098a7d912ed8027 100644
+--- a/prover/kept.cu
++++ b/prover/kept.cu
+@@ -38,7 +38,15 @@ std::map<std::string, Octets> begun;  // heads up to their answers; a tree that
+ Octets newestHead(const Card &c, const std::string &stack) { return begun.count(stack) ? begun[stack] : headOf(c, stack); }
+ Octets rootOf(const Card &c, const std::string &stack) { return newestHead(c, stack).substr(ROOT_AT, sizeof(Digest)); }
+ Octets namesOf(const Card &c, const std::string &stack) { return octets(u32(1)) + rootOf(c, stack); }
+-Octets frameOf(const std::string &stack) { return program.header[stack == "safeguard" || stack == "index" ? stack.c_str() : "model"].str(); }
++// Spike S1 / B2: a session's stack of k and v rows, "kv" and digits (as cpu/commit.cpp is_session). Its frame is its own header key.
++bool isSession(const std::string &stack) {
++  const std::string own = stack.starts_with("master/") ? stack.substr(7) : stack;
++  return own.size() > 2 && own.starts_with("kv") && own.find_first_not_of("0123456789", 2) == own.npos;
++}
++Octets frameOf(const std::string &stack) {
++  const std::string own = stack.starts_with("master/") ? stack.substr(7) : stack;
++  return program.header[isSession(stack) ? own.c_str() : stack == "safeguard" || stack == "index" ? stack.c_str() : "model"].str();
++}
+ Octets idOf(const std::string &stack, const Octets &index) { return tagged(frameOf(stack) + index.substr(2, sizeof(Digest)), TAG_ID); }
+ Octets indexId(const Card &c) { return tagged(frameOf("index") + tagged(headOf(c, "index").substr(ROOT_AT), TAG_FILE), TAG_ID); }
+ Octets sizesOf(const Card &c, const Json &j) { return octets(std::array<i64, 4>{c.cards, j["total"].num(), j["n"].num(), j["tails"].num()}); }
+@@ -164,7 +172,7 @@ Step commitKept(Card &c, const Json &j) {
+   auto seal = [=, &c, &j, z = c.at<Fe>(j["z"]), stack = j["stack"].str()] {
+     const Octets root = octets(overCosets(c, j, *tree, 1));
+     Transcript fresh;
+-    fresh.chain(stack == "safeguard" ? "sample2" : stack == "index" ? "sample3" : "sample", root + frameOf(stack));
++    fresh.chain(stack == "safeguard" ? "sample2" : stack == "index" ? "sample3" : isSession(stack) ? "kv-sample" : "sample", root + frameOf(stack));
+     const Octets sample = octets(hashNumber(fresh.s, 0, TAG_SAMPLE));
+     const Octets salt = octets(j.has("salt") ? c.secrets(stack == "safeguard" ? "weights2" : "weights", j["salt"].num()).block(j["n"].num()).digest() : Digest{});
+     putPoints(c, z, sample);
+@@ -255,7 +263,7 @@ INSTRUCTION(once) {
+     const Octets head = headOf(c, "master/" + stack), seal = head.substr(ROOT_AT) + head.substr(SALT_AT, sizeof(Digest)) + Octets(6, 0);
+     const Octets roots = tagged(seal, TAG_LEAF) + tagged(rootOf(c, stack), TAG_COPY);
+     const Octets index = program.header.has("index") ? statementOf(c, "index") : "";
+-    c.transcript.chain(stack == "safeguard" ? link ? "link2" : "safeguard" : link ? "link" : "weights", program.plan + index + frameOf(stack) + program.optionBytes() + roots);
++    c.transcript.chain(stack == "safeguard" ? link ? "link2" : "safeguard" : isSession(stack) ? link ? "kv-link" : "kv" : link ? "link" : "weights", program.plan + index + frameOf(stack) + program.optionBytes() + roots);
+     const Octets start = roots + Octets(head.size() - SAMPLE_AT, 0) + head.substr(SALT_AT);  // "tie" fills in the index
+     c.write(start.data(), start.size());
+   };
+diff --git a/spike/b2/compile.sh b/spike/b2/compile.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..8aece1ea45f15a6abdd5b39f5c74ab8022776007
+--- /dev/null
++++ b/spike/b2/compile.sh
+@@ -0,0 +1,24 @@
++#!/usr/bin/env bash
++# B2 compile check: builds only the objects that B2 changes (or all of build/prove with ALL=1), for sm_90a, with CUDA 13.4
++# and g++ 13 from spike/b2/cuda.nix, and CUTLASS 4.5 from the pinned flashinfer wheel (README.md). No GPU is needed.
++# Run from the tree's top. Kind to a shared machine: nice, one job unless JOBS is set.
++set -euo pipefail
++cd "$(dirname "$0")/../.."
++[ -e out/b2-cuda/bin/nvcc ] || flock /tmp/kvprove-prove.lock nice -n 10 nix-build spike/b2/cuda.nix -o out/b2-cuda
++export PATH="$PWD/out/b2-cuda/bin:$PATH"
++CUTLASS=${CUTLASS:-$PWD/out/cutlass}
++if [ ! -e "$CUTLASS/include/cutlass" ]; then
++  [ -x out/b2-venv/bin/pip ] || python3 -m venv out/b2-venv
++  grep ^flashinfer_python run/writer.txt | out/b2-venv/bin/pip download --no-deps --require-hashes -d out/wheel -r /dev/stdin
++  python3 -m zipfile -e out/wheel/flashinfer*.whl out/wheel && mv -nT out/wheel/flashinfer/data/cutlass "$CUTLASS"
++fi
++nvcc --version | tail -2; g++ --version | head -1
++CUDA=$PWD/out/b2-cuda
++GXX=$(command -v g++)
++# The Makefile wants `$(CXX) -dumpversion` to print 13; nix's g++ 13.5 prints 13.5.0. A shim answers that one question.
++mkdir -p out/b2-gxx && printf '#!/bin/sh\n[ "$1" = -dumpversion ] && echo 13 && exit 0\nexec %s "$@"\n' "$GXX" > out/b2-gxx/g++ && chmod +x out/b2-gxx/g++
++OBJECTS="build-b2/prover/kept.cu.o build-b2/functions/ints/project.cu.o build-b2/functions/ints/attend.cu.o"
++[ "${ALL:-}" = 1 ] && OBJECTS=build-b2/prove
++time flock /tmp/kvprove-prove.lock nice -n 10 make -j"${JOBS:-1}" BUILD=build-b2 CUDA="$CUDA" CUTLASS="$CUTLASS" CXX="$PWD/out/b2-gxx/g++" \
++  FLAGS="-ccbin $GXX -I$CUDA/include" $OBJECTS
++ls -l $OBJECTS
+diff --git a/spike/b2/cuda.nix b/spike/b2/cuda.nix
+new file mode 100644
+index 0000000000000000000000000000000000000000..5877728336641a61b0e6746d75548bf118182013
+--- /dev/null
++++ b/spike/b2/cuda.nix
+@@ -0,0 +1,15 @@
++# B2: a compile-only CUDA 13.4 + g++ 13 environment (no driver, no GPU), for x86-64 hosts with nix.
++# nixpkgs nixos-unstable at 23bf3288 is the first we found with cudaPackages_13_4 (2026-12-19).
++#   nix-build spike/b2/cuda.nix -o out/b2-cuda      then CUDA=out/b2-cuda, and out/b2-cuda/bin first on PATH
++let
++  pkgs = import (builtins.fetchTarball "https://github.com/NixOS/nixpkgs/archive/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6.tar.gz") {
++    config = { allowUnfree = true; cudaSupport = true; };
++  };
++  cp = pkgs.cudaPackages_13_4;
++  parts = with cp; [ cuda_nvcc cuda_cudart cuda_cccl libcublas cuda_cupti ] ++ [ (cp.cuda_crt or null) ];
++  outs = p: builtins.filter (x: x != null) (map (o: p.${o} or null) [ "out" "bin" "dev" "include" "lib" "static" ]);
++in
++pkgs.symlinkJoin {
++  name = "b2-cuda-13.4";
++  paths = builtins.concatMap outs (builtins.filter (p: p != null) parts) ++ [ pkgs.gcc13 pkgs.gnumake pkgs.python3 ];
++}
+diff --git a/spike/gpu.py b/spike/gpu.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..57ab4b4573ea2a0eca759640e5bb5cdd8e6b3c01
+--- /dev/null
++++ b/spike/gpu.py
+@@ -0,0 +1,347 @@
++#!/usr/bin/env python3
++# B2 (KV layer on FlashProve 2, docs/B2-gpu.md): the spike's toy sessions on the GPU prover, route 4.
++"""Each GPU step follows the spike's CPU step (spike/session.py) in the same folder and plan, and adds the GPU's files
++beside the CPU's: keep folder plan/0/cards, proofs *.cards.proof. The model's calls are replayed from the files that
++the CPU prover's Python model wrote (cpu/TRACE.md, --replay), since the CUDA ints_attend doesn't lay a past turn's
++tiles yet. All commitments, sum-checks and openings run on the GPUs. Under the test keys the GPU proof should be the
++CPU's byte for byte (cpu/TRACE.md); each step says whether it is.
++
++    python3 spike/gpu.py turn OUT T            GPU turn T (after `session.py turn OUT T`): commit kv<T>, prove, the client's check
++    python3 spike/gpu.py plain OUT T [--live]  GPU plain FlashProve 2 on the joined text (after `session.py plain OUT T`);
++                                               --live computes the calls on the GPU, as upstream route 4 does
++    python3 spike/gpu.py tamper OUT KIND...    the spike's tamper tests on the GPU's files (after `session.py tamper OUT KIND`)
++    python3 spike/gpu.py session OUT N         all of it: N turns CPU then GPU, N plain runs, compare, tampers, bench
++    python3 spike/gpu.py bench OUT             the table of OUT/times.jsonl into OUT/bench.md
++
++FP2_GPUS=N gives the prover --gpus N (the plan has two cards; on one H100 they share it).
++FP2_PROVER=cpu/prove runs all of it on the CPU prover under --replay instead: a dry run of this driver without a GPU.
++"""
++
++import json
++import os
++import shutil
++import sys
++import time
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++sys.path[:0] = [str(ROOT / "spike")]
++import session as S  # noqa: E402  (spike/session.py; it puts ROOT and tests/ on the path)
++import row  # noqa: E402
++from plan import members  # noqa: E402
++
++BY = "cards"
++GPU = ROOT / os.environ.get("FP2_PROVER", "build/prove")  # cpu/prove for a dry run without a GPU: it replays the same way
++OPTIONS = ["--test-keys", *(["--gpus", os.environ["FP2_GPUS"]] if os.environ.get("FP2_GPUS") else [])]
++log = S.log
++
++
++def keep_of(plan):
++    return plan / "0" / BY
++
++
++def gpu(*words, out=None, check=True):
++    return S.run(GPU, *words, *OPTIONS, out=out, check=check)
++
++
++def same_bytes(a, b):
++    return a.exists() and b.exists() and a.read_bytes() == b.read_bytes()
++
++
++# The model's stacks, the session's stacks
++
++
++def commit_model(plan, out):
++    """As session.commit_model, on the GPU: its trees are the GPU's own format, so they are kept apart (model-keep/cards)."""
++    start = time.time()
++    keep, saved = keep_of(plan), out / "model-keep" / BY
++    if saved.exists():
++        shutil.copytree(saved / BY, keep, dirs_exist_ok=True)
++        for name in ("weights", "safeguard"):
++            shutil.copy(saved / f"{name}.{BY}.proof", plan / "0" / f"{name}.{BY}.proof")
++    # A dry run's CPU prover needs the Python model for the setups' calls, into a folder apart from the batch's replay.
++    dry = ["--model", f"functions/{row.TOYS[S.KIND][2]}/model.py", "--replay", plan / "0/replay-commit"] * GPU.name.endswith("prove") * ("cpu" in GPU.parts)
++    dry and (plan / "0/replay-commit").mkdir(exist_ok=True)
++    row.commit(plan, "0", keep, *OPTIONS, *dry, prover=str(GPU.relative_to(ROOT)))
++    S.note(out, what="gpu commit model", home=plan.parent.name, seconds=round(time.time() - start, 1), reused=saved.exists())
++    if not saved.exists():
++        shutil.copytree(keep, saved / BY, ignore=lambda folder, names: [x for x in names if x.startswith(("index", "kv")) or "/kv" in x])
++        for name in ("weights", "safeguard"):
++            shutil.copy(plan / "0" / f"{name}.{BY}.proof", saved / f"{name}.{BY}.proof")
++
++
++def kv_files(plan, name):
++    """All that the GPU keeps of a stack: head, index, trees (name.tree.K), the master's, and the public names and ID."""
++    keep = keep_of(plan)
++    return [p for folder in (keep, keep / "master", keep / "public") if folder.exists() for p in folder.glob(f"{name}.*")]
++
++
++def commit_kv(plan, name):
++    """kv<t>'s first table and copy from plan/0/weights/kv<t> (the rows that the CPU's witness pass wrote), and its tie."""
++    keep, weights = keep_of(plan), plan / "0/weights"
++    for path in kv_files(plan, name):
++        path.unlink()  # the setups' outputs (name.unused) too: the GPU prover writes over no file
++    (keep / "master").mkdir(parents=True, exist_ok=True)
++    first, setup, tie = S.kv_programs(plan, name)
++    start = time.time()
++    gpu(first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master")
++    gpu(setup, keep / f"{name}.unused", "--weights", weights, "--keep", keep)
++    proof = plan / "0" / f"{name}.{BY}.proof"
++    proof.unlink(missing_ok=True)
++    gpu(tie, proof, "--weights", weights, "--keep", keep)
++    return proof, time.time() - start
++
++
++def bring_past(out, plan, t):
++    """Turn t reads kv1 .. kv<t-1>: the GPU's files of each (its rows are already there, from session.bring_past)."""
++    for j in range(1, t):
++        source = out / f"t{j}/plan"
++        for path in kv_files(source, f"kv{j}"):
++            own = keep_of(plan) / path.relative_to(keep_of(source))
++            own.parent.mkdir(parents=True, exist_ok=True)
++            shutil.copy(path, own)
++
++
++def batch_files(plan, tag):
++    home = plan / "0"
++    return {name: home / f"{name}.{tag}" for name in ("receipts", "openings", "layout")} | {"proof": home / f"batch.{tag}.proof"}
++
++
++def prove_batch(plan, replay=True, tag=BY, check=True):
++    """The batch on the GPU. With replay, its calls are read from plan/0/replay (the CPU model's); else computed."""
++    home, keep, files = plan / "0", keep_of(plan), batch_files(plan, tag)
++    for path in files.values():
++        path.unlink(missing_ok=True)  # the prover refuses to write over a file
++    words = [w for name in ("receipts", "openings", "layout") for w in (f"--{name}", files[name])]
++    replayed = ["--replay", home / "replay"] * replay
++    done, seconds = gpu(members.own(plan, home, "proof"), files["proof"], *row.both(plan, "0", keep), "--requests",
++                        home / "batches/0", *words, *replayed, out=home / f"batch.{tag}.log", check=check)
++    return done, seconds
++
++
++# A turn
++
++
++def turn(out, t, home=None, verify_it=True):
++    """GPU turn t in OUT/t<T> (or home): the CPU's turn must be done there (plan, replay/, kv<t>'s rows)."""
++    out = Path(out).resolve()
++    plan = (Path(home) if home else out / f"t{t}") / "plan"
++    if not (plan / "0/replay").is_dir() or not (plan / f"0/weights/kv{t}").is_dir():
++        sys.exit(f"run `python3 spike/session.py turn {out} {t}` first: {plan} lacks the CPU's replay or kv{t}'s rows")
++    commit_model(plan, out)
++    bring_past(out, plan, t)
++    tie, tie_seconds = commit_kv(plan, f"kv{t}")
++    done, seconds = prove_batch(plan)
++    proof = batch_files(plan, BY)["proof"]
++    home_ = plan / "0"
++    same = {"batch": same_bytes(home_ / "batch.cpu.proof", proof), "tie": same_bytes(home_ / f"kv{t}.cpu.proof", tie)}
++    S.note(out, what="gpu turn", t=t, commit_kv=round(tie_seconds, 1), prove=round(seconds, 1), proof=proof.stat().st_size,
++           tie=tie.stat().st_size, same_as_cpu=same)
++    log(f"gpu turn {t}: kv{t} committed and tied in {tie_seconds:.1f} s, batch proved in {seconds:.1f} s, {proof.stat().st_size} bytes;"
++        f" the CPU's bytes: batch {'SAME' if same['batch'] else 'differ'}, tie {'SAME' if same['tie'] else 'differ'}")
++    if verify_it:
++        return timed_verify(out, t)
++    return True
++
++
++# The client, with the heads it accepted from the GPU's proofs (OUT/client-cards)
++
++
++def verify(out, t, plan=None, heads=None, accept=True):
++    """session.verify on the GPU's files. Descriptions and frames are the session's (OUT/session.json, which the CPU's
++    accepted turns fill); the heads of kv1 .. kv<t-1> are those this client accepted from the GPU's ties."""
++    out = Path(out).resolve()
++    plan, s = plan or out / f"t{t}/plan", S.state(out)
++    home, keep, client = plan / "0", keep_of(plan), out / f"client-{BY}"
++    header = S.first_visit.header_of(home / f"kv{t}.jsonl")
++    if not header.get(f"kv{t}", "").startswith(S.description(out, t) + ", laid as "):
++        return False, f"kv{t}'s program has another description"
++    batch = S.first_visit.header_of(members.own(plan, home, "proof"))
++    for j in range(1, t):
++        if batch.get(f"kv{j}") != s["stacks"][f"kv{j}"].get("frame"):
++            return False, f"the batch reads kv{j} under another frame"
++    if batch.get(f"kv{t}") != header.get(f"kv{t}"):
++        return False, f"the batch exports kv{t} under another frame"
++    tie = home / f"kv{t}.{BY}.proof"
++    good, said, _ = S.judge(home / f"kv{t}.jsonl", tie, *["--tapes", home / "tapes"] * (home / "tapes").exists())
++    if not good:
++        return False, f"the tie of kv{t}: {said}"
++    files, heads = [], heads or {}
++    for name, path in batch_files(plan, BY).items():
++        if name != "proof" and path.exists():
++            files += [f"--{name}", path]
++    for j in range(1, t):
++        name = f"kv{j}"
++        head, names = heads.get(name) or (client / f"{name}.proof", client / f"{name}.names")
++        files += ["--head", f"{name}={head}", "--names", f"{name}={names}"]
++    files += ["--head", f"kv{t}={tie}", "--names", f"kv{t}={keep}/public/kv{t}.names"]
++    ok = row.check(plan, "0", keep, batch_files(plan, BY)["proof"], *files)
++    if ok and accept:
++        client.mkdir(exist_ok=True)
++        shutil.copy(tie, client / f"kv{t}.proof")
++        shutil.copy(keep / f"public/kv{t}.names", client / f"kv{t}.names")
++    return ok, "YES" if ok else "NO (see above)"
++
++
++def timed_verify(out, t):
++    start = time.time()
++    ok, said = verify(out, t)
++    seconds = time.time() - start
++    S.note(Path(out).resolve(), what="gpu verify", t=t, seconds=round(seconds, 1), ok=ok)
++    log(f"gpu turn {t}: client {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
++    return ok
++
++
++# Plain FlashProve 2 on the joined text
++
++
++def plain(out, t, live=False):
++    out = Path(out).resolve()
++    plan = out / f"plain{t}/plan"
++    if not (plan / "0/batches/0").exists():
++        sys.exit(f"run `python3 spike/session.py plain {out} {t}` first")
++    commit_model(plan, out)
++    tag = BY + ".live" * live
++    done, seconds = prove_batch(plan, replay=not live, tag=tag)
++    files = batch_files(plan, tag)
++    words = [w for name in ("receipts", "openings", "layout") if files[name].exists() for w in (f"--{name}", files[name])]
++    start = time.time()
++    ok = row.check(plan, "0", keep_of(plan), files["proof"], *words)
++    verify_seconds = time.time() - start
++    same = same_bytes(plan / "0/batch.cpu.proof", files["proof"])
++    S.note(out, what="gpu plain", t=t, live=live, prove=round(seconds, 1), verify=round(verify_seconds, 1), ok=ok,
++           proof=files["proof"].stat().st_size, same_as_cpu=same)
++    log(f"gpu plain {t}{' live' * live}: proved in {seconds:.1f} s, {files['proof'].stat().st_size} bytes, verified"
++        f" {'YES' if ok else 'NO'} in {verify_seconds:.1f} s; the CPU's bytes {'SAME' if same else 'differ'}")
++    return ok
++
++
++# Tampers: each needs the spike's CPU tamper of the same kind first (its folder, rows and replay)
++
++
++def flipped(path):
++    data = bytearray(path.read_bytes())
++    data[len(data) // 2] ^= 1
++    return bytes(data)
++
++
++def tamper(out, kind):
++    out = Path(out).resolve()
++    client = out / f"client-{BY}"
++    said = ""
++    if kind in ("flip-k", "pad"):  # kv1's rows (on disk, from the CPU's tamper) break the export rules
++        plan = out / f"t1.{kind}/plan"
++        commit_model(plan, out)
++        commit_kv(plan, "kv1")
++        done, _ = prove_batch(plan, check=False)
++        ok, said = verify(out, 1, plan, accept=False) if done.returncode == 0 else (False, "the GPU prover stopped")
++    elif kind == "wrong-c1":  # turn 2 reads kv1' (its rows on disk changed by the CPU's tamper), set up and tied anew
++        plan = out / f"t2.{kind}/plan"
++        commit_model(plan, out)
++        commit_kv(plan, "kv1")
++        commit_kv(plan, "kv2")
++        done, _ = prove_batch(plan, check=False)
++        ok, said = verify(out, 2, plan, accept=False) if done.returncode == 0 else (False, "the GPU prover stopped")
++        own = verify(out, 2, plan, heads={"kv1": (plan / f"0/kv1.{BY}.proof", keep_of(plan) / "public/kv1.names")}, accept=False)
++        log(f"  (the same proof with kv1' as the client's kv1: {'YES' if own[0] else 'NO'}; so it is the binding to kv1 that rejects)")
++    elif kind == "other-chain":  # another session's kv1, tied under its own description, against this session's program
++        theirs = out.parent / (out.name + ".other")
++        if not (theirs / f"t1/plan/0/kv1.{BY}.proof").exists():
++            turn(theirs, 1, verify_it=False)
++        ok, said, _ = S.judge(out / "t1/plan/0/kv1.jsonl", theirs / f"t1/plan/0/kv1.{BY}.proof")
++    elif kind == "swapped":  # kv1 and kv2 in each other's place at turn 3
++        heads = {"kv1": (client / "kv2.proof", client / "kv2.names"), "kv2": (client / "kv1.proof", client / "kv1.names")}
++        ok, said = verify(out, 3, heads=heads, accept=False)
++    elif kind.startswith("byte-"):  # byte-batch-T or byte-tie-T, in the GPU's proof
++        _, what, t = kind.split("-")
++        plan, t = out / f"t{t}/plan", int(t)
++        original = plan / ("0/batch.cards.proof" if what == "batch" else f"0/kv{t}.{BY}.proof")
++        saved = original.read_bytes()
++        try:
++            original.write_bytes(flipped(original))
++            ok, said = verify(out, t, plan, accept=False)
++        finally:
++            original.write_bytes(saved)
++    else:
++        sys.exit(f"no tamper {kind}")
++    log(f"gpu tamper {kind}: client says {'YES (NOT REJECTED!)' if ok else 'NO, as expected'} ({said})")
++    S.note(out, what="gpu tamper", kind=kind, rejected=not ok, said=said[:300])
++    return not ok
++
++
++TAMPERS = ["flip-k", "pad", "wrong-c1", "other-chain", "swapped", "byte-batch-1", "byte-tie-1", "byte-batch-2", "byte-tie-2"]
++
++
++# The benchmark
++
++
++def bench(out):
++    """Per turn t: the session's GPU cost (kv<t>'s setup and tie, and the batch) against plain FlashProve 2 proving
++    the joined text 1..t again, both from replayed calls, and plain with live calls. Cumulative = what N turns cost."""
++    out = Path(out).resolve()
++    records = [json.loads(line) for line in open(out / "times.jsonl")]
++    last = lambda what, t, **more: next((r for r in reversed(records) if r.get("what") == what and r.get("t") == t
++                                         and all(r.get(k) == x for k, x in more.items())), None)
++    turns = sorted({r["t"] for r in records if r.get("what") == "gpu turn"})
++    rows = ["| t | prefix P | session GPU s (tie + batch) | cumulative | plain GPU s (replay) | cumulative | plain GPU s (live) "
++            "| verify session s | verify plain s | session bytes (batch + tie) | plain bytes | CPU = GPU bytes |",
++            "|-|-|-|-|-|-|-|-|-|-|-|-|"]
++    total_session = total_plain = 0.0
++    for t in turns:
++        g, v = last("gpu turn", t), last("gpu verify", t)
++        p, pl = last("gpu plain", t, live=False), last("gpu plain", t, live=True)
++        cost = g["commit_kv"] + g["prove"]
++        total_session += cost
++        total_plain += p["prove"] if p else float("nan")
++        fmt = lambda r, key: f"{r[key]:.1f}" if r else "-"
++        rows.append(f"| {t} | {S.REAL * (t - 1)} | {cost:.1f} | {total_session:.1f} | {fmt(p, 'prove')} | {total_plain:.1f} | {fmt(pl, 'prove')} "
++                    f"| {fmt(v, 'seconds')} | {fmt(p, 'verify')} | {g['proof']} + {g['tie']} | {p['proof'] if p else '-'} "
++                    f"| batch {g['same_as_cpu']['batch']}, tie {g['same_as_cpu']['tie']} |")
++    tampers = [r for r in records if r.get("what") == "gpu tamper"]
++    rows += ["", "| tamper (GPU files) | rejected | said |", "|-|-|-|"]
++    rows += [f"| {r['kind']} | {r['rejected']} | {r['said'][:120]} |" for r in tampers]
++    text = "\n".join(rows) + "\n"
++    (out / "bench.md").write_text(text)
++    print(text)
++
++
++def whole(out, n):
++    out = Path(out).resolve()
++    good = True
++    for t in range(1, n + 1):
++        S.turn(out, t)
++        good &= S.timed_verify(out, t)
++        good &= turn(out, t)
++    for t in range(1, n + 1):
++        good &= S.plain(out, t)
++        good &= plain(out, t)
++        good &= plain(out, t, live=True)
++    for t in range(2, n + 1):
++        good &= S.compare(out, t)
++    kinds = [k for k in TAMPERS if not (k == "swapped" and n < 3)]
++    for kind in kinds:
++        if not kind.startswith("byte-"):
++            S.tamper(out, kind)  # the CPU's, which makes the folder; its own verdict is in times.jsonl
++        good &= tamper(out, kind)
++    bench(out)
++    return good
++
++
++if __name__ == "__main__":
++    task, out, *rest = sys.argv[1:] or [None, None]
++    if task is None:
++        sys.exit(__doc__)
++    Path(out).mkdir(parents=True, exist_ok=True)
++    if task == "turn":
++        sys.exit(not turn(out, int(rest[0])))
++    if task == "verify":
++        sys.exit(not timed_verify(out, int(rest[0])))
++    if task == "plain":
++        sys.exit(not plain(out, int(rest[0]), "--live" in rest))
++    if task == "tamper":
++        sys.exit(not all([tamper(out, kind) for kind in rest]))
++    if task == "session":
++        sys.exit(not whole(out, int(rest[0])))
++    if task == "bench":
++        sys.exit(bench(out))
++    sys.exit(__doc__)

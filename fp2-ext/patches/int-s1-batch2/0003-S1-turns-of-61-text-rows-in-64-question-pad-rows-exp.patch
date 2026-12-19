@@ -1,0 +1,240 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 13:24:25 +0100
+Subject: [PATCH 03/29] S1: turns of 61 text rows in 64; question/pad rows
+ exported as 0 and hidden from later reads; witness pass; reused model setup
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ functions/ints/model.py   |  4 ++-
+ functions/ints/rules.py   |  7 +++--
+ functions/ints/session.py | 21 ++++++++++----
+ spike/session.py          | 61 ++++++++++++++++++++++++++++++++-------
+ 4 files changed, 73 insertions(+), 20 deletions(-)
+
+diff --git a/functions/ints/model.py b/functions/ints/model.py
+index 7680302cb919bedd1a61eac3d51d326386a4173b..5adbfce85b62f1264733ccd503aae77f13309091 100644
+--- a/functions/ints/model.py
++++ b/functions/ints/model.py
+@@ -247,7 +247,9 @@ class Call:
+         k, v = (np.concatenate([*(earlier(role, j) for j in range(len(past))), x], 3) for role, x in (("k", k), ("v", v)))
+         scores, later = self.scores(times(q, k)), np.triu(np.ones((n, n), np.int64), 1)
+         hidden = later + ends.unseen(self.starts(), self.bufs.get("last"))[:, None, None]
+-        hidden = np.concatenate([np.zeros((*hidden.shape[:-1], m), hidden.dtype), hidden], -1)
++        real = self.config.get("session", {}).get("real", n)  # rows of earlier turns past their text are hidden
++        gaps = np.concatenate([np.arange(32 * x[1]) >= real for x in past] or [np.zeros(0, bool)])
++        hidden = np.concatenate([np.broadcast_to(gaps, (*hidden.shape[:-1], m)).astype(hidden.dtype), hidden], -1)
+         top = np.where(hidden, -a["bound"], scores).max(-1, keepdims=True)
+         gap = np.where(hidden, a["ceiling"], top) - scores
+         planes = curve_planes(a["exp"], gap)
+diff --git a/functions/ints/rules.py b/functions/ints/rules.py
+index 51a80fb49b97232443e9d3dec68d0c93dc815173..74af31c9401351d195c5019b19f5e15da99d91a6 100644
+--- a/functions/ints/rules.py
++++ b/functions/ints/rules.py
+@@ -212,7 +212,7 @@ class Llama:
+                 raise ValueError("just the layers that see several segments join them, and these have one size, a power of two")
+         self.settings, self.shape, self.sum = settings, settings["shape"], settings["sum"]
+         self.kv = None if options.get("once") else session.checked(options.pop("kv", None) or session.from_env(), positions)  # spike S1
+-        offset = self.kv["offset"] if self.kv else 0  # A turn's positions count from the session's start.
++        offset = self.kv["position"] if self.kv else 0  # A turn's positions count from the session's text's start.
+         if self.kv and ("chunk" in settings or self.LONG):
+             raise ValueError("a session's turns are for models without chunks")
+         self.rotary = np.array(rotary_table(settings["rotary"], settings.get("chunk", most)), "<i8")
+@@ -389,6 +389,9 @@ class Llama:
+         self.later = F.public(self.tile, np.array([*(1 * (rows == columns)), *[0] * len(extra)])) * F.public(
+             (self.pos, self.key), np.triu(np.ones((32, 32), int), 1)
+         )
++        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2).
++            hidden = session.past_hidden(spans, kv["past"], kv["real"])
++            self.later = self.later + F.public((self.tile, self.key), np.concatenate([np.zeros((own, 32), int), hidden]))
+         for j, (name, n, _) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+             on = [1 * (k == j) for _, k, _ in extra]
+@@ -404,7 +407,7 @@ class Llama:
+         if kv["export"]:
+             self.exported = self.session_weights(kv["export"], self.T)
+             cards, positions = F.card.size, 32 * spans
+-            self.export_mask = F.public(self.T, session.export_mask(cards, slots, positions, kv["rows"]))
++            self.export_mask = F.public(self.T, session.export_mask(cards, slots, positions, kv["rows"], kv["real"]))
+ 
+     def session_weights(self, name, rows):
+         """A stack of k and v rows for each layer, laid like the tokens: (card, slot, position) by K."""
+diff --git a/functions/ints/session.py b/functions/ints/session.py
+index 55b6f932f0a16296c1d18e548e0822540c5986e3..585dab0bcb6191ff8154c6ad2c2a5e057110f46f 100644
+--- a/functions/ints/session.py
++++ b/functions/ints/session.py
+@@ -7,9 +7,12 @@ rows of earlier turns from their stacks (past), by openings like any weights. Wi
+ 
+ The planner gets it from the variable FP2_KV, a JSON record:
+ 
+-    {"offset": P, "past": [["kv1", spans], ...], "export": "kv2", "rows": [[card, slot], ...], "description": "..."}
++    {"offset": R, "position": P, "real": c, "past": [["kv1", spans, description], ...], "export": "kv2",
++     "rows": [[card, slot], ...], "description": "..."}
+ 
+-"rows" names the (card, slot) of the session's requests; other slots are vacant, and their exported rows are 0.
++A turn's rows start at R, a multiple of 32; its text starts at position P of the session's text (RoPE counts that).
++Of each turn's rows the first c are its text; the rest (the safeguard's question, padding) are exported as 0 and no
++later turn sees them. "rows" names the (card, slot) of the session's requests; vacant slots are exported as 0.
+ "description" is the text that goes into the stack's ID (session nonce, chain hash, P and c).
+ The planner writes it into the program's config as "session", from which the model's calls read it.
+ """
+@@ -30,7 +33,8 @@ def from_env():
+ def checked(kv, positions):
+     if not kv:
+         return None
+-    kv = {"offset": 0, "past": [], "export": None, "rows": [[0, 0]], "description": ""} | kv
++    kv = {"offset": 0, "past": [], "export": None, "rows": [[0, 0]], "description": "", "real": positions} | kv
++    kv.setdefault("position", kv["offset"])
+     if kv["offset"] % 32 or positions % 32:
+         raise ValueError("turns are aligned to 32 positions")
+     if kv["offset"] + positions > 8191:
+@@ -49,9 +53,14 @@ def past_tiles(spans, past):
+     return [(s, j, r) for j, (_, n, *_) in enumerate(past) for s in range(spans) for r in range(n)]
+ 
+ 
+-def export_mask(cards, slots, positions, rows):
+-    """1 at the rows that the stack holds, by (card, slot, position): the session's requests. Vacant slots hold 0."""
++def export_mask(cards, slots, positions, rows, real):
++    """1 at the rows that the stack holds, by (card, slot, position): the session's text. All others hold 0."""
+     mask = np.zeros((cards, slots, positions), int)
+     for card, slot in rows:
+-        mask[card, slot] = 1
++        mask[card, slot, :real] = 1
+     return mask
++
++
++def past_hidden(spans, past, real):
++    """By past tile and key, 1 at keys that aren't text (the rows past c of their turn)."""
++    return np.array([[1 * (32 * r + key >= real) for key in range(32)] for _, _, r in past_tiles(spans, past)], int).reshape(-1, 32)
+diff --git a/spike/session.py b/spike/session.py
+index 0c4958f2e5741f44c602b551b72a4d995e3b3056..7229d8477cd80b209d8464c0b962917958717648 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -34,7 +34,8 @@ from plan import common, first_visit, master, members  # noqa: E402
+ from run import examples  # noqa: E402
+ from statement import derive, specified  # noqa: E402
+ 
+-KIND, CARDS, C, REPLY = "ten", 2, 64, 4  # a turn is 64 tokens: 60 of prompt and 4 of reply
++KIND, CARDS, C, REPLY = "ten", 2, 64, 4  # a turn takes 64 rows (two spans of 32) of a slot
++REAL = 61  # of which 61 are its text, 57 of prompt and 4 of reply; the safeguard's 3-token question takes the rest
+ PROVER, OPTIONS = ROOT / "cpu/prove", ["--test-keys"]
+ MOST_READS = 64  # R4: the declared most batches that may read one copy of a stack (a toy's counter)
+ SESSION_ROWS = [[0, 0]]  # (card, slot) of the session's requests; batches.py puts the one request there
+@@ -66,7 +67,7 @@ def prompt(t):
+     """Turn t's 60 tokens. Each turn's first is the start token 5: FlashProve 2 checks it at a request's start,
+     and the joined text simply has it again at 64(t-1) (a toy's choice, see the results' deviations)."""
+     rng = np.random.default_rng(1000 + t)
+-    return [5, *map(int, rng.integers(10, 1000, C - REPLY - 1))]
++    return [5, *map(int, rng.integers(10, 1000, REAL - REPLY - 1))]
+ 
+ 
+ def text(t):
+@@ -102,13 +103,13 @@ def description(out, t):
+         chain = hashlib.blake2b(
+             (before["description"] + before["root"] + json.dumps(prompt(t))).encode(), digest_size=32
+         ).hexdigest()
+-    return f"kv session {s['nonce']}, turn {t}, P {C * (t - 1)}, c {C}, chain {chain}"
++    return f"kv session {s['nonce']}, turn {t}, P {REAL * (t - 1)}, c {REAL}, chain {chain}"
+ 
+ 
+ def session_record(out, t, export=True):
+     s = state(out)
+     past = [[f"kv{j}", C // 32, s["stacks"][f"kv{j}"]["description"]] for j in range(1, t)]
+-    return {"offset": C * (t - 1), "past": past, "export": f"kv{t}" * export or None, "rows": SESSION_ROWS,
++    return {"offset": C * (t - 1), "position": REAL * (t - 1), "real": REAL, "past": past, "export": f"kv{t}" * export or None, "rows": SESSION_ROWS,
+             "description": description(out, t) if export else ""}
+ 
+ 
+@@ -213,12 +214,47 @@ def prove_batch(plan, witness, check=True):
+     return done, seconds
+ 
+ 
++def witness_pass(plan):
++    """Turn t's k and v rows, before kv<t> is committed: the prover runs the batch with a placeholder kv<t> and the
++    CPU model, and is stopped once each layer's project call has written k and v. Returns the seconds."""
++    lines, home = program_lines(plan), plan / "0"
++    wanted, seen = [], set()
++    for number, line in enumerate(lines, 1):
++        if line.get("op") == "call" and line["name"] == "ints_project":
++            for role in ("k", "v"):
++                if role in line.get("writes", ()) and (line["tag"], role) not in seen:
++                    seen.add((line["tag"], role))
++                    wanted.append(home / "replay" / f"{number}.{role}")
++    (home / "replay").mkdir(exist_ok=True)
++    for path in wanted:
++        path.unlink(missing_ok=True)
++    model = ["--model", f"functions/{row.TOYS[KIND][2]}/model.py", "--replay", home / "replay"]
++    start = time.time()
++    with subprocess.Popen(list(map(str, [PROVER, *batch_words(plan), *OPTIONS, *model])), cwd=ROOT,
++                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as prover:
++        while not all(path.exists() for path in wanted) and prover.poll() is None:
++            time.sleep(0.5)
++        time.sleep(2)  # the last file is whole once the call has answered
++        prover.kill()
++    if not all(path.exists() for path in wanted):
++        sys.exit("the witness pass ended before all k and v were written")
++    return time.time() - start
++
++
+ def commit_model(plan, out):
+     """The weights', the safeguard's and the index's setups and one-time proofs, as row.commit does."""
+     start = time.time()
+-    keep = keep_of(plan)
++    keep, saved = keep_of(plan), out / "model-keep"
++    if saved.exists():  # The model's setup is done once: the same heads, one-time proofs and their indexes serve all plans.
++        shutil.copytree(saved / "cpu", keep, dirs_exist_ok=True)
++        for name in ("weights", "safeguard"):
++            shutil.copy(saved / f"{name}.cpu.proof", plan / "0" / f"{name}.cpu.proof")
+     row.commit(plan, "0", keep, *OPTIONS, "--model", f"functions/{row.TOYS[KIND][2]}/model.py", "--replay", plan / "0/replay", prover="cpu/prove")
+-    note(out, what="commit model", home=plan.parent.name, seconds=round(time.time() - start, 1))
++    note(out, what="commit model", home=plan.parent.name, seconds=round(time.time() - start, 1), reused=saved.exists())
++    if not saved.exists():
++        shutil.copytree(keep, saved / "cpu", ignore=lambda folder, names: [x for x in names if x.startswith(("index", "kv")) or "/kv" in x])
++        for name in ("weights", "safeguard"):
++            shutil.copy(plan / "0" / f"{name}.cpu.proof", saved / f"{name}.cpu.proof")
+ 
+ 
+ def program_lines(plan):
+@@ -249,7 +285,7 @@ def write_kv(plan, t, change=None):
+         x = np.array(x, dtype=object).reshape(CARDS, 2, C, -1)
+         mask = np.zeros_like(x, dtype=bool)
+         for card, slot in SESSION_ROWS:
+-            mask[card, slot] = True
++            mask[card, slot, :REAL] = True
+         x = np.where(mask, x, 0).reshape(CARDS, -1)
+         if change:
+             x = change(f"{layer}/{role}", x)
+@@ -306,10 +342,10 @@ def turn(out, t, tamper=None, change=None, past=None):
+         past(plan)
+     zeros_kv(plan, t)
+     commit_kv(plan, f"kv{t}", check=False)
+-    done, witness = prove_batch(plan, witness=True, check=False)
++    witness = witness_pass(plan)
+     write_kv(plan, t, change)
+     tie, tie_seconds = commit_kv(plan, f"kv{t}", check=not change)
+-    done, seconds = prove_batch(plan, witness=False, check=not (change or past))
++    done, seconds = prove_batch(plan, witness=True, check=not (change or past))
+     proof = plan / "0/batch.cpu.proof"
+     if tamper:
+         log(f"turn {t} ({tamper}): the prover {'finished' if done.returncode == 0 else 'stopped: ' + done.stdout.strip().splitlines()[-1][:200]}")
+@@ -483,14 +519,17 @@ def compare(out, t):
+         card, slot = SESSION_ROWS[0]
+         try:
+             a = np.asarray(a, dtype=object).reshape(CARDS, 2, C, -1)[card, slot]
+-            b = np.asarray(b, dtype=object).reshape(CARDS, 2, C * t, -1)[card, slot, C * (t - 1):]
++            b = np.asarray(b, dtype=object).reshape(CARDS, 2, C * t, -1)[card, slot, REAL * (t - 1):][:C]
+         except ValueError:
+             report.append(f"{key[0]} {key[1]}: not per token, skipped")
+             continue
+         same = a.shape == b.shape and bool((a == b).all())
++        if key[0].startswith("head/safeguard"):  # the safeguard's verdicts on the request: not the model's output
++            report.append(f"{key[0]} {key[1]}: {'equal' if same else 'differs'} {a.shape} [request-level, not counted]")
++            continue
+         equal &= same
+         report.append(f"{key[0]} {key[1]}: {'EQUAL' if same else 'DIFFERENT'} {a.shape}")
+-    count = sum(x.endswith(")") for x in report)
++    count = sum(x.endswith(")") and "not counted" not in x for x in report)
+     equal &= count > 0
+     report.append(f"compared {count} tensors: {'ALL BIT-EQUAL' if equal else 'NOT EQUAL'}")
+     (out / f"compare{t}.txt").write_text("\n".join(report) + "\n")
