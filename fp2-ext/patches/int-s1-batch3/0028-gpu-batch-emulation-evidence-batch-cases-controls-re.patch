@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:40:27 +0100
+Subject: [PATCH 28/34] gpu/batch: emulation evidence (batch cases, controls,
+ refusals, single-session regression, B2b mutants)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 90632f3613714c8ee7bb87a5f1b48aa60c6cdfb4)
+---
+ docs/gpu-batch.md | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/docs/gpu-batch.md b/docs/gpu-batch.md
+index faaf505ea2d2a54c39c75213ff01bdea6fae4957..ff9755771f5999fb8616dc966dc0d51583344dc6 100644
+--- a/docs/gpu-batch.md
++++ b/docs/gpu-batch.md
+@@ -64,7 +64,14 @@ B2b's harness, extended. In the same style as B2b's, it transcribes the CUDA ind
+ 
+ Results (lead host, aarch64; numpy 2.3.4 from nix; logs in `docs/gpu-batch-evidence/`):
+ 
+-RESULTS-PLACEHOLDER
++| run | command | result | log |
++|-|-|-|-|
++| batch cases + controls | `python3 spike/b2/attend_ref.py --batch` | EX-1 record-b2, record-b2-asym, record-b1 and synthetic A-D: project and attend **EQUAL** (14 comparisons); 11 refusals REFUSED; regression pastMap SAME on 5 shapes; controls ungated / shared-mask / rope-shared on record-b2 and synthetic B: each **DIFFER** (the ungated join only through the new raw-score check, as expected); `ALL EQUAL`, `ALL CONTROLS CAUGHT`, exit 0 | `batch-ref.log` |
++| single-session regression (changed emulator) | `python3 spike/b2/attend_ref.py --quick` | s2 t2/t3 real lines vs model.py and vs the CPU run's replay, synthetic 1-7: all **EQUAL**, exit 0 | `single-session-regression.log` |
++| B2b's mutants (changed emulator) | `python3 spike/b2/attend_ref.py --mutants` | old-mask, swap, offset: each DIFFER; `ALL MUTANTS CAUGHT` | `b2b-mutants.log` |
++| B2b's harness, unchanged, on the merged reference | gpu/B2b's `attend_ref.py --quick` on tree 5077ff04 | 13 cases **EQUAL** | `b2b-harness-on-batch-reference.log` |
++
++Code: commit 583a25b2 (gpu/batch). The --quick runs skip B2b's synthetic 8 (256 positions, 3 x 8 spans), as B2b's quick mode does.
+ 
+ **What this does and does not show.** As for B2b (docs/B2b-attention.md §3):
+ 
+@@ -74,7 +81,7 @@ RESULTS-PLACEHOLDER
+ 
+ ## 4. Compile (sm_90a): CI
+ 
+-COMPILE-PLACEHOLDER
++The kernels are built from the integration branch gpu/batch-int (int/s1-drv + EX-1 + this lane), series `fp2-ext/patches/int-s1-batch` on kv-prove branch `ci/fp2-gpu-batch`: CI run 50511655218 (the result is recorded in the CI branch and the lane's report). The kernel files there are byte-identical to this branch's.
+ 
+ ## 5. H100 test: what would confirm it
+ 

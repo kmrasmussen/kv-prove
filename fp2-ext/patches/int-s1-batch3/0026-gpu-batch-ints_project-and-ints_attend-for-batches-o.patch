@@ -1,0 +1,962 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:32:33 +0100
+Subject: [PATCH 26/34] gpu/batch: ints_project and ints_attend for batches of
+ several sessions' turns
+
+project.cu: each slot's RoPE rows are its own session's (session.py rope_rows), via Rounding's places.
+attend.cu: Readers (per-session real, owner by slot; malformed batch records refused), one hidden mask a slot
+in pastMap, gatePast zeroes past k,v at slots that don't read the stack (model.py gates).
+spike/b2/attend_ref.py --batch: emulation vs model.py on EX-1 records and synthetic batches, raw scores per
+laid row, controls (ungated, shared-mask, rope-shared), refusals, single-session regression vs B2b.
+spike/b2/gpu_batch.py: H100 kernel-equality test of a multi.py batch. docs/gpu-batch.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 583a25b27ff22dfbb0a3b8e72fc3b7a355246563)
+---
+ docs/gpu-batch.md         | 129 +++++++++++++++
+ functions/ints/attend.cu  |  98 ++++++++++--
+ functions/ints/project.cu |  34 +++-
+ spike/b2/attend_ref.py    | 328 ++++++++++++++++++++++++++++++++++----
+ spike/b2/gpu_batch.py     | 120 ++++++++++++++
+ 5 files changed, 665 insertions(+), 44 deletions(-)
+ create mode 100644 docs/gpu-batch.md
+ create mode 100644 spike/b2/gpu_batch.py
+
+diff --git a/docs/gpu-batch.md b/docs/gpu-batch.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..faaf505ea2d2a54c39c75213ff01bdea6fae4957
+--- /dev/null
++++ b/docs/gpu-batch.md
+@@ -0,0 +1,129 @@
++# gpu/batch: FlashProve 2's GPU kernels for batches of several sessions' turns
++
++Lane gpu/batch. Tree: git worktree `~/zk-inference/fp2-gpu-batch`, branch `gpu/batch`, based on `gpu/B2b` (149a8b47).
++
++**Goal.** The GPU route computes the witness of `ints_project` and `ints_attend` in CUDA. Those kernels assumed one session per batch. With this lane, they take a batch record of several sessions' turns (EX-1, `functions/ints/session.py` `checked_batch`) and compute what the CPU reference computes, bit for bit: `functions/ints/model.py` `Call.project` and `Call.attend` on the batched path.
++
++**Status in one line.** The kernel changes are written. A CPU emulation of their algorithm equals model.py on the EX-1 records, on synthetic mixed batches, and on the single-session cases of B2b. The controls (an ungated join, a shared hidden mask, shared RoPE rows) are each caught. The sm_90a compile runs in CI (§4). **Nothing has run on a GPU.**
++
++## 1. The CPU reference: lane/batch merged
++
++`lane/batch` (EX-1, df6531f5) and `gpu/B2b` both branch from 76a2cecd and touch disjoint files. Its four commits (5adf39da, 89ae77b8, c658f861, df6531f5) are cherry-picked onto gpu/B2b as a linear history, which `fp2-ext/make-patches.sh` requires. The resulting tree, 5077ff04, is byte-identical to a `git merge lane/batch`, which merged without conflicts.
++
++So `functions/ints/{session,rules,model}.py` here are EX-1's, unchanged. So are `spike/multi.py` and the RK-1/RK-2 CPU route that EX-1 is based on. Nothing in `functions/ints/*.py` was edited by this lane.
++
++What the batched reference computes, as read from the code:
++
++- **RoPE by slot.** `model.py` `project`, `rules.py` `Llama.__init__` and `session.py` `rope_rows`. In a batch, config `cos`/`sin` hold the table from position 0, `kv["longest"]` = max P + positions rows. Slot (card, s), holding session x, takes rows [0, P+1 .. P+positions−1]. Row 0 is position 0 (R3). A vacant slot takes rows 0 .. positions−1. Row 0 of every slot takes `first_k`/`first_v`, from the position before the shift.
++- **Gate.** `model.py` `attend` `earlier()` and `rules.py` `weigh`. A past stack j is multiplied by a 0/1 gate on (card, slot): 1 only at its owner's slot. This applies to k and v.
++- **Hidden keys by slot.** `model.py` `attend` and `session.py` `slot_past_hidden`. At a slot, every key of a stack the slot doesn't own is hidden. In the slot's own stacks, the keys at or past its session's `real` are hidden, and so is key 0. A vacant slot hides all past keys.
++- **No top-level `real`.** The normalized batch record is `{"sessions": [...], "past": [[name, spans, frame, owner], ...], "longest": ...}`.
++
++## 2. The change (`git diff 7eac4eb4 -- functions`)
++
++The batching lane's four findings, each checked against the code:
++
++| finding | checked | change |
++|-|-|-|
++| (a) `project.cu` `Rounding::position` = token % positions | Yes. B2b keeps upstream's `position()`. In a batch that indexes the from-0 table at 0..positions−1 for every slot, so it is wrong for every session with P > 0 | `ropeRows()` builds this card's rows by slot from `config.session.sessions` (`rows`, `position`), exactly as `rope_rows`. They go to `Rounding` as its existing `places` hook, which is upstream's own per-row position buffer. Row 0 stays 0, so `roundKeys`' `starts` still takes `first_k`/`first_v` at every slot's row 0. Refused in a batch: an existing `places` buffer, a `cos` buffer, `args.angles`, `layout`, and the `dealt` route (it doesn't take places). A session without one (card, slot) or a numeric `position`, two sessions in one slot, or a row past the table is also refused |
++| (b) `attend.cu` `joinPast` copies past rows ungated | Yes (B2b :392-402) | After the copy, one `gatePast` launch per joined buffer zeroes, for every digit, the 32-row spans of each stack at each slot that doesn't read it, in k and in v. The rule is `Readers::reads`. A one-session record launches nothing |
++| (c) `pastMap`'s one hidden mask for all slots, read at `attend.cu:80` | Yes | The hidden part of `pastTiles` is now one mask per (slot of this card, past key span), at `pastTiles[(spans + slot) · pastSpans + r]`, and `Scores::advance` reads it with its slot. A slot that reads stack j gets `mask(real of its session)`. Any other slot, vacant or not, gets ~0 (all hidden) |
++| (d) `attend.cu:437` reads top-level `session["real"]` | Yes. It is absent in batch records, so B2b would silently take `positions` | `Readers` reads `real` per session and builds owner by (card, slot) from each session's `rows`, and owner by stack from `past[j][3]`. A batch record is refused (REQUIRE) unless every session has a numeric `real` in 0..positions and exactly one (card, slot) in range, no two sessions share a slot, and every past entry is `[name, spans, frame, owner]` with owner in range. Nothing is defaulted. A one-session record is read exactly as B2b reads it |
++
++Every table row's laying (`LayScores`), FindTops, Weigh, Mix and Average already work through `run.hide` and the joined buffers. They needed no change.
++
++**Single-session records** (criterion b) take the same code with `Readers.batched = false`:
++- `reads()` is always true and `realAt()` is B2b's `real`, so every slot's mask equals B2b's single mask;
++- no `gatePast` launch;
++- no `places` (`config.session` has no `sessions`), so `Rounding` gets the same `places` as before (the call's buffer, or null).
++
++The only difference is where the mask is stored: `slots` copies at `(spans + slot) · pastSpans`, instead of one copy at `spans · pastSpans`. The kernel reads the same value.
++
++## 3. CPU emulation harness (`spike/b2/attend_ref.py`)
++
++B2b's harness, extended. In the same style as B2b's, it transcribes the CUDA index by index (`Readers`, `pastMap`, `joinPast` + `gatePast`, `Scores::advance`'s hide index, `ropeRows` and `Rounding`'s row and first-row choice). It then compares the result with model.py, which it imports unchanged.
++
++- **New comparison: the raw scores of every laid row** (boost · q·k, against model.py's `scores` in tile order). It is needed because a stack's rows at a slot that doesn't read them change only hidden keys' scores: P, tops, totals, ties and mix never see hidden keys. The table's curve planes do see them (`gap = ceiling − score` for a hidden key). So without this check, an ungated join would pass.
++- **New: `project_case`.** This runs model.py `Call.project` (q and k, with RoPE; k's row 0 from `first_k`) on a batch config, against the emulated kernel rows. The rounding arithmetic is upstream's and unchanged; it is taken as model.py's, with norm factors 1. The angle table is random, so a wrong row shows.
++- **Inputs.**
++  - The EX-1 records `record-b2.json`, `record-b2-asym.json` and `record-b1.json`, normalized by `session.checked` with cards 2, slots 2 and 64 positions, as in EX-1 (`rope-per-slot.txt`).
++  - Four synthetic batches:
++    - A: 3 slots, one vacant; stacks [2] and [1, 2]; real 61 and 40.
++    - B: 2 cards; a first turn (no past) beside sessions with stacks [2, 1, 2] and [1].
++    - C: 128 positions (two query bands); stacks [4] and [1, 3, 2].
++    - D: every session in its first turn (the plain attend path; RoPE still per slot).
++  - **The tensors are random at every slot of every stack**, so a slot that reads another's stack shows. In real EX-1 runs a stack is 0 off its owner's slot (`multi.py write_kv`), so an ungated join would be invisible there. That is why the controls use random stacks.
++  - The toy's curve and bounds come from the spike session `s2` t3 line 288 (`/tmp/b2b-ref`, B2b's data).
++- **Controls**, each of which must DIFFER from model.py:
++  - `ungated`: joinPast without gatePast;
++  - `shared-mask`: B2b's one mask for all slots, from the first session's `real`;
++  - `rope-shared`: no places, i.e. B2b's `token % positions`.
++  Each runs on EX-1 `record-b2.json` and on synthetic batch B.
++- **Refusals.** Eleven malformed batch records must each be refused by the transcribed `Readers`/`ropeRows`, for example: no `real`, `real` as text, two rows, a slot or card out of range, two sessions in a slot, a past entry without an owner, an owner out of range, no `position`, a row past the table.
++- **Regression vs gpu/B2b.** For five single-session shapes, the new `pastMap`'s tile map equals B2b's verbatim `pastMap` (`past_map_b2b`), and each slot's mask equals B2b's one mask. With `--quick`, B2b's own cases also run through the changed emulator: s2 t2/t3 real lines, against model.py and against the CPU run's replay; and synthetic 1-7.
++
++Results (lead host, aarch64; numpy 2.3.4 from nix; logs in `docs/gpu-batch-evidence/`):
++
++RESULTS-PLACEHOLDER
++
++**What this does and does not show.** As for B2b (docs/B2b-attention.md §3):
++
++- It shows that the algorithm written in the CUDA (its index, gate, mask and row formulas, transcribed) computes model.py's outputs on batches.
++- It does not show that the CUDA compiles to that algorithm. Only the GPU test of §5 shows that.
++- The transcription and the CUDA were written by the same author, so a shared misreading would pass here.
++
++## 4. Compile (sm_90a): CI
++
++COMPILE-PLACEHOLDER
++
++## 5. H100 test: what would confirm it
++
++Status: **not run.** The pod runs the CI artifacts of §4 (`fp2-ext/ci/fetch-artifacts.sh RUN_ID`): `build/prove`, `build-testing/prove`, `cpu/prove`, the verifier and the Python lock. Nothing is built on the pod.
++
++**A 2-session batch, GPU tensors against the CPU's (test keys: a test of correctness only, whose seconds are not results).**
++
++1. `spike/multi.py` makes the sessions and proves their batches on the CPU, under real keys. It writes the CPU model's output of every call to `plan/0/replay/LINE.ROLE`.
++2. `spike/b2/gpu_batch.py kernel` then proves each batch's plan again with the GPU's TESTING build, live (no `--replay`), under `--test-keys`, with `--dump last`. It builds the GPU's own test-key keep for the model and for every stack read or exported.
++3. Every buffer that an `ints_project` or `ints_attend` call writes must equal the CPU's byte for byte. Buffers of each card must match whole, so sessions on card 1 are checked too. Shared buffers may be card 0's part.
++
++```sh
++# on the pod, in the source tree of the CI run (fp2-source), artifacts in place (fetch-artifacts.sh)
++export O=/dev/shm/gb FP2_GPUS=1 FP2_GPU_TEST_PROVER=build-testing/prove
++python3 spike/multi.py init $O A --slot 0,0
++python3 spike/multi.py init $O B --slot 1,0          # the other card: card 1's rows and per-card constants are exercised
++python3 spike/multi.py batch $O 1 A:1                # A's first turn alone
++python3 spike/multi.py batch $O 2 A:2 B:1            # a first turn (no past) beside a session with one past stack
++python3 spike/multi.py batch $O 3 A:3 B:2            # asymmetric: A reads 2 stacks, B 1 (as EX-1 record-b2-asym)
++#   each: "... client ACCEPTS" for every session (the CPU route; real keys)
++for b in 1 2 3; do python3 spike/b2/gpu_batch.py kernel $O $b; done
++#   expected, each batch: "gpu batch kernel test, batch B: N projection and M attention outputs, ALL EQUAL"; exit 0
++```
++
++What each batch confirms:
++
++- **b1** (one session, P = 0): the one-session path through the batch record (`Readers.batched`, places = 0..63).
++- **b2:**
++  - (a) per-slot RoPE rows, since A has P > 0 and B has P = 0 in the same call;
++  - (c) per-slot masks, since B's slot hides all of A's stack.
++- **b3:**
++  - (b) gating, since each slot's joined buffer must be 0 at the other session's stack;
++  - (c) and (d) with two different past layouts in one call.
++
++To also catch an ungated join on real data, where a stack is 0 off its owner's slot anyway, add EX-1's `tamper-batch $O foreign-read` batch to the list. It is a plan whose slot reads another session's stack.
++
++If a buffer DIFFERs, the run keeps `plan/0/dump/` (`trace`, `log`, `batch.proof.last.*`). The first differing call localizes the fault:
++
++- `ints_project` `q`/`k`: ropeRows or places;
++- `ints_attend` `scores`/`code`/`table`, but not `mix`: the gate (hidden keys' scores) or the masks;
++- `mix`, `heads`, `o`: the masks.
++
++Debug offline against `spike/b2/attend_ref.py --batch` with the dumped buffers, never on the pod.
++
++**Single-session regression on the GPU** (criterion b): B2b's §5 test A, `spike/b2/gpu_session.py kernel`, on this build. **Caveat:** `gpu_session.py` drives the spike's session.py as it was at 76a2cecd. lane/batch brings RK-1/RK-2's session.py, whose provider API changed (for example `session_record`, `write_kv`, key maps), and int/s1 did not port it either. So B2b's single-session GPU test needs that port first. `gpu_batch.py kernel` on a one-session batch (b1 above) covers the single-session kernel path in the meantime.
++
++## 6. Open, and risks
++
++- **Keys on the GPU.** The GPU prover here is B2b's. A kv stack's salts come from the keep's weights key, not a per-stack session key. Per-stack keys are gpu/rk11's work (in int/s1). The H100 run with real keys and batching needs gpu/batch and gpu/rk11 integrated: their files are disjoint, since rk11 touches `prover/*` and this lane touches `functions/ints/*.cu`. Until then the batch kernel test above runs under `--test-keys` only.
++- **`real` is a session's current turn's, applied to all of its past stacks.** This holds in the CPU reference too: model.py and session.py `past_hidden`/`slot_past_hidden`. It is right only while every turn has the same text length c. The GPU mirrors the reference; it is not a GPU-specific issue.
++- **Same-author transcription** (§3).
++- **Per-card constants.** `places` and `pastTiles` differ between cards in a batch. `Card::constantBytes` (prover/program.cpp:1086) allocates from a per-card pool and deduplicates by content within a card, so differing contents are safe. Kernels never read a peer's constants.
+diff --git a/functions/ints/attend.cu b/functions/ints/attend.cu
+index 1dc23ca78e6f7586bc16a26bcfe80dabd9ef7ab0..7e264823367af1236edaffd88e6e0ab7d591f893 100644
+--- a/functions/ints/attend.cu
++++ b/functions/ints/attend.cu
+@@ -28,8 +28,9 @@ struct ScoreRule {
+   bool folded;  // Then a run's row is the number of its warp's first position.
+   int slotTiles = size.tiles.before(size.tiles.spans);
+   // B2b: a session turn's map of tiles. For query span s and past key span r: its tile at pastTiles[s * past / 32 + r],
+-  // after the own triangle as functions/ints/session.py past_tiles orders them; and at pastTiles[spans * past / 32 + r]
+-  // the keys of past span r that are hidden (past_hidden). Null without past keys.
++  // after the own triangle as functions/ints/session.py past_tiles orders them; and at
++  // pastTiles[spans * past / 32 + slot * past / 32 + r] the keys of past span r that this card's slot doesn't see
++  // (gpu/batch: one mask a slot, session.py past_hidden or, in a batch, slot_past_hidden). Null without past keys.
+   const int *pastTiles = nullptr;
+ };
+ 
+@@ -77,7 +78,7 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+         const bool past = (int)keySpan < pastSpans;
+         const int at = past ? __ldg(pastTiles + span * pastSpans + keySpan) : size.tiles.before(span) + keySpan - pastSpans;
+         run.row = 32 * (slot * slotTiles + at) + (position & 24);
+-        if (past && sees) run.hide = __ldg(pastTiles + size.tiles.spans * pastSpans + keySpan);
++        if (past && sees) run.hide = __ldg(pastTiles + (size.tiles.spans + slot) * pastSpans + keySpan);
+       }
+     }
+     run.head = own.walk.tile.z;
+@@ -367,27 +368,92 @@ std::vector<Past> pastOf(Card &c, const Json &j, const Json &session, const Digi
+   return all;
+ }
+ 
++// gpu/batch: which slot reads which past stack, and which of a stack's keys are text. A one-session record
++// (functions/ints/session.py checked) has one "real" for every slot, and every slot reads every stack: B2b's reading,
++// unchanged. A batch record (session.py checked_batch: "sessions", and "past" entries [name, spans, frame, owner]) has
++// one session at each of its (card, slot)s; a stack is read at its owner's slot alone (session.py gates), and at every
++// other slot all of its keys are hidden (slot_past_hidden), as at a vacant slot. A batch record that lacks any of these,
++// or has them out of range, is refused: nothing is defaulted.
++struct Readers {
++  bool batched = false;
++  std::vector<int> owner;  // by past stack: the index of the session that reads it
++  std::vector<int> at;     // by slot of this card: the index of the session there, or -1
++  std::vector<int> real;   // by session; one entry, the turn's, in a one-session record
++
++  Readers() = default;
++  Readers(const Card &c, const Json &session, int positions) : batched(session.has("sessions")) {
++    if (!batched) {
++      real = {(int)session["real"].num(positions)};
++      return;
++    }
++    const Json &sessions = session["sessions"];
++    const int slots = c.config()["slots"].num();
++    REQUIRE(sessions.type == Json::Array && sessions.size() && session["past"].type == Json::Array);
++    at.assign(slots, -1);
++    std::vector<bool> taken(c.cards * slots);
++    for (size_t i = 0; i < sessions.size(); i++) {
++      const Json &x = sessions[i], &rows = x["rows"];
++      REQUIRE(x["real"].type == Json::Number && rows.size() == 1 && rows[0].size() == 2);
++      const i64 card = rows[0][0].num(-1), slot = rows[0][1].num(-1), r = x["real"].num();
++      REQUIRE(0 <= card && card < c.cards && 0 <= slot && slot < slots && 0 <= r && r <= positions && !taken[card * slots + slot]);
++      taken[card * slots + slot] = true, real.push_back(r);
++      if (card == c.id) at[slot] = i;
++    }
++    for (const Json &stack : session["past"]) {
++      REQUIRE(stack.size() == 4 && stack[3].type == Json::Number && 0 <= stack[3].num(-1) && stack[3].num() < (i64)sessions.size());
++      owner.push_back(stack[3].num());
++    }
++  }
++  bool reads(int slot, int stack) const { return !batched || (at[slot] >= 0 && at[slot] == owner[stack]); }
++  int realAt(int slot) const { return !batched ? real[0] : at[slot] >= 0 ? real[at[slot]] : 0; }
++};
++
+ // For query span s and past key span r (counted over all stacks): its tile's number among a slot's tiles, as
+-// functions/ints/session.py past_tiles and model.py tiles(); then, by past key span, the keys that are hidden: those
+-// at or past "real" in their turn, and its row 0 (session.py past_hidden; position 0 comes from the weights, R3).
+-std::vector<int> pastMap(const Sizes &size, const std::vector<Past> &past, int real) {
++// functions/ints/session.py past_tiles and model.py tiles(); then, by slot of this card and past key span, the keys
++// that are hidden: those at or past "real" in their turn, and its row 0 (session.py past_hidden; position 0 comes from
++// the weights, R3); in a batch, all keys of a stack that the slot doesn't read (gpu/batch, session.py slot_past_hidden).
++std::vector<int> pastMap(const Sizes &size, const std::vector<Past> &past, const Readers &readers) {
+   const int spans = size.tiles.spans, pastSpans = size.past / 32, own = size.tiles.before(spans);
+-  std::vector<int> map(spans * pastSpans + pastSpans);
++  std::vector<int> map((spans + size.slots) * pastSpans);
+   for (int j = 0, first = 0, before = own; j < (int)past.size(); first += past[j].spans, before += spans * past[j].spans, j++)
+     for (int r = 0; r < past[j].spans; r++) {
+       for (int s = 0; s < spans; s++) map[s * pastSpans + first + r] = before + s * past[j].spans + r;
+-      u32 hidden = 0;
+-      for (int key = 0; key < 32; key++) hidden |= u32(32 * r + key >= real || 32 * r + key == 0) << key;
+-      map[spans * pastSpans + first + r] = hidden;
++      for (int slot = 0; slot < size.slots; slot++) {
++        u32 hidden = ~0u;
++        if (readers.reads(slot, j)) {
++          const int real = readers.realAt(slot);
++          hidden = 0;
++          for (int key = 0; key < 32; key++) hidden |= u32(32 * r + key >= real || 32 * r + key == 0) << key;
++        }
++        map[(spans + slot) * pastSpans + first + r] = hidden;
++      }
+     }
+   return map;
+ }
+ 
++// gpu/batch: in the joined buffer, zeroes the 32 rows of past span blockIdx.x at slot blockIdx.y, digit blockIdx.z,
++// where the slot doesn't read their stack (reads[slot * pastSpans + span] == 0): model.py attend's gate times past k, v.
++__global__ void gatePast(i8 *all, i64 n, i64 rowBytes, int keys, const u8 *reads, int pastSpans) {
++  if (reads[blockIdx.y * pastSpans + blockIdx.x]) return;
++  uint4 *p = (uint4 *)(all + blockIdx.z * n + ((i64)blockIdx.y * keys + 32 * blockIdx.x) * rowBytes);
++  for (i64 i = threadIdx.x; i < 2 * rowBytes; i += blockDim.x) p[i] = make_uint4(0, 0, 0, 0);  // 32 rows of rowBytes / 16
++}
++
+ // The rows of each slot: the past stacks' in order, then the own ones. Digits lie d * n apart, a slot's rows in a run.
+-Digits joinPast(Card &c, std::vector<Step> &steps, const Sizes &size, const std::vector<Past> &past, const Digits &own, bool values) {
++// In a batch, a past stack's rows at a slot that doesn't read it are 0 (gpu/batch).
++Digits joinPast(Card &c, std::vector<Step> &steps, const Sizes &size, const std::vector<Past> &past, const Readers &readers, const Digits &own, bool values) {
+   const i64 row = (i64)size.stored * HEAD, n = size.slots * size.keys() * row;
++  const int pastSpans = size.past / 32;
+   Digits all{};
+   all.p = c.scratch<i8>(own.count * n), all.n = n, all.count = own.count;
++  const u8 *reads = nullptr;
++  if (readers.batched) {
++    std::vector<u8> by(size.slots * pastSpans);
++    for (int slot = 0; slot < size.slots; slot++)
++      for (int j = 0, first = 0; j < (int)past.size(); first += past[j].spans, j++)
++        for (int r = 0; r < past[j].spans; r++) by[slot * pastSpans + first + r] = readers.reads(slot, j);
++    reads = c.constant(by);
++  }
+   steps.push_back([=, &c] {
+     i64 at = 0;
+     auto put = [&](const Digits &x, i64 rows) {
+@@ -397,6 +463,7 @@ Digits joinPast(Card &c, std::vector<Step> &steps, const Sizes &size, const std:
+     };
+     for (const Past &x : past) put(values ? x.v : x.k, 32 * x.spans);
+     put(own, size.positions);
++    if (reads) gatePast<<<dim3(pastSpans, size.slots, all.count), 256, 0, c.stream>>>(all.p, n, row, size.keys(), reads, pastSpans);
+   });
+   return all;
+ }
+@@ -434,11 +501,14 @@ CALL(ints_attend) {
+     // triangle, chunks, and a score's loss by distance. These kernels' maps assume their absence.
+     REQUIRE(!rule.folded && !rule.far && !bufs.has("layout") && !bufs.has("last") && size.tiles.longest == size.tiles.spans);
+     rule.slotTiles = size.tiles.before(size.tiles.spans) + size.tiles.spans * pastKeys / 32;
+-    rule.pastTiles = c.constant(pastMap(size, past, (int)(*session)["real"].num(size.positions)));
+-    k = joinPast(c, steps, size, past, k, false);
++    // gpu/batch: a batch record's readers and "real" are by session (Readers); a one-session record's as in B2b.
++    const Readers readers(c, *session, size.positions);
++    REQUIRE(!readers.batched || readers.owner.size() == past.size());
++    rule.pastTiles = c.constant(pastMap(size, past, readers));
++    k = joinPast(c, steps, size, past, readers, k, false);
+     if (mix.count) {
+       REQUIRE(v.count == 2);
+-      v = joinPast(c, steps, size, past, v, true);
++      v = joinPast(c, steps, size, past, readers, v, true);
+     }
+   }
+   for (Digits *x : {&q, &k}) {
+diff --git a/functions/ints/project.cu b/functions/ints/project.cu
+index 9ea6202a8bfe39efc2103f2fc54a25613fb4fde7..d4bb0212f0692223be47578df70e070386e24513 100644
+--- a/functions/ints/project.cu
++++ b/functions/ints/project.cu
+@@ -144,11 +144,36 @@ __global__ void pairAngles(Digits cos, Digits sin, short2 *out) {
+   out[at] = make_short2(cos[at], sin[at]);
+ }
+ 
++// gpu/batch: in a batch of several sessions' turns (functions/ints/session.py checked_batch), config cos and sin are the
++// table from position 0 (rules.py Llama), and each slot's rows take their own session's rows of it (session.py rope_rows):
++// row 0 is position 0 (R3), row i > 0 is P + i; a vacant slot's are 0 .. positions - 1. By (slot, row) of this card,
++// for Rounding's places. A session with no (card, slot) or no "position", or a row past the table, is refused.
++std::vector<u32> ropeRows(const Card &c, const Json &session, u32 positions, i64 rows) {
++  const int slots = c.config()["slots"].num();
++  std::vector<u32> at(slots * positions);
++  std::vector<bool> taken(c.cards * slots);
++  for (u32 i = 0; i < at.size(); i++) at[i] = i % positions;
++  REQUIRE(session["sessions"].type == Json::Array && session["sessions"].size());
++  for (const Json &x : session["sessions"]) {
++    const Json &where = x["rows"];
++    REQUIRE(where.size() == 1 && where[0].size() == 2 && x["position"].type == Json::Number);
++    const i64 card = where[0][0].num(-1), slot = where[0][1].num(-1), P = x["position"].num(-1);
++    REQUIRE(0 <= card && card < c.cards && 0 <= slot && slot < slots && 0 <= P && P + positions <= rows && !taken[card * slots + slot]);
++    taken[card * slots + slot] = true;
++    if (card == c.id)
++      for (u32 p = 1; p < positions; p++) at[slot * positions + p] = P + p;
++  }
++  return at;
++}
++
+ CALL(ints_project) {
+ #ifdef LONG
+   if (c.config().has("chunk")) return spread::project(c, j);
+ #endif
+-  if (c.config().has("dealt")) return dealt::project(c, j);
++  if (c.config().has("dealt")) {
++    REQUIRE(!c.config()["session"].has("sessions"));  // gpu/batch: dealt's rows don't take each slot's RoPE rows
++    return dealt::project(c, j);
++  }
+   const Json &args = j["args"], &config = c.config();
+   Digits features(c, j, "features"), firstK(c, j, "first_k"), firstV(c, j, "first_v"), cos(c, j, "cos"), sin(c, j, "sin");
+   Table queries(c, j, "queries"), keys(c, j, "keys");
+@@ -175,6 +200,11 @@ CALL(ints_project) {
+   for (size_t i = table.size(); i < config["cos"].size(); i++) table.push_back(make_short2(config["cos"][i].num(), config["sin"][i].num()));
+   const short2 *angles = cos.count ? c.scratch<short2>(cos.n) : args["rotary"].flag() && args["angles"].num() >= 0 ? c.constant(table) + args["angles"].num() * config["longest"].num(positions) * HEAD : nullptr;
+   if (cos.count) steps.push_back([=, &c] { pairAngles<<<2 * cos.n / HEAD, HEAD / 2, 0, c.stream>>>(cos, sin, (short2 *)angles); });
++  const u32 *places = j["bufs"].has("places") ? c.at<u32>(j["bufs"]["places"]) : nullptr;
++  if (config["session"].has("sessions")) {  // gpu/batch: each slot's RoPE rows are its own session's (ropeRows)
++    REQUIRE(!places && !cos.count && !args.has("angles") && !j["bufs"].has("layout") && kinds == 1);
++    places = c.constant(ropeRows(c, config["session"], positions, (i64)config["cos"].size() / (HEAD / 2)));
++  }
+   auto rounding = [&](std::string name) {
+     std::vector<i64> scale = args[name]["scale"].nums();
+     int shift = args[name]["shift"].num();
+@@ -184,7 +214,7 @@ CALL(ints_project) {
+     auto [factors, find] = normFactors(c, j, name, {c, j, name + "_sum"}, heads, idle);
+     return std::pair{Rounding{product(name), Digits(c, j, name), angles, c.constant(std::vector<int>(scale.begin(), scale.end())), factors,
+                               heads, positions, kinds, shift, j["bufs"].has("layout") ? c.at<u32>(j["bufs"]["layout"]) : nullptr,
+-                              j["bufs"].has("places") ? c.at<u32>(j["bufs"]["places"]) : nullptr},
++                              places},
+                      find};
+   };
+   auto q = rounding("q"), k = rounding("k");
+diff --git a/spike/b2/attend_ref.py b/spike/b2/attend_ref.py
+index 457701b77c43bda58163533bd8f1b3e3a56efc77..14033fc23b0c290f9e06725b0d31ececaaa1b27b 100644
+--- a/spike/b2/attend_ref.py
++++ b/spike/b2/attend_ref.py
+@@ -25,7 +25,14 @@ Real cases: a spike session's own buffers (out/s2 on the ThinkPad, made before t
+ files are the CPU prover's model outputs under the earlier hidden rule (a past turn's row 0 seen). With --old-mask the
+ emulation takes that rule, and must equal those replay files too (tops, mix): a check against an actual CPU run.
+ 
++gpu/batch (several sessions' turns in one batch, functions/ints/session.py checked_batch): the emulation also
++transcribes attend.cu Readers, the per-slot hidden masks of pastMap, gatePast in joinPast, and project.cu ropeRows with
++Rounding's angle row and first-row choice. It is compared with model.py Call.attend and Call.project on batch configs,
++and additionally, for every laid row, the raw scores (boost q.k): a stack's rows at a slot that doesn't read it change
++only hidden keys' scores (P, tops and mix don't see them), so without this check an ungated join would pass.
++
+   python3 spike/b2/attend_ref.py [--data /tmp/b2b-ref]     run all cases; exit 1 on any difference
++  python3 spike/b2/attend_ref.py --batch                    the batch cases (EX-1 records, synthetic) and their controls
+ """
+ 
+ import argparse
+@@ -89,8 +96,71 @@ class Sizes:
+         return span * (span + 1) // 2
+ 
+ 
+-def past_map(size, past, real):
+-    """attend.cu pastMap."""
++class Refused(Exception):
++    """A record that the kernels refuse (REQUIRE fails)."""
++
++
++class Readers:
++    """attend.cu Readers (gpu/batch) on card `card`: which slot reads which past stack, and each slot's "real"."""
++
++    def __init__(self, rec, card, cards, slots, positions):
++        self.batched = "sessions" in rec
++        if not self.batched:
++            self.real = [rec.get("real", positions)]  # B2b's reading, unchanged
++            return
++        sessions = rec["sessions"]
++        if not isinstance(sessions, list) or not sessions or not isinstance(rec.get("past"), list):
++            raise Refused("a batch record's sessions and past are lists")
++        self.at, taken, self.real = [-1] * slots, set(), []
++        for i, x in enumerate(sessions):
++            rows = x.get("rows", [])
++            if not isinstance(x.get("real"), int) or len(rows) != 1 or len(rows[0]) != 2:
++                raise Refused("a batch session has one (card, slot) and a real")
++            card_, slot_, r = *rows[0], x["real"]
++            if not (0 <= card_ < cards and 0 <= slot_ < slots and 0 <= r <= positions) or (card_, slot_) in taken:
++                raise Refused("a batch session's slot or real is out of range, or two share a slot")
++            taken.add((card_, slot_))
++            self.real.append(r)
++            if card_ == card:
++                self.at[slot_] = i
++        self.owner = []
++        for stack in rec["past"]:
++            if len(stack) != 4 or not isinstance(stack[3], int) or not 0 <= stack[3] < len(sessions):
++                raise Refused("a batch past entry is [name, spans, frame, owner]")
++            self.owner.append(stack[3])
++
++    def reads(self, slot, j):
++        return not self.batched or (self.at[slot] >= 0 and self.at[slot] == self.owner[j])
++
++    def realAt(self, slot):
++        return self.real[0] if not self.batched else self.real[self.at[slot]] if self.at[slot] >= 0 else 0
++
++
++def mask_of(r, real):
++    return sum(int(32 * r + key >= real or 32 * r + key == 0) << key for key in range(32))
++
++
++def past_map(size, past, readers, mutate=None):
++    """attend.cu pastMap (gpu/batch): the tile map, then a hidden mask by (slot of this card, past key span)."""
++    spans, pastSpans, own = size.spans, size.past // 32, size.tiles_before(size.spans)
++    m = [0] * ((spans + size.slots) * pastSpans)
++    first, before = 0, own
++    for j, n in enumerate(past):
++        for r in range(n):
++            for s in range(spans):
++                m[s * pastSpans + first + r] = before + s * n + r
++            for slot in range(size.slots):
++                if mutate == "shared-mask":  # control: one mask for all slots (B2b's), from the first session's real
++                    hidden = mask_of(r, readers.real[0])
++                else:
++                    hidden = mask_of(r, readers.realAt(slot)) if readers.reads(slot, j) else ALL
++                m[(spans + slot) * pastSpans + first + r] = hidden
++        first, before = first + n, before + spans * n
++    return m
++
++
++def past_map_b2b(size, past, real):
++    """gpu/B2b's pastMap, verbatim (one hidden mask for all slots): for the single-session regression check."""
+     spans, pastSpans, own = size.spans, size.past // 32, size.tiles_before(size.spans)
+     m = [0] * (spans * pastSpans + pastSpans)
+     first, before = 0, own
+@@ -98,38 +168,39 @@ def past_map(size, past, real):
+         for r in range(n):
+             for s in range(spans):
+                 m[s * pastSpans + first + r] = before + s * n + r
+-            hidden = 0
+-            for key in range(32):
+-                hidden |= int(32 * r + key >= real or 32 * r + key == 0) << key
+-            m[spans * pastSpans + first + r] = hidden
++            m[spans * pastSpans + first + r] = mask_of(r, real)
+         first, before = first + n, before + spans * n
+     return m
+ 
+ 
+-def join_past(size, pasts, own):
+-    """attend.cu joinPast, on one card's values: a flat buffer, slot after slot, of keys() rows each."""
++def join_past(size, pasts, own, reads=None):
++    """attend.cu joinPast, on one card's values: a flat buffer, slot after slot, of keys() rows each. With reads (by
++    stack, by slot), gatePast then zeroes a stack's rows at the slots that don't read it (gpu/batch)."""
+     row = size.stored * HEAD
+     out = np.zeros(size.slots * size.keys() * row, np.int64)
+     at = 0
+-    for x, rows in [*pasts, (own, size.positions)]:
++    for j, (x, rows) in enumerate([*pasts, (own, size.positions)]):
+         for slot in range(size.slots):  # cudaMemcpy2DAsync: height slots, dpitch keys() * row, spitch rows * row
+             out[slot * size.keys() * row + at * row :][: rows * row] = x[slot * rows * row :][: rows * row]
++            if reads is not None and j < len(pasts) and not reads[j][slot]:
++                out[slot * size.keys() * row + at * row :][: rows * row] = 0
+         at += rows
+     return out
+ 
+ 
+-def emulate(card, size, args, past_spans, real, old_mask=False, mutate=None):
++def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+     """One card's call. card: q (slots*positions*heads*HEAD), k, v (own), pk, pv (lists of past stacks)."""
+     S, n, H, KH = size.slots, size.positions, size.heads, size.keyHeads
+     mapped = size.past > 0
+     pastSpans = size.past // 32
+     row = size.stored * HEAD
+-    pastTiles = past_map(size, past_spans, real) if mapped else None
+-    if mapped and old_mask:  # the spike's rule before R3: only rows at or past real are hidden
++    pastTiles = past_map(size, past_spans, readers, mutate) if mapped else None
++    if mapped and old_mask:  # the spike's rule before R3: only rows at or past real are hidden (one-session records)
+         first = 0
+         for nn in past_spans:
+             for r in range(nn):
+-                pastTiles[size.spans * pastSpans + first + r] = sum(int(32 * r + key >= real) << key for key in range(32))
++                for slot in range(size.slots):
++                    pastTiles[(size.spans + slot) * pastSpans + first + r] = sum(int(32 * r + key >= readers.real[0]) << key for key in range(32))
+             first += nn
+     if mapped and mutate == "swap":  # a broken map: the past stacks' tiles in reverse order
+         for s_ in range(size.spans):
+@@ -138,8 +209,9 @@ def emulate(card, size, args, past_spans, real, old_mask=False, mutate=None):
+     slotTiles = size.tiles_before(size.spans) + size.spans * pastSpans
+     pk = [(x, 32 * s) for x, s in zip(card.pk, past_spans)]
+     pv = [(x, 32 * s) for x, s in zip(card.pv, past_spans)]
+-    K = join_past(size, pk, card.k) if mapped else card.k
+-    V = join_past(size, pv, card.v) if mapped else card.v
++    reads = [[readers.reads(slot, j) for slot in range(S)] for j in range(len(past_spans))] if readers.batched and mutate != "ungated" else None
++    K = join_past(size, pk, card.k, reads) if mapped else card.k
++    V = join_past(size, pv, card.v, reads) if mapped else card.v
+     Q = card.q.reshape(S, n, H, HEAD)
+     keys_total = size.keys()
+     Kr = K.reshape(S, keys_total, size.stored, HEAD)
+@@ -170,7 +242,7 @@ def emulate(card, size, args, past_spans, real, old_mask=False, mutate=None):
+                             at = pastTiles[span * pastSpans + keySpan] if past else size.tiles_before(span) + keySpan - pastSpans
+                             r.row = 32 * (slot * slotTiles + at) + (position & 24)
+                             if past and sees:
+-                                r.hide = pastTiles[size.spans * pastSpans + keySpan]
++                                r.hide = pastTiles[(size.spans + slot) * pastSpans + keySpan]
+                         yield r
+ 
+     # q k over the joined key axis, keys past its end read as 0 (TMA); then each run takes its 32
+@@ -233,7 +305,7 @@ def emulate(card, size, args, past_spans, real, old_mask=False, mutate=None):
+                     key = (rowNo + i, head)
+                     if key in laidP:
+                         raise AssertionError(f"row {key} laid twice")
+-                    laidP[key] = (P, top, r.hide)
++                    laidP[key] = (P, top, r.hide, boost * prods[id(r)])
+ 
+     # turnValues and Mix
+     lines = np.zeros((S, KH, HEAD, 128 * size.keyBands()), np.int64)
+@@ -266,11 +338,12 @@ class Captured(model.Call):
+         return self.score_values
+ 
+ 
+-def reference(cards, slots, positions, key_heads, past_spans, real, args, q, k, v, pk, pv):
+-    """model.py Call.attend on all cards' buffers (arrays [cards, n])."""
++def reference(cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv):
++    """model.py Call.attend on all cards' buffers (arrays [cards, n]); rec is config["session"] (or None)."""
+     config = {"cards": cards, "slots": slots, "positions": positions, "key_heads": key_heads}
+-    if past_spans:
+-        config["session"] = {"past": [[f"kv{j + 1}", s, ""] for j, s in enumerate(past_spans)], "real": real}
++    past_spans = [x[1] for x in (rec or {}).get("past", [])]
++    if rec:
++        config["session"] = rec
+     H = q.shape[1] // slots // positions // HEAD
+     m = 32 * sum(past_spans)
+     T = positions // 32 * (positions // 32 + 1) // 2 + positions // 32 * sum(past_spans)
+@@ -310,19 +383,27 @@ def reference(cards, slots, positions, key_heads, past_spans, real, args, q, k,
+         P=bufs["P"].reshape(shape),
+         at_top=bufs["at_top"].reshape(shape),
+         hidden=tiles(hidden),
++        score=tiles(scores),
+         T=T,
+     )
+ 
+ 
+-def compare(name, cards, slots, positions, key_heads, past_spans, real, args, q, k, v, pk, pv, replay=None, old_mask=False, mutate=None):
++def one_session(past_spans, real):
++    """A one-session record as config["session"] holds it (session.py checked), names aside."""
++    return {"past": [[f"kv{j + 1}", s, ""] for j, s in enumerate(past_spans)], "real": real} if past_spans else None
++
++
++def compare(name, cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv, replay=None, old_mask=False, mutate=None):
+     H = q.shape[1] // slots // positions // HEAD
+     stored = k.shape[1] // slots // positions // HEAD
+-    ref = reference(cards, slots, positions, key_heads, past_spans, real, args, q, k, v, pk, pv) if not old_mask or mutate else None
++    past_spans = [x[1] for x in (rec or {}).get("past", [])]
++    ref = reference(cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv) if not old_mask or mutate else None
+     bad = []
+     for c in range(cards):
+         size = Sizes(slots, positions, H, key_heads, stored, 32 * sum(past_spans))
+         card = SimpleNamespace(q=q[c], k=k[c], v=v[c], pk=[x[c] for x in pk], pv=[x[c] for x in pv])
+-        e = emulate(card, size, args, past_spans, real, old_mask, mutate)
++        readers = Readers(rec or {}, c, cards, slots, positions)
++        e = emulate(card, size, args, past_spans, readers, old_mask, mutate)
+         S = slice(c * slots, (c + 1) * slots)
+         words = lambda x: x[: size.word(slots, 0, 0)].reshape(slots, H, 128 * size.bands())[:, :, :positions].transpose(0, 2, 1)
+         if replay is not None:  # the CPU prover's own output of this call, under the old rule. Not tops: the CPU's model
+@@ -349,17 +430,20 @@ def compare(name, cards, slots, positions, key_heads, past_spans, real, args, q,
+                         if got is None:
+                             bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: never laid")
+                             continue
+-                        P, top, hide = got
++                        P, top, hide, score = got
+                         want = ref.P[c * slots + slot, t, qpos, head]
+                         hid = sum(int(b) << i for i, b in enumerate(ref.hidden[c * slots + slot, t, qpos, head]))
+                         if not np.array_equal(P, want) or not np.array_equal(top, ref.at_top[c * slots + slot, t, qpos, head]) or hide != hid:
+                             bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: laid row differs")
++                        if not np.array_equal(score, ref.score[c * slots + slot, t, qpos, head]):  # gpu/batch
++                            bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: laid row's scores differ")
+         extra = [key for key in e.laid if key[0] >= 32 * slots * e.slotTiles]
+         if extra:
+             bad.append(f"card {c}: {len(extra)} rows laid past the table")
+     verdict = "EQUAL" if not bad else "DIFFER"
+     what = f"BROKEN kernel ({mutate}) vs model.py Call.attend, must DIFFER" if mutate else "emulated kernel vs the CPU run's replay files (old rule)" if old_mask else "emulated kernel vs model.py Call.attend"
+-    print(f"{name}: past spans {past_spans}, positions {positions}, real {real}: {what}: {verdict}")
++    reals = [x["real"] for x in rec["sessions"]] if rec and "sessions" in rec else (rec or {}).get("real", positions)
++    print(f"{name}: past spans {past_spans}, positions {positions}, real {reals}: {what}: {verdict}")
+     for b in bad[:10]:
+         print("   ", b)
+     return not bad
+@@ -404,7 +488,8 @@ def real_case(data, turn, line, with_replay):
+             tops=[np.frombuffer(tops_raw[c * n_tops :][:n_tops], "<u8").astype(np.int64) for c in range(cards)],
+             mix=load("mix", rp / f"{line}.mix"),
+         )
+-    return dict(cards=cards, slots=config["slots"], positions=config["positions"], key_heads=config["key_heads"], past_spans=past_spans, real=config["session"]["real"], args=args, q=q, k=k, v=v, pk=pk, pv=pv), replay
++    rec = one_session(past_spans, config["session"]["real"])
++    return dict(cards=cards, slots=config["slots"], positions=config["positions"], key_heads=config["key_heads"], rec=rec, args=args, q=q, k=k, v=v, pk=pk, pv=pv), replay
+ 
+ 
+ def synthetic(seed, cards, slots, positions, key_heads, groups, past_spans, real, args, spread=24):
+@@ -415,16 +500,203 @@ def synthetic(seed, cards, slots, positions, key_heads, groups, past_spans, real
+     k, v = rnd(slots * positions * key_heads * HEAD), rnd(slots * positions * key_heads * HEAD)
+     pk = [rnd(slots * 32 * s * key_heads * HEAD) for s in past_spans]
+     pv = [rnd(slots * 32 * s * key_heads * HEAD) for s in past_spans]
+-    return dict(cards=cards, slots=slots, positions=positions, key_heads=key_heads, past_spans=past_spans, real=real, args=args, q=q, k=k, v=v, pk=pk, pv=pv)
++    return dict(cards=cards, slots=slots, positions=positions, key_heads=key_heads, rec=one_session(past_spans, real), args=args, q=q, k=k, v=v, pk=pk, pv=pv)
++
++
++
++# ---- gpu/batch: batches of several sessions' turns
++
++
++def batch_record(sessions, positions, cards, slots):
++    """A batch record as the planner normalizes it (session.py checked_batch). sessions: (card, slot, past spans, real,
++    P); stack names are made up (kv + 12 digits), as their frames are."""
++    name = iter(f"kv{i:012d}" for i in range(1, 1000))
++    raw = []
++    for card, slot, spans, real, P in sessions:
++        past = [[next(name), n, f"kv frame {j}"] for j, n in enumerate(spans)]
++        raw.append({"offset": 32 * sum(spans), "position": P, "real": real, "past": past, "export": next(name), "rows": [[card, slot]], "description": "d"})
++    return session.checked({"sessions": raw}, positions, cards, slots)
++
+ 
++def batch_tensors(seed, rec, cards, slots, positions, key_heads, groups, spread=24):
++    """Random q, k, v and past stacks, every slot of every stack filled (so that a slot reading another's stack shows)."""
++    g = np.random.default_rng(seed)
++    H = key_heads * groups
++    rnd = lambda size: g.integers(-spread, spread + 1, size=(cards, size), dtype=np.int64)
++    q = rnd(slots * positions * H * HEAD)
++    k, v = rnd(slots * positions * key_heads * HEAD), rnd(slots * positions * key_heads * HEAD)
++    pk = [rnd(slots * 32 * x[1] * key_heads * HEAD) for x in rec["past"]]
++    pv = [rnd(slots * 32 * x[1] * key_heads * HEAD) for x in rec["past"]]
++    return dict(q=q, k=k, v=v, pk=pk, pv=pv)
++
++
++def rope_rows_kernel(rec, card, cards, slots, positions, rows):
++    """project.cu ropeRows (gpu/batch), for card `card`: by (slot, row), the row of the angle table."""
++    at = [i % positions for i in range(slots * positions)]
++    taken = set()
++    if not isinstance(rec.get("sessions"), list) or not rec["sessions"]:
++        raise Refused("a batch record has sessions")
++    for x in rec["sessions"]:
++        where = x.get("rows", [])
++        if len(where) != 1 or len(where[0]) != 2 or not isinstance(x.get("position"), int):
++            raise Refused("a batch session has one (card, slot) and a position")
++        card_, slot_, P = *where[0], x["position"]
++        if not (0 <= card_ < cards and 0 <= slot_ < slots and 0 <= P and P + positions <= rows) or (card_, slot_) in taken:
++            raise Refused("a batch session's slot or position is out of range")
++        taken.add((card_, slot_))
++        if card_ == card:
++            for p in range(1, positions):
++                at[slot_ * positions + p] = P + p
++    return at
++
++
++def project_case(name, seed, cards, slots, positions, key_heads, groups, rec, mutate=None):
++    """model.py Call.project (q, k with RoPE; k's row 0 from first_k) against project.cu's Rounding: each token's angle
++    row (places, or token % positions) and its first-row choice. The rounding arithmetic is model.py's (upstream's,
++    unchanged); norm factors are 1 (no q_norm / k_norm in the call)."""
++    g = np.random.default_rng(seed)
++    H, half = key_heads * groups, HEAD // 2
++    batched = bool(rec) and "sessions" in rec
++    longest = rec["longest"] if batched else positions
++    cos, sin = (g.integers(-512, 513, size=(longest, half), dtype=np.int64) for _ in range(2))  # kinds 1: (row, pair)
++    scale = {r: g.integers(1, 1 << 10, size=n * half).tolist() for r, n in (("q", H), ("k", key_heads))}
++    args = {"rotary": True, "q": {"scale": scale["q"], "shift": 12}, "k": {"scale": scale["k"], "shift": 12}, "v": {"shift": 4, "bits": 8, "top": 2}}
++    T = cards * slots * positions
++    bufs = {
++        "q_sum": g.integers(-(1 << 14), 1 << 14, size=(cards, slots * positions * H * HEAD), dtype=np.int64),
++        "k_sum": g.integers(-(1 << 14), 1 << 14, size=(cards, slots * positions * key_heads * HEAD), dtype=np.int64),
++        "v_sum": g.integers(-(1 << 14), 1 << 14, size=(cards, slots * positions * key_heads * HEAD), dtype=np.int64),
++        "first_k": g.integers(-(1 << 14), 1 << 14, size=key_heads * HEAD, dtype=np.int64),
++        "first_v": g.integers(-(1 << 14), 1 << 14, size=key_heads * HEAD, dtype=np.int64),
++        "q": np.zeros((cards, slots * positions * H * HEAD), np.int64),
++        "k": np.zeros((cards, slots * positions * key_heads * HEAD), np.int64),
++    }
++    config = {"cards": cards, "slots": slots, "positions": positions, "longest": positions, "key_heads": key_heads, "cos": cos.ravel().tolist(), "sin": sin.ravel().tolist()}
++    if rec:
++        config["session"] = rec
++    ref = {r: bufs[r].copy() for r in ("q_sum", "k_sum", "v_sum", "first_k", "first_v")} | {r: bufs[r].copy() for r in "qk"}
++    model.Call(args, ref, config).project()
++    bad = []
++    for c in range(cards):
++        places = rope_rows_kernel(rec, c, cards, slots, positions, longest) if batched and mutate != "rope-shared" else None
++        for role, heads in (("q", H), ("k", key_heads)):
++            sums = bufs[f"{role}_sum"][c].reshape(slots * positions, heads, 2, half)
++            out = np.zeros_like(sums)
++            sc = np.reshape(args[role]["scale"], (heads, half))
++            for token in range(slots * positions):
++                row = places[token] if places is not None else token % positions  # Rounding::position
++                w = sums[token]
++                if role == "k" and row == 0:  # roundKeys: starts, from first_k
++                    w = bufs["first_k"].reshape(heads, 2, half)
++                x0 = cos[row] * sc * w[:, 0] - sin[row] * sc * w[:, 1]
++                x1 = cos[row] * sc * w[:, 1] + sin[row] * sc * w[:, 0]
++                shift = args[role]["shift"]
++                out[token, :, 0], out[token, :, 1] = ((x + (1 << shift - 1)) >> shift for x in (x0, x1))
++            if not np.array_equal(out.ravel(), ref[role][c]):
++                bad.append(f"card {c}: {role} differs in {np.sum(out.ravel() != ref[role][c])} of {out.size}")
++    verdict = "EQUAL" if not bad else "DIFFER"
++    what = f"BROKEN kernel ({mutate}) vs model.py Call.project, must DIFFER" if mutate else "emulated project.cu RoPE rows vs model.py Call.project"
++    print(f"{name}: {what}: {verdict}")
++    for b in bad[:6]:
++        print("   ", b)
++    return not bad
++
++
++def regression_b2b(cases):
++    """Single-session records: gpu/batch's pastMap equals gpu/B2b's, its hidden mask laid once a slot, and its joinPast
++    takes no gate (reads is None) and project no places. Each case: (slots, positions, past spans, real)."""
++    ok = True
++    for slots, positions, spans, real in cases:
++        size = Sizes(slots, positions, 1, 1, 1, 32 * sum(spans))
++        readers = Readers(one_session(spans, real) or {}, 0, 1, slots, positions)
++        new, old = past_map(size, spans, readers), past_map_b2b(size, spans, real)
++        tiles, ps = size.spans * (size.past // 32), size.past // 32
++        same = new[:tiles] == old[:tiles] and all(new[(size.spans + s) * ps :][:ps] == old[tiles:] for s in range(slots))
++        same &= not readers.batched
++        print(f"regression vs gpu/B2b, one session, slots {slots}, positions {positions}, past {spans}, real {real}: pastMap {'SAME' if same else 'DIFFERENT'}, no gate, no places")
++        ok &= same
++    return ok
++
++
++def refusals(positions, cards, slots):
++    """Batch records that the kernels must refuse, not default: each must raise Refused in Readers or ropeRows."""
++    good = batch_record([(0, 0, [2], 61, 60), (1, 0, [2], 61, 60)], positions, cards, slots)
++    bad = {
++        "no real": lambda r: r["sessions"][0].pop("real"),
++        "real as text": lambda r: r["sessions"][0].update(real="61"),
++        "no rows": lambda r: r["sessions"][0].pop("rows"),
++        "two rows": lambda r: r["sessions"][0].update(rows=[[0, 0], [0, 1]]),
++        "slot out of range": lambda r: r["sessions"][0].update(rows=[[0, slots]]),
++        "card out of range": lambda r: r["sessions"][0].update(rows=[[cards, 0]]),
++        "two sessions in a slot": lambda r: r["sessions"][1].update(rows=[[0, 0]]),
++        "past entry without owner": lambda r: r["past"][0].pop(),
++        "owner out of range": lambda r: r["past"][0].__setitem__(3, 2),
++        "no position": lambda r: r["sessions"][0].pop("position"),
++        "row past the table": lambda r: r["sessions"][0].update(position=r["longest"]),
++    }
++    ok = True
++    for what, f in bad.items():
++        rec = json.loads(json.dumps(good))
++        f(rec)
++        try:
++            for c in range(cards):
++                Readers(rec, c, cards, slots, positions)
++                rope_rows_kernel(rec, c, cards, slots, positions, rec["longest"])
++            print(f"refusal: {what}: ACCEPTED (wrong)")
++            ok = False
++        except Refused as e:
++            print(f"refusal: {what}: REFUSED ({e})")
++    return ok
++
++
++def batch_main(args0, ex1):
++    ok = True
++    ok &= regression_b2b([(2, 64, [2], 61), (2, 64, [2, 2], 61), (1, 64, [1, 2, 1], 40), (1, 128, [4, 4, 4], 100), (3, 64, [2], 33)])
++    # (name, seed, cards, slots, positions, key heads, groups, sessions (card, slot, past spans, real, P))
++    cases = []
++    for rec_name in ("record-b2.json", "record-b2-asym.json", "record-b1.json"):
++        raw = json.load(open(Path(ex1) / rec_name))
++        rec = session.checked(raw, 64, 2, 2)  # EX-1: toy, cards 2, slots 2, 64 positions (EX-1/rope-per-slot.txt)
++        cases.append((f"EX-1 {rec_name}", 11, 2, 2, 64, 2, 2, rec))
++    for name, seed, cards, slots, positions, kh, gr, sessions in [
++        ("synthetic batch A (3 slots, one vacant)", 21, 1, 3, 64, 2, 2, [(0, 0, [2], 61, 60), (0, 2, [1, 2], 40, 90)]),
++        ("synthetic batch B (2 cards, a first turn beside longer prefixes)", 22, 2, 2, 64, 1, 2, [(0, 1, [], 64, 0), (1, 0, [2, 1, 2], 50, 150), (0, 0, [1], 33, 30)]),
++        ("synthetic batch C (128 positions, uneven stacks)", 23, 1, 2, 128, 2, 1, [(0, 0, [4], 125, 124), (0, 1, [1, 3, 2], 100, 180)]),
++        ("synthetic batch D (every session in its first turn)", 24, 1, 2, 64, 2, 1, [(0, 0, [], 64, 0), (0, 1, [], 20, 0)]),
++    ]:
++        cases.append((name, seed, cards, slots, positions, kh, gr, batch_record(sessions, positions, cards, slots)))
++    for name, seed, cards, slots, positions, kh, gr, rec in cases:
++        t = batch_tensors(seed, rec, cards, slots, positions, kh, gr)
++        ok &= project_case(name, seed, cards, slots, positions, kh, gr, rec)
++        if rec["past"]:
++            ok &= compare(name, cards, slots, positions, kh, rec, args0, **t)
++        else:  # no past stacks: ints_attend takes the plain path (no past_k0), as model.py does
++            ok &= compare(name, cards, slots, positions, kh, rec, args0, **t)
++    for positions, cards, slots in ((64, 2, 2),):
++        ok &= refusals(positions, cards, slots)
++    print("ALL EQUAL" if ok else "SOME DIFFER")
++    # controls: each broken kernel must differ from model.py on the 2-session EX-1 batch and on synthetic batch B
++    caught = True
++    for name, seed, cards, slots, positions, kh, gr, rec in (cases[0], cases[4]):
++        t = batch_tensors(seed, rec, cards, slots, positions, kh, gr)
++        for kind in ("ungated", "shared-mask"):
++            caught &= not compare(name, cards, slots, positions, kh, rec, args0, **t, mutate=kind)
++        caught &= not project_case(name, seed, cards, slots, positions, kh, gr, rec, mutate="rope-shared")
++    print("ALL CONTROLS CAUGHT" if caught else "A CONTROL PASSED")
++    return ok and caught
+ 
+ def main():
+     p = argparse.ArgumentParser()
+     p.add_argument("--data", default="/tmp/b2b-ref", help="a spike session's files (see docs/B2b-attention.md)")
+     p.add_argument("--quick", action="store_true", help="the small synthetic cases only")
+     p.add_argument("--mutants", action="store_true", help="only: broken variants of the kernel's maps, each of which must differ")
++    p.add_argument("--batch", action="store_true", help="only: gpu/batch's cases (batches of several sessions) and controls")
++    p.add_argument("--ex1", default=str(Path(__file__).resolve().parents[2] / "docs/spike/evidence/EX-1"), help="EX-1's records")
+     o = p.parse_args()
+     ok = True
++    if o.batch:
++        case, _ = real_case(o.data, "t3", 288, False)  # the toy's curve and bounds, for the synthetic tensors
++        sys.exit(0 if batch_main(case["args"], o.ex1) else 1)
+     if o.mutants:
+         case, _ = real_case(o.data, "t3", 288, False)
+         for kind, old in (("old-mask", True), ("swap", False), ("offset", False)):
+diff --git a/spike/b2/gpu_batch.py b/spike/b2/gpu_batch.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..71134dce2433cc938cc25743355e89883ef14a61
+--- /dev/null
++++ b/spike/b2/gpu_batch.py
+@@ -0,0 +1,120 @@
++#!/usr/bin/env python3
++# gpu/batch (docs/gpu-batch.md section 5): the H100 kernel-equality test of a batch of several sessions' turns.
++"""A batch proved on the CPU by spike/multi.py (its plan, its kv stacks' rows in plan/0/weights and the CPU model's
++outputs of every call in plan/0/replay) is proved again by the GPU's TESTING build, live (no --replay), under
++--test-keys and --dump last. Every buffer that an ints_project or ints_attend call writes must equal the CPU's, byte
++for byte. Test keys hide nothing: this is a test of the kernels' equality only, not a run to time or show.
++
++    python3 spike/b2/gpu_batch.py kernel OUT B      batch B of spike/multi.py's OUT (made by `multi.py batch OUT B ...`)
++
++The GPU's keep is its own, under the test keys (plan/0/cards-test): the model's setups and one-time proofs (row.commit)
++and, for every stack the batch reads or exports, its first table, copy and tie (spike/session.py kv_programs), from the
++rows in plan/0/weights. FP2_GPU_TEST_PROVER names the binary (default build-testing/prove, the CI artifact's path);
++FP2_GPUS=N gives it --gpus N (the toy has two cards; on one H100 they share it).
++"""
++
++import json
++import os
++import sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path[:0] = [str(ROOT / "spike")]
++import session as S  # noqa: E402  (spike/session.py; it puts ROOT and tests/ on the path)
++import row  # noqa: E402
++from plan import members  # noqa: E402
++
++GPU = ROOT / os.environ.get("FP2_GPU_TEST_PROVER", "build-testing/prove")
++OPTIONS = [*(["--gpus", os.environ["FP2_GPUS"]] if os.environ.get("FP2_GPUS") else []), "--test-keys"]
++BY = "cards-test"
++NAMES = ("ints_project", "ints_attend")
++log = S.log
++
++
++def gpu(*words, check=True, out=None):
++    done, seconds = S.run(GPU, *words, *OPTIONS, check=check)
++    if out:
++        Path(out).write_text(done.stdout)
++    return done, seconds
++
++
++def stacks_of(home):
++    """Every kv stack that the batch reads (past) or exports, from its record (batch.json)."""
++    kv = json.loads((home / "batch.json").read_text())
++    names = [x["export"] for x in kv["sessions"] if x.get("export")]
++    return names + [stack[0] for x in kv["sessions"] for stack in x.get("past", [])], kv
++
++
++def keep_kv(plan, keep, name):
++    """name's first table, copy and tie on the GPU from plan/0/weights/name (as spike/b2/gpu_session.py gpu_kv)."""
++    weights = plan / "0/weights"
++    for folder in (keep, keep / "master", keep / "public"):
++        for path in folder.glob(f"{name}.*") if folder.exists() else ():
++            path.unlink()
++    (keep / "master").mkdir(parents=True, exist_ok=True)
++    first, setup, tie = S.kv_programs(plan, name)
++    gpu(first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master")
++    gpu(setup, keep / f"{name}.unused", "--weights", weights, "--keep", keep)
++    proof = plan / "0" / f"{name}.{BY}.proof"
++    proof.unlink(missing_ok=True)
++    gpu(tie, proof, "--weights", weights, "--keep", keep, "--check")
++
++
++def kernel(out, b):
++    home = Path(out).resolve() / "provider" / "batches" / f"b{b}"
++    plan = home / "plan"
++    own = plan / "0"
++    if not (own / "batch.cpu.proof").exists() or not (own / "replay").is_dir():
++        sys.exit(f"run `python3 spike/multi.py batch {out} {b} ...` first (its CPU proof and replay)")
++    names, kv = stacks_of(home)
++    log(f"gpu batch kernel test, batch {b}: {len(kv['sessions'])} sessions at slots "
++        f"{[tuple(x['rows'][0]) for x in kv['sessions']]}, stacks {names}")
++    keep = own / BY
++    row.commit(plan, "0", keep, *OPTIONS, prover=str(GPU.relative_to(ROOT)))
++    for name in names:
++        keep_kv(plan, keep, name)
++    dumps = own / "dump"
++    S.wipe(dumps)
++    dumps.mkdir()
++    proof = dumps / "batch.proof"
++    words = [w for name in ("receipts", "openings", "layout") for w in (f"--{name}", dumps / name)]
++    done, seconds = gpu(members.own(plan, own, "proof"), proof, *row.both(plan, "0", keep), "--requests", own / "batches/0",
++                        *words, "--dump", "last", "--trace", dumps / "trace", check=False, out=dumps / "log")
++    log(f"gpu batch kernel test, batch {b}: the prover {'finished' if done.returncode == 0 else 'stopped (exit %d)' % done.returncode} in {seconds:.0f} s")
++    lines = S.program_lines(plan)
++    bufs = {x["name"]: x for x in lines if x.get("op") == "buf"}
++    good, checked = True, {name: 0 for name in NAMES}
++    for number, line in enumerate(lines, 1):
++        if line.get("op") != "call" or line["name"] not in NAMES:
++            continue
++        for role in line.get("writes", ()):
++            if role not in line["bufs"] or bufs[line["bufs"][role]]["kind"] == "raw":
++                continue  # raw buffers (tops) are scratch: the CPU's model never writes them
++            name, cpu = line["bufs"][role], own / "replay" / f"{number}.{role}"
++            gpu_file = proof.parent / f"{proof.name}.last.{name.replace('/', '_')}"
++            if not cpu.exists():
++                continue  # the CPU wrote no replay of it (not an output of the model)
++            if not gpu_file.exists():
++                log(f"  line {number} {line['tag']} {role}: no dump {gpu_file.name}")
++                good = False
++                continue
++            a, c = gpu_file.read_bytes(), cpu.read_bytes()
++            # A shared buffer's dump is card 0's alone (prover/testing.cu dump); a buffer of each card's must match whole,
++            # or a session at card 1 would go unchecked.
++            each = bufs[name].get("each")
++            same = a == c or (not each and len(a) and len(c) % len(a) == 0 and c[: len(a)] == a)
++            checked[line["name"]] += 1
++            if not same:
++                good = False
++                log(f"  line {number} {line['tag']} {role}: GPU {len(a)} bytes, CPU {len(c)}: DIFFER")
++    total = sum(checked.values())
++    log(f"gpu batch kernel test, batch {b}: {checked['ints_project']} projection and {checked['ints_attend']} attention "
++        f"outputs, {'ALL EQUAL' if good and checked['ints_attend'] and checked['ints_project'] else 'NOT ALL EQUAL'}")
++    return good and total > 0 and all(checked.values())
++
++
++if __name__ == "__main__":
++    task, *rest = sys.argv[1:] or [""]
++    if task != "kernel" or len(rest) != 2:
++        sys.exit(__doc__)
++    sys.exit(0 if kernel(*rest) else 1)
