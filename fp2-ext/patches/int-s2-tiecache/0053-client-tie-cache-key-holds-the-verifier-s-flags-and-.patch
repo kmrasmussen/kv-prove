@@ -1,0 +1,192 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:23:31 +0100
+Subject: [PATCH 53/64] client: tie cache key holds the verifier's flags and
+ the driver code (review F1)
+
+The key held the planner (plan/, own.py) and the verifier binary, but not the flags the verifier is called with
+(--toy, hard-coded in spike/session.py; --tapes) nor the client code that plans a tie program (kv_programs' plan.link
+flags) and verifies it. Now session.VERIFY_FLAGS names the fixed flags, batch_turn passes its foreign-tie flags to
+the cache, and the key holds "flags" (exactly as passed) and "driver" (sha256 over spike/session.py, spike/multi.py,
+spike/tie_cache.py). Tests: offline, on a stand-in tree: each DRIVER file edited, no --toy, --tapes added, plan/
+and own.py edited: each a miss. ex2 (F1): real entries hold flags ['--toy'] and the driver digest.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py          |  5 +++--
+ spike/session.py        |  5 ++++-
+ spike/test_tie_cache.py | 31 ++++++++++++++++++++++++-------
+ spike/tie_cache.py      | 18 +++++++++++++++---
+ 4 files changed, 46 insertions(+), 13 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index 37b2a9185fbe6ff63f4fef44af440acf97005be2..f2ba55a446b3f2359554b6ff2b05d2e4035abcac 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -460,7 +460,8 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+     # Every tie and names file the client reads for a stack, its own new one's and every other session's, is first copied
+     # into an owner-only staging folder (spike/tie_cache.py) and hashed there; only those copies are verified, handed to
+     # the batch check, copied to accepted/ and read for the stored root. Nothing is read from the inbox after that.
+-    with tie_cache.TieCache(client.home, first_visit.VERIFIER, ROOT) as cache:
++    foreign = ()  # the flags of a foreign tie's verifier call (no --tapes): with session.py's own, in the cache's key
++    with tie_cache.TieCache(client.home, first_visit.VERIFIER, ROOT, flags=(*foreign, *s1.VERIFY_FLAGS)) as cache:
+         try:
+             own_tie, own_names = cache.own(name, inbox / f"{name}.proof", inbox / f"public/{name}.names")
+         except tie_cache.Refused as e:
+@@ -483,7 +484,7 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+                     at = time.time()
+                     _, _, program = s1.kv_programs(plan, stack)
+                     kv_s, at = kv_s + time.time() - at, time.time()
+-                    ok, line = s1.verifier(program, tie)  # no --tapes: the verdict can't depend on the batch's tapes
++                    ok, line = s1.verifier(program, tie, *foreign)  # no --tapes: the verdict can't depend on the batch's tapes
+                     tie_s += time.time() - at
+                     if not ok:
+                         return fail(f"the tie of the other stack {stack}: {line}")
+diff --git a/spike/session.py b/spike/session.py
+index 0791c3df1f116a80d2546f421b86e823605f15e3..0d8e847f19a5566a1d864dae2364fe06149d2755 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -465,8 +465,11 @@ class Provider:
+ # The client
+ 
+ 
++VERIFY_FLAGS = ("--toy",)  # every client verifier call ends with these (toy security parameters); in the tie cache's key
++
++
+ def verifier(*words):
+-    done = subprocess.run([first_visit.VERIFIER, *map(str, words), "--toy"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
++    done = subprocess.run([first_visit.VERIFIER, *map(str, words), *VERIFY_FLAGS], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+     return done.returncode == 0, (done.stdout.strip().splitlines() or [""])[-1]
+ 
+ 
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index 55fc881553b35b6e47656ff80c5ddb1b155c039e..63ef85d5e143cdb35dd028624ee7bac4500ee6b4 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -5,7 +5,8 @@
+ #                                                       OUT's clients (never its provider) to a scratch folder and runs
+ #                                                       spike/multi.py batch_turn there with the real verifier. Run it
+ #                                                       under the host's lock (flock /tmp/kvprove-prove.lock nice -n 10).
+-# Offline checks: the inbox intake (F5) refuses a symbolic link, a FIFO (without hanging), a device, a missing file and a
++# Offline checks (on a stand-in tree): the key has the planner (plan/, own.py), the driver (DRIVER files) and the
++#   verifier's flags as passed (--toy, --tapes), each change a miss; the inbox intake (F5) refuses a symbolic link, a FIFO (without hanging), a device, a missing file and a
+ #   file over the limit, and copies a plain file; a commit writes owner-only files (0600) in an owner-only folder (0700) and no temporary file stays;
+ #   the staging folder goes on exit; nothing is written without commit (the NO path); a hit needs every part of the key
+ #   (names, tie, program inputs, planner, verifier) and cached copies with the key's digests; KVP_TIE_CACHE=0 never hits.
+@@ -48,17 +49,21 @@ def offline():
+     try:
+         with tempfile.TemporaryDirectory() as tmp:
+             tmp = Path(tmp)
+-            home, src = tmp / "client", tmp / "src"
++            home, src, root = tmp / "client", tmp / "src", tmp / "root"
+             home.mkdir(), src.mkdir()
++            for rel in ["plan/link.py", "own.py", *TC.DRIVER]:  # a stand-in tree: its planner and driver code
++                (root / rel).parent.mkdir(parents=True, exist_ok=True)
++                (root / rel).write_text(f"# {rel}\n")
+             (verifier := src / "verifier").write_bytes(b"verifier v1")
+             (setup := src / "setup.jsonl").write_bytes(b"setup of the batch")
+             (tie := src / "kv000000000001.proof").write_bytes(b"tie" * 100)
+             (names := src / "kv000000000001.names").write_bytes(b"\0\0\0\1" + bytes(range(32)))
+             stack = "kv000000000001"
+ 
+-            def check_once(commit, tie=tie, names=names, setup=setup, verifier=verifier):
++            def check_once(commit, tie=tie, names=names, setup=setup, verifier=verifier, flags=("--toy",)):
+                 TC._memo.pop(("verifier", Path(verifier)), None)
+-                with TC.TieCache(home, verifier) as c:
++                TC._memo.pop(("planner", root), None)
++                with TC.TieCache(home, verifier, root, flags) as c:
+                     stage = c.stage
+                     t, n, key = c.staged(stack, tie, names, setup)
+                     expect(stat.S_IMODE(os.stat(t).st_mode) == 0o600 and stat.S_IMODE(os.stat(stage).st_mode) == 0o700,
+@@ -90,9 +95,18 @@ def offline():
+             expect(not check_once(False, names=changed(names, b"\0\0\0\1" + bytes(range(1, 33)))), "offline: a changed names file misses")
+             expect(not check_once(False, setup=changed(setup, b"setup of another frame")), "offline: changed program inputs miss")
+             expect(not check_once(False, verifier=changed(verifier, b"verifier v2")), "offline: another verifier binary misses")
+-            real_planner, TC.planner_digest = TC.planner_digest, lambda root=None: "0" * 64
+-            expect(not check_once(False), "offline: another planner misses")
+-            TC.planner_digest = real_planner
++            def edited(rel, what):
++                before = (root / rel).read_bytes()
++                (root / rel).write_bytes(before + b"# edited\n")
++                expect(not check_once(False), f"offline: {what} misses")
++                (root / rel).write_bytes(before)
++
++            edited("plan/link.py", "another planner (plan/)")
++            edited("own.py", "another own.py")
++            for rel in TC.DRIVER:
++                edited(rel, f"other driver code ({rel})")
++            expect(not check_once(False, flags=()), "offline: the verifier without --toy misses")
++            expect(not check_once(False, flags=("--tapes", src, "--toy")), "offline: the verifier with --tapes misses")
+             expect(check_once(False), "offline: the cache still hits after those misses (they wrote nothing)")
+             (folder / f"{stack}.proof").write_bytes(b"tie" * 99 + b"tiE")
+             expect(not check_once(False), "offline: a cached copy changed on disk misses")
+@@ -231,6 +245,9 @@ def ex2(source):
+         seeded = entries(client)
+         expect(y1[0] and y1[2]["cache_hits"] == 0 and len(seeded) == y1[2]["cached"] > 0,
+                f"(a) {name}: b1 with an empty cache says YES and seeds {seeded}")
++        keys = [json.loads((client.home / TC.FOLDER / f"{x}.json").read_text())["key"] for x in seeded]
++        expect(all(k["flags"] == ["--toy"] and k["driver"] == TC.driver_digest() for k in keys),
++               f"(F1) {name}: the entries' keys hold the foreign check's flags as passed (['--toy']) and the driver digest")
+         foreign = [w for w in y1[2]["argvs"] if Path(w[0]).name.removesuffix(".jsonl") in seeded]
+         expect(len(foreign) == len(seeded) and all("--tapes" not in w for w in foreign),
+                f"(F3) {name}: the {len(foreign)} foreign ties are verified without --tapes (YES)")
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index a8078c330042a6ead36ced685edb25021f825cec..bca3d9a488dba40ebba9c6b1d924d30311e3df87 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -16,7 +16,10 @@ equal:
+     program   sha256 of the stack's part of the batch plan's setup.jsonl, as kv_programs writes it (the only input of
+               plan.link besides the planner's code; it holds the stack's frame and layout)
+     planner   sha256 over every file under plan/ and own.py (the code python -m plan.link loads)
++    driver    sha256 over the client code that plans and verifies a tie (DRIVER: spike/session.py kv_programs and
++              verifier, spike/multi.py batch_turn, this file)
+     verifier  sha256 of the verifier binary
++    flags     the verifier's flags exactly as the foreign tie check passes them (no --tapes; --toy)
+ 
+ Every file the client reads for a stack is first copied into a staging folder of its own (0700, files 0600) and hashed
+ there; the client verifies, and hands to the batch check, those copies. A hit's copies have the cached bytes, so the
+@@ -39,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
+ VERSION = 1
+ FOLDER = "tie-cache"
+ LIMIT = 64 << 20  # a file the client takes from the provider: a plain file of at most 64 MiB (kit.py's intake rule)
++DRIVER = ("spike/session.py", "spike/multi.py", "spike/tie_cache.py")
+ STACK = re.compile(r"kv[0-9]{12}")  # a stack's name (spike/session.py stack_name): "kv" and 12 ASCII digits
+ _memo = {}
+ 
+@@ -81,6 +85,14 @@ def planner_digest(root=ROOT):
+     return _memo["planner", root]
+ 
+ 
++def driver_digest(root=ROOT):
++    """sha256 over (relative path, bytes) of the DRIVER files: kv_programs' plan.link flags, the verify argv, this key."""
++    h = hashlib.sha256()
++    for rel in DRIVER:
++        h.update(len(rel).to_bytes(8, "big") + rel.encode() + bytes.fromhex(sha_file(root / rel)))
++    return h.hexdigest()
++
++
+ def verifier_digest(path):
+     path = Path(path)
+     if ("verifier", path) not in _memo:
+@@ -114,9 +126,9 @@ class TieCache:
+     """One client's cache (HOME/tie-cache/) and one batch check's staging folder. Use as a context manager: the
+     staging folder goes on exit; commit() before exit writes the pending entries."""
+ 
+-    def __init__(self, home, verifier, root=ROOT):
++    def __init__(self, home, verifier, root=ROOT, flags=()):
+         self.dir = Path(home) / FOLDER
+-        self.verifier, self.root = Path(verifier), root
++        self.verifier, self.root, self.flags = Path(verifier), root, [str(x) for x in flags]
+         self.pending, self.hits, self.misses = [], [], []
+         self.stage = None
+ 
+@@ -169,7 +181,7 @@ class TieCache:
+         tie_copy, names_copy = self._copy(tie, f"{stack}.proof"), self._copy(names, f"{stack}.names")
+         key = {"version": VERSION, "stack": stack, "names": sha_file(names_copy), "tie": sha_file(tie_copy),
+                "program": program_digest(setup, stack), "planner": planner_digest(self.root),
+-               "verifier": verifier_digest(self.verifier)}
++               "driver": driver_digest(self.root), "verifier": verifier_digest(self.verifier), "flags": self.flags}
+         return tie_copy, names_copy, key
+ 
+     def entry_path(self, stack):

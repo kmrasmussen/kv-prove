@@ -1,0 +1,617 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 15:04:46 +0100
+Subject: [PATCH 07/13] =?UTF-8?q?S1:=20R3=20=E2=80=94=20row=200=20of=20eve?=
+ =?UTF-8?q?ry=20turn=20is=20the=20session's=20position=200,=20from=20the?=
+ =?UTF-8?q?=20weights;=20never=20exported,=20hidden=20from=20reads?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Toy head kept random so logits depend on the input. Tamper tests row0 and
+export-removed; leak test with a decoy control; one prove at a time on the host.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ functions/ints/model.py   |  36 +++----------
+ functions/ints/rules.py   |  62 ++++++++-------------
+ functions/ints/session.py | 111 ++++++++++----------------------------
+ spike/bench.sh            |  20 +++----
+ spike/leak.py             |  97 +++++++++++++++++++++++++++++++++
+ spike/session.py          |  39 +++++++++-----
+ 6 files changed, 194 insertions(+), 171 deletions(-)
+ create mode 100644 spike/leak.py
+
+diff --git a/functions/ints/model.py b/functions/ints/model.py
+index 6634dd07c5529c9e678e635fb596d6145e28337c..6ad55c786d9edba98c9977e06155e886f31a78d9 100644
+--- a/functions/ints/model.py
++++ b/functions/ints/model.py
+@@ -208,24 +208,15 @@ class Call:
+             for name in "qkv"
+         }
+         position = np.arange(positions) - self.starts()
+-        kv = self.config.get("session")
+-        if kv:  # Spike S1, lane B4: each slot's position 0 is its session's; RoPE counts from its session's P.
+-            cards = self.config["cards"]
+-            slots = self.tokens // positions // cards
+-            zero = np.repeat(session.at_zero(kv, cards, slots).ravel(), positions) & (position.ravel() == 0)
+-            position = position + session.by_slot(kv, cards, slots, "position", 0).reshape(-1, 1)
+-        else:
+-            zero = position.ravel() == 0
+-        for name in "kv":
+-            sums[name][zero] = self.bufs[f"first_{name}"] << finer[name]
+-        longest = kv["longest"] if kv else self.config["longest"]  # lane B4: the config's table is from position 0
++        for name in "kv":  # spike S1: in a session each turn's row 0 is the session's position 0
++            sums[name][position.ravel() == 0] = self.bufs[f"first_{name}"] << finer[name]
+         for name in "qk":
+             y = self.normed(name, sums[name]).reshape(self.tokens // positions, positions, -1, 2, HEAD // 2)
+             if a["rotary"]:
+                 cos, sin = (
+                     np.reshape(
+-                        self.bufs.get(f, np.resize(self.config[f], longest * HEAD // 2)),
+-                        (longest, -1, 1, HEAD // 2),
++                        self.bufs.get(f, np.resize(self.config[f], self.config["longest"] * HEAD // 2)),
++                        (self.config["longest"], -1, 1, HEAD // 2),
+                     ).take(range(y.shape[2]), 1, mode="wrap")[position]
+                     for f in ("cos", "sin")
+                 )
+@@ -245,29 +236,18 @@ class Call:
+             self.bufs.get(role, self.bufs["k"]).reshape(self.tokens // n, n, -1, heads, HEAD).transpose(0, 2, 3, 1, 4)
+             for role in "qkv"
+         )
+-        kv = self.config.get("session") or {"past": []}
+-        past = kv["past"]  # spike S1: earlier turns' keys come first
++        past = self.config.get("session", {}).get("past", [])  # spike S1: earlier turns' keys come first
+         m = 32 * sum(x[1] for x in past)
+-        cards = self.config["cards"]
+-        slots = self.tokens // n // cards
+-        gates = session.gates(kv, cards, slots) if past else []
+ 
+-        def earlier(role, j):  # lane B4: a stack is read at its owner's slot alone
++        def earlier(role, j):
+             x = self.bufs.get(f"past_{role}{j}", self.bufs.get(f"past_k{j}"))
+-            x = x.reshape(self.tokens // n, 32 * past[j][1], -1) * gates[j].reshape(-1, 1, 1)
+             return x.reshape(self.tokens // n, 32 * past[j][1], -1, heads, HEAD).transpose(0, 2, 3, 1, 4)
+ 
+         k, v = (np.concatenate([*(earlier(role, j) for j in range(len(past))), x], 3) for role, x in (("k", k), ("v", v)))
+         scores, later = self.scores(times(q, k)), np.triu(np.ones((n, n), np.int64), 1)
+         hidden = later + ends.unseen(self.starts(), self.bufs.get("last"))[:, None, None]
+-        # Rows of earlier turns past their text are hidden, and at each slot all rows of other sessions' stacks.
+-        gaps = np.ones((cards * slots, m), bool)
+-        if past:
+-            owner = session.owners(kv, cards, slots).ravel()
+-            for j, x in enumerate(past):
+-                at = sum(32 * y[1] for y in past[:j])
+-                gaps[owner == x[3], at : at + 32 * x[1]] = np.arange(32 * x[1]) >= x[4]
+-        gaps = gaps.reshape(cards * slots, *[1] * (hidden.ndim - 2), m)
++        real = self.config.get("session", {}).get("real", n)  # rows of earlier turns past their text are hidden
++        gaps = np.concatenate([(np.arange(32 * x[1]) >= real) | (np.arange(32 * x[1]) == 0) for x in past] or [np.zeros(0, bool)])
+         hidden = np.concatenate([np.broadcast_to(gaps, (*hidden.shape[:-1], m)).astype(hidden.dtype), hidden], -1)
+         top = np.where(hidden, -a["bound"], scores).max(-1, keepdims=True)
+         gap = np.where(hidden, a["ceiling"], top) - scores
+diff --git a/functions/ints/rules.py b/functions/ints/rules.py
+index 826dac1bb6fa4bdb7c8038ff8dac26f545f9abe0..6e0a9aa28ab20a18790db17b3b29e7090a94e017 100644
+--- a/functions/ints/rules.py
++++ b/functions/ints/rules.py
+@@ -212,17 +212,12 @@ class Llama:
+                 raise ValueError("just the layers that see several segments join them, and these have one size, a power of two")
+         self.settings, self.shape, self.sum = settings, settings["shape"], settings["sum"]
+         self.kv = None if options.get("once") else session.checked(options.pop("kv", None) or session.from_env(), positions)  # spike S1
++        offset = self.kv["position"] if self.kv else 0  # Row i > 0 of a turn is the session's position P + i.
+         if self.kv and ("chunk" in settings or self.LONG):
+             raise ValueError("a session's turns are for models without chunks")
+         self.rotary = np.array(rotary_table(settings["rotary"], settings.get("chunk", most)), "<i8")
+-        # A turn's positions count from its session's text's start: with sessions, the config has the table from
+-        # position 0, and each slot takes its rows from its session's P (lane B4: P differs by slot).
+-        self.cos, self.sin = self.rotary.take(range(self.kv["longest"] if self.kv else positions), 1, mode="wrap")
+-        if self.kv:
+-            starts = session.by_slot(self.kv, cards, slots, "position", 0)
+-            self.slot_cos, self.slot_sin = (
+-                np.array([[x[p : p + positions] for p in row] for row in starts]) for x in (self.cos, self.sin)
+-            )
++        # Row 0 of every turn is the session's position 0 (R3): its k and v come from the weights, as in FlashProve 2.
++        self.cos, self.sin = self.rotary.take([0, *range(offset + 1, offset + positions)], 1, mode="wrap")
+         self.turned, self.most_keys = turns, TURNS if turns > 1024 else turns  # Bounds and widths hold for so many, if it is set.
+         config = self.shape | {
+             "cards": cards,
+@@ -362,15 +357,9 @@ class Llama:
+         self.owner, self.E = F.another_card("owner"), split("expert", shape["experts"] // F.card.size, 4)
+ 
+         position = self.span, self.pos
+-        if self.kv:  # Lane B4: the first token is that at a session's position 0 alone, and RoPE is by slot.
+-            zero = session.at_zero(self.kv, F.card.size, slots)[..., None] * (np.arange(32 * spans) == 0)
+-            self.first = F.public((F.card, self.slot, position), 1 * zero)
+-            self.not_first = F.public((F.card, self.slot, position), 1 - zero)
+-            self.turn = [F.public((F.card, self.slot, self.own_span, self.pos, self.C), x) for x in (self.slot_cos, self.slot_sin)]
+-        else:
+-            self.first = F.public(position, [1] + [0] * (32 * spans - 1))
+-            self.not_first = F.public(position, [0] + [1] * (32 * spans - 1))
+-            self.turn = [F.public((self.own_span, self.pos, self.C), x) for x in (self.cos, self.sin)]
++        self.first = F.public(position, [1] + [0] * (32 * spans - 1))  # in a session, each turn's row 0 is position 0
++        self.not_first = F.public(position, [0] + [1] * (32 * spans - 1))
++        self.turn = [F.public((self.own_span, self.pos, self.C), x) for x in (self.cos, self.sin)]
+         self.swap = F.public((self.pair, self.other), [[0, -1], [1, 0]])
+         self.triangle = F.map(self.tile, (self.span, self.keyspan), rows * spans + columns)
+         self.tile_row = F.map(self.tile, self.span, rows)
+@@ -383,12 +372,12 @@ class Llama:
+     def session_axes(self, slots, spans, rows, columns):
+         """Spike S1. The tile axis gets the past's tiles after the own ones; each triangle is a mask on tiles times a map.
+         The stacks: the one this turn exports, and those of earlier turns that its attention reads."""
+-        F, kv, self.past, self.exported = self.F, self.kv, [], []
++        F, kv, self.past, self.exported = self.F, self.kv, [], None
+         if not kv:
+             return
+-        F.session_frames = {name: desc for name, _, desc, *_ in kv["past"]} | {
+-            x["export"]: x["description"] for x in kv["sessions"] if x["export"]
+-        }
++        F.session_frames = {name: desc for name, _, desc in kv["past"]} | (
++            {kv["export"]: kv["description"]} if kv["export"] else {}
++        )
+         if self.packing or len(rows) != spans * (spans + 1) // 2:
+             raise ValueError("a session's turn is one request a slot, whose keys see all earlier ones")
+         own, extra = len(rows), session.past_tiles(spans, kv["past"])
+@@ -400,14 +389,10 @@ class Llama:
+         self.later = F.public(self.tile, np.array([*(1 * (rows == columns)), *[0] * len(extra)])) * F.public(
+             (self.pos, self.key), np.triu(np.ones((32, 32), int), 1)
+         )
+-        cards = F.card.size
+-        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2); and at each slot, all
+-            # rows of stacks of other sessions (lane B4).
+-            hidden = session.past_hidden(kv, cards, slots, spans)
+-            hidden = np.concatenate([np.zeros((cards, slots, own, 32), int), hidden], 2)
+-            self.later = self.later + F.public((F.card, self.slot, self.tile, self.key), hidden)
+-        gates = session.gates(kv, cards, slots)
+-        for j, (name, n, *_) in enumerate(kv["past"]):
++        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2).
++            hidden = session.past_hidden(spans, kv["past"], kv["real"])
++            self.later = self.later + F.public((self.tile, self.key), np.concatenate([np.zeros((own, 32), int), hidden]))
++        for j, (name, n, _) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+             on = [1 * (k == j) for _, k, _ in extra]
+             target = [s * n + r if k == j else 0 for s, k, r in extra]
+@@ -417,13 +402,12 @@ class Llama:
+                     axis=axis,
+                     triangle=mask([0] * own + on) * F.map(self.tile, (self.span, axis), [*[0] * own, *target]),
+                     w=self.session_weights(name, (F.card, self.slot, axis, self.key)),
+-                    gate=F.public((F.card, self.slot), gates[j]),  # lane B4: read at its owner's slot alone
+                 )
+             )
+-        for x in kv["sessions"]:  # Lane B4: each session's turn exports a stack of its own, 0 off its own text rows.
+-            if x["export"]:
+-                self.exported.append(self.session_weights(x["export"], self.T))
+-                self.exported[-1].mask = F.public(self.T, session.export_mask(cards, slots, 32 * spans, x))
++        if kv["export"]:
++            self.exported = self.session_weights(kv["export"], self.T)
++            cards, positions = F.card.size, 32 * spans
++            self.export_mask = F.public(self.T, session.export_mask(cards, slots, positions, kv["rows"], kv["real"]))
+ 
+     def session_weights(self, name, rows):
+         """A stack of k and v rows for each layer, laid like the tokens: (card, slot, position) by K."""
+@@ -432,11 +416,11 @@ class Llama:
+         )
+ 
+     def session_tensors(self):
+-        return [w for c in [*(x.w for x in self.past), *self.exported] for w in c.values()]
++        return [w for c in [*(x.w for x in self.past), *[self.exported] * bool(self.exported)] for w in c.values()]
+ 
+     def session_layer(self, i):
+         """Layer i's tensors in the session's stacks."""
+-        return [c[f"{c.name}/layer{i}/{key}"] for c in [*(x.w for x in self.past), *self.exported] for key in "kv"]
++        return [c[f"{c.name}/layer{i}/{key}"] for c in [*(x.w for x in self.past), *[self.exported] * bool(self.exported)] for key in "kv"]
+ 
+     def cut_spans(self):
+         """Their axis may be several."""
+@@ -919,9 +903,9 @@ class Llama:
+         keys.rule(sums["v"] + (1 << v["shift"] + finer - 1) - (keys.low + (1 << v["shift"] + finer) * whole))
+         assert half <= holds(2)
+         writes["v"] = self.stored("v", keys.code - half, self.K, 2)
+-        for c in getattr(self, "exported", ()):  # Spike S1: every row of a turn's stack is its k and v, or 0 off its text.
++        if getattr(self, "exported", None):  # Spike S1: every row of the turn's stack is its k and v, or 0 if vacant.
+             for name in "kv":
+-                self.F.rule(c[f"{c.name}/{self.name}/{name}"] - c.mask * writes[name])
++                self.F.rule(self.exported[f"{self.exported.name}/{self.name}/{name}"] - self.export_mask * writes[name])
+         reads = {"features": stream.features, "first_k": w["first_k"], "first_v": w["first_v"]} | {
+             f"w{name}": w[name] for name in "qkv"
+         }
+@@ -1007,7 +991,7 @@ class Llama:
+         F, span, pos, key, tile = self.F, self.span, self.pos, self.key, self.tile
+         H, scale, n = (self.query, *self.H), layer["o"]["scale"], size((self.own_span, pos))
+         k, v = (a.at({span: self.keyspan, pos: key}) for a in (heads.k, heads.v))
+-        past = [(x, x.gate * x.w[f"{x.name}/{self.name}/k"], x.gate * x.w[f"{x.name}/{self.name}/v"]) for x in getattr(self, "past", ())]
++        past = [(x, x.w[f"{x.name}/{self.name}/k"], x.w[f"{x.name}/{self.name}/v"]) for x in getattr(self, "past", ())]
+         n += sum(32 * x.axis.size for x, _, _ in past)  # Spike S1: the keys of earlier turns count too.
+ 
+         if bound >> SCORE_BITS:
+diff --git a/functions/ints/session.py b/functions/ints/session.py
+index f892cc91e55ab3cc1d9d1036148ce99379514124..8d62a5f42d256a1228fdfa94aaf8db3b50a301aa 100644
+--- a/functions/ints/session.py
++++ b/functions/ints/session.py
+@@ -1,25 +1,21 @@
+-# Spike S1 (KV layer on FlashProve 2): one turn of a multi-turn session. Lane B4: turns of several sessions in one batch.
+-"""The turns of sessions in one batch, as the planner and the CPU model both see them.
++# Spike S1 (KV layer on FlashProve 2): one turn of a multi-turn session.
++"""A turn of a session, as the planner and the CPU model both see it.
+ 
+-A batch proves one turn of each of several sessions, each in its own request slot (card, slot). A session's turn has
+-its own tokens at absolute positions P .. P + c - 1 of its session's text. It exports the k and v rows of its tokens
+-into a new committed stack of its own (export), and its attention reads the rows of its session's earlier turns from
+-their stacks (past), by openings like any weights. Without a session nothing changes.
++A turn is one batch. Its own tokens sit at absolute positions offset .. offset + positions - 1 of the session's text.
++It exports the k and v rows of all its tokens into a new committed stack (export), and its attention reads the
++rows of earlier turns from their stacks (past), by openings like any weights. Without a session nothing changes.
+ 
+-The planner gets the batch's record from the variable FP2_KV, as JSON:
++The planner gets it from the variable FP2_KV, a JSON record:
+ 
+-    {"sessions": [{"rows": [[card, slot]], "offset": R, "position": P, "real": c,
+-                   "past": [["kv1", spans, description], ...], "export": "kv2", "description": "..."}, ...]}
++    {"offset": R, "position": P, "real": c, "past": [["kv1", spans, description], ...], "export": "kv2",
++     "rows": [[card, slot], ...], "description": "..."}
+ 
+-or, for one session (spike S1), that session's record alone. Per session: its rows start at R, a multiple of 32; its
+-text starts at position P (RoPE counts that, per slot). Of its rows the first c are its text; the rest (the safeguard's
+-question, padding) are exported as 0 and no later turn sees them. "rows" is the session's one (card, slot), which it
+-keeps for all its turns (a stack is laid by (card, slot)). "description" goes into the exported stack's ID.
+-
+-The stacks of all sessions form one list, the batch's past, each with its owner. Each is read through a public gate on
+-(card, slot) that is 1 at its owner's slot alone, and its tiles are hidden at every other slot, so a slot's attention
+-sees no row of another session's stack, whatever that stack holds (lane B4).
+-The planner writes the normalized record into the program's config as "session", from which the model's calls read it.
++A turn's rows start at R, a multiple of 32. Its row 0 is the session's position 0 (the start token), whose k and v
++FlashProve 2 takes from the weights in every layer, so each turn computes them again and no stack holds them (R3).
++Its rows 1 .. c-1 are its text, at the session's positions P+1 .. P+c-1 (RoPE counts these). The other rows (row 0,
++the safeguard's question, padding) are exported as 0 and no later turn sees them. "rows" names the (card, slot) of the session's requests; vacant slots are exported as 0.
++"description" is the text that goes into the stack's ID (session nonce, chain hash, P and c).
++The planner writes it into the program's config as "session", from which the model's calls read it.
+ """
+ 
+ import json
+@@ -35,86 +31,37 @@ def from_env():
+     return json.loads(text) if text else None
+ 
+ 
+-def one(kv, positions):
+-    """One session's turn, checked and filled in."""
++def checked(kv, positions):
++    if not kv:
++        return None
+     kv = {"offset": 0, "past": [], "export": None, "rows": [[0, 0]], "description": "", "real": positions} | kv
+     kv.setdefault("position", kv["offset"])
+     if kv["offset"] % 32 or positions % 32:
+         raise ValueError("turns are aligned to 32 positions")
+     if kv["offset"] + positions > 8191:
+         raise ValueError("a session has at most 8,191 positions")
+-    if len(kv["rows"]) != 1:
+-        raise ValueError("a session's turn is one request")
+-    # a past stack: name, spans, description and its own rows of text (by default the turn's)
+-    kv["past"] = [[name, spans, (more or [""])[0], more[1] if len(more) > 1 else kv["real"]] for name, spans, *more in kv["past"]]
+-    if sum(32 * spans for _, spans, _, _ in kv["past"]) != kv["offset"]:
++    kv["past"] = [[name, spans, (more or [""])[0]] for name, spans, *more in kv["past"]]
++    if sum(32 * spans for _, spans, _ in kv["past"]) != kv["offset"]:
+         raise ValueError("the past stacks must hold exactly the prefix")
+-    for name in [kv["export"]] * bool(kv["export"]) + [name for name, *_ in kv["past"]]:
+-        if not name.startswith(KV) or not name[2:].isdigit():
+-            raise ValueError(f"a session's stack is named {KV} and digits")
++    for name in [kv["export"]] * bool(kv["export"]) + [name for name, _, _ in kv["past"]]:
++        if not name.startswith(KV):
++            raise ValueError(f"a session's stack is named {KV}...")
+     return kv
+ 
+ 
+-def checked(kv, positions):
+-    if not kv:
+-        return None
+-    sessions = [one(x, positions) for x in (kv["sessions"] if "sessions" in kv else [kv])]
+-    slots = [tuple(x["rows"][0]) for x in sessions]
+-    if len(set(slots)) != len(slots):
+-        raise ValueError("two sessions in one slot")
+-    names = [name for x in sessions for name in [x["export"]] * bool(x["export"]) + [y[0] for y in x["past"]]]
+-    if len(set(names)) != len(names):
+-        raise ValueError("a stack is named twice in a batch (each belongs to one session)")
+-    past = [[name, spans, desc, owner, real] for owner, x in enumerate(sessions) for name, spans, desc, real in x["past"]]
+-    return {"sessions": sessions, "past": past, "longest": max(x["position"] for x in sessions) + positions}
+-
+-
+-def owners(kv, cards, slots):
+-    """By (card, slot), the index of the session there, or -1 at a vacant slot."""
+-    at = np.full((cards, slots), -1, int)
+-    for i, x in enumerate(kv["sessions"]):
+-        card, slot = x["rows"][0]
+-        at[card, slot] = i
+-    return at
+-
+-
+-def by_slot(kv, cards, slots, key, vacant):
+-    """A session's number by (card, slot), vacant at vacant slots."""
+-    at = owners(kv, cards, slots)
+-    return np.array([[kv["sessions"][i][key] if i >= 0 else vacant for i in row] for row in at])
+-
+-
+-def at_zero(kv, cards, slots):
+-    """By (card, slot), whether the turn's first row is its session's position 0 (then k, v there are weights)."""
+-    return by_slot(kv, cards, slots, "offset", 0) == 0
+-
+-
+ def past_tiles(spans, past):
+     """After the own tiles, those of the past: for each past stack j, each own span s of queries, each span r of keys."""
+     return [(s, j, r) for j, (_, n, *_) in enumerate(past) for s in range(spans) for r in range(n)]
+ 
+ 
+-def gates(kv, cards, slots):
+-    """By past stack, (card, slot) -> 1 at its owner's slot alone."""
+-    at = owners(kv, cards, slots)
+-    return [1 * (at == x[3]) for x in kv["past"]]
+-
+-
+-def export_mask(cards, slots, positions, x):
+-    """1 at the rows that session x's stack holds, by (card, slot, position): its text. All others hold 0."""
++def export_mask(cards, slots, positions, rows, real):
++    """1 at the rows that the stack holds, by (card, slot, position): the session's text. All others hold 0."""
+     mask = np.zeros((cards, slots, positions), int)
+-    for card, slot in x["rows"]:
+-        mask[card, slot, : x["real"]] = 1
++    for card, slot in rows:
++        mask[card, slot, 1:real] = 1  # never row 0 (R3): position 0's k and v are the weights
+     return mask
+ 
+ 
+-def past_hidden(kv, cards, slots, spans):
+-    """By (card, slot, past tile, key), 1 at keys that the slot doesn't see: those of another session's (or of no
+-    session's) stack, and those of its own stacks' rows that aren't text (past c of their turn)."""
+-    at, past = owners(kv, cards, slots), kv["past"]
+-    tiles = past_tiles(spans, past)
+-    hidden = np.ones((cards, slots, len(tiles), 32), int)
+-    for i, (_, j, r) in enumerate(tiles):
+-        _, _, _, owner, real = past[j]
+-        hidden[at == owner, i] = 1 * (32 * r + np.arange(32) >= real)
+-    return hidden
++def past_hidden(spans, past, real):
++    """By past tile and key, 1 at keys that aren't text (the rows past c of their turn)."""
++    return np.array([[1 * (32 * r + key >= real or 32 * r + key == 0) for key in range(32)] for _, _, r in past_tiles(spans, past)], int).reshape(-1, 32)
+diff --git a/spike/bench.sh b/spike/bench.sh
+index 1d1207127ffa0835fa228c998773a5c4f8722a4e..14f83c0f0d2bc533b4453e6be19518be600cfcf2 100644
+--- a/spike/bench.sh
++++ b/spike/bench.sh
+@@ -1,13 +1,15 @@
+ #!/bin/sh
+-# Spike S1 benchmark chain: one prove at a time, niced.
+-cd ~/fp2-spike
++# Spike S1, the Honest Toy chain: one prove at a time, niced. Session s5 (c = 60 text tokens a turn), s6 (c = 124).
++cd ~/fp2-s1
+ P="python3 spike/session.py"
+-$P tamper out/s2 other-chain
+-for t in 1 2 3 4 5 6; do $P turn out/s3 $t; done
+-for t in 1 2 3 4 5 6; do $P plain out/s3 $t; $P compare out/s3 $t; done
+-$P table out/s3
++for t in 1 2 3; do $P turn out/s5 $t; done
++for t in 1 2 3; do $P plain out/s5 $t; $P compare out/s5 $t; done
++for t in 2 3; do python3 spike/leak.py out/s5 $t > out/s5/leak$t.txt; tail -1 out/s5/leak$t.txt; done
++$P tamper out/s5 byte-batch-1 byte-tie-1 byte-batch-2 byte-tie-2 swapped flip-k row0 export-removed pad wrong-c1 other-chain
++echo HONEST TOY DONE
++for t in 4 5 6; do $P turn out/s5 $t; $P plain out/s5 $t; $P compare out/s5 $t; done
++$P table out/s5
+ export SPIKE_C=128
+-for t in 1 2 3; do $P turn out/s4 $t; done
+-for t in 1 2 3; do $P plain out/s4 $t; $P compare out/s4 $t; done
+-$P table out/s4
++for t in 1 2 3; do $P turn out/s6 $t; $P plain out/s6 $t; $P compare out/s6 $t; done
++$P table out/s6
+ echo BENCH DONE
+diff --git a/spike/leak.py b/spike/leak.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5e3c04d89bc1f93da40fab2ffcb9ad63feca403
+--- /dev/null
++++ b/spike/leak.py
+@@ -0,0 +1,97 @@
++#!/usr/bin/env python3
++# Spike S1: the leak test. No k or v row of a session stack may appear in clear in anything the client reads.
++"""python3 spike/leak.py OUT T
++
++For turn T of session OUT, it lists every file that the client reads (spike/session.py verify), and searches each for:
++  - every nonzero k and v entry of the stacks that turn T reads or exports, as a field element (16 bytes, v mod p,
++    little-endian, as the verifier decodes elements: verifier/src/ext.rs E::decode), for entries with |v| >= 256
++    (two significant bytes, so a chance match in random bytes has probability about 2^-128 per window);
++  - every run of 4 consecutive entries of a row, as int16 little-endian (8 bytes), and as 4 consecutive field elements.
++A positive control runs the same search over a stack's own entries, which must hit. Single small numbers occur in any
++proof by chance (16 bytes [lo, hi, 0, ...]), so each file's hits are set against a decoy: the same values negated and
++shuffled, which no proof holds. A leak is any run of 4 entries as field elements, or hits well above the decoy's.
++"""
++
++import sys
++from pathlib import Path
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parent.parent
++sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(ROOT / "spike")]
++import session as S  # noqa: E402
++
++P = 2**128 - 9 * 2**32 + 1  # the field's prime (cpu/calls.py)
++
++
++def rows_of(path, cards=S.CARDS):
++    """A stack's file of rows, as ints by (card, entry)."""
++    d = np.fromfile(path, np.uint8).astype(np.int8).astype(np.int64).reshape(2, cards, -1)
++    return d[0] + 256 * d[1]
++
++
++def patterns(values):
++    singles, runs16, runs_field = set(), set(), set()
++    for row in values.reshape(-1, 256):  # a row of K = 256 entries
++        for v in row.tolist():
++            if abs(v) >= 256:
++                singles.add((v % P).to_bytes(16, "little"))
++        for i in range(0, 256 - 3):
++            window = row[i : i + 4].tolist()
++            if any(window):
++                runs16.add(np.array(window, "<i2").tobytes())
++                runs_field.add(b"".join((v % P).to_bytes(16, "little") for v in window))
++    return singles, runs16, runs_field
++
++
++def search(data, singles, runs16, runs_field):
++    hits = [0, 0, 0]
++    for i in range(len(data) - 7):
++        if data[i : i + 8] in runs16:
++            hits[1] += 1
++        if data[i : i + 16] in singles:
++            hits[0] += 1
++        if i + 64 <= len(data) and data[i : i + 16] in singles and data[i : i + 64] in runs_field:
++            hits[2] += 1
++    return hits
++
++
++def main(out, t):
++    out, t = Path(out).resolve(), int(t)
++    plan = out / f"t{t}/plan"
++    home, keep = plan / "0", plan / "0/cpu"
++    stacks = [f"kv{j}" for j in range(1, t + 1)]
++    values = np.concatenate([rows_of(f).ravel() for name in stacks for f in sorted((home / "weights" / name).rglob("*")) if f.is_file()])
++    row0 = [rows_of(f).reshape(S.CARDS, 2, S.C, -1)[:, :, 0].any() for name in stacks for f in (home / "weights" / name).rglob("*") if f.is_file()]
++    print(f"row 0 (the session's position 0) in {', '.join(stacks)}: {'NONZERO, R3 broken' if any(row0) else 'all 0, as R3 wants'}")
++    print(f"turn {t}: {len(values)} entries of {', '.join(stacks)}, {np.count_nonzero(values)} nonzero, "
++          f"{np.count_nonzero(np.abs(values) >= 256)} with |v| >= 256")
++    pats = patterns(values)
++    rng = np.random.default_rng(7)  # a decoy with the same magnitudes, which no proof can hold: hits on it are chance
++    decoy = patterns(-rng.permutation(values))
++    print(f"patterns: {len(pats[0])} field elements, {len(pats[1])} int16 runs, {len(pats[2])} field runs")
++    client = [home / "batch.cpu.proof", *(home / f"{n}.cpu.proof" for n in stacks if (home / f"{n}.cpu.proof").exists()),
++              *(out / "client" / f"{n}.proof" for n in stacks), *(out / "client" / f"{n}.names" for n in stacks),
++              *(keep / "public" / f"{n}.names" for n in stacks), home / "receipts.cpu", home / "openings.cpu", home / "layout.cpu",
++              keep / "index.seal", home / "weights.cpu.proof", home / "safeguard.cpu.proof"]
++    client = [x for x in dict.fromkeys(client) if x.exists()]
++    leaked = False
++    for path in client:
++        data = path.read_bytes()
++        hits, chance = search(data, *pats), search(data, *decoy)
++        # a leak: any run of 4 entries as field elements, or clearly more single or int16 hits than the decoy draws
++        bad = hits[2] > 0 or hits[0] > 3 * chance[0] + 20 or hits[1] > 3 * chance[1] + 20
++        leaked |= bad
++        print(f"  client reads {path.relative_to(out)} ({path.stat().st_size} B): hits {hits}, decoy {chance}{'  <-- LEAK?' if bad else ''}")
++    controls = [f for f in sorted((home / "weights" / stacks[-1]).rglob("*")) if f.is_file()][:1]
++    for path in controls:
++        x = rows_of(path)
++        planted = b"".join(int(v % P).to_bytes(16, "little") for v in x.ravel()[:4096])
++        print(f"  control: {path.relative_to(out)}'s entries as field elements: hits {search(planted, *pats)}, decoy {search(planted, *decoy)} (hits must be many)")
++    leaked |= any(row0)
++    print("LEAK TEST:", "FAILED, values found in clear" if leaked else "PASSED, no k or v value in clear in any file the client reads")
++    return not leaked
++
++
++if __name__ == "__main__":
++    sys.exit(not main(*sys.argv[1:3]))
+diff --git a/spike/session.py b/spike/session.py
+index 9d35c4e6f9c820ae3b49060a167bd381fdd0013a..66073b2e5ae2c82c8b74a8dd08ad920f54e6ed63 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -36,7 +36,8 @@ from statement import derive, specified  # noqa: E402
+ 
+ KIND, CARDS, REPLY = "ten", 2, 4
+ C = int(os.environ.get("SPIKE_C", 64))  # a turn takes C rows of a slot, a multiple of 32 (64 unless SPIKE_C says)
+-REAL = C - 3  # of which C - 3 are its text, ending in a reply of 4; the safeguard's 3-token question takes the rest
++REAL = C - 3  # row 0, the session's position 0 (start token), then C - 4 text tokens ending in a reply of 4; then the safeguard's question
++TEXT = REAL - 1  # a turn's own text
+ NICE = ["nice", "-n", "10"]  # other agents prove on this host too
+ PROVER, OPTIONS = ROOT / "cpu/prove", ["--test-keys"]
+ MOST_READS = 64  # R4: the declared most batches that may read one copy of a stack (a toy's counter)
+@@ -49,7 +50,12 @@ def log(*words):
+ 
+ def run(*words, env=None, out=None, check=True):
+     start = time.time()
+-    words = [*NICE, *words] if str(words[0]).endswith("prove") else words
++    if str(words[0]).endswith("prove"):  # one prove at a time on a shared host: wait for others' provers (30 min at most)
++        for _ in range(180):
++            if not others()["other_provers"]:
++                break
++            time.sleep(10)
++        words = [*NICE, *words]
+     done = subprocess.run(list(map(str, words)), cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+     if out:
+         Path(out).write_text(done.stdout)
+@@ -78,11 +84,13 @@ def prompt(t):
+     """Turn t's 60 tokens. Each turn's first is the start token 5: FlashProve 2 checks it at a request's start,
+     and the joined text simply has it again at 64(t-1) (a toy's choice, see the results' deviations)."""
+     rng = np.random.default_rng(1000 + t)
+-    return [5, *map(int, rng.integers(10, 1000, REAL - REPLY - 1))]
++    return [5, *map(int, rng.integers(10, 1000, TEXT - REPLY))]  # the start token stands for position 0
+ 
+ 
+ def text(t):
+-    return prompt(t) + [0] * REPLY  # The toy's head is 0, so every greedy reply token is 0.
++    """Turn t's own text in the session: its prompt without the start token, and its reply (fixed tokens; the head
++    is the toy's random one, so the batch proves the reply within its score, which the receipt shows)."""
++    return prompt(t)[1:] + [0] * REPLY
+ 
+ 
+ def request(tokens):
+@@ -114,13 +122,13 @@ def description(out, t):
+         chain = hashlib.blake2b(
+             (before["description"] + before["root"] + json.dumps(prompt(t))).encode(), digest_size=32
+         ).hexdigest()
+-    return f"kv session {s['nonce']}, turn {t}, P {REAL * (t - 1)}, c {REAL}, chain {chain}"
++    return f"kv session {s['nonce']}, turn {t}, P {1 + TEXT * (t - 1)}, c {TEXT}, chain {chain}"
+ 
+ 
+ def session_record(out, t, export=True):
+     s = state(out)
+     past = [[f"kv{j}", C // 32, s["stacks"][f"kv{j}"]["description"]] for j in range(1, t)]
+-    return {"offset": C * (t - 1), "position": REAL * (t - 1), "real": REAL, "past": past, "export": f"kv{t}" * export or None, "rows": SESSION_ROWS,
++    return {"offset": C * (t - 1), "position": TEXT * (t - 1), "real": REAL, "past": past, "export": f"kv{t}" * export or None, "rows": SESSION_ROWS,
+             "description": description(out, t) if export else ""}
+ 
+ 
+@@ -133,8 +141,7 @@ def base(out):
+         shutil.rmtree(out / "base", ignore_errors=True)
+         weights.mkdir(parents=True)
+         row.toy_weights(KIND, weights)
+-        head = weights / "head/lines"
+-        head.write_bytes(bytes(head.stat().st_size))  # as toy.py: all logits are equal, so the greedy token is 0
++        # Unlike toy.py, the head stays the toy's random one, so logits depend on the input.
+     return weights
+ 
+ 
+@@ -296,7 +303,7 @@ def write_kv(plan, t, change=None):
+         x = np.array(x, dtype=object).reshape(CARDS, 2, C, -1)
+         mask = np.zeros_like(x, dtype=bool)
+         for card, slot in SESSION_ROWS:
+-            mask[card, slot, :REAL] = True
++            mask[card, slot, 1:REAL] = True  # never row 0 (R3)
+         x = np.where(mask, x, 0).reshape(CARDS, -1)
+         if change:
+             x = change(f"{layer}/{role}", x)
+@@ -396,7 +403,13 @@ def tamper(out, kind):
+     out = Path(out).resolve()
+     client = out / "client"
+     if kind == "flip-k":  # kv1 holds turn 1's rows but one k entry, so the export rules fail
+-        plan = turn(out, 1, kind, change=lambda name, x: flip_one(name, x) if name == "layer0/k" else x)
++        plan = turn(out, 1, kind, change=lambda name, x: flip_one(name, x, (0, 256 * 5 + 7)) if name == "layer0/k" else x)
++        ok, said, _ = verify(out, 1, plan, accept=False)
++    elif kind == "row0":  # kv1 holds data at row 0, the session's position 0, whose k and v are the weights (R3)
++        plan = turn(out, 1, kind, change=lambda name, x: flip_one(name, x, (0, 3)) if name == "layer2/v" else x)
++        ok, said, _ = verify(out, 1, plan, accept=False)
++    elif kind == "export-removed":  # kv1 isn't the turn's rows at all (here: all 0), as if the export rules were gone
++        plan = turn(out, 1, kind, change=lambda name, x: 0 * x)
+         ok, said, _ = verify(out, 1, plan, accept=False)
+     elif kind == "pad":  # a vacant slot's row is not 0 (R2)
+         vacant = CARDS * 0 + 1  # card 0, slot 1: (slot, position, K) -> flat index of slot 1's first entry
+@@ -503,7 +516,7 @@ def timed_verify(out, t):
+ def plain(out, t):
+     out = Path(out).resolve()
+     home = out / f"plain{t}"
+-    tokens = [x for j in range(1, t) for x in text(j)] + prompt(t)
++    tokens = [5, *(x for j in range(1, t) for x in text(j)), *prompt(t)[1:]]
+     plan = plan_batch(home, tokens, C * t, None)
+     commit_model(plan, out)
+     before = others()
+@@ -535,8 +548,8 @@ def compare(out, t):
+         (a, _), (b, _) = ours[key], theirs[key]
+         card, slot = SESSION_ROWS[0]
+         try:
+-            a = np.asarray(a, dtype=object).reshape(CARDS, 2, C, -1)[card, slot]
+-            b = np.asarray(b, dtype=object).reshape(CARDS, 2, C * t, -1)[card, slot, REAL * (t - 1):][:C]
++            a = np.asarray(a, dtype=object).reshape(CARDS, 2, C, -1)[card, slot, 1:]  # rows 1 .. C-1: text and question
++            b = np.asarray(b, dtype=object).reshape(CARDS, 2, C * t, -1)[card, slot, TEXT * (t - 1) + 1 :][: C - 1]
+         except ValueError:
+             report.append(f"{key[0]} {key[1]}: not per token, skipped")
+             continue

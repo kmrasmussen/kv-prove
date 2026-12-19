@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 15:21:12 +0100
+Subject: [PATCH 10/64] S1: first tables run with their own keys and ledgers;
+ real-keys design note; evidence collector
+
+A first table's program names its stack without master/, so under real keys
+it takes the model's master key in the weights' slot and the session's
+first-table key in the session slot (else its ledger entry collides with the
+copy's: 'these tails already hide other weights'). commit_model does row.commit's
+steps with per-run keys. docs/spike/real-keys-design.md: allocation, spending,
+counting, persistence; several sessions per batch; merges.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/real-keys-design.md | 79 ++++++++++++++++++++++++++++++++++
+ spike/evidence.sh              | 19 ++++++++
+ spike/session.py               | 44 ++++++++++++++-----
+ 3 files changed, 131 insertions(+), 11 deletions(-)
+ create mode 100644 docs/spike/real-keys-design.md
+ create mode 100644 spike/evidence.sh
+
+diff --git a/docs/spike/real-keys-design.md b/docs/spike/real-keys-design.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..52e7919bab868a7db6f67b41a649b85a14ef4490
+--- /dev/null
++++ b/docs/spike/real-keys-design.md
+@@ -0,0 +1,79 @@
++# Real keys for session stacks: allocation, spending, counting, persistence
++
++*S1 design note for the Honest Toy forward-compatibility gate. It is written against `spike/S1` at e5730758. Where the code already differs from the target, the note says so.*
++
++## 1. What FlashProve 2 has (upstream `c0b9013`)
++
++- **Keys.** The prover has secret keys by name: `proof`, `weights`, `master`, `weights2`, `master2` (`cpu/main.cpp:235-272`).
++  - Without `--test-keys`, each is 32 random bytes per call (`getrandom`), unless a file pins it: `--weights-key`, `--master-key`, and `--second DIR` for the second stack.
++  - With `--test-keys` they are constants and hide nothing.
++- **Streams.** All secret randomness is `secret_block(key, label, card, i)` = blake2b keyed by `key` over (i, label, card) (`cpu/hash.h:45-48`).
++  - A stack's **tails/pads** come from a `random` op with `key` and `label = named_label(<keep name>)` (`plan/commitments.py` `weight_tail`).
++  - Its **leaf salts** come from `secret_block(key, op.salt, 0, i)`, with `op.salt = named_label("<stack> salts")` (`cpu/commit.cpp` `salt`).
++  - So the stream of a commitment is fixed by **(key, label)**. Two commitments under one key need different labels. Upstream labels are derived from names alone.
++- **Ledger.** A key file is 32 key bytes followed by 72-byte entries (id = H(stack name), root, spent count) (`cpu/commit.cpp` `spend`, `:305-319`).
++  - `save` and `tie` spend 2, and every `open` spends `t` (the columns shown) (`:351`, `:366`, `:463`).
++  - The ledger refuses past `tails − max(16, tails/256)` ("the tails are used up").
++  - It also refuses an entry whose root changes ("these tails already hide other weights"): one name, one copy.
++  - The folder (the key file) *is* the count, and must never be copied back or rolled back (`plan/link.py:9-13`).
++
++## 2. The scheme for session stacks
++
++### 2.1 A key slot of their own
++
++KV stacks never use the weights' keys. They use the slot `session` (copy) / `session-master` (first table).
++- The planner's `weight_tail` gives a `kv…` keep the key `session` or `session-master` (`plan/commitments.py`).
++- The prover's `salt()` uses the same slot for a `kv…` stack (`cpu/commit.cpp`).
++- `spend()` books a kv stack's columns in that slot's file.
++- The audit accepts this slot for `kv…` stacks only (`plan/audit/commitments.py`, `values.py`).
++
++### 2.2 Allocation (target, and what is built)
++
++- **Per session.** When a session starts (the client's nonce arrives), the provider draws a fresh 32-byte key for the copies and another for the first tables. It keeps them in `provider/keys/`, outside every plan and keep folder.
++  - **Built today (e5730758):** one pair, `session.key` and `session.key.master`, passed as `--session-key FILE` (the master is `FILE.master`).
++- **Per stack, within a session.** Each stack has its own label, `named_label(<stack name>)`, and its own ledger entry, `H(<stack name>)`. Under one session key, different names give independent streams and separate counts.
++- **Nonce.** The session's key is fresh per session, so its streams differ from every other session's even for equal stack names (`kv1` in two sessions). The **frame** carries the nonce: `kv session <nonce>, turn t, P, c, chain …` is the stack's header key. That frame goes into the stack's sample, its tie transcript, its ID and the batch statement. So a stack can't be replayed into another session (tamper `other-chain`).
++  - Rule 5 is met by the key. If the auditor wants the label to carry the nonce too, `weight_tail`'s label becomes `named_label(<name> + <nonce>)` (one line). The streams already differ, so this adds nothing for hiding.
++- **Witness pass.** Its placeholder `kv_t` (all 0) is committed under a **scratch** session key, which is deleted after the pass. The real `kv_t` is then the only root ever booked under `H("kv_t")` in the session's ledger. This is why the ledger's "one name, one root" rule does not fire.
++- **Dishonest-provider tests** (wrong-c1) also use a scratch key, as a cheating provider would.
++
++### 2.3 Spending and counting (R4)
++
++- **Setup.** The first table's `save` books 2 in `FILE.master`. The copy's `save` and the tie book 2 each in `FILE`.
++- **Reads.** Every batch that reads or exports `kv_s` opens it once in its own fold. That books `t` (here 23–29) under `H("kv_s")` in `FILE`.
++  - This is the durable per-copy read counter: the toy's 4096 tails allow about (4096 − 16)/29 ≈ 140 batches per copy.
++  - The provider's refusal is FlashProve 2's own ("the tails are used up").
++  - A **link** (a new copy and a tie, `plan.link` without `--first`) renews a copy. Its ledger entry is a new copy under a new folder, as upstream.
++- **Model weights.** These keep upstream's `--weights-key`/`--master-key` files. They are made once per provider, and every batch books its openings there.
++- **Persistence.** Key files live only in `provider/keys/`. Keep folders are copied between turns (heads, names, indexes). Key files are never copied: the prover always appends to the one file. The client never sees any of them.
++
++## 3. (a) Several sessions' stacks in one batch
++
++A batch of sessions A and B reads `kv_A,1 … kv_A,t−1`, `kv_B,1 …`, and exports `kv_A,t` and `kv_B,t`.
++
++- **Names** must be unique within a batch. The verifier's `is_session` takes `kv` + digits, so names are `kv<sid:4><n:4>`: session slot `sid` in the provider, stack number `n`. For example `kv00020003` is session 2's third stack. These are names, not secrets. If the auditor wants opaque names (B4 used PRF-derived ones), only this function changes.
++- **Keys:** the target is `--session-keys DIR`. The slot for stack `kv<sid><n>` is `DIR/<sid>.key` (copy) and `DIR/<sid>.key.master` (first table).
++  - The prover resolves the slot per stack. The `random` op's `key` becomes `session/<sid>` and `session-master/<sid>`, instead of the single `session`.
++  - The change is local: `main.cpp` loads keys by name on first use, `salt()` and `spend()` pick the file by `sid`, and `weight_tail` writes the `sid` into the key name.
++  - Two sessions in one batch then draw from two independent keys. Their stacks have separate ledger entries in separate files, and neither session's key can open the other's streams.
++- **Folds and ID:** each kv stack already has its own running fold (`plan/commitments.py` `fold_of`) and its own frame. Nothing else in planner, prover or verifier assumes one session per batch. The export mask is per (card, slot) (`session.py` `export_mask(rows)`). So session A's turn exports only A's rows into `kv_A,t`: B's rows are 0 there, and B's into `kv_B,t`.
++- **Clients:** client A holds A's accepted heads, checks A's ties and frames, and verifies the batch with A's heads. It needs B's heads too, since the batch statement absorbs every stack's head. B's heads are public (ties and roots), so the provider hands them over as public files. A can't tell B's rows from them, by the same argument as for its own.
++- **Not built:** the `--session-keys DIR` resolution. Today's `--session-key FILE` is the special case of one session (`sid` implicit).
++
++## 4. (b) Merges that re-commit rows under fresh randomness
++
++A merge proves `M = kv_a ‖ kv_b` (row for row) and replaces the two stacks by `M` for later reads.
++
++- **M is a new commitment.** It has:
++  - a new name, `kv<sid><n'>` with `n'` not used before;
++  - therefore a new label;
++  - therefore streams independent of `kv_a`'s and `kv_b`'s, even under the same session key.
++  
++  It gets its own first table (`FILE.master`, new entry), its own copy and tie (`FILE`, new entry), and its own frame. The frame's description names the merged stacks and their roots (`kv session <nonce>, merge of <a>,<b>, roots …, chain …`). So fresh randomness comes from fresh labels; no new key is needed. A per-merge key is equally possible if the auditor prefers (a key file per stack: the `DIR/<sid>.<n>.key` variant of §3).
++- **The merge proof** reads `kv_a`, `kv_b` and `M` by openings, each in its own fold. Each opening books `t` against its own entry. After the merge, `kv_a` and `kv_b` are retired: the provider refuses to open them again. Their ledger entries stay, so a rollback can't reuse their tails.
++- **Ledger rule:** "one name, one root" means a re-commit can never reuse a name. A merge always mints a new `n'`, so this holds by construction.
++- **Not built:** the merge proof itself (design §5, v2; twins today prove equality only).
++
++## 5. What the client sees
++
++Nothing in §2–4 is sent to the client. Keys, ledgers, scratch keys, rows and replay stay in `provider/`. The client receives proofs, ties, names (roots), receipts/openings/layout and index seals in `client/inbox/<run>/`. It plans its own programs from public texts in `client/programs/`. The leak test (`spike/leak.py`) scans exactly `client/inbox/` and `client/accepted/`.
+diff --git a/spike/evidence.sh b/spike/evidence.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..3aae8d3821915690cb27dfdcf54b2af8f6abff70
+--- /dev/null
++++ b/spike/evidence.sh
+@@ -0,0 +1,19 @@
++#!/bin/sh
++# Spike S1: collects the evidence of a session run on the x86 host into docs/spike/evidence/<SESSION>/ (run locally).
++# usage: sh spike/evidence.sh SESSION   e.g. s7
++set -eu
++s=$1; host=the x86 proving host; to=docs/spike/evidence/$s
++mkdir -p "$to"
++ssh $host "cd ~/fp2-s1 && {
++  echo '# host'; uname -a; nproc; free -g | head -2; uptime
++  echo '# commit of the tree that ran'; cat COMMIT
++  echo '# prover and verifier'; sha256sum cpu/prove verifier/target/release/verifier spike/prove.sh spike/session.py spike/leak.py
++  echo '# the client never reads the provider: what it holds'; find out/$s/client -type f | sort | xargs ls -l
++}" > "$to/host-and-files.txt"
++for f in bench-$s.log; do ssh $host "grep -v '^tape\|^audit' ~/fp2-s1/out/$f" > "$to/$f" || true; done
++for f in times.jsonl compare1.txt compare2.txt compare3.txt leak2.txt leak3.txt table.md; do
++  ssh $host "cat ~/fp2-s1/out/$s/$f" > "$to/$f" 2>/dev/null || rm -f "$to/$f"
++done
++ssh $host "cat ~/fp2-s1/out/$s/client/session.json" > "$to/client-session.json"
++ssh $host "head -1 ~/fp2-s1/out/$s/client/programs/t1/plan/0/kv1.jsonl" > "$to/kv1-tie-program-header.json"
++ls -l "$to"
+diff --git a/spike/session.py b/spike/session.py
+index ab447bab63a7ab43a8fd74985ed96a0fddd6e9a3..8d76815fb2728faec35cc62988a704c6dc18816b 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -198,22 +198,33 @@ class Provider:
+         s = self.state()
+         if s.get("nonce") != nonce:
+             s = {"nonce": nonce, "stacks": {}}
+-            for name in ("session.key", "session.key.master"):
+-                (self.keys / name).write_bytes(os.urandom(32))
++            self.new_key(self.keys / "session.key")
+             self.save(s)
+         return s
+ 
+-    def options(self, session_key=None):
++    @staticmethod
++    def new_key(path):
++        """A session key: FILE (copies) and FILE.master (first tables) for the prover's slots "session" and
++        "session-master". A first table's program names its stack without "master/", so it runs with FILE.first in the
++        copy's slot: a file whose key is FILE.master's, with a ledger of its own."""
++        path.write_bytes(os.urandom(32))
++        Path(f"{path}.master").write_bytes(master := os.urandom(32))
++        Path(f"{path}.first").write_bytes(master), Path(f"{path}.first.master").write_bytes(master)
++        return path
++
++    def options(self, session_key=None, first=False):
++        """Real keys. A first table's run takes the model's master key in the weights' slot and the session's first-table
++        key in the session's (FlashProve 2 keeps a first table's key and count apart from its copy's)."""
+         if TEST_KEYS:
+             return ["--test-keys"]
+-        return ["--weights-key", self.keys / "weights.key", "--master-key", self.keys / "master.key",
+-                "--session-key", session_key or self.keys / "session.key"]
++        key = session_key or self.keys / "session.key"
++        if first:
++            return ["--weights-key", self.keys / "master.key", "--master-key", self.keys / "master.key", "--session-key", f"{key}.first"]
++        return ["--weights-key", self.keys / "weights.key", "--master-key", self.keys / "master.key", "--session-key", key]
+ 
+     def scratch_key(self):
+         """A throwaway session key: for the witness pass's placeholder stack, and for a dishonest prover's other stack."""
+-        path = self.keys / f"scratch.{os.urandom(4).hex()}.key"
+-        path.write_bytes(os.urandom(32)), Path(f"{path}.master").write_bytes(os.urandom(32))
+-        return path
++        return self.new_key(self.keys / f"scratch.{os.urandom(4).hex()}.key")
+ 
+     def weights(self):
+         weights = self.home / "base/weights"
+@@ -251,7 +262,17 @@ class Provider:
+             shutil.copytree(saved / "cpu", keep, dirs_exist_ok=True)
+             for name in ("weights", "safeguard"):
+                 shutil.copy(saved / f"{name}.cpu.proof", plan / "0" / f"{name}.cpu.proof")
+-        row.commit(plan, "0", keep, *self.options(), *MODEL, "--replay", plan / "0/replay", prover=str(PROVER.relative_to(ROOT)))
++        weights = plan / "0/weights"
++        for name, folder, last in row.setups(plan, keep):  # as row.commit, with a first table's own keys
++            if not last.exists():
++                run(PROVER, plan / "0" / f"{name}.jsonl", folder / f"{name}.unused", "--weights", weights, "--keep", folder,
++                    *self.options(first=name.endswith("master")))
++        kit.indexed(plan, keep, PROVER)
++        for stack, program in row.one_time(plan, "0").items():
++            if not (proof := plan / "0" / f"{stack}.{keep.name}.proof").exists():
++                index = ["--index", keep / f"{program.stem}.index"] * Path(f"{program}.index").exists()
++                run(PROVER, program, proof, "--weights", weights, "--keep", row.folders(plan, keep)[stack], *index, "--check",
++                    *self.options(), *MODEL, "--replay", plan / "0/replay")
+         note(self.out, what="commit model", run=plan.parent.name, seconds=round(time.time() - start, 1), reused=saved.exists())
+         if not saved.exists():
+             shutil.copytree(keep, saved / "cpu", ignore=lambda folder, names: [x for x in names if x.startswith(("index", "kv"))])
+@@ -265,7 +286,7 @@ class Provider:
+             path.unlink(missing_ok=True)
+         first, setup, tie = kv_programs(plan, name)
+         options, seconds = self.options(key), 0
+-        seconds += run(PROVER, first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master", *options)[1]
++        seconds += run(PROVER, first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master", *self.options(key, first=True))[1]
+         seconds += run(PROVER, setup, keep / f"{name}.unused", "--weights", weights, "--keep", keep, *options)[1]
+         proof = plan / "0" / f"{name}.cpu.proof"
+         proof.unlink(missing_ok=True)
+@@ -318,7 +339,8 @@ class Provider:
+             (home / name).unlink(missing_ok=True)
+         if not all(path.exists() for path in wanted):
+             sys.exit("the witness pass ended before all k and v were written")
+-        key.unlink(), Path(f"{key}.master").unlink()
++        for path in self.keys.glob(f"{key.name}*"):
++            path.unlink()
+         return seconds + setup_seconds
+ 
+     def bring_past(self, plan, t):

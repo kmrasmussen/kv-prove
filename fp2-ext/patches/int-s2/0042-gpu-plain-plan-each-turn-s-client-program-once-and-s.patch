@@ -1,0 +1,247 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:11:57 +0100
+Subject: [PATCH 42/46] gpu/plain: plan each turn's client program once and
+ share it; each client checks its sha256 or plans its own
+
+A plain client's programs depend on t alone (key length 64 t, no record), yet each of the k clients planned its own copy
+(about 80 s for t = 1 on the lead host, 2-4 min a client on the pod). Now:
+- shared_plan(OUT, t) plans turn t's program once, from public texts, into OUT/programs/plain<t>/plan (outside every
+  provider and client folder) and writes its digest (program_digest: sha256 over each file's path and sha256) last.
+- client_plan uses the shared program only when the digest the client computes itself over that folder equals its own
+  expected digest: the digest of its own earlier plan of t (<client>/programs/expected-sha256.json), else a pin shipped
+  with the client's code (spike/b2/plain-programs.sha256). With none, or a different one, it plans its own and records
+  its digest. Never a program on the provider's word (client boundary, RULES.md rule 2; kept in the module docstring).
+- preplain plans the provider's batch, the shared program, then each client's; series.py prepare already runs one
+  preplain per t, each a fresh process, all at once.
+- pin OUT T...: plans each t afresh (one fresh python3 -I process per t, in parallel) and writes
+  "positions sha256 t commit machine" lines to spike/b2/plain-programs.sha256. No pins are committed here: until they
+  are, a fresh client has no expected digest and plans its own (as before).
+
+Determinism (why a digest match means the same program): t = 1 planned in two fresh processes into two folders, 47
+files, 61,890,172 bytes, the same digest d5e014f580a18c95... (lead host, aarch64).
+test_gpu_plain.py (planner stood in for): no expected digest -> own plan, digest recorded; a matching pin -> the shared
+program, no planning; the shared program changed after its sha256 file -> refused, own plan. OK.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_plain.py      | 121 ++++++++++++++++++++++++++++++++++---
+ spike/b2/test_gpu_plain.py |  28 +++++++++
+ 2 files changed, 141 insertions(+), 8 deletions(-)
+
+diff --git a/spike/b2/gpu_plain.py b/spike/b2/gpu_plain.py
+index 1a2be812610851d293389e59a636a387b674d934..d0ab427f30277353fa4d5064af79b897e1c2eb98 100644
+--- a/spike/b2/gpu_plain.py
++++ b/spike/b2/gpu_plain.py
+@@ -12,11 +12,21 @@ Each client checks only its own slot, as FlashProve 2's run/call.py `hand` lays
+ number alone (a receipt holds its prompt; the openings of all numbers, which hold bits and no text, as the verifier
+ needs one per number), and passes its own request line (its joined text, reply, seed, temperature) by --requests. The verifier then takes what was asked from the client's line, not from the provider's receipt
+ (verifier/src/requests.rs Request::new, main.rs read_requests), so a receipt for another prompt in its slot fails.
+-Its programs are its own, planned from public texts (spike/session.py Client.programs: key length 64 t, no record).
++Its programs are planned from public texts (spike/session.py plan_programs: key length 64 t, no record), so they depend on
++t alone: turn t's program is planned ONCE, into OUT/programs/plain<t> (outside every provider and client folder), and
++shared. The client boundary (docs/project/RULES.md rule 2) holds: a client never takes a program on trust, the provider's
++least of all. It uses the shared one only when the sha256 it computes itself over that folder (program_digest) equals its
++own expected digest: the digest of its own earlier plan of t (<client>/programs/expected-sha256.json), else a pin
++shipped with the client's code (spike/b2/plain-programs.sha256, written by the pin task from a fresh plan). With no
++expected digest, or a different one, it plans its own (re-derives) and records its digest. Planning is deterministic
++(two fresh processes, t = 1: the same 47 files, the same digest), so a match means the same program.
+ 
+     python3 spike/b2/gpu_plain.py init OUT K                  K sessions at numbers 0 .. K-1 (multi.py init; for tests,
+                                                               the series' sessions come from its batch driver's init)
+-    python3 spike/b2/gpu_plain.py preplain OUT T K            plans the provider's batch and every client's programs
++    python3 spike/b2/gpu_plain.py preplain OUT T K            plans the provider's batch, turn T's shared client program,
++                                                              and each client's programs (shared if its digest checks)
++    python3 spike/b2/gpu_plain.py pin OUT T...                plans each T afresh in OUT (one fresh process per T) and
++                                                              writes their digests to spike/b2/plain-programs.sha256
+     python3 spike/b2/gpu_plain.py plain OUT T K               the batch on the GPU, then each client's check
+     python3 spike/b2/gpu_plain.py cpu OUT T K [wrong]         the same batch on the CPU prover (spike/prove.sh, real
+                                                               keys); with "wrong", also the negative control
+@@ -30,8 +40,10 @@ accept), "each"}. The provider's batch lives in OUT/provider/batches/plain-k<K>-
+ <client>/inbox/plain-k<K>-t<T>/ and its programs in <client>/programs/plain<T>/.
+ """
+ 
++import hashlib
+ import json
+ import os
++import subprocess
+ import shutil
+ import sys
+ import time
+@@ -187,15 +199,76 @@ def hand_slot(inbox, number):
+ # The client
+ 
+ 
+-def client_plan(client, t):
+-    """The client's own programs (key length 64 t, no record), from public texts only."""
+-    plan = client.home / "programs" / f"plain{t}" / "plan"
++PINS = Path(__file__).resolve().with_name("plain-programs.sha256")
++
++
++def program_digest(plan):
++    """sha256 over a planned program folder: each regular file's relative path and sha256, in path order."""
++    h = hashlib.sha256()
++    for path in sorted(p for p in Path(plan).rglob("*") if p.is_file()):
++        h.update(f"{path.relative_to(plan)}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
++    return h.hexdigest()
++
++
++def unplanned(plan):
++    """Registers a plan path with own.py before spike/session.py plan_programs makes it (it wipes and makes it)."""
+     if not (plan / "setup.jsonl").exists():
+         if plan.exists() and not own.within(plan):
+             sys.exit(f"{plan} is left from an unfinished plan, outside own.py's scratch folders: remove it by hand, or "
+                      "keep OUT under the tree's out/ or $JOB_FOLDER")
+-        own.new(plan)  # not made here: spike/session.py plan_programs makes it, in a path now new to own.py
+-    return client.programs(f"plain{t}", C * t, None)
++        own.new(plan)
++
++
++def shared_plan(out, t):
++    """Turn t's client program, planned once from public texts into OUT/programs/plain<t>/plan (no provider file, no
++    client folder), with its digest in OUT/programs/plain<t>/sha256. Returns the plan."""
++    home = Path(out).resolve() / "programs" / f"plain{t}"
++    plan = home / "plan"
++    if (home / "sha256").exists():
++        return plan
++    unplanned(plan)
++    plan, seconds = S.plan_programs(home, C * t, None)
++    (home / "sha256").write_text(program_digest(plan) + "\n")
++    if seconds is not None:
++        S.note(out, what="plan", side="shared client program", run=f"plain{t}", seconds=round(seconds, 1))
++    return plan
++
++
++def expected_digest(client, t):
++    """The client's own expected digest of turn t's program: (digest, where from), or (None, None)."""
++    record = client.home / "programs" / "expected-sha256.json"
++    mine = json.loads(record.read_text()) if record.exists() else {}
++    if f"plain{t}" in mine:
++        return mine[f"plain{t}"], "its own earlier plan"
++    if PINS.exists():
++        for line in PINS.read_text().splitlines():
++            words = line.split()
++            if len(words) >= 2 and not line.startswith("#") and words[0] == str(C * t):
++                return words[1], f"the pin in {PINS.name}"
++    return None, None
++
++
++def client_plan(client, t):
++    """The client's programs of plain t (key length 64 t, no record). The shared program if the digest the client
++    computes over it equals its own expected digest; else its own, planned from public texts (and its digest recorded).
++    Never a program on the provider's word."""
++    plan = client.home / "programs" / f"plain{t}" / "plan"
++    if (plan / "setup.jsonl").exists():
++        return plan
++    shared = Path(client.out) / "programs" / f"plain{t}"
++    want, source = expected_digest(client, t)
++    if want and (shared / "sha256").exists():
++        got = program_digest(shared / "plan")  # computed here, not the stored sha256
++        if got == want:
++            return shared / "plan"
++        S.log(f"{client.home.name}: the shared program of plain {t} has sha256 {got[:16]}, not {want[:16]} ({source}): "
++              "plans its own")
++    unplanned(plan)
++    plan = client.programs(f"plain{t}", C * t, None)
++    record = client.home / "programs" / "expected-sha256.json"
++    mine = json.loads(record.read_text()) if record.exists() else {}
++    record.write_text(json.dumps(mine | {f"plain{t}": program_digest(plan)}, indent=1))
++    return plan
+ 
+ 
+ def check_slot(client, t, k, inbox, number, prompt=None):
+@@ -257,14 +330,42 @@ def clients_check(out, plan, found, t, k, provider, what):
+ 
+ 
+ def preplain(out, t, k):
+-    """Off the pod: the plans of the k-request plain batch at t, the provider's and each client's own."""
++    """Off the pod: the plans of the k-request plain batch at t: the provider's, turn t's shared client program (planned
++    once), and each client's (the shared one where its digest checks, else its own). series.py prepare runs one
++    preplain per t, each a fresh process, all at once."""
+     out = Path(out).resolve()
+     plan, found = provider_plan(out, t, k)
++    shared_plan(out, t)
+     for _, name, _ in found:
+         client_plan(S.Client(out, name), t)
+     return plan
+ 
+ 
++def pin(out, ts):
++    """Plans each t afresh in OUT/pin-<t> (one fresh process per t, all at once; own.py: never a fork) and writes
++    "positions sha256 t commit machine" lines to spike/b2/plain-programs.sha256, the pins a client's code ships with."""
++    out = Path(out).resolve()
++    me = Path(__file__).resolve()
++    procs = [(t, subprocess.Popen([sys.executable, "-I", str(me), "pin-one", str(out / f"pin-{t}"), str(t)], cwd=ROOT,
++                                  stdout=subprocess.PIPE, text=True)) for t in ts]
++    lines, failed = {}, []
++    for t, p in procs:
++        said = p.communicate()[0].split()
++        if p.returncode == 0 and said:
++            lines[t] = said[-1]
++        else:
++            failed.append(t)
++    if failed:
++        sys.exit(f"pin: planning failed for t {failed}")
++    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or "unknown"
++    old = {x.split()[0]: x for x in PINS.read_text().splitlines() if x and not x.startswith("#")} if PINS.exists() else {}
++    old |= {str(C * t): f"{C * t} {lines[t]} t{t} {commit} {os.uname().machine}" for t in ts}
++    PINS.write_text("# positions sha256 t planned-at-commit machine (spike/b2/gpu_plain.py pin)\n"
++                    + "".join(old[x] + "\n" for x in sorted(old, key=int)))
++    for t in ts:
++        S.log(f"pin plain {t}: {lines[t]}")
++
++
+ def plain(out, t, k):
+     """ONE batch of k plain requests on the GPU (real keys), then each client's check of its own slot. Returns all accept."""
+     out = Path(out).resolve()
+@@ -400,6 +501,10 @@ if __name__ == "__main__":
+         sys.exit(0 if result else 1)
+     elif task in ("cpu", "check") and len(rest) in (3, 4):
+         sys.exit(0 if {"cpu": cpu, "check": check}[task](rest[0], int(rest[1]), int(rest[2]), wrong=rest[3:] == ["wrong"]) else 1)
++    elif task == "pin" and len(rest) >= 2:
++        pin(rest[0], [int(x) for x in rest[1:]])
++    elif task == "pin-one" and len(rest) == 2:  # pin's worker, in its own fresh process
++        print(program_digest(shared_plan(rest[0], int(rest[1]))))
+     elif task == "dry" and len(rest) == 3:
+         sys.exit(1 if dry(rest[0], int(rest[1]), int(rest[2])) else 0)
+     elif task == "layout" and len(rest) == 3:
+diff --git a/spike/b2/test_gpu_plain.py b/spike/b2/test_gpu_plain.py
+index b94140c401b874e946c01883b07214363c2859cb..bcd09ad31a85f781a7c014245947c92de0dc4d3d 100644
+--- a/spike/b2/test_gpu_plain.py
++++ b/spike/b2/test_gpu_plain.py
+@@ -61,6 +61,34 @@ def main():
+         assert words[words.index("--requests") + 1] == str(plan / "0/batches/0"), words
+         for x in ("--test-keys", "--replay", "--model", "--weights-key", "--master-key"):
+             assert x not in words, (x, words)
++        # Shared client programs: used only when the client's own digest of them is its expected one
++        planned = []
++
++        def fake_plan(home, positions, kv, weights=None, tokens=None):  # stands in for the planner: deterministic files
++            plan = home / "plan"
++            (plan / "0").mkdir(parents=True, exist_ok=True)
++            (plan / "setup.jsonl").write_text(f"positions {positions}\n")
++            (plan / "0/tapes").write_text("tapes\n")
++            planned.append(home)
++            return plan, 0.0
++
++        real_plan, real_new, real_pins = S.plan_programs, P.own.new, P.PINS
++        S.plan_programs, P.own.new, P.PINS = fake_plan, (lambda path: None), out / "no-pins"
++        try:
++            shared = P.shared_plan(out, 2)
++            assert shared == out / "programs/plain2/plan" and len(planned) == 1
++            assert (out / "programs/plain2/sha256").read_text().strip() == P.program_digest(shared)
++            first, second, third = (S.Client(out, name) for name in ("s0", "s1", "s2"))
++            mine = P.client_plan(first, 2)  # no expected digest: plans its own, records its digest
++            assert mine == first.home / "programs/plain2/plan" and len(planned) == 2
++            assert P.expected_digest(first, 2) == (P.program_digest(shared), "its own earlier plan")
++            assert P.client_plan(first, 2) == mine and len(planned) == 2  # its own, planned before
++            P.PINS.write_text(f"# pins\n{S.C * 2} {P.program_digest(shared)} t2 test machine\n")
++            assert P.client_plan(second, 2) == shared and len(planned) == 2  # the pin matches: shared, no planning
++            (shared / "0/tapes").write_text("changed\n")  # the shared program changed after its sha256 file
++            assert P.client_plan(third, 2) == third.home / "programs/plain2/plan" and len(planned) == 3, "a changed program was taken"
++        finally:
++            S.plan_programs, P.own.new, P.PINS = real_plan, real_new, real_pins
+     print("test_gpu_plain: OK")
+ 
+ 

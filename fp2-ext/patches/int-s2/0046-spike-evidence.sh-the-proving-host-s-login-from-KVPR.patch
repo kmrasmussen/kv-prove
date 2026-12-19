@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:58:44 +0100
+Subject: [PATCH 46/46] spike/evidence.sh: the proving host's login from
+ KVPROVE_X86_HOST, never in the repo
+
+The history rewrite that took the proving host's login out of every commit left `host=the x86 proving host`, which the
+shell would run as a command. The login now comes from KVPROVE_X86_HOST (the local machine notes hold it); unset or
+empty, the script stops with that message before any ssh.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/evidence.sh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/spike/evidence.sh b/spike/evidence.sh
+index 3aae8d3821915690cb27dfdcf54b2af8f6abff70..ad9a1a99ecb8ec1a52c1b0a4d8947b5526c3e9e5 100644
+--- a/spike/evidence.sh
++++ b/spike/evidence.sh
+@@ -2,7 +2,7 @@
+ # Spike S1: collects the evidence of a session run on the x86 host into docs/spike/evidence/<SESSION>/ (run locally).
+ # usage: sh spike/evidence.sh SESSION   e.g. s7
+ set -eu
+-s=$1; host=the x86 proving host; to=docs/spike/evidence/$s
++s=$1; host=${KVPROVE_X86_HOST:?set KVPROVE_X86_HOST to the ssh login of the x86 proving host (local machine notes, never in the repo)}; to=docs/spike/evidence/$s
+ mkdir -p "$to"
+ ssh $host "cd ~/fp2-s1 && {
+   echo '# host'; uname -a; nproc; free -g | head -2; uptime

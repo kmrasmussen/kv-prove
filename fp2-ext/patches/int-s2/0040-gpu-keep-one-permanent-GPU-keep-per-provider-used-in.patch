@@ -1,0 +1,243 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:03:46 +0100
+Subject: [PATCH 40/46] gpu/keep: one permanent GPU keep per provider, used in
+ place; no key file is ever copied
+
+FlashProve 2's GPU ledger refuses a key file that was copied ("a key file is in doubt: it was copied, moved, changed or
+put back"). GpuProvider.keep(plan) was plan/0/cards, a new folder per turn, filled by copying a saved model keep (its
+key files included) and the past stacks' files; on the H100 the second turn's prover refused it.
+
+Now (the pod's hot-fix of 2026-12-19, kept as run there):
+- GpuProvider.keep(plan) is provider/gpu-keep/cards for every plan: one permanent folder, never copied or moved.
+- gpu_model reuses it in place: per batch it unlinks only keep/index and keep/index.seal (the GPU prover writes over no
+  file) and copies only the public one-time proofs, {weights,safeguard}.cards.proof, from provider/model-keep-proofs.
+- gpu_past (gpu_session) and the stack copy in gpu_batch skip a copy whose source and destination are the same file,
+  which they now always are.
+Also: gpu_session's docstring names the new keep; gpu_plain's dry run guards on provider/gpu-keep (was model-keep).
+
+One keep per provider means one GPU batch at a time per provider folder (as the pod runs it).
+
+Regression test spike/b2/test_gpu_keep.py (offline: no planner, no prover; row.commit stood in for): two turns of
+gpu_model + gpu_past, every shutil copy/move recorded. PASS here; FAIL on 928ec9e6 (keep is per-turn plan/0/cards).
+test_gpu_session.py still passes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_batch.py     |   2 +
+ spike/b2/gpu_plain.py     |   2 +-
+ spike/b2/gpu_session.py   |  21 ++++---
+ spike/b2/test_gpu_keep.py | 120 ++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 136 insertions(+), 9 deletions(-)
+ create mode 100644 spike/b2/test_gpu_keep.py
+
+diff --git a/spike/b2/gpu_batch.py b/spike/b2/gpu_batch.py
+index 1d01f91f02d48146f6b64dde724f171db5b8ecdf..9d19b0b37dc14db7ab5a9124778a5ffe75f6e4ba 100644
+--- a/spike/b2/gpu_batch.py
++++ b/spike/b2/gpu_batch.py
+@@ -201,6 +201,8 @@ class GpuBatch(multi.Batch):
+             source = multi.stack_plan(cpu, nonce, entry)
+             for path in gp.gpu_kv_files(source, stack):
+                 own = gp.keep(plan) / path.relative_to(gp.keep(source))
++                if path.resolve() == own.resolve():
++                    continue
+                 own.parent.mkdir(parents=True, exist_ok=True)
+                 shutil.copy(path, own)
+         kv_seconds, mine, roots, ties = 0.0, {}, {}, 0
+diff --git a/spike/b2/gpu_plain.py b/spike/b2/gpu_plain.py
+index d3c309e7d4350ee1dfea8ba69e2b4aa3ae9fa653..1a2be812610851d293389e59a636a387b674d934 100644
+--- a/spike/b2/gpu_plain.py
++++ b/spike/b2/gpu_plain.py
+@@ -323,7 +323,7 @@ def dry(out, t, k):
+     setups and one-time proofs (row.commit, kit.indexed) and the batch. Checks: --evidence on each, no --test-keys,
+     no --replay, no CPU-only options, no --session-keys (no stack), --requests the laid batch. Returns no failures."""
+     out = Path(out).resolve()
+-    if (S.Provider(out).home / "model-keep").exists():
++    if (S.Provider(out).home / "gpu-keep").exists():
+         sys.exit(f"{out} holds a GPU model keep; the dry run takes a folder without one")
+     plan, found = provider_plan(out, t, k)
+     gpu_path, calls, real_run, real_indexed = str(G.GPU), [], row.run, kit.indexed
+diff --git a/spike/b2/gpu_session.py b/spike/b2/gpu_session.py
+index 02a279c6a96c5a05389903c418c090d73bb287d6..a536c7c3d082e237af5728f45ef17ca8f16c3926 100644
+--- a/spike/b2/gpu_session.py
++++ b/spike/b2/gpu_session.py
+@@ -9,7 +9,8 @@ only handed-over public files).
+ Keys, as spike/session.py's CPU driver: each stack has an opaque name ("kv" + 12 digits of H(nonce, t)) and two key files
+ of its own (keys/<session>/<stack>.copy.key, .first.key, made once); every GPU call on a kv stack takes them by
+ --session-keys MAP (Provider.key_map; in a first table's run the copy slot takes the first table's key). The model's keys
+-are the GPU keep's own (plan/0/cards/key, master/key), so no --weights-key or --master-key reaches the GPU prover.
++are the GPU keep's own (provider/gpu-keep/cards/key, master/key: one permanent keep per provider, used in place and never
++copied, as FlashProve 2's GPU ledger refuses a copied key file), so no --weights-key or --master-key reaches the GPU prover.
+ 
+ What stays on the CPU: the witness pass, which computes turn t's k and v rows before the stack is committed
+ (spike/session.py Provider.witness: the CPU prover with the Python model; its proof is thrown away). For it the CPU keeps
+@@ -67,7 +68,7 @@ class GpuProvider(S.Provider):
+         self.cpu = S.Provider(out)
+ 
+     def keep(self, plan):
+-        return plan / "0" / BY
++        return self.home / "gpu-keep" / BY
+ 
+     def witness_keys(self, nonce, name):
+         """The CPU's own commitment of a stack (read by later turns' witness passes, never shown): key files of its own,
+@@ -94,16 +95,18 @@ class GpuProvider(S.Provider):
+         return {s["stacks"][str(j)]["name"]: self.stack_keys(nonce, s["stacks"][str(j)]["name"]) for j in range(1, t)}
+ 
+     def gpu_model(self, plan):
+-        """The model's setups, indexes and one-time proofs on the GPU (row.commit), the model's kept once per provider."""
+-        start, keep, saved = time.time(), self.keep(plan), self.home / "model-keep" / BY
+-        if saved.exists():
+-            shutil.copytree(saved / BY, keep, dirs_exist_ok=True)
++        """The model's setups, indexes and one-time proofs on the GPU (row.commit), kept in-place (never copying key files!)."""
++        start, keep, saved = time.time(), self.keep(plan), self.home / "model-keep-proofs" / BY
++        reused = (keep / "weights.head").exists() and saved.exists()
++        if reused:
++            shutil.rmtree(keep / "index", ignore_errors=True)
++            (keep / "index.seal").unlink(missing_ok=True)
+             for name in ("weights", "safeguard"):
+                 shutil.copy(saved / f"{name}.{BY}.proof", plan / "0" / f"{name}.{BY}.proof")
+         row.commit(plan, "0", keep, *OPTIONS, prover=str(GPU.relative_to(ROOT)))
+-        note(self.out, what="gpu commit model", run=plan.parent.name, seconds=round(time.time() - start, 1), reused=saved.exists())
++        note(self.out, what="gpu commit model", run=plan.parent.name, seconds=round(time.time() - start, 1), reused=reused)
+         if not saved.exists():
+-            shutil.copytree(keep, saved / BY, ignore=lambda folder, names: [x for x in names if x.startswith(("index", "kv"))])
++            saved.mkdir(parents=True, exist_ok=True)
+             for name in ("weights", "safeguard"):
+                 shutil.copy(plan / "0" / f"{name}.{BY}.proof", saved / f"{name}.{BY}.proof")
+ 
+@@ -134,6 +137,8 @@ class GpuProvider(S.Provider):
+             name, source = s["stacks"][str(j)]["name"], self.home / self.sid(nonce) / f"t{j}/plan"
+             for path in self.gpu_kv_files(source, name):
+                 own = self.keep(plan) / path.relative_to(self.keep(source))
++                if path.resolve() == own.resolve():
++                    continue
+                 own.parent.mkdir(parents=True, exist_ok=True)
+                 shutil.copy(path, own)
+ 
+diff --git a/spike/b2/test_gpu_keep.py b/spike/b2/test_gpu_keep.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a45573c1231adae2b01ecd7074f6865353e65ee
+--- /dev/null
++++ b/spike/b2/test_gpu_keep.py
+@@ -0,0 +1,120 @@
++#!/usr/bin/env python3
++# The GPU keep is one permanent folder per provider (provider/gpu-keep/cards), used in place: no key file is ever copied
++# or moved (seconds, any host with numpy; no planner, no prover):
++#     python3 spike/b2/test_gpu_keep.py
++# FlashProve 2's GPU prover refuses a key file that was copied ("a key file is in doubt: it was copied, moved, changed or
++# put back"). Before this fix the keep was plan/0/cards, a new folder per turn, filled by copying a saved model keep (key
++# files included) and the past stacks' files. Here two turns run GpuProvider.gpu_model and gpu_past with row.commit
++# replaced by a stand-in that lays down the files the GPU prover would (key files at 0600 with one link, the index, the
++# one-time proofs), and every shutil copy or move is recorded. Checks: both turns get the same keep; the model's key
++# files keep their inode, link count and bytes; nothing under the keep is copied or moved (only the public one-time
++# proofs, plan/0/{weights,safeguard}.cards.proof, are); gpu_past copies nothing; turn 2 rebuilds only index and
++# index.seal.
++import os
++import shutil
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import gpu_session as G  # noqa: E402
++
++S = G.S
++
++
++def make_key(path):
++    path.parent.mkdir(parents=True, exist_ok=True)
++    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
++    os.write(fd, os.urandom(32))
++    os.close(fd)
++
++
++def fake_commit(plan, own, keep, *options, prover=None):
++    """What row.commit leaves behind on the GPU: setups and key files once, the index each time, one-time proofs."""
++    keep = Path(keep)
++    if not (keep / "weights.head").exists():
++        make_key(keep / "key")
++        make_key(keep / "master" / "key")
++        (keep / "weights.head").write_bytes(b"head")
++        (keep / "public").mkdir(exist_ok=True)
++        (keep / "public" / "weights.names").write_bytes(b"\0\0\0\0names")
++    assert not (keep / "index").exists() and not (keep / "index.seal").exists(), "the GPU prover writes over no index"
++    (keep / "index").mkdir()
++    (keep / "index" / "0").write_bytes(b"index")
++    (keep / "index.seal").write_bytes(b"seal")
++    for stack in ("weights", "safeguard"):
++        proof = plan / own / f"{stack}.{keep.name}.proof"
++        proof.exists() or proof.write_bytes(stack.encode())
++
++
++def is_key(path):
++    path = Path(path)
++    return path.name == "key" or path.suffix == ".key"
++
++
++def main():
++    moved = []
++    real = {name: getattr(shutil, name) for name in ("copy", "copy2", "copyfile", "copytree", "move")}
++
++    depth = [0]
++
++    def recorder(name):
++        def call(src, dst, *a, **k):  # the outermost call only (shutil.copy calls copyfile)
++            depth[0] or moved.append((name, Path(src).resolve(), Path(dst).resolve()))
++            depth[0] += 1
++            try:
++                return real[name](src, dst, *a, **k)
++            finally:
++                depth[0] -= 1
++        return call
++
++    real_commit = G.row.commit
++    with tempfile.TemporaryDirectory() as tmp:
++        out = Path(tmp)
++        provider = G.GpuProvider(out)
++        nonce = "00" * 16
++        stack = S.stack_name(nonce, 1)
++        G.row.commit = fake_commit
++        for name in real:
++            setattr(shutil, name, recorder(name))
++        try:
++            plan1 = provider.home / provider.sid(nonce) / "t1/plan"
++            (plan1 / "0").mkdir(parents=True)
++            provider.gpu_model(plan1)
++            keep = provider.keep(plan1)
++            assert keep == provider.home / "gpu-keep" / G.BY, keep
++            keys = {p: (p.stat().st_ino, p.read_bytes()) for p in (keep / "key", keep / "master" / "key")}
++            for path in (keep / f"{stack}.setup", keep / "master" / f"{stack}.first", keep / "public" / f"{stack}.names"):
++                path.write_bytes(b"stack")  # turn 1's stack, as gpu_kv's GPU calls leave it
++            make_key(keep / f"{stack}.ledger.key")  # a key-like file among the stack's: must not be copied either
++            seal1 = (keep / "index.seal").stat().st_ino
++
++            plan2 = provider.home / provider.sid(nonce) / "t2/plan"
++            (plan2 / "0").mkdir(parents=True)
++            before = len(moved)
++            provider.gpu_model(plan2)
++            assert provider.keep(plan2) == keep, (provider.keep(plan2), keep)
++            at = len(moved)
++            provider.gpu_past(nonce, plan2, 2, {"stacks": {"1": {"name": stack}}})
++            assert len(moved) == at, f"gpu_past copied {moved[at:]}"
++        finally:
++            G.row.commit = real_commit
++            for name, f in real.items():
++                setattr(shutil, name, f)
++
++        for path, (ino, data) in keys.items():
++            st = path.stat()
++            assert (st.st_ino, path.read_bytes()) == (ino, data), f"{path} was replaced"
++            assert st.st_nlink == 1 and st.st_mode & 0o077 == 0, f"{path}: {st.st_nlink} links, mode {oct(st.st_mode)}"
++        assert (keep / "index.seal").stat().st_ino != seal1, "turn 2 did not rebuild index.seal"
++        for name, src, dst in moved:
++            assert not is_key(src) and not is_key(dst), f"{name} of a key file: {src} -> {dst}"
++            assert keep not in src.parents and keep not in dst.parents, f"{name} touches the keep: {src} -> {dst}"
++            assert src.name.endswith(f".{G.BY}.proof"), f"{name} of a non-proof file: {src}"
++        copied = sorted(dst.relative_to(out) for _, _, dst in moved[before:])
++        assert copied == [Path(f"provider/{provider.sid(nonce)}/t2/plan/0/{x}.{G.BY}.proof") for x in ("safeguard", "weights")], copied
++    print(f"test_gpu_keep: ALL PASS ({len(moved)} copies, all public one-time proofs; no key file copied or moved)")
++
++
++if __name__ == "__main__":
++    main()

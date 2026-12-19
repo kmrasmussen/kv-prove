@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:21:21 +0100
+Subject: [PATCH 49/64] client: stage the own stack's tie and names like the
+ foreign ones (review F7)
+
+batch_turn read the client's own new tie and names from the provider-writable inbox for the tie check, the batch
+check, the copy to accepted/ and the stored root. They are now copied into the tie cache's owner-only staging folder
+(O_EXCL, 0600) first, and only those copies are verified, handed to the batch check, kept in accepted/ and read for
+the root. Test (F7, ex2): both inbox files replaced after staging change nothing.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py          | 39 +++++++++++++++++++++------------------
+ spike/test_tie_cache.py | 37 ++++++++++++++++++++++++++++++++++++-
+ spike/tie_cache.py      |  5 +++++
+ 3 files changed, 62 insertions(+), 19 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index 3221c9750a36a66d9b7cad8a5fd92f9ec0b6b4ef..48abf2e81d3afce65ea9e8e4f6cc545c67bd112b 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -452,14 +452,17 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+         if header.get(c["stacks"][str(j)]["name"]) != c["stacks"][str(j)]["shown"]:
+             return fail(f"the client's batch program reads turn {j}'s stack under another frame")
+     tapes = plan / "0/tapes"
+-    ok, line = s1.verifier(plan / f"0/{name}.jsonl", inbox / f"{name}.proof", *["--tapes", tapes] * tapes.exists())
+-    if not ok:
+-        return fail(f"the tie of {name}: {line}")
+     heads, kv_s, tie_s = {}, 0.0, 0.0
+-    # Every other stack's tie, under a tie program the client plans itself from its batch plan, unless the client's tie
+-    # cache (spike/tie_cache.py) holds a YES for exactly this stack, names, tie, program inputs, planner and verifier.
+-    # Each stack's tie and names are read from owner-only copies (the cache's staging folder), here and in the batch check.
++    # Every tie and names file the client reads for a stack, its own new one's and every other session's, is first copied
++    # into an owner-only staging folder (spike/tie_cache.py) and hashed there; only those copies are verified, handed to
++    # the batch check, copied to accepted/ and read for the stored root. Nothing is read from the inbox after that.
+     with tie_cache.TieCache(client.home, first_visit.VERIFIER, ROOT) as cache:
++        own_tie, own_names = cache.own(name, inbox / f"{name}.proof", inbox / f"public/{name}.names")
++        ok, line = s1.verifier(plan / f"0/{name}.jsonl", own_tie, *["--tapes", tapes] * tapes.exists())
++        if not ok:
++            return fail(f"the tie of {name}: {line}")
++        # Every other stack's tie, under a tie program the client plans itself from its batch plan, unless the client's
++        # tie cache holds a YES for exactly this stack, names, tie, program inputs, planner and verifier.
+         for x in elements:
+             if x.get("rows") == [slot]:
+                 continue
+@@ -482,20 +485,20 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+         for j in range(1, t):
+             other = c["stacks"][str(j)]["name"]
+             heads[other] = (client.home / "accepted" / f"{other}.proof", client.home / "accepted" / f"{other}.names")
+-        heads[name] = (inbox / f"{name}.proof", inbox / f"public/{name}.names")
++        heads[name] = (own_tie, own_names)
+         ok, lines = client.check(plan, inbox, heads)
+         cached = cache.commit() if ok else 0  # entries only after the whole batch check said YES
+-    seconds = time.time() - start
+-    note(client.out, what="verify batch", b=b, t=t, client=client.home.name, seconds=round(seconds, 1), foreign_ties=round(foreign_s, 2),
+-         kv_s=round(kv_s, 2), tie_s=round(tie_s, 2), cache_hits=len(cache.hits), cache_misses=len(cache.misses), cached=cached,
+-         tie_cache=tie_cache.enabled(), others=len(heads) - t, ok=ok, bytes=sum(p.stat().st_size for p in inbox.rglob("*") if p.is_file()))
+-    if ok and accept:
+-        (accepted := client.home / "accepted").mkdir(exist_ok=True)
+-        shutil.copy(inbox / f"{name}.proof", accepted / f"{name}.proof")
+-        shutil.copy(inbox / f"public/{name}.names", accepted / f"{name}.names")
+-        c["stacks"][str(t)] = {"name": name, "description": full, "shown": shown,
+-                               "root": (inbox / f"public/{name}.names").read_bytes()[4:].hex()}
+-        client.save(c)
++        seconds = time.time() - start
++        note(client.out, what="verify batch", b=b, t=t, client=client.home.name, seconds=round(seconds, 1), foreign_ties=round(foreign_s, 2),
++             kv_s=round(kv_s, 2), tie_s=round(tie_s, 2), cache_hits=len(cache.hits), cache_misses=len(cache.misses), cached=cached,
++             tie_cache=tie_cache.enabled(), others=len(heads) - t, ok=ok, bytes=sum(p.stat().st_size for p in inbox.rglob("*") if p.is_file()))
++        if ok and accept:  # from the staged copies the checks read, never from the inbox again
++            (accepted := client.home / "accepted").mkdir(exist_ok=True)
++            shutil.copy(own_tie, accepted / f"{name}.proof")
++            shutil.copy(own_names, accepted / f"{name}.names")
++            c["stacks"][str(t)] = {"name": name, "description": full, "shown": shown,
++                                   "root": own_names.read_bytes()[4:].hex()}
++            client.save(c)
+     said = "YES" if ok else next((x for x in lines if "NO" in x), lines[-1] if lines else "NO")
+     return ok, said, seconds
+ 
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index da26a87af0edf626c03231ed0b90e0ad7a919c55..2070b2e869f391209203df43a072bbf0ab3f1959 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -15,7 +15,9 @@
+ #       is REJECTED; a names file with one byte flipped misses, is planned and verified again, and the batch is REJECTED;
+ #       a cached copy changed on disk misses and is verified again (YES); the seeded entry is left as it was;
+ #   (c) the cache isn't written on NO: an empty cache, batch 1 with a flipped batch proof (every tie fine, the batch
+-#       check NO) leaves no entry; a flipped foreign tie leaves no entry.
++#       check NO) leaves no entry; a flipped foreign tie leaves no entry;
++#   (F7) the client's own tie and names are staged too: both inbox files replaced by flipped ones right after the first
++#       verifier call (after staging) change nothing: YES, and accepted/ and the stored root have the original bytes.
+ import json
+ import os
+ import shutil
+@@ -223,6 +225,39 @@ def ex2(source):
+         r = run(client, 1, bad)
+         expect(not r[0] and not entries(client), f"(c) {name}: b1 with a flipped foreign tie says NO ({r[1]}) and writes no entry")
+     TC.TieCache.hit = real_hit
++
++    for name in clients:  # F7, on a copy of the client of its own (accept=True writes accepted/ and session.json)
++        for b in (1, 2):
++            other = Path(tempfile.mkdtemp(prefix="tiecache-f7-", dir=os.environ.get("TMPDIR", "/tmp")))
++            shutil.copytree(scratch / name, other / name, symlinks=True)
++            client = s1.Client(other, name)
++            inbox = client.home / "inbox" / f"b{b}"
++            turn = json.loads((inbox / "turn.json").read_text())
++            own = turn["stack"]
++            tie, names = inbox / f"{own}.proof", inbox / f"public/{own}.names"
++            original = tie.read_bytes(), names.read_bytes()
++            real_verifier, calls = s1.verifier, []
++
++            def swapping(*words):
++                done = real_verifier(*words)
++                if not calls:  # the own tie's check: the files were staged before it
++                    flip(tie), flip(names)
++                calls.append(words)
++                return done
++
++            s1.verifier = swapping
++            try:
++                reset_plan(client, b)
++                ok, said, _ = multi.batch_turn(client, b, turn["turn"], inbox, accept=True, run=f"b{b}")
++            finally:
++                s1.verifier = real_verifier
++            kept = client.home / "accepted"
++            root = client.state()["stacks"][str(turn["turn"])]["root"]
++            expect(ok and tie.read_bytes() != original[0] and (kept / f"{own}.proof").read_bytes() == original[0]
++                   and (kept / f"{own}.names").read_bytes() == original[1] and root == original[1][4:].hex(),
++                   f"(F7) {name} b{b}: own tie and names swapped in the inbox after staging: {said}, accepted/ and the root "
++                   f"are the verified bytes")
++            shutil.rmtree(other)
+     shutil.rmtree(scratch)
+ 
+ 
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index 9fc9436e7e441d4615f4f653b8d96b27f9f91180..1bd5ebbd57171380e3c9eabe4ef5ac107b50f67a 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -125,6 +125,11 @@ class TieCache:
+             shutil.copyfileobj(g, f)
+         return dst
+ 
++    def own(self, stack, tie, names):
++        """The client's own new stack: copies its tie and names into the staging folder and returns (tie copy, names
++        copy). Never cached; the copies are what the client verifies, hands to the batch check and keeps."""
++        return self._copy(tie, f"own.{stack}.proof"), self._copy(names, f"own.{stack}.names")
++
+     def staged(self, stack, tie, names, setup):
+         """Copies the stack's tie and names into the staging folder and returns (tie copy, names copy, key)."""
+         tie_copy, names_copy = self._copy(tie, f"{stack}.proof"), self._copy(names, f"{stack}.names")

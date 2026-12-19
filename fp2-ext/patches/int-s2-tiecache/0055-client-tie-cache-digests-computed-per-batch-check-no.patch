@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:24:06 +0100
+Subject: [PATCH 55/64] client: tie cache digests computed per batch check, not
+ once per process (review F4)
+
+verifier_digest and planner_digest were memoized for the process's life, so a long-lived (GPU-driver) client whose
+verifier or plan/ was rebuilt in place would write new-binary verdicts under the old digest. The planner, driver,
+verifier, flags and runtime parts of the key are now computed once per TieCache, i.e. per batch check, and never
+kept across checks. Test (offline): the verifier rebuilt in place at the same path in the same process is a miss
+(the test no longer clears any memo; plan/ and driver edits likewise).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/test_tie_cache.py |  9 ++++++---
+ spike/tie_cache.py      | 38 ++++++++++++++++++++------------------
+ 2 files changed, 26 insertions(+), 21 deletions(-)
+
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index da4fac7a89def0e5cffc2ee1b32755be4a5e95dc..d6f9d1141c293a7312504bd873964b958c93b78c 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -6,7 +6,8 @@
+ #                                                       spike/multi.py batch_turn there with the real verifier. Run it
+ #                                                       under the host's lock (flock /tmp/kvprove-prove.lock nice -n 10).
+ # Offline checks (on a stand-in tree): the key has the planner (plan/, own.py), the driver (DRIVER files) and the
+-#   verifier's flags as passed (--toy, --tapes), the planner's environment variables and the Python version, each
++#   verifier's flags as passed (digests computed per check: a verifier or planner rebuilt in place within one
++#   process is a miss) (--toy, --tapes), the planner's environment variables and the Python version, each
+ #   change a miss; the inbox intake (F5) refuses a symbolic link, a FIFO (without hanging), a device, a missing file and a
+ #   file over the limit, and copies a plain file; a commit writes owner-only files (0600) in an owner-only folder (0700) and no temporary file stays;
+ #   the staging folder goes on exit; nothing is written without commit (the NO path); a hit needs every part of the key
+@@ -62,8 +63,6 @@ def offline():
+             stack = "kv000000000001"
+ 
+             def check_once(commit, tie=tie, names=names, setup=setup, verifier=verifier, flags=("--toy",)):
+-                TC._memo.pop(("verifier", Path(verifier)), None)
+-                TC._memo.pop(("planner", root), None)
+                 with TC.TieCache(home, verifier, root, flags) as c:
+                     stage = c.stage
+                     t, n, key = c.staged(stack, tie, names, setup)
+@@ -96,6 +95,10 @@ def offline():
+             expect(not check_once(False, names=changed(names, b"\0\0\0\1" + bytes(range(1, 33)))), "offline: a changed names file misses")
+             expect(not check_once(False, setup=changed(setup, b"setup of another frame")), "offline: changed program inputs miss")
+             expect(not check_once(False, verifier=changed(verifier, b"verifier v2")), "offline: another verifier binary misses")
++            before = verifier.read_bytes()
++            verifier.write_bytes(b"verifier rebuilt in place")  # the same path, the same process (F4): no digest kept
++            expect(not check_once(False), "offline: the verifier rebuilt in place, in the same process, misses")
++            verifier.write_bytes(before)
+             def edited(rel, what):
+                 before = (root / rel).read_bytes()
+                 (root / rel).write_bytes(before + b"# edited\n")
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index a8ddbe4d42d19e719e244d93522ef8c1dcadad62..47213e9fe8f1e0e19d5c9b4329a9d0ad6bc81fa6 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -50,7 +50,6 @@ PLANNER_ENV = ("TAPE", "THIN", "COMMON", "DEALT", "LIVE", "KLT", "KLB", "HEAD")
+ LIBRARIES = ("numpy", "scipy", "z3-solver")  # the planner's imports beyond the standard library
+ DRIVER = ("spike/session.py", "spike/multi.py", "spike/tie_cache.py")
+ STACK = re.compile(r"kv[0-9]{12}")  # a stack's name (spike/session.py stack_name): "kv" and 12 ASCII digits
+-_memo = {}
+ 
+ 
+ def stack_name(name):
+@@ -80,15 +79,14 @@ def enabled():
+ 
+ def planner_digest(root=ROOT):
+     """sha256 over (relative path, bytes) of every file under plan/ (no __pycache__) and own.py: the module closure of
+-    `python -m plan.link` (checked on the x86 host: 146 files under plan/ and own.py), and more. Once per process."""
+-    if ("planner", root) not in _memo:
+-        h = hashlib.sha256()
+-        files = [p for p in sorted((root / "plan").rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
+-        for path in [*files, root / "own.py"]:
+-            rel = str(path.relative_to(root)).encode()
+-            h.update(len(rel).to_bytes(8, "big") + rel + bytes.fromhex(sha_file(path)))
+-        _memo["planner", root] = h.hexdigest()
+-    return _memo["planner", root]
++    `python -m plan.link` (checked on the x86 host: 146 files under plan/ and own.py), and more. Computed afresh for
++    every batch check (TieCache), never kept across checks: a planner changed in a long-lived process is seen."""
++    h = hashlib.sha256()
++    files = [p for p in sorted((root / "plan").rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
++    for path in [*files, root / "own.py"]:
++        rel = str(path.relative_to(root)).encode()
++        h.update(len(rel).to_bytes(8, "big") + rel + bytes.fromhex(sha_file(path)))
++    return h.hexdigest()
+ 
+ 
+ def driver_digest(root=ROOT):
+@@ -113,10 +111,8 @@ def runtime():
+ 
+ 
+ def verifier_digest(path):
+-    path = Path(path)
+-    if ("verifier", path) not in _memo:
+-        _memo["verifier", path] = sha_file(path)
+-    return _memo["verifier", path]
++    """Computed afresh for every batch check, as planner_digest."""
++    return sha_file(path)
+ 
+ 
+ def program_digest(setup, stack):
+@@ -149,7 +145,15 @@ class TieCache:
+         self.dir = Path(home) / FOLDER
+         self.verifier, self.root, self.flags = Path(verifier), root, [str(x) for x in flags]
+         self.pending, self.hits, self.misses = [], [], []
+-        self.stage = None
++        self.stage, self.fixed = None, None
++
++    def fixed_key(self):
++        """The key's parts that are the same for every stack of one batch check: hashed once per check (per TieCache),
++        at its first stack, so a verifier, planner or driver rebuilt between checks of one process is a miss."""
++        if self.fixed is None:
++            self.fixed = {"planner": planner_digest(self.root), "driver": driver_digest(self.root),
++                          "verifier": verifier_digest(self.verifier), "flags": self.flags, "runtime": runtime()}
++        return self.fixed
+ 
+     def __enter__(self):
+         self.dir.mkdir(mode=0o700, exist_ok=True)
+@@ -199,9 +203,7 @@ class TieCache:
+         """Copies the stack's tie and names into the staging folder and returns (tie copy, names copy, key)."""
+         tie_copy, names_copy = self._copy(tie, f"{stack}.proof"), self._copy(names, f"{stack}.names")
+         key = {"version": VERSION, "stack": stack, "names": sha_file(names_copy), "tie": sha_file(tie_copy),
+-               "program": program_digest(setup, stack), "planner": planner_digest(self.root),
+-               "driver": driver_digest(self.root), "verifier": verifier_digest(self.verifier), "flags": self.flags,
+-               "runtime": runtime()}
++               "program": program_digest(setup, stack), **self.fixed_key()}
+         return tie_copy, names_copy, key
+ 
+     def entry_path(self, stack):

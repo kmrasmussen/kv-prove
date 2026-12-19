@@ -1,0 +1,393 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:12:58 +0100
+Subject: [PATCH 19/46] RK-11: per-session key slot and ledger in the GPU
+ prover (--session-keys MAP, --evidence)
+
+- prover/sessionkeys.{h,cpp} (new, host code): the CPU prover's --session-keys MAP (rk/real-keys c658f861):
+  exactly 'kv<digits> COPY FIRST' a line, no stack twice; check_key_file's checks, reasons and exit code 12;
+  session_key (test-key constants 4/5); spend()'s ledger with a never-renamed <key>.lock, <key>.writing.<pid>
+  (O_EXCL, 0600), fsync, rename, folder fsync, and its messages and exit codes.
+- main.cpp: --session-keys and --evidence, checked before any CUDA call; Card::key gives session:<stack> /
+  session-master:<stack> from their files (before: kv1 failed, and kv2, kv12, ... fell into the second-key
+  branch and drew from the weights' key).
+- kept.cu, commit.cu: a kv stack's seal and leaf salts from its own key; its bookings in its own files.
+- ledger.cpp: keyPath names a session key's file (host redraw reads it there); --evidence checks a toy's
+  model key files too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit ed6e324704d9aa9735d39967302a2fd87d323818)
+---
+ prover/commit.cu       |   2 +
+ prover/kept.cu         |  24 +++++---
+ prover/ledger.cpp      |   4 +-
+ prover/main.cpp        |  17 ++++++
+ prover/sessionkeys.cpp | 134 +++++++++++++++++++++++++++++++++++++++++
+ prover/sessionkeys.h   |  37 ++++++++++++
+ 6 files changed, 208 insertions(+), 10 deletions(-)
+ create mode 100644 prover/sessionkeys.cpp
+ create mode 100644 prover/sessionkeys.h
+
+diff --git a/prover/commit.cu b/prover/commit.cu
+index b3292a68beb9c791efb55320c558b8f2c8046e9f..06af1da18760b3db960cea0cdf73af9a358b35b6 100644
+--- a/prover/commit.cu
++++ b/prover/commit.cu
+@@ -12,6 +12,7 @@
+ #include <unordered_map>
+ 
+ #include "ntt.h"
++#include "sessionkeys.h"
+ 
+ namespace {
+ 
+@@ -29,6 +30,7 @@ Salts saltsOf(const Card &c, const Json &j) {
+   if (!j.has("salt")) return {};
+   if (!j.has("stack")) return {c.secrets("proof", j["salt"].num()), 3};
+   const bool master = j["stack"].text.starts_with("master/"), copy = !master && std::filesystem::exists(folderOf(c, j["stack"].str()) + "master");
++  if (isSessionStack(j["stack"].str())) return {c.secrets(sessionKeyOf(j["stack"].str()), j["salt"].num()), 1u + copy};  // RK-11: its own key
+   return {c.secrets((master ? "master" : "weights") + std::string(j["stack"].text.ends_with("safeguard"), '2'), j["salt"].num()), 1u + copy};
+ }
+ 
+diff --git a/prover/kept.cu b/prover/kept.cu
+index 10e880b0e736855eda6f76e30098a7d912ed8027..933b9801588843ed88e57700835eadcd52aa0d33 100644
+--- a/prover/kept.cu
++++ b/prover/kept.cu
+@@ -21,6 +21,7 @@
+ #include "files.h"
+ #include "limbs.cuh"
+ #include "runtime.h"
++#include "sessionkeys.h"
+ 
+ namespace {
+ 
+@@ -39,10 +40,7 @@ Octets newestHead(const Card &c, const std::string &stack) { return begun.count(
+ Octets rootOf(const Card &c, const std::string &stack) { return newestHead(c, stack).substr(ROOT_AT, sizeof(Digest)); }
+ Octets namesOf(const Card &c, const std::string &stack) { return octets(u32(1)) + rootOf(c, stack); }
+ // Spike S1 / B2: a session's stack of k and v rows, "kv" and digits (as cpu/commit.cpp is_session). Its frame is its own header key.
+-bool isSession(const std::string &stack) {
+-  const std::string own = stack.starts_with("master/") ? stack.substr(7) : stack;
+-  return own.size() > 2 && own.starts_with("kv") && own.find_first_not_of("0123456789", 2) == own.npos;
+-}
++bool isSession(const std::string &stack) { return isSessionStack(stack); }
+ Octets frameOf(const std::string &stack) {
+   const std::string own = stack.starts_with("master/") ? stack.substr(7) : stack;
+   return program.header[isSession(stack) ? own.c_str() : stack == "safeguard" || stack == "index" ? stack.c_str() : "model"].str();
+@@ -62,7 +60,11 @@ void save(const Card &c, const std::string &name, const Octets &bytes) {
+   File(pathOf(c, name), REPLACE).write(bytes.data(), bytes.size());
+ }
+ 
+-bool counts(const std::string &stack) { return !given("test-keys") && given("keep") && stack != "index"; }
++// RK-11: a kv stack books in its own key files (--session-keys), as cpu/commit.cpp spend(); in an evidence run always.
++bool counts(const std::string &stack) {
++  if (isSession(stack)) return !given("test-keys") && (given("session-keys") || given("evidence"));
++  return !given("test-keys") && given("keep") && stack != "index";
++}
+ int folderEnd(const std::string &stack) { return stack.starts_with("master/") ? 7 : 0; }
+ std::string keyOf(const Card &c, const std::string &stack) { return folderOf(c, stack) + stack.substr(0, folderEnd(stack)) + "key"; }
+ Octets nameOf(const std::string &stack) { return tagged(stack.substr(folderEnd(stack)), TAG_NAME); }
+@@ -72,12 +74,14 @@ void spend(const Card &c, const Json &j, i64 t) {
+   const std::string stack = j["stack"].str();
+   const i64 tails = j["tails"].num();
+   REQUIRE(!j.has("pad"));
+-  if (counts(stack)) book(keyOf(c, stack), nameOf(stack) + rootOf(c, stack), t, tails - std::max<i64>(16, tails / 256), stack);
++  if (counts(stack) && isSession(stack)) sessionBook(stack, nameOf(stack), rootOf(c, stack), t, tails - std::max<i64>(16, tails / 256));
++  else if (counts(stack)) book(keyOf(c, stack), nameOf(stack) + rootOf(c, stack), t, tails - std::max<i64>(16, tails / 256), stack);
+ }
+ void spendPad(const Card &c, const Json &j) {
+   const std::string stack = j["stack"].str();
+   spend(c, j, 2);
+-  if (counts(stack) && j.has("skip") && !order().trial) book(keyOf(c, stack), tagged("pad" + nameOf(stack), TAG_NAME) + rootOf(c, stack), 2, SAMPLES, stack);
++  if (counts(stack) && j.has("skip") && !order().trial && isSession(stack)) sessionBook(stack, tagged("pad" + nameOf(stack), TAG_NAME), rootOf(c, stack), 2, SAMPLES);
++  else if (counts(stack) && j.has("skip") && !order().trial) book(keyOf(c, stack), tagged("pad" + nameOf(stack), TAG_NAME) + rootOf(c, stack), 2, SAMPLES, stack);
+ }
+ 
+ Digest readNode(const Tree &tree, const File &file, u64 node) {
+@@ -166,7 +170,7 @@ static bool hides(const Json &j) { return j["stack"].text == "index" || (j.has("
+ 
+ Step commitKept(Card &c, const Json &j) {
+   REQUIRE(hides(j) || j["again"].flag());
+-  if (const std::string stack = j["stack"].str(); c.sizing && !c.id && !j["again"].flag() && counts(stack) && !doorsOpen() && (c.key("weights"), booked(keyOf(c, stack), nameOf(stack))))
++  if (const std::string stack = j["stack"].str(); c.sizing && !c.id && !j["again"].flag() && counts(stack) && !isSession(stack) && !doorsOpen() && (c.key("weights"), booked(keyOf(c, stack), nameOf(stack))))
+     fail("a stack is committed here already; start from an empty folder");
+   auto tree = std::make_shared<Tree>(c, j);
+   auto seal = [=, &c, &j, z = c.at<Fe>(j["z"]), stack = j["stack"].str()] {
+@@ -174,7 +178,9 @@ Step commitKept(Card &c, const Json &j) {
+     Transcript fresh;
+     fresh.chain(stack == "safeguard" ? "sample2" : stack == "index" ? "sample3" : isSession(stack) ? "kv-sample" : "sample", root + frameOf(stack));
+     const Octets sample = octets(hashNumber(fresh.s, 0, TAG_SAMPLE));
+-    const Octets salt = octets(j.has("salt") ? c.secrets(stack == "safeguard" ? "weights2" : "weights", j["salt"].num()).block(j["n"].num()).digest() : Digest{});
++    // RK-11: a kv stack's seal takes its salt from the stack's own key, as cpu/commit.cpp commit_kept and salt().
++    const std::string key = isSession(stack) ? sessionKeyOf(stack) : stack == "safeguard" ? "weights2" : "weights";
++    const Octets salt = octets(j.has("salt") ? c.secrets(key, j["salt"].num()).block(j["n"].num()).digest() : Digest{});
+     putPoints(c, z, sample);
+     if (c.id == 0) begun[stack] = sizesOf(c, j) + salt + root + sample, j["again"].flag() ? void() : save(c, stack + ".head", begun[stack]), spend(c, j, 0);
+     c.hostBarrier();
+diff --git a/prover/ledger.cpp b/prover/ledger.cpp
+index 896fa37e28366f58f2f54b256300c06059c67daa..1c63fa720035d11b6a5ab0b3770bf88fd6b18ab5 100644
+--- a/prover/ledger.cpp
++++ b/prover/ledger.cpp
+@@ -11,6 +11,7 @@
+ #include "care.h"
+ #include "files.h"
+ #include "runtime.h"
++#include "sessionkeys.h"
+ 
+ namespace {
+ 
+@@ -101,6 +102,7 @@ void makeKey(const std::string &path, const Digest &fresh) {
+ }  // namespace
+ 
+ std::string keyPath(std::string_view name) {
++  if (name.starts_with("session")) return given("test-keys") ? "" : sessionKeyPath(name);  // RK-11: a kv stack's own key file
+   const char *keep = name.ends_with('2') && given("second") ? "second" : "keep";
+   if (given("test-keys") || !given(keep)) return "";
+   return options[keep] + (name.starts_with("master") ? "/master/key" : "/key");
+@@ -116,7 +118,7 @@ Digest openKey(const std::string &path, const Digest &fresh) {
+   ledger.key.read(&key, KEY, 0);
+   const bool toy = find(ledger.records, TOY) < ledger.records.size();
+   if (doorsOpen() && ledger.mark && !toy) doubt("it wasn't made for a toy");
+-  if (doorsOpen()) return key;
++  if (doorsOpen() && !given("evidence")) return key;  // RK-11: an evidence run checks a toy's key files too
+   if (toy && marksKeys() && !isToy()) doubt("it was made for a toy, or by a test build");
+   struct stat s;
+   if (stat(path.c_str(), &s) || !S_ISREG(s.st_mode) || s.st_uid != geteuid() || s.st_mode & 077 || s.st_nlink != 1)
+diff --git a/prover/main.cpp b/prover/main.cpp
+index 1c0c9bb166194bfb912037f9b3a3d619b0aa5957..3ecf71900562741c78cb16b11e1e9662e114c0cc 100644
+--- a/prover/main.cpp
++++ b/prover/main.cpp
+@@ -23,6 +23,7 @@
+ #include "files.h"
+ #include "pinners.h"
+ #include "runtime.h"
++#include "sessionkeys.h"
+ #include "tasks.h"
+ 
+ static const char USAGE[] = R"(usage: prove PROGRAM PROOF [options], or prove --test-cards [--gpus N] [--room GB]
+@@ -45,6 +46,10 @@ static const char USAGE[] = R"(usage: prove PROGRAM PROOF [options], or prove --
+   --shift N       card k runs on GPU k + N
+   --verbose       also print sizes and names, which tell of the model
+   --swap          go on though the machine has swap, which must be encrypted
++  --session-keys MAP  KV-Prove: each line "STACK COPY_KEY_FILE FIRST_TABLE_KEY_FILE" gives a session's kv stack keys of its own,
++                  for its salts, tails and pads, and the files in which it books what it shows (prover/sessionkeys.h)
++  --evidence      KV-Prove: this run counts, so refuse test keys, a test build, a toy's unsound key files, and a kv stack
++                  without its key files
+ For speed and memory, without changing the proof:
+   --pin           pin the weights' pages in the file cache
+   --packed        upload them as pack.py has packed them
+@@ -221,6 +226,13 @@ static const char *nextStep(int code) {
+   }
+ }
+ 
++// RK-11 (sessionkeys.h). A message that begins "a " is shown even where others say "--verbose fills this in".
++void sessionFail(int code, const char *fixed, const std::string &detail) {
++  failCode = code;
++  if (!strncmp(fixed, "a ", 2)) fail("a %s%s", fixed + 2, detail.c_str());
++  fail("%s%s", fixed, detail.c_str());
++}
++
+ void fail(const char *format, ...) {
+   mayLaunch(false);
+   if (fault && failCode == 1 && cudaPeekAtLastError() == cudaErrorMemoryAllocation) failCode = NO_ROOM;
+@@ -392,6 +404,7 @@ static void takeOrder(const Card &c) {
+ 
+ Digest Card::key(std::string_view name) const {
+   const Waiting waiting;  // for a card that opens the key, and may fail
++  if (name.starts_with("session")) return sessionKey(name, given("test-keys"));  // RK-11, as cpu/arithmetic.cpp "random"
+   if (name.ends_with('2')) {
+     auto secret = [](const Digest &key) {
+       const Digest known = digestOf("published", TAG_FILE);
+@@ -850,6 +863,10 @@ int main(int argc, char **argv) {
+   }
+   guardProcess();
+   if (given("strict")) refuseTools();  // ahead of the driver
++  // RK-11: an evidence run, and the session's key files, are checked before anything runs.
++  if (given("evidence") && given("test-keys")) failCode = WRONG_CALL, fail("an evidence run takes no test keys");
++  if (given("evidence") && testBuild()) failCode = WRONG_CALL, fail("an evidence run takes no test build");
++  if (given("session-keys")) loadSessionKeys(options["session-keys"], given("test-keys"));
+   if (int gpus; test) {
+     CUDA(cudaGetDeviceCount(&gpus));
+     return testCards(std::min(gpus, given("gpus") ? std::stoi(options["gpus"]) : MAX_CARDS), given("room") ? std::stod(options["room"]) : 1e4);
+diff --git a/prover/sessionkeys.cpp b/prover/sessionkeys.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5e2628f7e6a9bc3a898079f493aca144b325a29
+--- /dev/null
++++ b/prover/sessionkeys.cpp
+@@ -0,0 +1,134 @@
++// Copyright 2026 Anthropic PBC
++// SPDX-License-Identifier: Apache-2.0
++// KV-Prove RK-11: the session key files of --session-keys MAP (sessionkeys.h). Each function names the lines of the
++// spike's CPU prover (~/zk-inference/fp2-spike, rk/real-keys, RK-2 state) that it follows.
++#include "sessionkeys.h"
++
++#include <fcntl.h>
++#include <sys/file.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <map>
++#include <sstream>
++
++namespace {
++
++constexpr int TAILS_USED = 11, IN_DOUBT = 12;  // care.h TAILS_ARE_USED and KEY_IN_DOUBT; cpu/commit.cpp spend() exits so too
++const Octets KEYED_RECORD = Octets("keyed streams") + Octets(59, 0);
++
++std::map<std::string, std::pair<std::string, std::string>> files;  // by stack: the copy's key file, the first table's
++
++Octets readAll(const std::string &path) {
++  std::ifstream in(path, std::ios::binary);
++  if (!in) sessionFail(1, "can't read ", path);
++  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
++}
++
++// cpu/main.cpp check_key_file, with the reasons of upstream's openKey (ledger.cpp).
++[[noreturn]] void doubt(const char *why) { sessionFail(IN_DOUBT, "a key file is in doubt: ", why); }
++
++}  // namespace
++
++bool isSessionStack(const std::string &stack) {  // cpu/commit.cpp is_session
++  const std::string own = ownStack(stack);
++  return own.size() > 2 && own.starts_with("kv") && own.find_first_not_of("0123456789", 2) == own.npos;
++}
++
++std::string ownStack(const std::string &stack) { return stack.starts_with("master/") ? stack.substr(7) : stack; }
++
++// cpu/commit.cpp salt(): "session-master:" for a master stack, else "session:", then the stack's own name.
++std::string sessionKeyOf(const std::string &stack) { return (stack.starts_with("master/") ? "session-master:" : "session:") + ownStack(stack); }
++
++void checkSessionKeyFile(const std::string &path) {
++  if (struct stat x; stat(path.c_str(), &x) || !S_ISREG(x.st_mode) || x.st_uid != geteuid() || x.st_mode & 077 || x.st_nlink != 1)
++    doubt("it must be a file with one name, for its owner alone");
++  Octets all = readAll(path);
++  if (all.size() < 104 || (all.size() - 32) % 72) explicit_bzero(all.data(), all.size()), doubt("its length is wrong");
++  if (all.compare(32, 72, KEYED_RECORD)) explicit_bzero(all.data(), all.size()), doubt("its streams aren't keyed");
++  const bool equal = all.find_first_not_of(all[0]) >= 32;
++  explicit_bzero(all.data(), all.size());
++  if (equal) doubt("its bytes are all equal");
++}
++
++// cpu/main.cpp, --session-keys: exactly "kv<digits> COPY FIRST" a line, one space apart, no stack twice; both files checked.
++void loadSessionKeys(const std::string &map, bool testKeys) {
++  if (testKeys) sessionFail(1, "--session-keys takes real keys");
++  std::istringstream lines(readAll(map));
++  for (std::string line; getline(lines, line);) {
++    std::string stack, copy, first;
++    std::istringstream(line) >> stack >> copy >> first;
++    if (stack.size() < 3 || !stack.starts_with("kv") || stack.find_first_not_of("0123456789", 2) != std::string::npos || copy.empty() ||
++        first.empty() || line != stack + " " + copy + " " + first || files.count(stack))
++      sessionFail(1, "a session-keys line is malformed or twice");
++    checkSessionKeyFile(copy), checkSessionKeyFile(first);
++    files[stack] = {copy, first};
++  }
++}
++
++std::string sessionKeyPath(std::string_view name) {
++  for (const auto &[prefix, master] : {std::pair{std::string_view("session:"), false}, {std::string_view("session-master:"), true}})
++    if (name.starts_with(prefix))
++      if (const auto found = files.find(std::string(name.substr(prefix.size()))); found != files.end()) return master ? found->second.second : found->second.first;
++  return "";
++}
++
++// cpu/commit.cpp session_key. The key is read from its file when it is wanted, so that no copy of it lasts on the host.
++Digest sessionKey(std::string_view name, bool testKeys) {
++  Digest key;
++  if (const std::string path = sessionKeyPath(name); !path.empty()) {
++    std::ifstream in(path, std::ios::binary);
++    if (!in.read((char *)&key, sizeof key)) sessionFail(IN_DOUBT, "a key file is in doubt: ", "it is gone");
++    return key;
++  }
++  if (testKeys) return memset(&key, name.starts_with("session-master") ? 5 : 4, sizeof key), key;
++  sessionFail(1, "no key for ", std::string(name) + ": --session-keys must name the stack");
++}
++
++std::string sessionLedger(const std::string &stack) {  // cpu/commit.cpp spend(), the path
++  const auto found = files.find(ownStack(stack));
++  if (found == files.end()) sessionFail(1, "no key file for ", stack);
++  return stack.starts_with("master/") ? found->second.second : found->second.first;
++}
++
++// cpu/commit.cpp spend(), from the lock on: every check and message as there.
++void sessionBook(const std::string &stack, const Octets &id, const Octets &root, i64 t, i64 most) {
++  if (id.size() != 32 || root.size() != 32) sessionFail(1, "a ledger entry has another size");
++  std::error_code error;
++  const std::string at = std::filesystem::canonical(sessionLedger(stack), error).string();
++  const int lock = error ? -1 : open((at + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++  if (lock < 0 || flock(lock, LOCK_EX)) sessionFail(1, "a key file can't be locked");
++  struct Unlock {
++    int fd;
++    ~Unlock() { close(fd); }
++  } unlock{lock};
++  Octets all = readAll(at);
++  auto forget = [&] { explicit_bzero(all.data(), all.size()); };
++  if (all.size() % 72 != 32 || (all.find(id) + 1 && all.find(id) % 72 != 32)) forget(), sessionFail(IN_DOUBT, "a key file is in doubt");
++  if (all.find(id) == all.npos) all += id + root + Octets(8, 0);
++  const size_t entry = all.find(id);
++  if (all.compare(entry + 32, 32, root)) forget(), sessionFail(1, "these tails already hide other weights");
++  u64 spent;
++  memcpy(&spent, &all[entry + 64], sizeof spent);
++  if (spent >> 62 || i64(spent += t) > most) forget(), sessionFail(TAILS_USED, "the tails are used up");
++  memcpy(&all[entry + 64], &spent, sizeof spent);
++  // Whole or not at all: a file of this process's own, on disk before it replaces the key file, and the replacement on
++  // disk before the lock goes.
++  const std::string fresh = at + ".writing." + std::to_string(getpid());
++  unlink(fresh.c_str());
++  const int file = open(fresh.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
++  bool whole = file >= 0;
++  for (size_t done = 0; whole && done < all.size();) {
++    const ssize_t n = write(file, all.data() + done, all.size() - done);
++    whole = n > 0, done += whole ? n : 0;
++  }
++  forget();
++  whole = whole && !fsync(file);
++  if (file >= 0) whole = !close(file) && whole;
++  if (!whole || rename(fresh.c_str(), at.c_str())) unlink(fresh.c_str()), sessionFail(1, "a key file can't be replaced");
++  const std::string folder = std::filesystem::path(at).parent_path().string();
++  if (const int dir = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); dir < 0 || fsync(dir) || close(dir)) sessionFail(1, "a key file can't be replaced");
++}
+diff --git a/prover/sessionkeys.h b/prover/sessionkeys.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..962fe446ecc63f45e2ad144c6ce59ec2837916f5
+--- /dev/null
++++ b/prover/sessionkeys.h
+@@ -0,0 +1,37 @@
++// Copyright 2026 Anthropic PBC
++// SPDX-License-Identifier: Apache-2.0
++// KV-Prove RK-11: the kv stacks of a session ("kv" and digits) draw their salts, tails and pads from key files of their own,
++// one line a stack in --session-keys MAP, and book what they show in those files. This follows the spike's CPU prover at
++// rk/real-keys (cpu/main.cpp map loading and check_key_file; cpu/commit.cpp session_key, salt, spend), with its messages
++// and exit codes. Host code without the runtime, so that spike/rk11's equivalence test links it alone.
++#pragma once
++#include <string>
++#include <string_view>
++
++#include "hash.h"
++
++// Stops the prover with this exit code and the message fixed + detail. main.cpp defines it; so does spike/rk11's test.
++[[noreturn]] void sessionFail(int code, const char *fixed, const std::string &detail = "");
++
++bool isSessionStack(const std::string &stack);       // "kv" and one or more digits, also under "master/"
++std::string ownStack(const std::string &stack);      // without "master/"
++std::string sessionKeyOf(const std::string &stack);  // "session:STACK", or "session-master:STACK" for master/STACK
++
++// a key file is in doubt: ..., exit code 12, unless it is a regular file of one name, for its owner alone, of 32 + 72 k
++// bytes (k >= 1), whose first record says "keyed streams" and whose key bytes aren't all equal.
++void checkSessionKeyFile(const std::string &path);
++// Reads MAP: lines "STACK COPY_KEY_FILE FIRST_TABLE_KEY_FILE", one space apart, no stack twice; checks both files.
++void loadSessionKeys(const std::string &map, bool testKeys);
++
++// The 32 bytes of key "session:STACK" (the copy's file) or "session-master:STACK" (the first table's). Under test keys and
++// without a map line: the constants of cpu/commit.cpp session_key (bytes 4, and 5 for session-master).
++Digest sessionKey(std::string_view name, bool testKeys);
++std::string sessionKeyPath(std::string_view name);  // the file that holds that key, or "" if MAP doesn't name it
++
++// The file in which a kv stack books: the first table's for master/STACK, else the copy's. "no key file for STACK" if
++// MAP doesn't name it.
++std::string sessionLedger(const std::string &stack);
++// Books t more shown values of the entry id (the 32-byte name of a stack or of its pad) with this root in the stack's
++// ledger, at most "most" in all: cpu/commit.cpp spend(), with a lock file beside the key file that is never renamed, and
++// a whole new file, synced, put in the key file's place, and the folder synced, before the lock goes.
++void sessionBook(const std::string &stack, const Octets &id, const Octets &root, i64 t, i64 most);

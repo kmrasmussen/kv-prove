@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:24:49 +0100
+Subject: [PATCH 56/64] client: reuse a batch plan only for the same batch.json
+ (review F8)
+
+plan_batch reused programs/b<B>/plan whenever plan/record existed, so a retried batch b with a different batch.json
+was checked against the old plan (with elements from the new one). The plan now ends with plan/batch.sha256 (sha256
+of the batch record, canonical JSON, written last), and is reused only if it matches; else it is planned again.
+Tests: spike/test_plan_whole.py (a whole plan of another batch record is planned again, then reused); ex2 (F8, next
+commit's test): b2 retried with a changed batch.json is planned again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py           | 16 +++++++++++++---
+ spike/test_plan_whole.py |  6 ++++++
+ 2 files changed, 19 insertions(+), 3 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index f2ba55a446b3f2359554b6ff2b05d2e4035abcac..bf32cece1587c0a1dd6219c92fa42d88f1a265e3 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -70,9 +70,13 @@ def filler(i):
+ 
+ def plan_batch(home, kv, weights=None, requests=None):
+     """As spike/session.py plan_programs, for a batch record ({"sessions": ...}) and a list of requests (by number).
+-    Plans the programs of every exported stack (setups and tie). Returns (plan, seconds), seconds None if planned before."""
+-    plan = home / "plan"
+-    if (plan / "record").exists() and (not weights or (plan / "0/batches/0").exists()):  # record: written last (plan_programs)
++    Plans the programs of every exported stack (setups and tie). Returns (plan, seconds), seconds None if planned before:
++    a whole plan (record, written last by plan_programs) of the same batch record (plan/batch.sha256, written after it).
++    A plan of another batch record in the same folder (a retried batch b with a different batch.json) is planned again."""
++    plan, digest = home / "plan", batch_digest(kv)
++    marker = plan / "batch.sha256"
++    if (plan / "record").exists() and (not weights or (plan / "0/batches/0").exists()) \
++            and marker.exists() and marker.read_text() == digest:
+         return plan, None
+     s1.wipe(plan)
+     home.mkdir(parents=True, exist_ok=True)
+@@ -97,9 +101,15 @@ def plan_batch(home, kv, weights=None, requests=None):
+     for x in kv.get("sessions", [kv]):
+         if x.get("export"):
+             s1.kv_programs(plan, x["export"])
++    marker.write_text(digest)  # last: a plan is reused only for exactly this batch record
+     return plan, time.time() - start
+ 
+ 
++def batch_digest(kv):
++    """sha256 of a batch record (batch.json's content, as canonical JSON)."""
++    return hashlib.sha256(json.dumps(kv, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
++
++
+ def program_digests(plan):
+     """sha256 of every program file the planner wrote (*.jsonl, *.thin, *.index under plan/, its 0/ and tapes)."""
+     found = {}
+diff --git a/spike/test_plan_whole.py b/spike/test_plan_whole.py
+index 982ce281634b74ca520285de50af941a2f65ea1c..611aa2c6b291867215b9f66af6b37207a3543d5e 100644
+--- a/spike/test_plan_whole.py
++++ b/spike/test_plan_whole.py
+@@ -63,6 +63,12 @@ def main():
+                 got = make(home)[0]
+                 assert len(calls) == before + 1 and got == plan, f"{what}: a whole plan was planned again"
+                 print(f"{what}: half plan planned again, whole plan reused")
++                if what == "plan_batch":  # F8: a whole plan of another batch record (a retried batch) is planned again
++                    other = {"sessions": []}
++                    got = multi.plan_batch(home, other)[0]
++                    assert len(calls) == before + 2 and got == plan, "plan_batch: a plan of another batch.json was reused"
++                    assert multi.plan_batch(home, other)[1] is None and len(calls) == before + 2, "plan_batch: planned twice"
++                    print("plan_batch: a whole plan of another batch record planned again, then reused")
+         finally:
+             kit.plan, kit.laid, derive.recorded, specified.given, examples.files_of, examples.laid, P.own.new = saved
+     print("test_plan_whole: ALL PASS")

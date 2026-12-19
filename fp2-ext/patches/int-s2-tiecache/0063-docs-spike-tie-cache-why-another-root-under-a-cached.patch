@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:39:16 +0100
+Subject: [PATCH 63/64] docs/spike/tie-cache: why another root under a cached
+ stack's name is a hard NO (F10)
+
+A stack's commitment is deterministic in (key, rows, program): tails and leaf salts are secret_block outputs keyed
+by the session key, and the root is the Merkle root of the salted encoded rows and tails (measured equal GPU vs CPU
+for all 16 gI1 exports, evidence-diag-2026-12-19/key-reuse.md). A legitimate retry yields the same root, so a
+different root under the same name is the provider's equivocation.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/tie-cache.md | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/docs/spike/tie-cache.md b/docs/spike/tie-cache.md
+index c80b4ddcd83092417873991291e6f6cb3ab5aa91..ba58c030987eb8559651e973e9e8c0260aac1291 100644
+--- a/docs/spike/tie-cache.md
++++ b/docs/spike/tie-cache.md
+@@ -89,6 +89,18 @@ something it didn't check, an adversary would have to:
+ Sha256 collisions aside, there is no other input. The batch proof is still checked every turn against every stack's
+ head and names (cached or fresh), so a hit never removes the check that binds this batch to those roots.
+ 
++## Equivocation is a hard NO
++
++A cached stack handed again under a different names file (a different root) is refused outright, not treated as a
++miss. A stack's commitment is deterministic in (key, rows, program). The tails come from the prover's random op keyed
++by the session key (`secret_block(key, label, card, i)`). The leaf salts are `secret_block(session_key(...), salt, 0,
++i)`. The root is the Merkle root of the salted leaves of the encoded rows and tails, so it is a fixed function of the
++key bytes, the rows and the program. Measured: the GPU's and the CPU's roots of all 16 gI1 exports are equal
++(`evidence-diag-2026-12-19/key-reuse.md` §3). A legitimate retry of a batch therefore yields the same root under the
++same stack name. A different root under the same name means the provider committed the same stack two ways, which is
++equivocation. An entry exists only after a whole batch said YES with the old root bound by its batch proof. The check
++fires only if the cached names copy still matches its entry, so a changed cache on disk stays a plain miss.
++
+ ## What isn't cached
+ 
+ - **The batch proof:** new every turn; checked every turn with all heads.

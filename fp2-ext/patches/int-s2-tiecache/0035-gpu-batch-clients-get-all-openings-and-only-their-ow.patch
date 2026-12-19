@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 18:25:41 +0100
+Subject: [PATCH 35/64] gpu/batch: clients get all openings and only their own
+ receipt (as gpu/plain e07cc415)
+
+With --openings the verifier needs one opening for every number of the batch (verifier/src/batch.rs reveal, "each
+number needs one opening"), so d578090a's hand-off (own opening only) would make honest clients REJECT. Openings hold
+bits and no text; receipts hold prompts, so only the client's own receipt line is kept. The test's verifier model now
+also needs one opening per number; + a check that the hand-off keeps every opening: ALL PASS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_multi.py      | 20 +++++++++++---------
+ spike/b2/test_gpu_multi.py | 26 +++++++++++++++++++++-----
+ 2 files changed, 32 insertions(+), 14 deletions(-)
+
+diff --git a/spike/b2/gpu_multi.py b/spike/b2/gpu_multi.py
+index 72a1db3b9f5683f4b7370a9a89699bcb193427cd..161ae628ec1dcd063efdbd2e18f17ad079145d5e 100644
+--- a/spike/b2/gpu_multi.py
++++ b/spike/b2/gpu_multi.py
+@@ -65,13 +65,14 @@ def job(out, t, k):
+ 
+ 
+ def hand_slot(inbox, number):
+-    """A client's inbox keeps only its own receipt and opening lines (FlashProve 2's run/call.py hand: "no other line";
+-    as spike/b2/gpu_plain.py hand_slot)."""
+-    for name in ("receipts", "openings"):
+-        path = inbox / name
+-        if path.exists():
+-            lines = [x for x in path.read_text().splitlines() if x.strip() and json.loads(x).get("number") == number]
+-            path.write_text("".join(x + "\n" for x in lines))
++    """A client's inbox keeps only its own receipt line (run/call.py hand: "no other line"; a receipt holds its request's
++    prompt). The openings stay whole: with --openings the verifier needs one for every number of the batch
++    (verifier/src/batch.rs reveal, "each number needs one opening"); they hold each place's bits and no text
++    (guide/client.md: "the bits of all places, without texts"). As spike/b2/gpu_plain.py hand_slot (gpu/plain e07cc415)."""
++    path = inbox / "receipts"
++    if path.exists():
++        lines = [x for x in path.read_text().splitlines() if x.strip() and json.loads(x).get("number") == number]
++        path.write_text("".join(x + "\n" for x in lines))
+     return inbox
+ 
+ 
+@@ -79,7 +80,7 @@ class OwnRequest(S.Client):
+     """A session's client whose batch check passes its own request line by --requests, so the verifier takes what was
+     asked from the client, not from the provider's receipt (verifier/src/requests.rs Request::new, main.rs
+     read_requests); without it a receipt for another prompt in its slot would be accepted. Its inbox must hold exactly
+-    one receipt line, its own request number's. spike/multi.py batch_turn runs it unchanged (it calls client.check)."""
++    one receipt line, its own request number's, and the openings of all numbers (hand_slot). spike/multi.py batch_turn runs it unchanged (it calls client.check)."""
+ 
+     def __init__(self, out, name, number, line):
+         super().__init__(out, name)
+@@ -113,7 +114,8 @@ def own_line(nonce, t):
+ 
+ 
+ def checks(out, b, plan, ctx, j, t, k):
+-    """Each client's check of batch b on the GPU's public files, its own slot alone, with its own request line;
++    """Each client's check of batch b on the GPU's public files, its own receipt alone (all openings), with its own
++    request line;
+     the records of series.py's interface."""
+     total, good, each = 0.0, True, {}
+     for name, (nonce, slot, own_t, export, _) in ctx["info"].items():
+diff --git a/spike/b2/test_gpu_multi.py b/spike/b2/test_gpu_multi.py
+index d1f538285780ed834994f50f2d017f5ab73bce4b..408a0af441e33b6df080dc8cb141b7ca2424c4a5 100644
+--- a/spike/b2/test_gpu_multi.py
++++ b/spike/b2/test_gpu_multi.py
+@@ -90,8 +90,8 @@ def stub():
+         slot = tuple(c["params"]["slot"])
+         assert isinstance(client, M.OwnRequest) and client.number == multi.number(slot), client
+         assert client.line == json.dumps(S.request(multi.prompt(c["nonce"], t))), "not the session's own request line"
+-        for name in ("receipts", "openings"):
+-            assert [json.loads(x)["number"] for x in (inbox / name).read_text().splitlines()] == [client.number], name
++        assert [json.loads(x)["number"] for x in (inbox / "receipts").read_text().splitlines()] == [client.number]
++        assert [json.loads(x)["number"] for x in (inbox / "openings").read_text().splitlines()] == list(range(4))
+         c = client.state()
+         name = json.loads((inbox / "turn.json").read_text())["stack"]
+         c["stacks"][str(t)] = {"name": name, "root": (inbox / f"public/{name}.names").read_bytes()[4:].hex()}
+@@ -336,7 +336,8 @@ def test_own_request(out):
+     asked (verifier main.rs read_requests: the --requests line if given, else the receipt's prompt; the proof binds the
+     prompt that was laid). A provider lays another prompt in the client's slot and writes a receipt that claims it: the
+     upstream-style check without --requests ACCEPTS it (the gap), the OwnRequest check REJECTS it; an honest batch is
+-    accepted; a second receipt line is refused."""
++    accepted; a second receipt line is refused. The model also needs one opening per number (verifier batch.rs reveal),
++    so a hand-off that trimmed the openings would fail the honest client; hand_slot keeps them all."""
+     stub()
+     M.init(out, 2)
+     c = S.Client(out, "client2").state()
+@@ -354,18 +355,24 @@ def test_own_request(out):
+             words = [str(w) for w in words]
+             if not words[1].endswith("batch.proof"):
+                 return True, "YES"
++            if "--openings" not in words:
++                return False, "NO: no openings"
++            numbers = [json.loads(x)["number"] for x in Path(words[words.index("--openings") + 1]).read_text().splitlines()]
++            if sorted(numbers) != list(range(4)):  # verifier batch.rs reveal: "each number needs one opening"
++                return False, "NO: each number needs one opening"
+             receipt = json.loads(Path(words[words.index("--receipts") + 1]).read_text().splitlines()[0])
+             asked = json.loads(Path(words[words.index("--requests") + 1]).read_text())["prompt"] if "--requests" in words else receipt["prompt"]
+             return (True, "YES") if asked == laid else (False, "NO: the request differs")
+         return verifier
+ 
+-    def run(laid, client, extra=False):
++    def run(laid, client, extra=False, own_openings=False):
+         inbox = out / "inbox" / f"case{len(list((out / 'inbox').glob('*'))) if (out / 'inbox').exists() else 0}"
+         inbox.mkdir(parents=True)
+         (inbox / "index.seal").touch()
+         (inbox / "batch.proof").touch()
+         lines = [{"number": number, "prompt": laid}] + ([{"number": number + 1, "prompt": laid}] if extra else [])
+         (inbox / "receipts").write_text("".join(json.dumps(x) + "\n" for x in lines))
++        (inbox / "openings").write_text("".join(json.dumps({"number": n}) + "\n" for n in (range(4) if not own_openings else [number])))
+         real, S.verifier = S.verifier, verifier_model(laid)
+         try:
+             return client.check(plan, inbox, {})[0]
+@@ -377,7 +384,16 @@ def test_own_request(out):
+     assert run(wrong, S.Client(out, "client2")), "the stand-in verifier does not show the gap"
+     assert not run(wrong, own), "a wrong prompt in the client's slot is accepted"
+     assert not run(honest, own, extra=True), "a second receipt line is accepted"
+-    print("own request line: honest ACCEPTS; wrong prompt ACCEPTED without --requests, REJECTED with it; extra receipt REJECTED: PASS")
++    assert not run(honest, own, own_openings=True), "the model doesn't need one opening per number"
++    # the hand-off itself: own receipt line alone, every opening kept
++    box = out / "handoff"
++    box.mkdir()
++    for name in ("receipts", "openings"):
++        (box / name).write_text("".join(json.dumps({"number": n}) + "\n" for n in range(4)))
++    M.hand_slot(box, number)
++    assert [json.loads(x)["number"] for x in (box / "receipts").read_text().splitlines()] == [number]
++    assert [json.loads(x)["number"] for x in (box / "openings").read_text().splitlines()] == list(range(4))
++    print("own request line: honest ACCEPTS; wrong prompt ACCEPTED without --requests, REJECTED with it; extra receipt REJECTED; own openings only REJECTED; hand-off keeps all openings: PASS")
+ 
+ 
+ def main():
