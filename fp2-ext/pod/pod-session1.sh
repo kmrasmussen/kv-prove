@@ -18,7 +18,7 @@ KV=${S1_ROOT:-/dev/shm/kv}
 DRY=${S1_DRYRUN:-0}
 REPS=${S1_REPS:-3}
 export S1_K=${S1_K:-4}   # sessions per batch in every regime (toy: 2 cards x 2 slots, so at most 4); 1 = ablation only
-OUT=$KV/out
+OUT=${S1_OUT:-$KV/out}
 TREE=$KV/fp2
 VENV=${S1_VENV:-$KV/venv}
 PY=${S1_PYTHON:-python3.12}
@@ -152,7 +152,7 @@ export FP2_GPUS=1 FP2_GPU_PROVER=build/prove FP2_GPU_TEST_PROVER=build-testing/p
 # 4. Settings -------------------------------------------------------------------------------------------------------------
 # The sessions' folders lie under the tree's out/: FlashProve 2's write guard (own.py) lets its programs replace files
 # only there (or in a folder they began); a planner's second stage rewrites proof.jsonl, which is refused elsewhere.
-GR=$TREE/out/s1; mkdir -p "$GR"
+GR=${S1_GR:-$TREE/out/s1}; mkdir -p "$GR"
 KEYS=${S1_KEYS:-real}; TURNS=${S1_TURNS:-8}; K=$S1_K
 export S1_PLANNED_AHEAD=1 S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl S1_PLAN_WORKERS=${S1_PLAN_WORKERS:-16}
 [ "$DRY" = 1 ] && export S1_MOCK_GPU=1   # the gate: all CPU work for real, every GPU call mocked

@@ -25,9 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           cat fp2-ext/pod/s1-run.env >> "$GITHUB_ENV"; . fp2-ext/pod/s1-run.env
-          for i in $(seq 1 120); do
+          for i in $(seq 1 24); do
             s=$(gh run view "$S1_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion -q '.status+" "+.conclusion')
-            echo "run $S1_RUN_ID: $s"; [ "${s%% *}" = completed ] && break; sleep 30
+            echo "run $S1_RUN_ID: $s"; [ "${s%% *}" = completed ] && break; sleep 300
           done
           gh run download "$S1_RUN_ID" --repo "$GITHUB_REPOSITORY" -n fp2-python -D /tmp/py
           (cd /tmp/py && sha256sum -c SHA256SUMS) && mkdir -p /tmp/tree && tar -xzf /tmp/py/fp2-python.tar.gz -C /tmp/tree
@@ -52,6 +52,7 @@ jobs:
       # Smoke: the pod script's dry run on this runner (all CPU work real, GPU calls mocked), k = 1, 2 turns, 1 rep.
       # The pod-readiness gate (ci/pod-gate) owns the full check; this only shows the script runs end to end.
       - name: Smoke dry run (k = 1, 2 turns)
+        id: smoke
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -62,12 +63,18 @@ jobs:
           cd /home/tester/kv
           cp -a /tmp/run/artifacts /tmp/run/manifest /tmp/run/run.json /tmp/run/artifacts.json .
           cp "$GITHUB_WORKSPACE"/fp2-ext/pod/*.sh "$GITHUB_WORKSPACE"/fp2-ext/pod/*.py "$GITHUB_WORKSPACE"/fp2-ext/pod/s1-run.env .
-          S1_DRYRUN=1 S1_K=1 S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_PLAN_WORKERS=4 bash pod-session1.sh "$S1_RUN_ID"
+          S1_ROOT=/home/tester/kv S1_DRYRUN=1 S1_K=1 S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_PLAN_WORKERS=4 bash pod-session1.sh "$S1_RUN_ID"
+      - name: Gate configuration dry run (k = 4 batched, real keys, 2 turns, 1 rep, plus the k = 1 ablation)
+        run: |
+          set -euo pipefail
+          cd /home/tester/kv
+          S1_ROOT=/home/tester/kv S1_OUT=/home/tester/kv/out-k4 S1_GR=/home/tester/kv/fp2/out/s1-k4 S1_DRYRUN=1 S1_K=4 \
+            S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_ABLATION=1 S1_PLAN_WORKERS=4 bash pod-session1.sh "$S1_RUN_ID"
       - name: Smoke results
         if: always()
         run: |
-          cd /home/tester/kv && tar czf /tmp/smoke-out.tgz out fp2/out/s1 2> /dev/null || true
-          cat out/verdicts.txt 2> /dev/null || true; cat out/steps.jsonl 2> /dev/null || true
+          cd /home/tester/kv && tar czf /tmp/smoke-out.tgz out out-k4 fp2/out/s1 fp2/out/s1-k4 2> /dev/null || true
+          for o in out out-k4; do echo "== $o"; cat $o/verdicts.txt 2> /dev/null || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

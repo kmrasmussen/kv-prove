@@ -191,7 +191,7 @@ def run(out, rep, order):
                 ok = K > 1 or ready.exists() or kind == "i"
             elif BT is not None:  # K sessions in one batch
                 if not (out / ".batch-init").exists():
-                    BT.init(out, K)
+                    (BP if kind == "n" else BT).init(out, K)  # each driver lays out its own folder's sessions
                     (out / ".batch-init").touch()
                 ok = BP.plain(out, t, K) if kind == "n" else BT.turn(out, t, K)
             elif kind == "i" and KEYS == "real" and AHEAD:
@@ -272,15 +272,22 @@ if __name__ == "__main__":
             preplan(out, [int(x) for x in rest[1:]])
         finally:
             (out / ".preplanning").unlink(missing_ok=True)
-    elif task == "prepare":  # K >= 2: the drivers' own CPU planning, at the session's start (optional in the drivers)
+    elif task == "prepare":  # K >= 2, at the session's start: the drivers' own CPU planning
         out, turns = Path(rest[0]).resolve(), int(rest[1])
         out.mkdir(parents=True, exist_ok=True)
-        m = BP if rest[2:] == ["plain"] else BT
-        if m is not None and hasattr(m, "prepare"):
-            if m is BT and not (out / ".batch-init").exists():
-                BT.init(out, K)
-                (out / ".batch-init").touch()
-            m.prepare(out, turns, K)
+        plain = rest[2:] == ["plain"]
+        m = BP if plain else BT
+        if m is not None and not (out / ".batch-init").exists():
+            m.init(out, K)
+            (out / ".batch-init").touch()
+        if plain and hasattr(BP, "preplain"):  # one fresh process per t (own.py: never a fork), all at once
+            driver = ROOT / os.environ.get("S1_BATCH_PLAIN", "spike/b2/gpu_plain.py")
+            failed = fresh([[driver, "preplain", out, t, K] for t in range(1, turns + 1)],
+                           [out / f"preplain-{t}.log" for t in range(1, turns + 1)], turns)
+            if failed:
+                sys.exit(f"plain planners failed: {failed}")
+        elif not plain and hasattr(BT, "prepare"):
+            BT.prepare(out, turns, K)
     elif task == "plan-one":  # one plain plan (provider and client), in this fresh process
         print(preplan_one(rest[0], int(rest[1])), flush=True)
     elif task == "run":
