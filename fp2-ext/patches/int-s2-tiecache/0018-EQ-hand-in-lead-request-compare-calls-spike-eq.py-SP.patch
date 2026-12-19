@@ -1,0 +1,1090 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 16:49:47 +0100
+Subject: [PATCH 18/64] EQ hand-in (lead request): compare() calls spike/eq.py;
+ SPIKE_WEIGHTS dev override; times.jsonl keys mode recorded
+
+- spike/eq.py, spike/eq-expected.txt, spike/eq-declared.txt and spike/turns/legacy.json are copied unchanged from
+  lane/EQ 470c60ca (identical at adda824c). legacy.json is this driver's turn table (seed 1000, 56 + 4, question 3);
+  eq.py compare --out needs a table.
+- session.py compare(OUT, T) is now a thin wrapper: python3 spike/eq.py compare --out OUT --t T [--turns
+  spike/turns/legacy.json unless OUT/turns.json exists]; the CLI exits with eq.py's code (0 equal, 1 different,
+  2 incomplete).
+- keys in times.jsonl (and the turn/plain log lines) come from the prover calls this process actually made:
+  'test' if any had --test-keys, else 'real' ('none' if none ran). This driver passes no --test-keys anywhere.
+- Provider.weights: SPIKE_WEIGHTS=DIR (dev only) is refused unless the key mode is 'test'. Since this driver runs
+  only real keys, it is refused here; it is honoured only by a test-keys driver.
+- docs/spike/S1-results.md:86: the stale 'head is zero' sentence gets a correction note.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit ed88681c36baf86291cda9645ebf112a5749bb57)
+---
+ docs/spike/S1-results.md |   2 +
+ spike/eq-declared.txt    |   6 +
+ spike/eq-expected.txt    |  93 +++++
+ spike/eq.py              | 799 +++++++++++++++++++++++++++++++++++++++
+ spike/session.py         |  62 ++-
+ spike/turns/legacy.json  |   2 +
+ 6 files changed, 928 insertions(+), 36 deletions(-)
+ create mode 100644 spike/eq-declared.txt
+ create mode 100644 spike/eq-expected.txt
+ create mode 100755 spike/eq.py
+ create mode 100644 spike/turns/legacy.json
+
+diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
+index a791e4b96f01b8d05ede7852bb31266b603b6cd7..bcfdf9d5f91503d1ae2a5219c3d9b1ae1f06b3de 100644
+--- a/docs/spike/S1-results.md
++++ b/docs/spike/S1-results.md
+@@ -85,6 +85,8 @@ The tensors compared, for each of the 4 layers, are q, k, v, attention mix and o
+ - **Turn 2 vs plain 2:** `compared 39 tensors: ALL BIT-EQUAL` (`out/s2/compare2.txt`).
+ - One more tensor, `head/safeguard logits` (the safeguard probe's per-request outputs), differs in rows 2, 31, 34 and 63. It is not counted. It is a request-level safeguard signal, not the model's output: its probe pools over the request and its question rows (ENDS.md), and the turn's request and the joined request are different requests. The toy's head is zero (as in `examples/toy.py`), so the token logits are all equal. Their equality is therefore weak evidence on its own. The final-layer stream that feeds the head (`pass/norm x`, `features`), and every layer's tensors, are equal, and those are what carry the claim.
+ 
++  *Correction (RK lane, 2026-12-19, at the lead's request):* "The toy's head is zero" holds only for that run. At 902c03fa (s2) the head was zeroed as in toy.py; from feac4d76 on (5adf39da) the session keeps the toy's random head. Also, `pass/norm x` and `features` are the embedding-side norm, not the final norm (NONREGRESSION row 14).
++
+ A first attempt (session s1) was not equal from layer 0's attention on. The cause: a turn of 64 text tokens doesn't fit. The toy's safeguard appends a 3-token question to every request, so a slot of 64 rows holds at most 61 text tokens (`functions/ends/shape.py:64-65`). `batches.py` therefore refused the 64-token request and served it as safeguard pieces. The exported rows 61–63 were pieces' rows, not text. That is precisely R2. The fix:
+ - turns of 61 text tokens in 64 aligned rows;
+ - the export mask zeroes rows 61–63;
+diff --git a/spike/eq-declared.txt b/spike/eq-declared.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..41a310f322b8279422a8f4d3f024e0961b26dc98
+--- /dev/null
++++ b/spike/eq-declared.txt
+@@ -0,0 +1,6 @@
++# Declared differences (milestone 3-exact-equality.md §I-3, 'Other class'): other-class keys that may differ between an
++# incremental turn and plain_t, each with its cause traced to code. Never a mandatory key. Format: KEY<TAB>cause.
++# Observed on s2 turn 2 vs plain2 (commit 902c03fa, dev, docs/spike/evidence/EQ-2/dev-s2/); to be re-confirmed on EQ-0's run.
++embedding|ends_patterns|flags|0	safeguard pattern flags mark each request's own rows (judged rows, its first row = 6): functions/ends/model.py:262-275 patterns(); request-relative by design (spec/ENDS.md:30); carried safeguard state is EQ-9
++embedding|ends_patterns|states|0	safeguard pattern automaton runs from state 0 at each request's first row: functions/ends/model.py:276-288 patterns(), safeguard.py:244-250; whole-conversation pattern state needs carried state (EQ-9a 'patterns')
++embedding|ends_onehot|list|4	one-hot list of the pattern states above (safeguard.py:251 marks("states", lists["states"], ...) -> ends_onehot, safeguard.py:166-174); differs exactly where states differ
+diff --git a/spike/eq-expected.txt b/spike/eq-expected.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3844aba800a838a56b71ce985fddd35031708743
+--- /dev/null
++++ b/spike/eq-expected.txt
+@@ -0,0 +1,93 @@
++# Frozen mandatory set of milestone 3-exact-equality.md §I-3 (EQ-2): tag|call|role|occ, occ '*' = assembled head logits.
++# From: spike/eq.py list of the legacy 3-turn session's t3 program at 5adf39da (planned by spike/eq_dev.py plan, x86 host);
++# identical in t2, plain2, plain3 and in s2 t2 (902c03fa). 86 keys = 39 of the 902c03fa comparison's kind, plus the outer
++# norms (ints_norm occ 1 in layer0..3, the last being the final norm), every norm and neurons role, the *_sum roles,
++# and the head's inner-table input. spike/eq.py compare exits 2 if a program's mandatory set differs from this file;
++# change it only in a commit that says why, on a reason line here.
++# reason: initial freeze (EQ-2).
++head|ends_logits|logits|*
++head/pass/inner_table|ints_inner_table|x|0
++layer0/pass/attend|ints_attend|mix|0
++layer0/pass/attend|ints_attend|o|0
++layer0/pass/neurons|ints_neurons|gate_sums|0
++layer0/pass/neurons|ints_neurons|h|0
++layer0/pass/neurons|ints_neurons|out|0
++layer0/pass/neurons|ints_neurons|u|0
++layer0/pass/norm|ints_norm|carry|1
++layer0/pass/norm|ints_norm|features|0
++layer0/pass/norm|ints_norm|features|1
++layer0/pass/norm|ints_norm|multipliers|0
++layer0/pass/norm|ints_norm|x|1
++layer0/pass/output|ints_output|out|0
++layer0/pass/project|ints_project|k|0
++layer0/pass/project|ints_project|k_sum|0
++layer0/pass/project|ints_project|q|0
++layer0/pass/project|ints_project|q_sum|0
++layer0/pass/project|ints_project|v|0
++layer0/pass/project|ints_project|v_sum|0
++layer1/pass/attend|ints_attend|mix|0
++layer1/pass/attend|ints_attend|o|0
++layer1/pass/neurons|ints_neurons|gate_sums|0
++layer1/pass/neurons|ints_neurons|h|0
++layer1/pass/neurons|ints_neurons|out|0
++layer1/pass/neurons|ints_neurons|routed_gate_sums|0
++layer1/pass/neurons|ints_neurons|routed_h|0
++layer1/pass/neurons|ints_neurons|routed_u|0
++layer1/pass/neurons|ints_neurons|u|0
++layer1/pass/norm|ints_norm|carry|1
++layer1/pass/norm|ints_norm|experts|0
++layer1/pass/norm|ints_norm|features|0
++layer1/pass/norm|ints_norm|features|1
++layer1/pass/norm|ints_norm|multipliers|0
++layer1/pass/norm|ints_norm|routed_features|0
++layer1/pass/norm|ints_norm|shares|0
++layer1/pass/norm|ints_norm|x|0
++layer1/pass/norm|ints_norm|x|1
++layer1/pass/output|ints_output|out|0
++layer1/pass/project|ints_project|k|0
++layer1/pass/project|ints_project|q|0
++layer1/pass/project|ints_project|v|0
++layer2/pass/attend|ints_attend|mix|0
++layer2/pass/attend|ints_attend|o|0
++layer2/pass/neurons|ints_neurons|gate_sums|0
++layer2/pass/neurons|ints_neurons|h|0
++layer2/pass/neurons|ints_neurons|out|0
++layer2/pass/neurons|ints_neurons|u|0
++layer2/pass/norm|ints_norm|carry|1
++layer2/pass/norm|ints_norm|features|0
++layer2/pass/norm|ints_norm|features|1
++layer2/pass/norm|ints_norm|multipliers|0
++layer2/pass/norm|ints_norm|x|1
++layer2/pass/output|ints_output|out|0
++layer2/pass/project|ints_project|k|0
++layer2/pass/project|ints_project|k_sum|0
++layer2/pass/project|ints_project|q|0
++layer2/pass/project|ints_project|q_sum|0
++layer2/pass/project|ints_project|v|0
++layer2/pass/project|ints_project|v_sum|0
++layer3/pass/attend|ints_attend|mix|0
++layer3/pass/attend|ints_attend|o|0
++layer3/pass/inner_table|ints_inner_table|x|0
++layer3/pass/neurons|ints_neurons|gate_sums|0
++layer3/pass/neurons|ints_neurons|h|0
++layer3/pass/neurons|ints_neurons|out|0
++layer3/pass/neurons|ints_neurons|routed_gate_sums|0
++layer3/pass/neurons|ints_neurons|routed_h|0
++layer3/pass/neurons|ints_neurons|routed_u|0
++layer3/pass/neurons|ints_neurons|u|0
++layer3/pass/norm|ints_norm|carry|1
++layer3/pass/norm|ints_norm|experts|0
++layer3/pass/norm|ints_norm|features|0
++layer3/pass/norm|ints_norm|features|1
++layer3/pass/norm|ints_norm|multipliers|0
++layer3/pass/norm|ints_norm|routed_features|0
++layer3/pass/norm|ints_norm|shares|0
++layer3/pass/norm|ints_norm|x|0
++layer3/pass/norm|ints_norm|x|1
++layer3/pass/output|ints_output|out|0
++layer3/pass/project|ints_project|k|0
++layer3/pass/project|ints_project|q|0
++layer3/pass/project|ints_project|v|0
++pass/norm|ints_norm|carry|0
++pass/norm|ints_norm|features|0
++pass/norm|ints_norm|x|0
+diff --git a/spike/eq.py b/spike/eq.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..64fecdce6259ae6a9bf631e45cee01804d4899eb
+--- /dev/null
++++ b/spike/eq.py
+@@ -0,0 +1,799 @@
++#!/usr/bin/env python3
++# Exact Equality (docs/project/milestones/3-exact-equality.md, EQ-1 and EQ-2): the per-layer tensor comparator and the
++# random-weights toy's checks. New file; it reads plans and replay folders, and writes only reports.
++"""Incremental turn t against plain FlashProve 2 on the joined text of turns 1..t, tensor by tensor, row by row.
++
++    python3 spike/eq.py list PLAN                       TSV of every call line's written roles
++    python3 spike/eq.py map --turns FILE --t T [--against-final T2]
++    python3 spike/eq.py compare --out OUT --t T [--turns FILE] [--map MAP] [--dev] [--report DIR]
++    python3 spike/eq.py compare --inc PLAN --plain PLAN --map MAP [--dev] [--report DIR]
++    python3 spike/eq.py inject REPLAY_COPY --line L --role R --copy C (--index I | --slot S --row r --col c) --delta D
++    python3 spike/eq.py weights DIR                     sha256 of each weight file, head and first_k/first_v statistics
++    python3 spike/eq.py make-weights DIR [--zero-head]  row.toy_weights("ten", DIR) in this fresh process
++
++Exit codes of compare: 0 ALL BIT-EQUAL (mandatory and other classes), 1 DIFFERENT, 2 INCOMPLETE (a precondition failed;
++the reason is on the last line).
++
++Where the tensors come from. Under `cpu/prove ... --model functions/ints/model.py --replay DIR`, call line LINE (1-based,
++in the batch program `members.own(plan, plan/0, "proof")`) writes each role in its "writes" to DIR/LINE.ROLE
++(cpu/calls.cpp, cpu/calls.py serve). A file decodes with cpu/calls.py decode(buf, data) where buf is the program's
++{"op": "buf"} line for that role, laid [copies, n], copies = cards if buf["each"] else 1. The calls fetch, unpack, park,
++unpark, await and noise are the prover's own (cpu/calls.cpp INSTRUCTION(call)) and write no replay file.
++
++Key of a tensor: (tag, call, role, occ), written "tag|call|role|occ". occ is the 0-based index among the program's call
++lines with the same (tag, call), in program order. So a layer's two ints_norm calls (inner, occ 0; outer, occ 1, which
++for the last layer is the final norm that feeds the head) are two keys.
++
++Layouts, from the table LAYOUT below, keyed by (call, role); a pair that isn't in it stops compare (exit 2, unclassified):
++  token    per row of each slot: n = slots * positions * k for an integer k (config "slots" and "positions" of the
++           program's header), laid [slot, row, k] row-major, as functions/ends/model.py logits() reads X
++           (X.reshape(cards, -1, rows, length)). Compared at every pair of the row map.
++  logits   head logits (ends_logits / ends_wide_logits under tag "head"): see the assembly rule below.
++  tiled    attention tables per (slot, tile, query, head, key): an incremental turn adds past tiles, so the shapes
++           differ (functions/ints/model.py). Not compared (owner Q5: equal attention outputs carry the claim).
++  packed   bit planes, 32 entries a word (functions/ends/model.py lay()/planes_of()): lookup tables and one-hots derived
++           from compared integers; not laid by row. Not compared.
++  request  per request or per batch, not per row (a score, the closing rows, the safeguard's logits at its few
++           closing rows). Not compared here (the safeguard's are EQ-9's).
++  internal the prover's own calls (no replay file). Not compared.
++
++Head-call assembly rule (functions/ends/rules.py lay_margins(), head_args(), even_parts(); LOGIT_ROWS = 2**13):
++  rows = 32 * largest_divisor(R / 32, LOGIT_ROWS / 32) and parts = R // rows. For every slot length R <= 8192 that a
++  session allows, R / 32 <= 256 = LOGIT_ROWS / 32, so rows = R and parts = 1: no line has "parts". The lines are then
++  even_parts(few, ceil(LOGIT_ROWS / R)) of the batch's slots `few`: line l covers slots args["first"] ..
++  args["first"] + args["slots"] - 1, and its buffer is int32 (int64 if width > 32) laid [slots, rows, lines]
++  (functions/ends/model.py as_logits()). Assembly: put each line's slots at args["first"]; the slots must tile
++  0 .. slots - 1 exactly once. With 2 slots and R <= 4096 that is one line. A line with "parts" stops compare (exit 2,
++  unsupported), since this rule is not shown for it. A logits line whose args["rows"] isn't the program's positions
++  (the safeguard's head at its closing rows) is laid per request, not per row.
++
++Classes: mandatory (the milestone's §I-3 set, see mandatory()); safeguard (tag under head/safeguard, or a tag segment
++"probe"; compared and reported, not counted until EQ-9); other (every other compared key: a difference fails the run
++unless spike/eq-declared.txt names the key with a cause traced to code). The mandatory set is frozen in
++spike/eq-expected.txt; compare stops (exit 2) if a program's mandatory set differs from it.
++
++Rows. A map (map command) pairs incremental row i with plain row j at the session's (card, slot): row 0 is the
++session's position 0 in both; row i, 1 <= i <= c_t + q, is position P_t + i. Padding rows of the turn are excluded and
++listed. Row 0 and the safeguard question's rows are compared.
++"""
++
++import argparse
++import hashlib
++import json
++import os
++import re
++import subprocess
++import sys
++from math import ceil
++from pathlib import Path
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parent.parent
++# cpu/calls.py sets sys.path[0] to its parent at import (calls.py:12): ROOT stays second.
++sys.path[:0] = str(ROOT), str(ROOT), str(ROOT / "tests")
++from cpu.calls import decode, encode  # noqa: E402
++
++EXPECTED = ROOT / "spike/eq-expected.txt"
++DECLARED = ROOT / "spike/eq-declared.txt"
++SCHEMA = "kvprove-eq-report/1"
++QUESTION = 3  # the toy safeguard's question length (examples/toy.constraints:5)
++INTERNAL = ("fetch", "unpack", "park", "unpark", "await", "noise")  # cpu/calls.cpp INSTRUCTION(call): no replay file
++NOT_WEIGHTS = ("requests", "tape", "tapes")  # per-batch files in plan/0/weights (the batch's requests, its tapes)
++
++T, L, TI, PK, RQ = "token", "logits", "tiled", "packed", "request"
++LAYOUT = {
++    "ints_project": {"q": T, "k": T, "v": T, "q_sum": T, "k_sum": T, "v_sum": T, "queries": PK, "keys": PK},
++    "ints_attend": {"mix": T, "o": T, "heads": PK, "code": PK, "table": PK,
++                    "scores": TI, "coarse": TI, "fine": TI, "P": TI, "at_top": TI, "codes": TI, "tops": TI},
++    "ints_output": {"out": T},
++    "ints_norm": {"carry": T, "x": T, "features": T, "multipliers": T, "routed_features": T, "shares": T, "experts": T,
++                  "length": PK, "scale": PK, "code": PK, "table": PK, "choice": PK, "share": PK},
++    "ints_inner_table": {"x": T, "table": PK},
++    "ints_neurons": {"u": T, "h": T, "out": T, "gate_sums": T, "routed_u": T, "routed_h": T, "routed_gate_sums": T},
++    "ints_activate": {"a": T, "b": T, "s": T, "h": T, "routed_a": T, "routed_b": T, "routed_s": T, "routed_h": T,
++                      "table": PK, "routed_table": PK},
++    "ints_features": {"features": T},
++    "ints_head_input": {"out": T},
++    "ends_tokens": {"out": T},
++    "ends_question": {"tokens": T, "steps": T},
++    "ends_patterns": {"flags": T, "states": T},
++    "ends_onehot": {"list": T, "table": PK},
++    "ends_lines": {"out": T},
++    "ends_numbers": {"table": PK},
++    "ends_noise": {"values": T, "rows": T, "noise": PK, "margins": PK},
++    "ends_score": {"words": PK, "score": RQ},
++    "ends_closing": {"rows": RQ},
++    "ends_answer": {"next": T},
++    "ends_logits": {"logits": L},
++    "ends_wide_logits": {"logits": L},
++}
++LOGIT_CALLS = ("ends_logits", "ends_wide_logits")
++
++
++class Incomplete(Exception):
++    """A precondition failed: compare exits 2 with this reason on its last line."""
++
++
++# Programs and replay files
++
++
++def program_path(plan):
++    """members.own(plan, plan/0, "proof"): the model's program, or else the class's."""
++    plan = Path(plan)
++    return own if (own := plan / "0/proof.jsonl").exists() else plan / "proof.jsonl"
++
++
++class Program:
++    def __init__(self, plan):
++        self.plan = Path(plan)
++        self.path = program_path(self.plan)
++        if not self.path.exists():
++            raise Incomplete(f"no program: {self.path}")
++        self.lines = [json.loads(x) for x in open(self.path)]
++        head = self.lines[0]
++        self.cards = head["cards"]
++        config = head.get("config", {})
++        self.slots, self.positions = config.get("slots"), config.get("positions")
++        self.bufs = {x["name"]: x for x in self.lines if x.get("op") == "buf"}
++        self.replay = self.plan / "0/replay"
++        self.keys = {}  # key -> list of (line number, call line); one entry unless assembled
++        seen = {}
++        for number, line in enumerate(self.lines, 1):
++            if line.get("op") != "call":
++                continue
++            occ = seen.setdefault((line["tag"], line["name"]), 0)
++            seen[line["tag"], line["name"]] += 1
++            for role in line.get("writes", ()):
++                self.keys[(line["tag"], line["name"], role, occ)] = [(number, line)]
++        self.assemble_logits()
++
++    def assemble_logits(self):
++        """Head logits lines under one tag become one key (tag, call, "logits", "*") when laid per row."""
++        groups = {}
++        for key, [(number, line)] in list(self.keys.items()):
++            tag, call, role, occ = key
++            if call in LOGIT_CALLS and role == "logits" and line["args"].get("rows") == self.positions:
++                groups.setdefault((tag, call, role), []).append((number, line))
++                del self.keys[key]
++        for (tag, call, role), lines in groups.items():
++            self.keys[(tag, call, role, "*")] = sorted(lines, key=lambda x: x[1]["args"]["first"])
++
++    def buf(self, line, role):
++        return self.bufs[line["bufs"][role]]
++
++    def file(self, number, role):
++        return self.replay / f"{number}.{role}"
++
++    def read(self, number, line, role):
++        buf = self.buf(line, role)
++        copies = self.cards if buf.get("each") else 1
++        data = np.fromfile(self.file(number, role), np.uint8)
++        if data.size % copies:
++            raise Incomplete(f"{self.file(number, role)}: {data.size} bytes for {copies} copies")
++        return decode(buf, data.reshape(copies, -1))
++
++    def rows_of(self, key, card, slot):
++        """The tensor at the session's (card, slot) as [positions, k]; for head logits, assembled [positions, lines]."""
++        tag, call, role, occ = key
++        entries = self.keys[key]
++        if occ == "*":
++            parts = []
++            covered = []
++            for number, line in entries:
++                args = line["args"]
++                if "parts" in args:
++                    raise Incomplete(f"unsupported head assembly: line {number} has parts={args['parts']}")
++                buf = self.buf(line, role)
++                copies = self.cards if buf.get("each") else 1
++                raw = np.fromfile(self.file(number, role), np.uint8).reshape(copies, -1)
++                width = "<i4" if args["width"] <= 32 else "<i8"
++                x = raw.view(width).reshape(copies, args["slots"], args["rows"], -1)
++                covered += range(args["first"], args["first"] + args["slots"])
++                parts.append((args["first"], x))
++            if sorted(covered) != list(range(self.slots)):
++                raise Incomplete(f"head logits lines of {tag} cover slots {covered}, not 0 .. {self.slots - 1} once")
++            full = np.concatenate([x for _, x in sorted(parts, key=lambda p: p[0])], 1)
++            return full[card if full.shape[0] > 1 else 0, slot]
++        [(number, line)] = entries
++        x = self.read(number, line, role)
++        n, per = x.shape[1], self.slots * self.positions
++        if n % per:
++            raise Incomplete(f"{show(key)}: n = {n} per copy is not slots {self.slots} x positions {self.positions} x k")
++        return x[card if x.shape[0] > 1 else 0].reshape(self.slots, self.positions, n // per)[slot]
++
++    def logit_args(self, key):
++        return self.keys[key][0][1]["args"]
++
++
++def show(key):
++    return "|".join(map(str, key))
++
++
++def parse_key(text):
++    tag, call, role, occ = text.split("|")
++    return tag, call, role, occ if occ == "*" else int(occ)
++
++
++def layout(key, program=None):
++    tag, call, role, occ = key
++    if call in INTERNAL:
++        return "internal"
++    if call in LOGIT_CALLS and role == "logits":
++        return L if occ == "*" else RQ
++    return LAYOUT.get(call, {}).get(role)
++
++
++LAYER = r"layer\d+"
++
++
++def classify(key):
++    """mandatory / safeguard / other (§I-3). The layout decides separately whether a key is compared."""
++    tag, call, role, occ = key
++    parts = tag.split("/")
++    if tag.startswith("head/safeguard") or "probe" in parts:
++        return "safeguard"
++    lay = layout(key)
++    if lay not in (T, L):
++        return "other"
++    rules = [
++        (rf"{LAYER}/pass/project", "ints_project", lambda r: r in ("q", "k", "v") or r.endswith("_sum")),
++        (rf"{LAYER}/pass/attend", "ints_attend", lambda r: r in ("mix", "o")),
++        (rf"{LAYER}/pass/output", "ints_output", lambda r: r == "out"),
++        (rf"{LAYER}/pass/norm", "ints_norm", lambda r: True),  # inner (occ 0) and outer (occ 1) norms
++        (r"pass/norm", "ints_norm", lambda r: True),  # the embedding's norm
++        (rf"({LAYER}|head)/pass/inner_table", "ints_inner_table", lambda r: True),
++        (rf"{LAYER}/pass/neurons", "ints_neurons", lambda r: True),
++        (r".*", "ints_head_input", lambda r: r == "out"),
++        (r"head", "ends_logits", lambda r: r == "logits"),
++        (r"head", "ends_wide_logits", lambda r: r == "logits"),
++    ]
++    for pattern, name, wanted in rules:
++        if call == name and re.fullmatch(pattern, tag) and wanted(role):
++            return "mandatory"
++    return "other"
++
++
++def frozen(path=EXPECTED):
++    if not path.exists():
++        return None
++    return {parse_key(x.strip()) for x in path.read_text().splitlines() if x.strip() and not x.startswith("#")}
++
++
++def declared(path=DECLARED):
++    """key -> cause, for other-class keys whose difference is traced to code (never a mandatory key)."""
++    if not path.exists():
++        return {}
++    found = {}
++    for x in path.read_text().splitlines():
++        if x.strip() and not x.startswith("#"):
++            key, cause = x.split("\t", 1)
++            found[parse_key(key)] = cause.strip()
++    return found
++
++
++# list
++
++
++def cmd_list(args):
++    p = Program(args.plan)
++    print("line\tcall\ttag\trole\tocc\tkind\tdigits\teach\tn\tlayout\tclass\tfile-exists")
++    rows = []
++    for key, entries in p.keys.items():
++        for number, line in entries:
++            buf = p.buf(line, key[2])
++            exists = p.file(number, key[2]).exists() if key[1] not in INTERNAL else "-"
++            lay = layout(key) or "UNCLASSIFIED"
++            rows.append((number, line["name"], key[0], key[2], key[3], buf["kind"], buf.get("digits", ""),
++                         int(bool(buf.get("each"))), buf["n"], lay, classify(key), exists))
++    for row in sorted(rows):
++        print("\t".join(map(str, row)))
++    mandatory = sorted(show(k) for k in p.keys if classify(k) == "mandatory")
++    print(f"# {len(mandatory)} mandatory keys; {sum(1 for k in p.keys if layout(k) is None)} unclassified", file=sys.stderr)
++
++
++# map
++
++
++def turn_table(path):
++    table = json.loads(Path(path).read_text())
++    q = table.get("question", QUESTION)
++    cs = [t["prompt"] + t["reply"] for t in table["turns"]]
++    if any(t["reply"] < 1 for t in table["turns"]):
++        raise SystemExit("a turn's reply has at least 1 token (ENDS.md:157)")
++    return table, q, cs
++
++
++def rows_for(tokens, q):
++    return 32 * ceil((tokens + q) / 32)
++
++
++def make_map(path, t, against=None):
++    table, q, cs = turn_table(path)
++    if not 1 <= t <= len(cs) or (against and not t <= against <= len(cs)):
++        raise SystemExit(f"turn {t} (against {against}) outside the table's {len(cs)} turns")
++    c, P = cs[t - 1], sum(cs[: t - 1])
++    R = rows_for(1 + c, q)
++    last = against or t
++    Pl, cl = sum(cs[: last - 1]), cs[last - 1]
++    L = rows_for(1 + Pl + cl, q)
++    top = c if against else c + q  # against the final plain run: text rows only
++    pairs = [[0, 0]] + [[i, P + i] for i in range(1, top + 1)]
++    sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
++    return {"session": table["name"], "t": t, "against_final": against, "turns_sha256": sha, "question": q,
++            "c": c, "P": P, "card": 0, "slot": 0, "rows_inc": R, "rows_plain": L, "pairs": pairs,
++            "excluded_inc": [top + 1, R], "excluded_plain": "all rows not in pairs"}
++
++
++def cmd_map(args):
++    print(json.dumps(make_map(args.turns, args.t, args.against_final)))
++
++
++# weights
++
++
++def weight_files(folder):
++    """sha256 of every model file under a plan's weights folder, symlinks followed, without kv* stacks and the
++    per-batch files (requests, tape/, tapes/)."""
++    folder = Path(folder)
++    found = {}
++    for path in sorted(folder.rglob("*")):
++        rel = path.relative_to(folder)
++        top = rel.parts[0]
++        if top.startswith("kv") or top in NOT_WEIGHTS:
++            continue
++        if path.is_file():
++            found[str(rel)] = hashlib.sha256(path.read_bytes()).hexdigest()
++    for top in folder.iterdir() if folder.exists() else ():  # rglob doesn't enter symlinked folders
++        if top.is_symlink() and top.is_dir() and not (top.name.startswith("kv") or top.name in NOT_WEIGHTS):
++            for path in sorted(top.resolve().rglob("*")):
++                if path.is_file():
++                    found[str(Path(top.name) / path.relative_to(top.resolve()))] = hashlib.sha256(path.read_bytes()).hexdigest()
++    return dict(sorted(found.items()))
++
++
++def weights_digest(files):
++    return hashlib.sha256("".join(f"{h}  {p}\n" for p, h in files.items()).encode()).hexdigest()
++
++
++def nonzero_entries(path, digits, rows=None):
++    """A weight file of functions/ints/settings.py save(): `digits` int8 arrays, digit by digit. An entry is non-zero
++    iff one of its digits is (balanced digits). Returns per row (rows given) or in all, the non-zero flags."""
++    data = np.fromfile(path, np.int8)
++    assert data.size % digits == 0, f"{path}: {data.size} bytes for {digits} digits"
++    flags = data.reshape(digits, -1).any(0)
++    return flags.reshape(rows, -1).any(1) if rows else flags
++
++
++def cmd_weights(args):
++    from functions.ints.settings import weight_digits
++
++    folder = Path(args.dir)
++    for rel, h in weight_files(folder).items():
++        print(f"{h} {rel}")
++    settings = json.loads((folder / "settings.json").read_text())
++    lines = nonzero_entries(folder / "head/lines", weight_digits("head", settings), 1280)
++    used = 1248  # tests/ints.py: made_up_weights(key, (1248, ...)) padded with 32 zero lines
++    print(f"head lines: total {lines.size}, non-zero {int(lines.sum())}, zero {int((~lines).sum())}")
++    for i, layer in enumerate(settings["layers"]):
++        counts = []
++        for key in ("first_k", "first_v"):
++            flags = nonzero_entries(folder / f"layer{i}/{key}", weight_digits(key, settings, layer))
++            counts.append(f"{key} non-zero {int(flags.sum())}/{flags.size}")
++        print(f"layer{i}: " + ", ".join(counts))
++    zero = [i for i in range(used) if not lines[i]]
++    if not zero:
++        print("head: NON-ZERO")
++        return 0
++    if len(zero) == used:
++        print("head: ALL ZERO")
++        return 1
++    print(f"head: PARTLY ZERO {zero}")
++    return 1
++
++
++def cmd_make_weights(args):
++    """row.toy_weights("ten", DIR) as the first draw from tests/ints.py's module random in this process (the session
++    makes its base weights the same way, Provider.weights, spike/session.py:254-260). --zero-head as examples/toy.py:56-58."""
++    import ints  # noqa: F401  (tests/ints.py; its module-level default_rng(0))
++    import row
++
++    folder = Path(args.dir)
++    if folder.exists() and any(folder.iterdir()):
++        raise SystemExit(f"{folder} is not empty")
++    folder.mkdir(parents=True, exist_ok=True)
++    row.toy_weights("ten", folder)
++    if args.zero_head:
++        (head := folder / "head/lines").write_bytes(bytes(head.stat().st_size))
++    return 0
++
++
++# inject
++
++
++def replace(path, array):
++    """Writes a new file in place of path (a new inode: a hard-linked copy's original stays as it was)."""
++    tmp = path.with_name(path.name + ".eq-tmp")
++    np.asarray(array).tofile(tmp)
++    os.replace(tmp, path)
++
++
++def cmd_inject(args):
++    replay = Path(args.replay)
++    plan = replay.parent.parent
++    p = Program(plan)
++    line = p.lines[args.line - 1]
++    if line.get("op") != "call" or args.role not in line.get("writes", ()):
++        raise SystemExit(f"line {args.line} doesn't write {args.role}")
++    buf = p.buf(line, args.role)
++    path = replay / f"{args.line}.{args.role}"
++    copies = p.cards if buf.get("each") else 1
++    raw = np.fromfile(path, np.uint8).reshape(copies, -1)
++    if line["name"] in LOGIT_CALLS and args.role == "logits":  # the signed width, as functions/ends/model.py as_logits()
++        width = "<i4" if line["args"]["width"] <= 32 else "<i8"
++        x = raw.view(width).copy()
++        per = (line["args"]["rows"], x.shape[1] // line["args"]["slots"] // line["args"]["rows"])
++        index = args.index if args.index is not None else ((args.slot - line["args"]["first"]) * per[0] + args.row) * per[1] + args.col
++        before = int(x[args.copy, index])
++        x[args.copy, index] += args.delta
++        after = int(x[args.copy, index])
++        replace(path, x.view(np.uint8))
++    else:
++        x = decode(buf, raw)
++        if args.index is not None:
++            index = args.index
++        else:
++            n = x.shape[1]
++            k = n // (p.slots * p.positions)
++            index = (args.slot * p.positions + args.row) * k + args.col
++        before = x[args.copy, index]
++        x = x.astype(object) if buf["kind"] in ("field", "g127") else x.copy()
++        x[args.copy, index] = x[args.copy, index] + args.delta
++        after = x[args.copy, index]
++        out = encode(buf, x)
++        out = np.asarray(out)
++        if buf["kind"] in ("field", "g127"):
++            after = int(after) % (2**128 - 9 * 2**32 + 1 if buf["kind"] == "field" else 2**127)
++        replace(path, out)
++        check = decode(buf, np.fromfile(path, np.uint8).reshape(copies, -1))
++        assert check[args.copy, index] == after and int((check != decode(buf, raw)).sum()) == 1, "the injection didn't round-trip"
++    print(f"injected line {args.line} {line['tag']}|{line['name']}|{args.role} copy {args.copy} index {index}: {before} -> {after}")
++    return 0
++
++
++# compare
++
++
++def git_state():
++    """The commit and whether the tree is dirty; on a host without the repository, from .eq-sync (written when the
++    tree was copied there), checked against this file's own sha256."""
++    me = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
++    try:
++        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
++        dirty = bool(subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True).stdout.strip())
++        return {"commit": head, "dirty": dirty, "source": "git", "eq_py_sha256": me}
++    except (subprocess.CalledProcessError, FileNotFoundError):
++        pass
++    sync = ROOT / ".eq-sync"
++    if sync.exists():
++        s = json.loads(sync.read_text())
++        dirty = s.get("dirty", True) or s.get("eq_py_sha256") != me
++        return {"commit": s["commit"], "dirty": dirty, "source": ".eq-sync", "eq_py_sha256": me}
++    return {"commit": "unknown", "dirty": True, "source": "none", "eq_py_sha256": me}
++
++
++def times_rows(out):
++    path = Path(out) / "times.jsonl"
++    return [json.loads(x) for x in open(path)] if path.exists() else None
++
++
++def evidence_state(out, t, inc_run, plain_run):
++    """Precondition 4: both runs verified by the client and proved under real keys (times.jsonl rows of
++    spike/session.py turn()/plain() and Provider.turn()/plain()). Returns (ok, keys label, client verdicts, why)."""
++    rows = times_rows(out) if out else None
++    if rows is None:
++        return False, "test", {}, "no times.jsonl"
++    last = {}
++    for r in rows:
++        last[(r.get("what"), r.get("t"))] = r
++    turn, plain = last.get(("turn", t)), last.get(("plain", t))
++    verify, pverify = last.get(("verify", t)), last.get(("plain verify", t))
++    verdicts = {"inc": "ACCEPTS" if verify and verify.get("ok") else "not accepted",
++                "plain": "ACCEPTS" if pverify and pverify.get("ok") else "not accepted"}
++    keys = {r.get("keys") for r in (turn, plain) if r}
++    label = "real" if turn and plain and keys == {"real"} else "test"
++    why = []
++    if verdicts["inc"] != "ACCEPTS":
++        why.append(f"no {{what: verify, t: {t}, ok: true}}")
++    if verdicts["plain"] != "ACCEPTS":
++        why.append(f"no {{what: plain verify, t: {t}, ok: true}}")
++    if label != "real":
++        why.append(f"keys of turn/plain {t} not both real ({sorted(map(str, keys))})")
++    if inc_run != f"t{t}" or plain_run != f"plain{t}":
++        why.append(f"run names {inc_run}, {plain_run} are not t{t}, plain{t}")
++    return not why, label, verdicts, "; ".join(why)
++
++
++def sha_file(path):
++    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if Path(path).exists() else None
++
++
++def find_out(plan):
++    """OUT of a plan OUT/provider/<session>/<run>/plan (spike/session.py Provider.plan)."""
++    plan = Path(plan).resolve()
++    for up in plan.parents:
++        if (up / "times.jsonl").exists():
++            return up
++    return None
++
++
++def resolve_out(out, t, turns):
++    sys.path.insert(0, str(ROOT / "spike"))
++    out = Path(out).resolve()
++    client = json.loads((out / "client/session.json").read_text())
++    sid = hashlib.blake2b(f"provider session {client['nonce']}".encode(), digest_size=8).hexdigest()  # Provider.sid
++    home = out / "provider" / sid
++    turns = Path(turns) if turns else out / "turns.json"
++    if not turns.exists():
++        raise Incomplete(f"no turn table: {turns} (give --turns)")
++    return home / f"t{t}/plan", home / f"plain{t}/plan", turns
++
++
++def compare(inc_plan, plain_plan, m, dev, out=None, expected=EXPECTED):
++    """Returns (exit code, report dict, text lines)."""
++    report = {"schema": SCHEMA, "session": m["session"], "t": m["t"], "dev": bool(dev)} | {
++        k: v for k, v in git_state().items() if k in ("commit", "dirty")}
++    report["tool"] = git_state()
++    tensors, not_compared, text = [], [], []
++    report |= {"tensors": tensors, "not_compared": not_compared, "declared_differences": []}
++    inc_plan, plain_plan = Path(inc_plan), Path(plain_plan)
++    report["inc"] = {"plan": str(inc_plan), "run": inc_plan.parent.name, "proof_sha256": sha_file(inc_plan / "0/batch.cpu.proof")}
++    report["plain"] = {"plan": str(plain_plan), "run": plain_plan.parent.name, "proof_sha256": sha_file(plain_plan / "0/batch.cpu.proof")}
++    pairs = m["pairs"]
++    report["map"] = {"pairs": len(pairs), "rows_inc": [pairs[0][0], pairs[-1][0]], "rows_plain": [p[1] for p in (pairs[0], pairs[-1])],
++                     "excluded_inc": m["excluded_inc"], "against_final": m.get("against_final")}
++    soft = []  # preconditions whose failure leaves the comparison meaningful to report, but not a result
++
++    if os.path.realpath(inc_plan) == os.path.realpath(plain_plan):
++        raise Incomplete("same run on both sides")
++    a, b = Program(inc_plan), Program(plain_plan)
++    for p, side in ((a, "inc"), (b, "plain")):
++        if not p.replay.is_dir():
++            raise Incomplete(f"no replay folder: {p.replay}")
++    if (a.positions, b.positions) != (m["rows_inc"], m["rows_plain"]):
++        raise Incomplete(f"map rows {m['rows_inc']}/{m['rows_plain']} but programs lay {a.positions}/{b.positions} rows a slot")
++    if max(i for i, _ in pairs) >= a.positions or max(j for _, j in pairs) >= b.positions:
++        raise Incomplete("a map pair lies outside a slot")
++
++    keys = sorted(a.keys.keys() | b.keys.keys(), key=show)
++    unclassified = [show(k) for k in keys if layout(k) is None]
++    if unclassified:
++        raise Incomplete(f"unclassified (call, role): {', '.join(unclassified[:5])}{' …' if len(unclassified) > 5 else ''}")
++    mandatory = {k for k in keys if classify(k) == "mandatory"}
++    want = frozen(expected) if expected else None
++    if expected and want is None:
++        raise Incomplete(f"no frozen mandatory set: {expected}")
++    if want is not None and mandatory != want:
++        extra, gone = sorted(map(show, mandatory - want)), sorted(map(show, want - mandatory))
++        raise Incomplete(f"mandatory set differs from {expected.name}: +{extra[:3]} -{gone[:3]} ({len(extra)} more, {len(gone)} fewer)")
++    for k in sorted(mandatory, key=show):
++        for p, side in ((a, "inc"), (b, "plain")):
++            if k not in p.keys:
++                raise Incomplete(f"mandatory key {show(k)} missing in the {side} program")
++    for k in keys:  # every compared key's files, mandatory first in the message
++        if layout(k) not in (T, L) or k not in a.keys or k not in b.keys:
++            continue
++        for p, side in ((a, "inc"), (b, "plain")):
++            for number, _ in p.keys[k]:
++                if not p.file(number, k[2]).exists():
++                    raise Incomplete(f"missing {side} replay file {p.file(number, k[2])} of {show(k)}")
++
++    wa, wb = (weight_files(p.plan / "0/weights") for p in (a, b))
++    report["weights_sha256"] = weights_digest(wa)
++    if wa != wb or not wa:
++        diff = sorted(set(wa.items()) ^ set(wb.items()))
++        soft.append(f"weights differ: {[x[0] for x in diff][:4]}")
++    if not dev:
++        ok, label, verdicts, why = evidence_state(out or find_out(inc_plan), m["t"], inc_plan.parent.name, plain_plan.parent.name)
++        if not ok:
++            raise Incomplete(f"not evidence ({why}); rerun with --dev for a dev comparison")
++    else:
++        _, label, verdicts, _ = evidence_state(out or find_out(inc_plan), m["t"], inc_plan.parent.name, plain_plan.parent.name)
++    report["inc"] |= {"client": verdicts.get("inc", "unknown"), "keys": label}
++    report["plain"] |= {"client": verdicts.get("plain", "unknown"), "keys": label}
++    report["keys"] = label
++
++    known = declared()
++    card, slot = m["card"], m["slot"]
++    ia = np.array([i for i, _ in pairs])
++    jb = np.array([j for _, j in pairs])
++    counts = {c: [0, 0] for c in ("mandatory", "other", "safeguard")}
++    degenerate = []
++    for k in keys:
++        lay, cls = layout(k), classify(k)
++        if lay not in (T, L):
++            not_compared.append({"key": show(k), "class": cls, "reason": lay})
++            continue
++        if k not in a.keys or k not in b.keys:
++            side = "plain" if k in a.keys else "inc"
++            entry = {"key": show(k), "class": cls, "reason": f"not in the {side} program"}
++            if cls == "mandatory":
++                raise Incomplete(f"mandatory key {show(k)} missing in the {side} program")
++            if lay == T:  # an other/safeguard per-row tensor on one side only is a difference unless declared
++                entry["equal"] = False
++                tensors.append(entry | {"shape": None, "differing": None, "first_diff": None, "line_inc": None, "line_plain": None, "equal": False})
++                counts[cls][1] += 1
++                continue
++            not_compared.append(entry)
++            continue
++        x, y = a.rows_of(k, card, slot), b.rows_of(k, card, slot)
++        if x.shape[1] != y.shape[1]:
++            raise Incomplete(f"{show(k)}: {x.shape[1]} entries a row in inc, {y.shape[1]} in plain")
++        x, y = x[ia], y[jb]
++        diff = x != y
++        rows = np.flatnonzero(diff.any(1))
++        first = None
++        if rows.size:
++            r = rows[0]
++            col = int(np.flatnonzero(diff[r])[0])
++            first = {"row_inc": int(ia[r]), "row_plain": int(jb[r]), "col": col, "inc": int(x[r, col]), "plain": int(y[r, col])}
++        equal = not rows.size
++        entry = {"key": show(k), "class": cls, "layout": lay, "line_inc": [n for n, _ in a.keys[k]], "line_plain": [n for n, _ in b.keys[k]],
++                 "shape": list(x.shape), "equal": equal, "differing": int(diff.sum()), "first_diff": first,
++                 "differing_rows_inc": [int(ia[r]) for r in rows]}
++        if lay == L:
++            used = a.logit_args(k).get("used", x.shape[1])
++            for side, z, at in (("inc", x, ia), ("plain", y, jb)):
++                flat = (z[:, :used] == z[:, :1]).all(1)
++                if flat.any():
++                    degenerate.append(f"{side} rows {[int(at[r]) for r in np.flatnonzero(flat)[:8]]}")
++            entry["used"] = used
++        if not equal and cls == "other" and k in known:
++            entry["declared"] = known[k]
++            report["declared_differences"].append({"key": show(k), "cause": known[k]})
++        tensors.append(entry)
++        counts[cls][0] += 1
++        counts[cls][1] += equal or ("declared" in entry)
++
++    if degenerate:
++        soft.append(f"degenerate head logits (all equal on {'; '.join(degenerate)})")
++    m_all, m_eq = counts["mandatory"]
++    o_all, o_eq = counts["other"]
++    s_all, s_eq = counts["safeguard"]
++    different = m_eq < m_all or o_eq < o_all
++    if soft:
++        result, code = "INCOMPLETE", 2
++    elif different:
++        result, code = "DIFFERENT", 1
++    elif m_all == 0:
++        result, code = "INCOMPLETE", 2
++        soft.append("no mandatory tensor compared")
++    else:
++        result, code = "ALL BIT-EQUAL", 0
++    def first_in_program(classes):
++        found = [e for e in tensors if not e["equal"] and "declared" not in e and e["class"] in classes and e.get("line_inc")]
++        e = min(found, key=lambda e: e["line_inc"][0], default=None)
++        return e and {"key": e["key"], "line_inc": e["line_inc"][0], "first_diff": e["first_diff"]}
++
++    report["summary"] = {"mandatory": m_all, "mandatory_equal": m_eq, "other": o_all, "other_equal": o_eq,
++                         "safeguard": s_all, "safeguard_equal": s_eq, "result": result, "why_incomplete": soft,
++                         "first_different_mandatory": first_in_program(("mandatory",)),
++                         "first_different": first_in_program(("mandatory", "other"))}
++    if (f := report["summary"]["first_different_mandatory"]):
++        text.append(f"FIRST DIFFERENT mandatory key in program order: {f['key']} (line {f['line_inc']}) at row_inc={f['first_diff']['row_inc']}")
++    for e in tensors:
++        shape = "x".join(map(str, e["shape"])) if e.get("shape") else "-"
++        tagc = f"[{e['class']}]"
++        if e["equal"]:
++            text.append(f"EQUAL {e['key']} {shape} {tagc}")
++        elif e.get("first_diff"):
++            f = e["first_diff"]
++            note = f" DECLARED: {e['declared']}" if "declared" in e else ""
++            text.append(f"DIFFERENT {e['key']} {shape} n={e['differing']} first row_inc={f['row_inc']} row_plain={f['row_plain']} "
++                        f"col={f['col']} {f['inc']}≠{f['plain']} {tagc}{note}")
++        else:
++            text.append(f"DIFFERENT {e['key']} - {e['reason']} {tagc}")
++    for e in not_compared:
++        text.append(f"NOT COMPARED {e['key']} [{e['class']}]: {e['reason']}")
++    if dev:
++        text.append("DEV RUN: not evidence (--dev)")
++    for why in soft:
++        text.append(f"INCOMPLETE: {why}")
++    top = pairs[-1][0]
++    tail = f"; {'; '.join(soft)}" if soft else ""
++    text.append(f"EQ RESULT session={m['session']} t={m['t']} keys={label}: {result} ({m_eq}/{m_all} mandatory, {o_eq}/{o_all} other equal; "
++                f"rows 0..{top}; safeguard {s_eq}/{s_all} equal, not counted{tail})")
++    return code, report, text
++
++
++def cmd_compare(args):
++    if args.out:
++        try:
++            inc, plain, turns = resolve_out(args.out, args.t, args.turns)
++        except Incomplete as e:
++            print(f"EQ RESULT t={args.t}: INCOMPLETE ({e})")
++            return 2
++        m = json.loads(Path(args.map).read_text()) if args.map else make_map(turns, args.t, args.against_final)
++        out = Path(args.out).resolve()
++        default = out / "eq" / (f"final-t{args.t}" if args.against_final else f"t{args.t}")
++    else:
++        if not (args.inc and args.plain and args.map):
++            raise SystemExit("compare needs --out OUT --t T, or --inc PLAN --plain PLAN --map MAP")
++        inc, plain, out = Path(args.inc), Path(args.plain), None
++        m = json.loads(Path(args.map).read_text())
++        default = Path(args.inc) / "eq"
++    expected = None if args.expected == "none" else Path(args.expected)
++    if expected is None and not args.dev:
++        raise SystemExit("--expected none is for --dev comparisons only")
++    report_dir = Path(args.report) if args.report else default
++    try:
++        code, report, text = compare(inc, plain, m, args.dev, out, expected)
++    except Incomplete as e:
++        code, report = 2, {"schema": SCHEMA, "session": m.get("session"), "t": m.get("t"), "dev": bool(args.dev),
++                           "summary": {"result": "INCOMPLETE", "why_incomplete": [str(e)]}} | git_state()
++        text = [f"EQ RESULT session={m.get('session')} t={m.get('t')} keys={'test' if args.dev else '?'}: INCOMPLETE ({e})"]
++    if expected is None:
++        text.insert(-1, "DEV: the frozen mandatory set was not checked (--expected none)")
++        report["expected"] = None
++    else:
++        report["expected"] = str(expected)
++    report_dir.mkdir(parents=True, exist_ok=True)
++    (report_dir / "report.json").write_text(json.dumps(report, indent=1) + "\n")
++    (report_dir / "report.txt").write_text("\n".join(text) + "\n")
++    for line in text:
++        if not line.startswith(("EQUAL", "NOT COMPARED")):
++            print(line)
++    return code
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
++    sub = ap.add_subparsers(dest="cmd", required=True)
++    s = sub.add_parser("list")
++    s.add_argument("plan")
++    s = sub.add_parser("map")
++    s.add_argument("--turns", required=True)
++    s.add_argument("--t", type=int, required=True)
++    s.add_argument("--against-final", type=int)
++    s = sub.add_parser("compare")
++    s.add_argument("--out")
++    s.add_argument("--t", type=int)
++    s.add_argument("--turns")
++    s.add_argument("--inc")
++    s.add_argument("--plain")
++    s.add_argument("--map")
++    s.add_argument("--against-final", type=int)
++    s.add_argument("--dev", action="store_true")
++    s.add_argument("--report")
++    s.add_argument("--expected", default=str(EXPECTED), help="frozen mandatory set; 'none' only with --dev")
++    s = sub.add_parser("inject")
++    s.add_argument("replay")
++    s.add_argument("--line", type=int, required=True)
++    s.add_argument("--role", required=True)
++    s.add_argument("--copy", type=int, default=0)
++    s.add_argument("--index", type=int)
++    s.add_argument("--slot", type=int, default=0)
++    s.add_argument("--row", type=int)
++    s.add_argument("--col", type=int, default=0)
++    s.add_argument("--delta", type=int, default=1)
++    s = sub.add_parser("weights")
++    s.add_argument("dir")
++    s = sub.add_parser("make-weights")
++    s.add_argument("dir")
++    s.add_argument("--zero-head", action="store_true")
++    for name, owner in (("rope", "EQ-5"), ("selftest-layout", "EQ-3")):
++        sub.add_parser(name).set_defaults(later=owner)
++    args, rest = ap.parse_known_args(argv)
++    if getattr(args, "later", None):
++        print(f"{args.cmd}: not implemented yet ({args.later})")
++        return 2
++    if rest:
++        ap.error(f"unknown arguments {rest}")
++    if args.cmd == "inject" and args.index is None and args.row is None:
++        ap.error("inject needs --index or --row")
++    return {"list": cmd_list, "map": cmd_map, "compare": cmd_compare, "inject": cmd_inject, "weights": cmd_weights,
++            "make-weights": cmd_make_weights}[args.cmd](args) or 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/spike/session.py b/spike/session.py
+index 7663b80c1bbef2e9de83e4666eeeb61b1c9f0bb6..f1bb83ebadda7e0bb9b6e633d4f5a7bfe00bfbcd 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -85,9 +85,19 @@ def others():
+     return [f"{user}:{args[:80]}" for _, user, args in theirs]
+ 
+ 
++KEY_MODES = set()  # the key mode of every prover call this process made: "test" (--test-keys) or "real"
++
++
++def keys_mode():
++    """What a times.jsonl row says of its keys: "real" only if every prover call so far had no --test-keys."""
++    return "test" if "test" in KEY_MODES else "real" if KEY_MODES else "none"
++
++
+ def run(*words, check=True):
+     """A call; a prover call's time counts from when it holds the host's lock. Returns (result, seconds)."""
+     words = list(map(str, words))
++    if words and words[0] == str(PROVER):
++        KEY_MODES.add("test" if "--test-keys" in words else "real")
+     with tempfile.NamedTemporaryFile(dir="/tmp", prefix="kvstamp.") as stamp:
+         start = time.time()
+         done = subprocess.run(words, cwd=ROOT, env=os.environ | {"PROVE_STAMP": stamp.name}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+@@ -252,6 +262,10 @@ class Provider:
+         return words
+ 
+     def weights(self):
++        if os.environ.get("SPIKE_WEIGHTS"):  # dev only (EQ lane): another weights folder; refused under real keys
++            if keys_mode() != "test":
++                sys.exit("SPIKE_WEIGHTS is for dev runs under test keys only; this driver proves with real keys, so it is refused")
++            return Path(os.environ["SPIKE_WEIGHTS"]).resolve()
+         weights = self.home / "base/weights"
+         if not (weights / "settings.json").exists():
+             wipe(self.home / "base")
+@@ -354,6 +368,7 @@ class Provider:
+         self.clear_outputs(plan)
+         with tempfile.NamedTemporaryFile(dir="/tmp", prefix="kvstamp.") as stamp:
+             words = [PROVER, *self.batch_words(plan), *self.options(plan, entries | {name: scratch}), *MODEL, "--replay", home / "replay"]
++            KEY_MODES.add("test" if "--test-keys" in map(str, words) else "real")
+             start = time.time()
+             with subprocess.Popen(list(map(str, words)), cwd=ROOT, env=os.environ | {"PROVE_STAMP": stamp.name},
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) as prover:
+@@ -409,9 +424,9 @@ class Provider:
+         self.save(nonce, s)
+         proof = plan / "0/batch.cpu.proof"
+         note(self.out, what="turn", t=t, c=TEXT, witness=round(witness, 1), kv_setup_tie=round(kv_seconds, 1),
+-             prove=round(seconds, 1), proof=proof.stat().st_size, tie=tie.stat().st_size, others=before + after, keys="real")
++             prove=round(seconds, 1), proof=proof.stat().st_size, tie=tie.stat().st_size, others=before + after, keys=keys_mode())
+         log(f"turn {t}: witness {witness:.0f} s, {name} set up and tied in {kv_seconds:.0f} s, batch proved in {seconds:.0f} s, "
+-            f"{proof.stat().st_size} bytes (real keys)")
++            f"{proof.stat().st_size} bytes ({keys_mode()} keys)")
+         return plan
+ 
+     def plain(self, nonce, t):
+@@ -422,8 +437,8 @@ class Provider:
+         done, seconds = self.prove(plan, {})
+         after = others()
+         proof = plan / "0/batch.cpu.proof"
+-        note(self.out, what="plain", t=t, c=TEXT, prove=round(seconds, 1), proof=proof.stat().st_size, others=before + after, keys="real")
+-        log(f"plain {t}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes (real keys)")
++        note(self.out, what="plain", t=t, c=TEXT, prove=round(seconds, 1), proof=proof.stat().st_size, others=before + after, keys=keys_mode())
++        log(f"plain {t}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes ({keys_mode()} keys)")
+         return plan
+ 
+     def hand_over(self, plan, inbox, stacks=()):
+@@ -716,37 +731,12 @@ def tamper(out, kind):
+ 
+ 
+ def compare(out, t):
+-    """Every per-token tensor that both programs' calls write, by (tag, role, k-th call), at turn t's rows 1 .. C-1 and
+-    plain t's same session positions, at the session's (card, slot). Read from the provider's replay files."""
+-    out, provider, client = session(out)
+-    at = provider.home / provider.sid(client.state()["nonce"])
+-    names = ("ints_project", "ints_attend", "ints_output", "ints_norm", "ints_neurons", "ends_logits")
+-    roles = ("q", "k", "v", "o", "mix", "out", "x", "features", "logits")
+-    ours, theirs = (written(at / run / "plan", names, roles, every=True) for run in (f"t{t}", f"plain{t}"))
+-    report, equal = [], True
+-    for key in sorted(ours.keys() & theirs.keys()):
+-        (a, _), (b, _) = ours[key], theirs[key]
+-        card, slot = SESSION_ROWS[0]
+-        name = f"{key[0]} {key[1]} #{key[2]}"
+-        try:
+-            a = np.asarray(a, dtype=object).reshape(CARDS, 2, C, -1)[card, slot, 1:]
+-            b = np.asarray(b, dtype=object).reshape(CARDS, 2, C * t, -1)[card, slot, TEXT * (t - 1) + 1 :][: C - 1]
+-        except ValueError:
+-            report.append(f"{name}: not per token, skipped")
+-            continue
+-        same = a.shape == b.shape and bool((a == b).all())
+-        if key[0].startswith("head/safeguard"):
+-            report.append(f"{name}: {'equal' if same else 'differs'} {a.shape} [the safeguard's request-level verdicts, not counted]")
+-            continue
+-        equal &= same
+-        spread = f", values {int(np.min(a.astype(float)))} .. {int(np.max(a.astype(float)))}" if a.size else ""
+-        report.append(f"{name}: {'EQUAL' if same else 'DIFFERENT'} {a.shape}{spread}")
+-    count = sum(x.split(": ", 1)[1].startswith(("EQUAL", "DIFFERENT")) for x in report)
+-    equal &= count > 0
+-    report.append(f"compared {count} tensors over rows 1 .. {C - 1} (text and question): {'ALL BIT-EQUAL' if equal else 'NOT EQUAL'}")
+-    (out / f"compare{t}.txt").write_text("\n".join(report) + "\n")
+-    log(report[-1])
+-    return equal
++    """Turn t against plain t, per layer: spike/eq.py compare (EQ lane), with this driver's turn table
++    (spike/turns/legacy.json) unless OUT/turns.json exists. Returns its exit code: 0 ALL BIT-EQUAL, 1 DIFFERENT, 2 INCOMPLETE."""
++    out = Path(out).resolve()
++    turns = [] if (out / "turns.json").exists() else ["--turns", ROOT / "spike/turns/legacy.json"]
++    done = subprocess.run([sys.executable, ROOT / "spike/eq.py", "compare", "--out", out, "--t", str(t), *turns], cwd=ROOT)
++    return done.returncode
+ 
+ 
+ def table(out):
+@@ -786,7 +776,7 @@ if __name__ == "__main__":
+     if task == "plain":
+         sys.exit(not plain(out, int(rest[0])))
+     if task == "compare":
+-        sys.exit(not compare(out, int(rest[0])))
++        sys.exit(compare(out, int(rest[0])))
+     if task == "table":
+         sys.exit(table(out))
+     if task == "tamper":
+diff --git a/spike/turns/legacy.json b/spike/turns/legacy.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..e147eecb16a16bea91b2a6559ef56d605e75828f
+--- /dev/null
++++ b/spike/turns/legacy.json
+@@ -0,0 +1,2 @@
++{"name": "legacy", "seed": 1000, "question": 3,
++ "turns": [{"prompt": 56, "reply": 4}, {"prompt": 56, "reply": 4}, {"prompt": 56, "reply": 4}]}

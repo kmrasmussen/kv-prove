@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:24:49 +0100
+Subject: [PATCH 57/64] spike/test_tie_cache: end to end, a cached stack's
+ frame changed in batch.json is a miss and a NO (review F9)
+
+The offline test covered a changed frame only through the key. ex2 now hands b2 with the other session's past entry
+for a cached stack under another frame (same tie, same names): the client plans b2 again (F8), the stack misses the
+cache, its tie is planned under the new frame and REJECTED; the honest b2 afterwards plans again and hits.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/test_tie_cache.py | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index d6f9d1141c293a7312504bd873964b958c93b78c..4302b4d72a229976212bb86ccb5ec59547667517 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -20,6 +20,8 @@
+ #       a cached copy changed on disk misses and is verified again (YES); the seeded entry is left as it was;
+ #   (c) the cache isn't written on NO: an empty cache, batch 1 with a flipped batch proof (every tie fine, the batch
+ #       check NO) leaves no entry; a flipped foreign tie leaves no entry;
++#   (F8, F9) b2's batch.json with a cached stack's frame changed (same tie and names): the client's b2 plan is made
++#       again (not reused), the stack misses and its tie is REJECTED; the honest b2 then plans again and hits;
+ #   (F7) the client's own tie and names are staged too: both inbox files replaced by flipped ones right after the first
+ #       verifier call (after staging) change nothing: YES, and accepted/ and the stored root have the original bytes.
+ import json
+@@ -316,6 +318,22 @@ def ex2(source):
+             expect(not r[0] and r[1] == f"batch.json: {odd!r} is not a stack name (kv and 12 digits)" and not r[2]["lookups"],
+                    f"(F6) {name}: a past stack named {odd!r} is refused before any file is read ({r[1]})")
+ 
++        def reframed(i):  # the cached stack's frame in the other session's past entry (same tie, same names)
++            kv = json.loads((i / "batch.json").read_text())
++            entry = next(y for x in kv["sessions"] for y in x["past"] if y[0] == stack)
++            entry[2] = entry[2][:-1] + ("0" if entry[2][-1] != "0" else "1")
++            (i / "batch.json").write_text(json.dumps(kv))
++
++        bad = scratch_inbox(client, 2, "tc-frame", reframed)
++        plans = len([x for x in map(json.loads, (scratch / "times.jsonl").read_text().splitlines()) if x.get("what") == "plan"])
++        r = run(client, 2, bad)
++        replanned = len([x for x in map(json.loads, (scratch / "times.jsonl").read_text().splitlines()) if x.get("what") == "plan"]) > plans
++        expect(replanned, f"(F8) {name}: b2 retried with another batch.json in the same programs/b2 is planned again")
++        expect(not r[0] and (stack, False) in r[2]["lookups"] and f"the tie of the other stack {stack}" in r[1],
++               f"(F9) {name}: {stack}'s frame changed in b2's batch.json (same tie and names) misses and is REJECTED ({r[1]})")
++        r = run(client, 2)
++        expect(r[0] and r[2]["cache_hits"] == full, f"(F8/F9) {name}: the honest b2 again is planned again, YES, hits {r[2]['cache_hits']} of {full}")
++
+         shutil.rmtree(client.home / TC.FOLDER)
+         bad = scratch_inbox(client, 1, "tc-batch", lambda i: flip(i / "batch.proof"))
+         r = run(client, 1, bad)

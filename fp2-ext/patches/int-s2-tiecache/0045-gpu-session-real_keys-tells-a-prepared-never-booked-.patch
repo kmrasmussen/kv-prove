@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:18:14 +0100
+Subject: [PATCH 45/64] gpu/session: real_keys tells a prepared, never-booked
+ key (first GPU use) from a re-run's booked one
+
+real_keys logged "key files from an unfinished run, taken again" whenever the stack's key files existed without a record
+in the state, which is every export of every precomputed batch: gpu_multi.pre makes the real key files, the GPU half
+books them first. Now it reads the ledgers: S.make_key writes 32 key bytes and the 72-byte keyed-streams record, and each
+booking appends a record, so a file of exactly that size has no booking (booked()). Unbooked -> "prepared key, first
+GPU use"; any booking -> "taken again" (a GPU run that booked and then failed before saving the state). Behaviour is
+unchanged: the same files are returned, a committed stack still stops ("committed already"). Hygiene fix 2 of the
+lead's key-reuse diagnosis (evidence-diag-2026-12-19/key-reuse.md).
+
+test_gpu_session.py: new stack -> made, nothing logged; prepared -> "prepared key, first GPU use"; one more ledger record
+-> "taken again"; committed -> stops. PASS (on 36531e7a it fails: no booked()).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_session.py      | 19 +++++++++++++++----
+ spike/b2/test_gpu_session.py | 24 ++++++++++++++++++++++++
+ 2 files changed, 39 insertions(+), 4 deletions(-)
+
+diff --git a/spike/b2/gpu_session.py b/spike/b2/gpu_session.py
+index a536c7c3d082e237af5728f45ef17ca8f16c3926..c9ed9059ac49826f89260f9e939a87122f9f68fb 100644
+--- a/spike/b2/gpu_session.py
++++ b/spike/b2/gpu_session.py
+@@ -52,6 +52,12 @@ OPTIONS = [*(["--gpus", os.environ["FP2_GPUS"]] if os.environ.get("FP2_GPUS") el
+ log, note = S.log, S.note
+ 
+ 
++def booked(key):
++    """Whether a key file's ledger has a booking: S.make_key writes 32 key bytes and the keyed-streams record, and each
++    booking appends a record (cpu/commit.cpp spend, prover/sessionkeys.cpp sessionBook)."""
++    return key.stat().st_size > 32 + len(S.KEYED)
++
++
+ def gpu(*words, check=True, out=None):
+     done, seconds = S.run(GPU, *words, *OPTIONS, check=check)
+     if out:
+@@ -80,14 +86,19 @@ class GpuProvider(S.Provider):
+         return files
+ 
+     def real_keys(self, nonce, name, s):
+-        """The stack's real key files: made now for a new stack; an unfinished turn (no record in s) that made them
+-        before takes them again (same rows, so the same root; a different root is refused by the ledger)."""
++        """The stack's real key files: made now for a new stack. If they exist and the stack has no record in s, they
++        were made before: by prepare (gpu_multi.pre), never booked, so this is their first GPU use; or booked by an
++        unfinished GPU run, taken again (same rows, so the same root; a different root is refused by the ledger)."""
+         at = self.keys / self.sid(nonce)
+-        if not any(x.exists() for x in (at / f"{name}.copy.key", at / f"{name}.first.key")):
++        files = (at / f"{name}.copy.key", at / f"{name}.first.key")
++        if not any(x.exists() for x in files):
+             return self.stack_keys(nonce, name, new=True)
+         if any(x["name"] == name for x in s["stacks"].values()):
+             sys.exit(f"{name} is committed already")
+-        log(f"{name}: key files from an unfinished run, taken again")
++        if any(booked(x) for x in files if x.exists()):
++            log(f"{name}: key files from an unfinished run, taken again")
++        else:
++            log(f"{name}: prepared key, first GPU use")
+         return self.stack_keys(nonce, name)
+ 
+     def past(self, nonce, s, t):
+diff --git a/spike/b2/test_gpu_session.py b/spike/b2/test_gpu_session.py
+index 99c34e7fafe7448ad3110d7e52ecc9fbe487578b..95109670342eab9682557a4da97f369eb9118039 100644
+--- a/spike/b2/test_gpu_session.py
++++ b/spike/b2/test_gpu_session.py
+@@ -58,6 +58,30 @@ def main():
+         assert any("--evidence" in x for x in G.compare_calls(cpu, broken))
+         bad_first = [dict(cpu[0], map=setup["map"]), *cpu[1:]]
+         assert any("first-table rule" in x for x in G.compare_calls(bad_first, [dict(calls.calls[0], map=setup["map"]), *calls.calls[1:]]))
++    # real_keys: a key prepare made and never booked is a first GPU use; one with ledger records is taken again
++    with tempfile.TemporaryDirectory() as tmp:
++        provider, said = G.GpuProvider(Path(tmp)), []
++        real_log, G.log = G.log, said.append
++        try:
++            nonce, s = "11" * 16, {"stacks": {}}
++            fresh = S.stack_name(nonce, 1)
++            made = provider.real_keys(nonce, fresh, s)  # no files: made now, nothing logged
++            assert all(x.exists() and not G.booked(x) for x in made) and said == [], said
++            prepared = S.stack_name(nonce, 2)
++            keys = provider.stack_keys(nonce, prepared, new=True)  # as gpu_multi.pre makes them
++            assert provider.real_keys(nonce, prepared, s) == keys and said == [f"{prepared}: prepared key, first GPU use"], said
++            with open(keys[0], "ab") as f:  # a booking by a GPU run that then failed: one more ledger record
++                f.write(bytes(72))
++            assert G.booked(keys[0]) and not G.booked(keys[1])
++            assert provider.real_keys(nonce, prepared, s) == keys and said[-1] == f"{prepared}: key files from an unfinished run, taken again", said
++            s["stacks"]["2"] = {"name": prepared}
++            try:
++                provider.real_keys(nonce, prepared, s)
++                raise AssertionError("real_keys took the keys of a committed stack")
++            except SystemExit as stop:
++                assert "committed already" in str(stop)
++        finally:
++            G.log = real_log
+     print("test_gpu_session: ALL PASS")
+ 
+ 

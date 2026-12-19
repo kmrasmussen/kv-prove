@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 19:39:07 +0100
+Subject: [PATCH 38/64] plan/audit: keep session keys whole in on_random (a
+ name ending in 2 is not the second stack)
+
+messages.py stripped a trailing '2' from every random key and marked it as the second (safeguard) stack's, so
+'session:kv534285455732' was recorded as 'session:kv53428545573' and the commitment audit said 'the tails
+aren't random' (toys: ignored; non-toy: 'No verifier key') for ~1 in 10 session stack names. Now only
+non-session keys (weights2, master2) are stripped and marked. Audit-only: the programs were already right.
+
+Regression test plan/audit/test_session_keys.py (names ending in 2, 12, 22; session: and session-master:;
+weights2/master2 still the second stack's): PASS on this code; FAIL (5 of 12) on 5adf39da's messages.py.
+Evidence: docs/spike/evidence/RK-audit-trailing-2/test.txt. Reported by the batching lane (lane/batch ab5ccbaf).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 5afd65468a0b9bb2fb0e6fafb2e78d6f7488bf35)
+---
+ .../evidence/RK-audit-trailing-2/test.txt     | 18 ++++++
+ plan/audit/messages.py                        |  7 ++-
+ plan/audit/test_session_keys.py               | 61 +++++++++++++++++++
+ 3 files changed, 84 insertions(+), 2 deletions(-)
+ create mode 100644 docs/spike/evidence/RK-audit-trailing-2/test.txt
+ create mode 100644 plan/audit/test_session_keys.py
+
+diff --git a/docs/spike/evidence/RK-audit-trailing-2/test.txt b/docs/spike/evidence/RK-audit-trailing-2/test.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..62850a7572cab621a62b59776a5cc0a8c72f3ed9
+--- /dev/null
++++ b/docs/spike/evidence/RK-audit-trailing-2/test.txt
+@@ -0,0 +1,18 @@
++Regression test for plan/audit/messages.py on_random (lane/batch request audit-trailing-2.md). Run on the lead host (aarch64), python 3.13.12 with numpy; no prover involved.
++Fixed code: working tree of the commit that adds this file (parent 0990a54b).
++
++$ python3 -m plan.audit.test_session_keys
++messages.py under test: /home/kasper/zk-inference/fp2-spike/plan/audit/messages.py
++PASS: 12 keys read as expected (session keys whole, whatever their last digit; weights2/master2 the second stack's)
++exit=0
++
++Negative control: the same test against the old code (git show 5adf39da:plan/audit/messages.py > /tmp/rk/messages-5adf39da.py; identical to c658f861/ed88681c)
++$ python3 -m plan.audit.test_session_keys --module /tmp/rk/messages-5adf39da.py
++messages.py under test: /tmp/rk/messages-5adf39da.py
++FAIL: key 'session:kv534285455732' read as 'session:kv53428545573', second stack True; expected 'session:kv534285455732', False
++FAIL: key 'session:kv000000000012' read as 'session:kv00000000001', second stack True; expected 'session:kv000000000012', False
++FAIL: key 'session:kv000000000022' read as 'session:kv00000000002', second stack True; expected 'session:kv000000000022', False
++FAIL: key 'session-master:kv534285455732' read as 'session-master:kv53428545573', second stack True; expected 'session-master:kv534285455732', False
++FAIL: key 'session-master:kv100000000022' read as 'session-master:kv10000000002', second stack True; expected 'session-master:kv100000000022', False
++5 of 12 cases wrong
++exit=1
+diff --git a/plan/audit/messages.py b/plan/audit/messages.py
+index b47565f9d5abbcc720e132be4d7797b106e8bdfb..59273aaf0543262a3b00142b6988832b4974cb61 100644
+--- a/plan/audit/messages.py
++++ b/plan/audit/messages.py
+@@ -137,8 +137,11 @@ class Messages:
+             )
+ 
+     def on_random(self, line):
+-        self.random[line["out"]] = line["key"].removesuffix("2")  # The second stack has keys of its own.
+-        self.second |= {line["out"]} if line["key"].endswith("2") else set()
++        # The second stack has keys of its own ("weights2", "master2"). Spike RK: a session stack's key "session:<name>"
++        # or "session-master:<name>" ends in its name's last digit, so it is kept whole and is never the second stack's.
++        second = line["key"].endswith("2") and not line["key"].startswith("session")
++        self.random[line["out"]] = line["key"].removesuffix("2") if second else line["key"]
++        self.second |= {line["out"]} if second else set()
+         need(
+             self.buffers[line["out"]]["kind"] != "planes" or line["key"] in ("proof", "master2"),
+             "the signs have another key",
+diff --git a/plan/audit/test_session_keys.py b/plan/audit/test_session_keys.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..163857a862fc64ead1a62470276203b75e1af446
+--- /dev/null
++++ b/plan/audit/test_session_keys.py
+@@ -0,0 +1,61 @@
++# Spike RK: the audit's reading of random keys. A trailing "2" marks the second (safeguard) stack's keys ("weights2",
++# "master2"); a session stack's key "session:<name>" / "session-master:<name>" ends in the name's last digit, which may be
++# a 2, and must be kept whole (lane/batch request audit-trailing-2.md: "session:kv534285455732" was read as
++# "session:kv53428545573" and put among the second stack's tails, so the commitment audit said "the tails aren't random").
++"""Regression test for Messages.on_random (plan/audit/messages.py):
++
++    python3 -m plan.audit.test_session_keys                       this tree's messages.py; prints PASS, exit 0
++    python3 -m plan.audit.test_session_keys --module FILE         another messages.py (e.g. the old one: negative control)
++
++Exit 0 and "PASS: …" if every case reads as expected; exit 1 and one "FAIL: …" line per wrong case otherwise.
++"""
++
++import importlib.util
++import sys
++from pathlib import Path
++
++CASES = [  # (key drawn by the program, what the audit must record, whether it is the second stack's)
++    ("session:kv534285455732", "session:kv534285455732", False),  # the reported name (ends in 2)
++    ("session:kv886251442009", "session:kv886251442009", False),  # the reported passing name
++    ("session:kv000000000012", "session:kv000000000012", False),  # ends in 12
++    ("session:kv000000000022", "session:kv000000000022", False),  # ends in 22
++    ("session-master:kv534285455732", "session-master:kv534285455732", False),  # a first table's key
++    ("session-master:kv100000000022", "session-master:kv100000000022", False),
++    ("session:kv700000000001", "session:kv700000000001", False),
++    ("weights2", "weights", True),  # the second stack's keys keep their meaning
++    ("master2", "master", True),
++    ("weights", "weights", False),
++    ("master", "master", False),
++    ("proof", "proof", False),
++]
++
++
++def load(path):
++    spec = importlib.util.spec_from_file_location("messages_under_test", path)
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module
++
++
++def main():
++    path = Path(sys.argv[sys.argv.index("--module") + 1]) if "--module" in sys.argv else Path(__file__).with_name("messages.py")
++    Messages = load(path).Messages
++    failures = []
++    for n, (key, recorded, second) in enumerate(CASES):
++        m = object.__new__(Messages)  # on_random reads only these three fields
++        m.random, m.second, m.buffers = {}, set(), {f"random.{n}": {"kind": "field"}}
++        m.on_random({"op": "random", "out": f"random.{n}", "key": key})
++        got = (m.random[f"random.{n}"], f"random.{n}" in m.second)
++        if got != (recorded, second):
++            failures.append(f"FAIL: key {key!r} read as {got[0]!r}, second stack {got[1]}; expected {recorded!r}, {second}")
++    print(f"messages.py under test: {path}")
++    for line in failures:
++        print(line)
++    if failures:
++        print(f"{len(failures)} of {len(CASES)} cases wrong")
++        sys.exit(1)
++    print(f"PASS: {len(CASES)} keys read as expected (session keys whole, whatever their last digit; weights2/master2 the second stack's)")
++
++
++if __name__ == "__main__":
++    main()

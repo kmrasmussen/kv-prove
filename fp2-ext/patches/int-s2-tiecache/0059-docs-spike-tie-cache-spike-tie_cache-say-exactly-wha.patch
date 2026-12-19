@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:26:06 +0100
+Subject: [PATCH 59/64] docs/spike/tie-cache, spike/tie_cache: say exactly what
+ is staged and keyed (review F7 doc, question 6)
+
+The module docstring claimed every file the client reads for a stack is staged; before F7 the own stack was not,
+and the batch proof, safeguard and weights still come from the inbox. It now says what is staged (own and foreign
+ties and names) and what is not. The design note's "new exports' ties are always verified" now says exports and
+past stacks are keyed alike (a retried identical export hits, soundly), and it describes the new key parts (driver,
+flags, runtime), the per-check digests, foreign ties without --tapes, the stack-name rule, the intake rule, the
+batch-record check of the plan and the equivocation NO.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/tie-cache.md | 31 +++++++++++++++++++++++--------
+ spike/tie_cache.py      | 14 ++++++++++----
+ 2 files changed, 33 insertions(+), 12 deletions(-)
+
+diff --git a/docs/spike/tie-cache.md b/docs/spike/tie-cache.md
+index 06d85c3a84966cc2a5300e73717a2fb3eb943942..c80b4ddcd83092417873991291e6f6cb3ab5aa91 100644
+--- a/docs/spike/tie-cache.md
++++ b/docs/spike/tie-cache.md
+@@ -26,7 +26,9 @@ Checked, not assumed:
+   the program-input digest identical in every batch (`evidence/tie-cache/README.md` §1).
+ - **Tapes.** The verifier gets the batch plan's `0/tapes`, which differs between batches (the batch's own tape), but no
+   tie program names any tape (grep of the digests in the three program files finds only the frame, the layout and the
+-  fixed plan digest) and a tie verifies YES with b1's tapes, b2's tapes, an empty folder and no `--tapes` (`evidence/tie-cache/tapes-check.log`). So tapes are not in the key.
++  fixed plan digest) and a tie verifies YES with b1's tapes, b2's tapes, an empty folder and no `--tapes` (`evidence/tie-cache/tapes-check.log`).
++  Since the security review (F3), other sessions' ties are verified **without** `--tapes`, so the verdict cannot depend
++  on tapes by construction; the evidence above is no longer load-bearing.
+ 
+ The tie program does not depend on the batch that reads the stack, so the verdict "this tie proves this committed stack
+ well formed for this frame" is batch-independent too. Nothing found that would make it legitimately depend on the
+@@ -46,7 +48,13 @@ Key (all must be equal for a hit):
+ | tie | sha256 of the tie proof | the proof that was verified (a different tie is checked again, never trusted) |
+ | program | sha256 of the stack's setup part, as `kv_programs` writes it | the tie program's only data input; holds the frame and layout |
+ | planner | sha256 over every file under `plan/` and `own.py` | the code `python -m plan.link` loads (146 files + `own.py`) |
++| driver | sha256 over `spike/session.py`, `spike/multi.py`, `spike/tie_cache.py` | the client code around the planner and verifier: `kv_programs`' `plan.link` flags, the verify argv, this key |
+ | verifier | sha256 of the verifier binary | the checker that said YES |
++| flags | the verifier's flags exactly as the foreign tie check passes them (today `["--toy"]`, no `--tapes`) | toy vs real security parameters; any flag change |
++| runtime | the planner's environment variables (TAPE, THIN, COMMON, DEALT, LIVE, KLT, KLB, HEAD), `sys.version`, the interpreter, numpy/scipy/z3-solver versions | other inputs of `plan.link`'s output |
++
++The planner, driver, verifier, flags and runtime parts are computed afresh for every batch check (never memoized
++across checks), so a verifier or planner rebuilt inside a long-lived client process is a miss.
+ 
+ Files: folder 0700, files 0600, each written to a temporary file in the same folder, fsynced, renamed; copies first, the
+ entry last. A hit also re-hashes the cached copies against the key, so a torn or changed copy is a miss.
+@@ -54,10 +62,16 @@ entry last. A hit also re-hashes the cached copies against the key, so a torn or
+ 
+ ## Flow (batch_turn)
+ 
+-Every stack's tie and names are first copied into a staging folder (0700, under the cache folder) and hashed there.
+-Hit: no planning and no standalone verify. Miss: `kv_programs`, then the verifier on the staged tie; a NO there ends
+-the check. Either way the batch check (`client.check`) gets the staged copies as that stack's head and names. Pending
+-entries are written only if the batch check says YES; on any NO the staging folder is removed and nothing is written.
++Right after `checked()`, every stack name in batch.json must be exactly `kv` and 12 digits, else a NO before any file
++is read. The client's batch plan is reused only if it was made from the same batch record (`plan/batch.sha256`), else
++it is planned again. Then every stack's tie and names, the client's own new stack's and every other session's, are
++copied from the inbox into a staging folder (0700, under the cache folder; files 0600, `O_EXCL`), each only if it is a
++plain file of at most 64 MiB (no link, FIFO or device), and hashed there. The own tie is verified from its copy. For
++each other stack, hit: no planning and no standalone verify; miss: `kv_programs`, then the verifier on the staged tie
++(without `--tapes`); a NO there ends the check; the same stack under names other than a cached entry's is a hard NO
++(provider equivocation). The batch check (`client.check`) gets the staged copies as every new stack's head and names,
++and on a YES the own stack's copies are what go to `accepted/` and give the stored root. Pending entries are written
++only if the batch check says YES; on any NO the staging folder is removed and nothing is written.
+ 
+ ## Why a hit is sound
+ 
+@@ -68,7 +82,7 @@ something it didn't check, an adversary would have to:
+ 
+ - **hand a different tie or names file:** changes its sha256, a miss; the new file is planned for and verified;
+ - **change the stack's frame or layout** (the batch record's past entry): changes the setup part, a miss;
+-- **change the planner or verifier:** changes their digest, a miss (only the client's own disk can do this);
++- **change the planner, driver code, verifier, its flags or the planner's environment:** changes the key, a miss (only the client's own disk or process can do this);
+ - **edit the cache on the client's disk:** outside the threat model (the same disk holds `accepted/` and
+   `session.json`), but a changed copy is a miss anyway, and an entry with a wrong key never matches the files read.
+ 
+@@ -79,8 +93,9 @@ head and names (cached or fresh), so a hit never removes the check that binds th
+ 
+ - **The batch proof:** new every turn; checked every turn with all heads.
+ - **The client's batch plan** (70–86 s per client per batch on gI1): a function of the whole batch record.
+-- **New exports' ties:** the first sight of a root is always planned (by the batch plan) and verified; it becomes an
+-  entry after that batch's YES.
++- **Nothing special about new exports:** exports and past stacks are keyed alike. The first sight of a stack's root
++  has no entry, so it is planned (by the batch plan) and verified, and becomes an entry after that batch's YES. The
++  same export sent again with identical bytes and inputs (a batch retry) hits, which is sound: same key, same verdict.
+ - **The client's own tie:** checked every turn as before; its own past stacks come from `accepted/`, not the cache.
+ 
+ ## Limits
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index 849745061f96a3ed93d0d5ef58420ce761cc2c94..681029aa40b3711bd46424b60a4210e16c2843a7 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -23,10 +23,16 @@ equal:
+     runtime   what else plan.link's output can depend on: the planner's environment variables (PLANNER_ENV, as
+               kv_programs' subprocess inherits them), the Python version and interpreter, numpy, scipy and z3 versions
+ 
+-Every file the client reads for a stack is first copied into a staging folder of its own (0700, files 0600) and hashed
+-there; the client verifies, and hands to the batch check, those copies. A hit's copies have the cached bytes, so the
+-batch check binds the batch proof to exactly the tie and root the client verified before. Entries are written only
+-after the batch check said YES (commit()); on a NO the staging folder is removed and nothing is written.
++In a batch check, every tie and names file the client takes from the provider's inbox for a stack (each other
++session's, and its own new one's: own()) is copied into a staging folder of its own (0700, files 0600, O_EXCL), only
++as a plain file of at most LIMIT bytes, never through a link (_copy), and hashed there. The client verifies those
++copies and hands them to the batch check; its own new stack's copies are also what it keeps in accepted/ and reads the
++root from. Nothing is read from the inbox for a stack after it is staged. The client's own past stacks come from
++accepted/, not from the inbox. (The batch proof, safeguard and weights files are read from the inbox by the batch
++check, as before.) A hit's copies have the cached bytes, so the batch check binds the batch proof to exactly the tie
++and root the client verified before. Entries are written only after the batch check said YES (commit()); on a NO the
++staging folder is removed and nothing is written. A cached stack handed under another names file is a hard NO
++(Equivocation).
+ 
+ KVP_TIE_CACHE=0 turns the cache off (every stack planned and verified, as before); the staging copies are used anyway.
+ """

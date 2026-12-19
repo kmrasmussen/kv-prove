@@ -1,0 +1,201 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:13:11 +0100
+Subject: [PATCH 48/64] docs/spike/evidence/tie-cache: the run logs (ignored by
+ .gitignore's *.log/*.jsonl, added on purpose)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/evidence/tie-cache/README.md       |  2 +
+ docs/spike/evidence/tie-cache/bench-ex2.jsonl | 24 +++++++
+ .../evidence/tie-cache/invariance-k4.log      | 46 +++++++++++++
+ docs/spike/evidence/tie-cache/tapes-check.log |  5 ++
+ docs/spike/evidence/tie-cache/test-ex2.log    | 69 +++++++++++++++++++
+ 5 files changed, 146 insertions(+)
+ create mode 100644 docs/spike/evidence/tie-cache/bench-ex2.jsonl
+ create mode 100644 docs/spike/evidence/tie-cache/invariance-k4.log
+ create mode 100644 docs/spike/evidence/tie-cache/tapes-check.log
+ create mode 100644 docs/spike/evidence/tie-cache/test-ex2.log
+
+diff --git a/docs/spike/evidence/tie-cache/README.md b/docs/spike/evidence/tie-cache/README.md
+index f24d915e9bb307217a58487a3f3204a5b29edb5d..54b3718d918d3550028e6f411fac39754ef13022 100644
+--- a/docs/spike/evidence/tie-cache/README.md
++++ b/docs/spike/evidence/tie-cache/README.md
+@@ -3,6 +3,8 @@
+ Code: branch `client/tie-cache`. Runs on the x86 proving host (`x86-host`), from a copy of the branch's tree
+ (`~/fp2-tiecache/tree`, COMMIT da160689 + the uncommitted branch changes, synced before each run), with `cpu/prove` and
+ the verifier copied from `~/fp2-batch/df6531f5` (`git diff --quiet df6531f5 da160689 -- cpu verifier`: identical).
++The branch was then rebased onto int/s2 1f54b715 (int/s2 was rewritten meanwhile); `git diff --name-only
++da160689 1f54b715` lists only docs, `spike/b2/attend_ref.py` and `spike/evidence.sh`, nothing the runs used.
+ Python: the x86 lanes' nix env (`/nix/store/9lf3…-python3-3.13.17-env`). Keys: the ex2 run is real keys (its
+ `times.jsonl`: `"keys": "real"`, no `--test-keys`); toy security parameters (FlashProve 2 toy, not 128-bit).
+ 
+diff --git a/docs/spike/evidence/tie-cache/bench-ex2.jsonl b/docs/spike/evidence/tie-cache/bench-ex2.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..263951b4fad3ecb7ac82b923cabcd345cd164367
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/bench-ex2.jsonl
+@@ -0,0 +1,24 @@
++{"client": "clientA", "b": 1, "t": 1, "mode": "off", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.355, "foreign_ties": 0.07, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 0, "others": 1, "load": 10.0771484375}
++{"client": "clientA", "b": 2, "t": 2, "mode": "off", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 1.187, "foreign_ties": 0.92, "kv_s": 0.82, "tie_s": 0.05, "cache_hits": 0, "cache_misses": 0, "others": 2, "load": 10.0771484375}
++{"client": "clientA", "b": 1, "t": 1, "mode": "on", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.344, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 1, "others": 1, "load": 10.0771484375}
++{"client": "clientA", "b": 2, "t": 2, "mode": "on", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.363, "foreign_ties": 0.08, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 1, "cache_misses": 1, "others": 2, "load": 10.0771484375}
++{"client": "clientA", "b": 1, "t": 1, "mode": "off", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.356, "foreign_ties": 0.07, "kv_s": 0.0, "tie_s": 0.03, "cache_hits": 0, "cache_misses": 0, "others": 1, "load": 10.0771484375}
++{"client": "clientA", "b": 2, "t": 2, "mode": "off", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 1.271, "foreign_ties": 1.01, "kv_s": 0.92, "tie_s": 0.04, "cache_hits": 0, "cache_misses": 0, "others": 2, "load": 9.51025390625}
++{"client": "clientA", "b": 1, "t": 1, "mode": "on", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.352, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 1, "others": 1, "load": 9.51025390625}
++{"client": "clientA", "b": 2, "t": 2, "mode": "on", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.343, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 1, "cache_misses": 1, "others": 2, "load": 9.51025390625}
++{"client": "clientA", "b": 1, "t": 1, "mode": "off", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.333, "foreign_ties": 0.05, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 0, "others": 1, "load": 9.51025390625}
++{"client": "clientA", "b": 2, "t": 2, "mode": "off", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 1.119, "foreign_ties": 0.88, "kv_s": 0.8, "tie_s": 0.04, "cache_hits": 0, "cache_misses": 0, "others": 2, "load": 9.51025390625}
++{"client": "clientA", "b": 1, "t": 1, "mode": "on", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.306, "foreign_ties": 0.04, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 1, "others": 1, "load": 9.51025390625}
++{"client": "clientA", "b": 2, "t": 2, "mode": "on", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.316, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 1, "cache_misses": 1, "others": 2, "load": 9.51025390625}
++{"client": "clientB", "b": 1, "t": 1, "mode": "off", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.279, "foreign_ties": 0.05, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 0, "others": 1, "load": 9.51025390625}
++{"client": "clientB", "b": 2, "t": 2, "mode": "off", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 1.025, "foreign_ties": 0.79, "kv_s": 0.71, "tie_s": 0.04, "cache_hits": 0, "cache_misses": 0, "others": 2, "load": 9.51025390625}
++{"client": "clientB", "b": 1, "t": 1, "mode": "on", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.295, "foreign_ties": 0.05, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 1, "others": 1, "load": 9.51025390625}
++{"client": "clientB", "b": 2, "t": 2, "mode": "on", "round": 1, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.316, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 1, "cache_misses": 1, "others": 2, "load": 9.51025390625}
++{"client": "clientB", "b": 1, "t": 1, "mode": "off", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.306, "foreign_ties": 0.05, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 0, "others": 1, "load": 9.9501953125}
++{"client": "clientB", "b": 2, "t": 2, "mode": "off", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 1.04, "foreign_ties": 0.81, "kv_s": 0.73, "tie_s": 0.04, "cache_hits": 0, "cache_misses": 0, "others": 2, "load": 9.9501953125}
++{"client": "clientB", "b": 1, "t": 1, "mode": "on", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.293, "foreign_ties": 0.04, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 1, "others": 1, "load": 9.9501953125}
++{"client": "clientB", "b": 2, "t": 2, "mode": "on", "round": 2, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.319, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 1, "cache_misses": 1, "others": 2, "load": 9.9501953125}
++{"client": "clientB", "b": 1, "t": 1, "mode": "off", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.303, "foreign_ties": 0.05, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 0, "others": 1, "load": 9.9501953125}
++{"client": "clientB", "b": 2, "t": 2, "mode": "off", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 1.024, "foreign_ties": 0.8, "kv_s": 0.72, "tie_s": 0.04, "cache_hits": 0, "cache_misses": 0, "others": 2, "load": 9.9501953125}
++{"client": "clientB", "b": 1, "t": 1, "mode": "on", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.303, "foreign_ties": 0.05, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 0, "cache_misses": 1, "others": 1, "load": 9.9501953125}
++{"client": "clientB", "b": 2, "t": 2, "mode": "on", "round": 3, "said": "YES", "host": "x86-host", "commit": "da16068976a5575947a3def140d432f08466d422", "seconds": 0.324, "foreign_ties": 0.06, "kv_s": 0.0, "tie_s": 0.02, "cache_hits": 1, "cache_misses": 1, "others": 2, "load": 9.9501953125}
+diff --git a/docs/spike/evidence/tie-cache/invariance-k4.log b/docs/spike/evidence/tie-cache/invariance-k4.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e36c64c238c935bd71710cbdd59ccc8816736bd
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/invariance-k4.log
+@@ -0,0 +1,46 @@
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1418755 products in 1499767 gates, records [34230, 175028, 602031, 49270]
++tape 0: 1418755 products in 1499767 gates, records [34230, 175028, 602031, 49270]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++{"b1": {"plan_s": 147.4, "load": 20.0, "kv_programs": {}, "cache_seed_s": 0.174, "cache_seed_hits": 0, "cache_lookup_s": 0.059, "cache_lookup_hits": 3, "foreign_stacks_client1": 3, "foreign_past_stacks_client1": 0}}
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1403272 products in 1488781 gates, records [34304, 183613, 572691, 50276]
++tape 0: 1403272 products in 1488781 gates, records [34304, 183613, 572691, 50276]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++{"b2": {"plan_s": 153.9, "load": 18.7, "kv_programs": {"kv080530224261": 1.558, "kv158394949919": 1.687, "kv692821707826": 1.425, "kv577329394194": 1.6}, "cache_seed_s": 0.117, "cache_seed_hits": 0, "cache_lookup_s": 0.16, "cache_lookup_hits": 6, "foreign_stacks_client1": 6, "foreign_past_stacks_client1": 3}}
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1398692 products in 1480496 gates, records [33789, 195615, 548642, 51177]
++tape 0: 1398692 products in 1480496 gates, records [33789, 195615, 548642, 51177]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++{"b3": {"plan_s": 133.7, "load": 14.3, "kv_programs": {"kv080530224261": 1.918, "kv622196557185": 1.624, "kv158394949919": 1.654, "kv833752262170": 1.474, "kv692821707826": 1.671, "kv507944133618": 1.712, "kv577329394194": 1.704, "kv562318914619": 1.558}, "cache_seed_s": 0.118, "cache_seed_hits": 0, "cache_lookup_s": 0.153, "cache_lookup_hits": 9, "foreign_stacks_client1": 9, "foreign_past_stacks_client1": 6}}
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1391179 products in 1472114 gates, records [33681, 187680, 557858, 51593]
++tape 0: 1391179 products in 1472114 gates, records [33681, 187680, 557858, 51593]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++{"b4": {"plan_s": 141.4, "load": 16.7, "kv_programs": {"kv080530224261": 3.71, "kv622196557185": 3.192, "kv333440067923": 3.375, "kv158394949919": 3.342, "kv833752262170": 2.021, "kv334381173524": 1.411, "kv692821707826": 1.273, "kv507944133618": 1.424, "kv192898496047": 1.38, "kv577329394194": 1.838, "kv562318914619": 2.063, "kv802476054121": 1.479}, "cache_seed_s": 0.273, "cache_seed_hits": 0, "cache_lookup_s": 0.287, "cache_lookup_hits": 12, "foreign_stacks_client1": 12, "foreign_past_stacks_client1": 9}}
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1430447 products in 1514571 gates, records [34194, 201238, 564991, 52938]
++tape 0: 1430447 products in 1514571 gates, records [34194, 201238, 564991, 52938]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++{"b5": {"plan_s": 155.0, "load": 14.7, "kv_programs": {"kv080530224261": 0.83, "kv622196557185": 0.815, "kv333440067923": 1.047, "kv093906899948": 0.95, "kv158394949919": 0.888, "kv833752262170": 0.808, "kv334381173524": 0.81, "kv006055931488": 0.845, "kv692821707826": 0.853, "kv507944133618": 0.867, "kv192898496047": 0.853, "kv498134841973": 0.817, "kv577329394194": 0.898, "kv562318914619": 2.144, "kv802476054121": 1.091, "kv654825289359": 1.009}, "cache_seed_s": 0.302, "cache_seed_hits": 0, "cache_lookup_s": 0.29, "cache_lookup_hits": 15, "foreign_stacks_client1": 15, "foreign_past_stacks_client1": 12}}
++16 stacks planned in 2+ batches; identical in all: 16; differing: []
+diff --git a/docs/spike/evidence/tie-cache/tapes-check.log b/docs/spike/evidence/tie-cache/tapes-check.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b944d30a3bc8c91b75e5ad1488f9661f79d1bc5
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/tapes-check.log
+@@ -0,0 +1,5 @@
++rc=0 [--tapes /home/coordinator/fp2-batch/df6531f5/out/ex2/clientA/programs/b2/plan/0/tapes] YES TOY: 132026 bytes, 4 checks, 0 requests, 0.1 s
++rc=0 [--tapes /home/coordinator/fp2-batch/df6531f5/out/ex2/clientA/programs/b1/plan/0/tapes] YES TOY: 132026 bytes, 4 checks, 0 requests, 0.1 s
++rc=0 [--tapes /tmp/tmp.vOXAdSZ2ga] YES TOY: 132026 bytes, 4 checks, 0 requests, 0.1 s
++rc=0 [] YES TOY: 132026 bytes, 4 checks, 0 requests, 0.1 s
++rc=1 [flipped tie, empty tapes] NO: line 437 (work, test): the proof of work fails
+diff --git a/docs/spike/evidence/tie-cache/test-ex2.log b/docs/spike/evidence/tie-cache/test-ex2.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..8059cac27a82dcaee2d6a3f60af676c540bbc785
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/test-ex2.log
+@@ -0,0 +1,69 @@
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: empty cache misses
++ok   offline: no commit (a NO) writes no entry
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: still a miss before the first commit
++ok   offline: cache folder 0700
++ok   offline: entry, tie and names only, no temporary file (['kv000000000001.json', 'kv000000000001.names', 'kv000000000001.proof'])
++ok   offline: cache files 0600
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the same stack, names, tie, program, planner and verifier hits
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a changed tie misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a changed names file misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: changed program inputs miss
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another verifier binary misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another planner misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the cache still hits after those misses (they wrote nothing)
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a cached copy changed on disk misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: re-verified and committed again, it hits
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: KVP_TIE_CACHE=0 never hits
++ok   offline: a name that isn't a stack name is refused
++ok   clientA: without the cache b1, b2 say YES (YES, YES) and write no entry
++ok   (a) clientA: b1 with an empty cache says YES and seeds ['kv748325946220']
++ok   (a) clientA: b2 with the cache says YES as without it (YES); hits 1 = the ['kv748325946220'] verified in b1
++ok   (a) clientA: b2 didn't plan the hit stacks' tie programs (kv_s 0.0 s, without the cache 0.7 s)
++ok   (a) clientA: a warm b2 hits every foreign stack it has an entry for (2)
++ok   (b) clientA: a flipped tie of the cached kv748325946220 misses (hits 1 of 2) and is REJECTED (the tie of the other stack kv748325946220: NO: line 437 (work, test): the proof of work fails)
++ok   (b) clientA: a flipped names file of kv748325946220 misses (hits 1 of 2), is planned and verified again (kv_s 0.69 s), and is REJECTED (NO: line 2 (batch, ): the names of kv748325946220 do not fit its head)
++ok   (b)/(c) clientA: those NOs left the cache as it was
++ok   (b) clientA: a cached copy changed on disk misses (hits 1 of 2), is verified again from the inbox (YES) and re-cached
++ok   (b) clientA: then it hits again (2 of 2)
++ok   (c) clientA: b1 with a flipped batch proof says NO (NO: line 2901 (open, ): the opened columns do not lead to the root) and writes no entry
++ok   (c) clientA: b1 with a flipped foreign tie says NO (the tie of the other stack kv748325946220: NO: line 437 (work, test): the proof of work fails) and writes no entry
++ok   clientB: without the cache b1, b2 say YES (YES, YES) and write no entry
++ok   (a) clientB: b1 with an empty cache says YES and seeds ['kv766471135717']
++ok   (a) clientB: b2 with the cache says YES as without it (YES); hits 1 = the ['kv766471135717'] verified in b1
++ok   (a) clientB: b2 didn't plan the hit stacks' tie programs (kv_s 0.0 s, without the cache 0.72 s)
++ok   (a) clientB: a warm b2 hits every foreign stack it has an entry for (2)
++ok   (b) clientB: a flipped tie of the cached kv766471135717 misses (hits 1 of 2) and is REJECTED (the tie of the other stack kv766471135717: NO: line 437 (work, test): the proof of work fails)
++ok   (b) clientB: a flipped names file of kv766471135717 misses (hits 1 of 2), is planned and verified again (kv_s 0.69 s), and is REJECTED (NO: line 2 (batch, ): the names of kv766471135717 do not fit its head)
++ok   (b)/(c) clientB: those NOs left the cache as it was
++ok   (b) clientB: a cached copy changed on disk misses (hits 1 of 2), is verified again from the inbox (YES) and re-cached
++ok   (b) clientB: then it hits again (2 of 2)
++ok   (c) clientB: b1 with a flipped batch proof says NO (NO: line 2901 (open, ): the opened columns do not lead to the root) and writes no entry
++ok   (c) clientB: b1 with a flipped foreign tie says NO (the tie of the other stack kv766471135717: NO: line 437 (work, test): the proof of work fails) and writes no entry
++all passed
++EXIT=0

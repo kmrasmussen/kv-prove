@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:34:00 +0100
+Subject: [PATCH 60/64] spike/test_tie_cache: mark the ex2 run's client plans
+ as the plans of their batch records (after F8)
+
+plan_batch now reuses a plan only with a matching plan/batch.sha256. The ex2 fixture's client plans predate it, so
+the test replanned them with the branch's model code (functions/ints differs from df6531f5, the run's commit), and
+the fresh b2 plan did not fit the provider's index seal ("the index record does not fit its description"; every tie
+check still said YES). The harness now writes the marker for each fixture plan from the inbox batch.json it was made
+from, and the F9 case puts the run's b2 plan back after the reframed b2.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/test_tie_cache.py | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index c78df7038a49e0132f451abbecd8b3ee977047c2..5484a63399ef808d2d030c5adf4d31cb504d15cd 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -22,7 +22,7 @@
+ #   (c) the cache isn't written on NO: an empty cache, batch 1 with a flipped batch proof (every tie fine, the batch
+ #       check NO) leaves no entry; a flipped foreign tie leaves no entry;
+ #   (F8, F9) b2's batch.json with a cached stack's frame changed (same tie and names): the client's b2 plan is made
+-#       again (not reused), the stack misses and its tie is REJECTED; the honest b2 then plans again and hits;
++#       again (not reused), the stack misses and its tie is REJECTED; with the run's b2 plan put back, the honest b2 hits;
+ #   (F7) the client's own tie and names are staged too: both inbox files replaced by flipped ones right after the first
+ #       verifier call (after staging) change nothing: YES, and accepted/ and the stored root have the original bytes.
+ import json
+@@ -191,6 +191,13 @@ def ex2(source):
+     clients = sorted(p.name for p in Path(source).iterdir() if (p / "inbox/b1/turn.json").exists())
+     for name in clients:  # the clients only: they never read the provider's folder
+         shutil.copytree(Path(source) / name, scratch / name, symlinks=True, ignore=shutil.ignore_patterns("tie-cache"))
++        # The run's client plans were made from exactly these batch records, by the planner and model code of the run's
++        # commit (df6531f5 for ex2). Since plan_batch reuses a plan only with a matching plan/batch.sha256 (F8), mark
++        # them as the plans of those records; a fresh plan by newer model code wouldn't match the provider's proofs.
++        for inbox in sorted((scratch / name / "inbox").glob("b*")):
++            plan = scratch / name / "programs" / inbox.name / "plan"
++            if (inbox / "batch.json").exists() and (plan / "record").exists():
++                (plan / "batch.sha256").write_text(multi.batch_digest(json.loads((inbox / "batch.json").read_text())))
+ 
+     def reset_plan(client, b):
+         """Batch b's client plan as it was before the client's check: no tie program of a past stack (kv_programs makes
+@@ -339,14 +346,19 @@ def ex2(source):
+             (i / "batch.json").write_text(json.dumps(kv))
+ 
+         bad = scratch_inbox(client, 2, "tc-frame", reframed)
++        fixture = client.home / "programs/b2/plan"
++        shelved_plan = client.home / "programs/b2-fixture-plan"
++        shutil.copytree(fixture, shelved_plan, symlinks=True)  # the run's b2 plan, put back after the reframed b2
+         plans = len([x for x in map(json.loads, (scratch / "times.jsonl").read_text().splitlines()) if x.get("what") == "plan"])
+         r = run(client, 2, bad)
+         replanned = len([x for x in map(json.loads, (scratch / "times.jsonl").read_text().splitlines()) if x.get("what") == "plan"]) > plans
+         expect(replanned, f"(F8) {name}: b2 retried with another batch.json in the same programs/b2 is planned again")
+         expect(not r[0] and (stack, False) in r[2]["lookups"] and f"the tie of the other stack {stack}" in r[1],
+                f"(F9) {name}: {stack}'s frame changed in b2's batch.json (same tie and names) misses and is REJECTED ({r[1]})")
++        s1.wipe(fixture)
++        shutil.move(shelved_plan, fixture)
+         r = run(client, 2)
+-        expect(r[0] and r[2]["cache_hits"] == full, f"(F8/F9) {name}: the honest b2 again is planned again, YES, hits {r[2]['cache_hits']} of {full}")
++        expect(r[0] and r[2]["cache_hits"] == full, f"(F8/F9) {name}: the honest b2 with its own plan back: YES, hits {r[2]['cache_hits']} of {full}")
+ 
+         shutil.rmtree(client.home / TC.FOLDER)
+         bad = scratch_inbox(client, 1, "tc-batch", lambda i: flip(i / "batch.proof"))

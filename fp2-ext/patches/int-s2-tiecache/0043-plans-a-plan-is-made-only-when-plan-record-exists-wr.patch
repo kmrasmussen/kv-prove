@@ -1,0 +1,190 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:13:25 +0100
+Subject: [PATCH 43/64] plans: a plan is made only when plan/record exists
+ (written last), not plan/setup.jsonl (written early)
+
+spike/session.py plan_programs, spike/multi.py plan_batch and spike/b2/gpu_plain.py (plan_plain, client_plan and its
+unplanned guard) took a plan as made when plan/setup.jsonl existed. The planner writes setup.jsonl early (after its
+first tape line), and kit.publish renames plan/record into place last ("so it also shows that the plan is whole"). On
+the pod a client's planner was killed mid-plan (lane restart, gN1 t = 1); the next run reused s2's half plan, and the
+honest client rejected a good batch: "line 17 (work, ): the proof of work fails". Reproduced off-pod (x86): the half plan
+says NO, a fresh plan YES on the same inbox (diagnosis: lead's evidence-diag-2026-12-19/s2.md). Now each tests
+plan/record; a plan without it is unfinished and is planned again (plan_programs/plan_batch wipe it first; gpu_plain
+registers it with own.py, or stops if it lies outside own.py's scratch folders).
+
+Regression test spike/test_plan_whole.py (planner stood in for, in the real planner's order: setup.jsonl, then record
+renamed into place): for plan_programs, plan_batch and client_plan, a planner killed after setup.jsonl leaves a half plan
+that the next call plans again; a whole plan is reused without planning. PASS here; FAIL on fd493675 ("plan_programs: a
+half plan (setup.jsonl, no record) was reused, not planned again"). test_gpu_plain's stand-in now writes record;
+test_gpu_plain, test_gpu_multi, test_gpu_session, test_gpu_keep pass.
+
+Not covered: session.plan_programs with a kv record writes the stack's programs (kv_programs) after record; a kill in that
+step still leaves a plan taken as made.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_plain.py      | 11 +++---
+ spike/b2/test_gpu_plain.py |  1 +
+ spike/multi.py             |  2 +-
+ spike/session.py           |  4 ++-
+ spike/test_plan_whole.py   | 72 ++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 83 insertions(+), 7 deletions(-)
+ create mode 100644 spike/test_plan_whole.py
+
+diff --git a/spike/b2/gpu_plain.py b/spike/b2/gpu_plain.py
+index d0ab427f30277353fa4d5064af79b897e1c2eb98..c660afd745bc172e8db88e74a9d49dbec3aba8f5 100644
+--- a/spike/b2/gpu_plain.py
++++ b/spike/b2/gpu_plain.py
+@@ -118,7 +118,7 @@ def plan_plain(home, positions, requests, weights):
+     """spike/session.py plan_programs with no kv record and a list of requests (line i = request number i), laid by
+     FlashProve 2's batches.py. Returns (plan, seconds), seconds None if planned before."""
+     plan = home / "plan"
+-    if (plan / "setup.jsonl").exists() and (plan / "0/batches/0").exists():
++    if (plan / "record").exists() and (plan / "0/batches/0").exists():  # record: written last (S.plan_programs)
+         return plan, None
+     fresh(plan)
+     model_file, rules_file, par_file = examples.files_of("toy")
+@@ -211,8 +211,9 @@ def program_digest(plan):
+ 
+ 
+ def unplanned(plan):
+-    """Registers a plan path with own.py before spike/session.py plan_programs makes it (it wipes and makes it)."""
+-    if not (plan / "setup.jsonl").exists():
++    """Registers a plan path with own.py before spike/session.py plan_programs makes it (it wipes and makes it). A
++    plan without plan/record is unfinished (record is written last), whatever else it holds: planned again."""
++    if not (plan / "record").exists():
+         if plan.exists() and not own.within(plan):
+             sys.exit(f"{plan} is left from an unfinished plan, outside own.py's scratch folders: remove it by hand, or "
+                      "keep OUT under the tree's out/ or $JOB_FOLDER")
+@@ -251,9 +252,9 @@ def expected_digest(client, t):
+ def client_plan(client, t):
+     """The client's programs of plain t (key length 64 t, no record). The shared program if the digest the client
+     computes over it equals its own expected digest; else its own, planned from public texts (and its digest recorded).
+-    Never a program on the provider's word."""
++    Never a program on the provider's word. Its own plan counts only when whole (plan/record, written last)."""
+     plan = client.home / "programs" / f"plain{t}" / "plan"
+-    if (plan / "setup.jsonl").exists():
++    if (plan / "record").exists():
+         return plan
+     shared = Path(client.out) / "programs" / f"plain{t}"
+     want, source = expected_digest(client, t)
+diff --git a/spike/b2/test_gpu_plain.py b/spike/b2/test_gpu_plain.py
+index bcd09ad31a85f781a7c014245947c92de0dc4d3d..878d9f0a8439ebf970111535ab2d6717449c6559 100644
+--- a/spike/b2/test_gpu_plain.py
++++ b/spike/b2/test_gpu_plain.py
+@@ -69,6 +69,7 @@ def main():
+             (plan / "0").mkdir(parents=True, exist_ok=True)
+             (plan / "setup.jsonl").write_text(f"positions {positions}\n")
+             (plan / "0/tapes").write_text("tapes\n")
++            (plan / "record").mkdir(exist_ok=True)  # written last: the plan is whole
+             planned.append(home)
+             return plan, 0.0
+ 
+diff --git a/spike/multi.py b/spike/multi.py
+index 0a37bfdb7498b15f1550f4bb2dd174e995201175..f943899f96e8580465b8b39f36193547edddb47d 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -71,7 +71,7 @@ def plan_batch(home, kv, weights=None, requests=None):
+     """As spike/session.py plan_programs, for a batch record ({"sessions": ...}) and a list of requests (by number).
+     Plans the programs of every exported stack (setups and tie). Returns (plan, seconds), seconds None if planned before."""
+     plan = home / "plan"
+-    if (plan / "setup.jsonl").exists() and (not weights or (plan / "0/batches/0").exists()):
++    if (plan / "record").exists() and (not weights or (plan / "0/batches/0").exists()):  # record: written last (plan_programs)
+         return plan, None
+     s1.wipe(plan)
+     home.mkdir(parents=True, exist_ok=True)
+diff --git a/spike/session.py b/spike/session.py
+index f1bb83ebadda7e0bb9b6e633d4f5a7bfe00bfbcd..0791c3df1f116a80d2546f421b86e823605f15e3 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -167,7 +167,9 @@ def plan_programs(home, positions, kv, weights=None, tokens=None):
+     with this key length) and the turn's record. With weights, also lays the provider's batch of requests.
+     Returns (plan, seconds), seconds None if it was planned before."""
+     plan = home / "plan"
+-    if (plan / "setup.jsonl").exists() and (not weights or (plan / "0/batches/0").exists()):
++    # Whole only with plan/record: kit.publish renames it into place last. setup.jsonl comes early (a planner killed
++    # mid-plan leaves it), and a half plan, taken as made, made an honest client reject ("the proof of work fails").
++    if (plan / "record").exists() and (not weights or (plan / "0/batches/0").exists()):
+         return plan, None
+     wipe(plan)
+     home.mkdir(parents=True, exist_ok=True)
+diff --git a/spike/test_plan_whole.py b/spike/test_plan_whole.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..982ce281634b74ca520285de50af941a2f65ea1c
+--- /dev/null
++++ b/spike/test_plan_whole.py
+@@ -0,0 +1,72 @@
++#!/usr/bin/env python3
++# A plan counts as made only when whole, i.e. when plan/record exists (kit.publish renames it into place last), never on
++# plan/setup.jsonl (written early). Seconds, any host with numpy; the planner is stood in for:
++#     python3 spike/test_plan_whole.py
++# The bug: a client's planner killed mid-plan left setup.jsonl without record; the next run took the half plan as made,
++# and the honest client rejected a good batch ("the proof of work fails"; evidence-diag-2026-12-19/s2.md). Here a planner
++# "killed" after setup.jsonl leaves that half plan; spike/session.py plan_programs, spike/multi.py plan_batch and
++# spike/b2/gpu_plain.py client_plan must each plan it again, and must reuse a whole plan without planning.
++import sys
++import tempfile
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++sys.path[:0] = [str(HERE / "b2"), str(HERE)]
++import gpu_plain as P  # noqa: E402
++
++S, multi = P.S, P.multi
++kit, derive, specified, examples = S.kit, S.derive, S.specified, S.examples
++
++
++class Killed(Exception):
++    pass
++
++
++def main():
++    calls, kill = [], [False]
++
++    def fake_plan(model, plan, planner):
++        """The planner's order: setup.jsonl early, ..., record last (renamed into place)."""
++        calls.append(plan)
++        plan.mkdir(parents=True, exist_ok=True)
++        (plan / "setup.jsonl").write_text("setup\n")
++        if kill[0]:
++            raise Killed(plan)
++        (plan / "record.part").mkdir()
++        (plan / "record.part" / "settings.json").write_text("{}\n")
++        (plan / "record.part").rename(plan / "record")
++
++    with tempfile.TemporaryDirectory() as tmp:
++        tmp = Path(tmp)
++        par = tmp / "toy.par"
++        par.write_text("Key(length = 64, rest)\n")
++        saved = (kit.plan, kit.laid, derive.recorded, specified.given, examples.files_of, examples.laid, P.own.new)
++        kit.plan, kit.laid, derive.recorded = fake_plan, (lambda model, plan: {}), (lambda *a: {})
++        specified.given, examples.files_of, examples.laid = (lambda *a: ()), (lambda name: (par, par, par)), (lambda: None)
++        P.own.new = lambda path: None
++        try:
++            for what, make in (("plan_programs", lambda home: S.plan_programs(home, 64, None)),
++                               ("plan_batch", lambda home: multi.plan_batch(home, {})),
++                               ("client_plan", lambda home: (P.client_plan(S.Client(home, "c"), 1), None))):
++                home = tmp / what
++                kill[0] = True
++                try:
++                    make(home)
++                    raise AssertionError(f"{what}: the stand-in planner was not killed")
++                except Killed as killed:
++                    plan = Path(str(killed))
++                assert (plan / "setup.jsonl").exists() and not (plan / "record").exists(), what  # the half plan
++                kill[0], before = False, len(calls)
++                got = make(home)[0]
++                assert len(calls) == before + 1, f"{what}: a half plan (setup.jsonl, no record) was reused, not planned again"
++                assert got == plan and (plan / "record").exists(), (what, got)
++                got = make(home)[0]
++                assert len(calls) == before + 1 and got == plan, f"{what}: a whole plan was planned again"
++                print(f"{what}: half plan planned again, whole plan reused")
++        finally:
++            kit.plan, kit.laid, derive.recorded, specified.given, examples.files_of, examples.laid, P.own.new = saved
++    print("test_plan_whole: ALL PASS")
++
++
++if __name__ == "__main__":
++    main()

@@ -1,0 +1,1959 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:13:06 +0100
+Subject: [PATCH 47/64] client: cache verified foreign ties across turns (tie
+ cache)
+
+A client re-planned (kv_programs, two plan.link runs, ~1 s) and re-verified the
+tie of every other session's past stack each turn: ~42 of 46 s of all-clients
+verify at b4 on the H100 gI1 run. The tie program is batch-independent
+(evidence: ex2 b1/b2 and gI1's k = 4 records b1..b5, 16 stacks, byte-identical;
+tapes unused by ties), so batch_turn now keeps a per-client cache
+(HOME/tie-cache, 0700/0600, atomic writes) keyed by stack, sha256 of names,
+tie, setup part, planner code and verifier binary, written only after the
+batch check's YES. Every foreign tie/names is read from staged owner-only
+copies, in the tie check and the batch check. KVP_TIE_CACHE=0 turns it off.
+
+Tests: spike/test_tie_cache.py (offline + real ex2 run, incl. negatives).
+Measured (ex2, k = 2, t = 2, n = 3): client verify 1.19 -> 0.34 s and
+1.03 -> 0.32 s. Design: docs/spike/tie-cache.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/evidence/tie-cache/README.md       |  78 ++
+ .../evidence/tie-cache/invariance-ex2.txt     |  43 +
+ .../evidence/tie-cache/invariance-k4.json     | 987 ++++++++++++++++++
+ docs/spike/evidence/tie-cache/tapes_check.sh  |  16 +
+ docs/spike/tie-cache.md                       |  89 ++
+ spike/multi.py                                |  55 +-
+ spike/test_tie_cache.py                       | 234 +++++
+ spike/tie_cache.py                            | 170 +++
+ spike/tie_cache_bench.py                      |  75 ++
+ spike/tie_invariance.py                       |  94 ++
+ 10 files changed, 1820 insertions(+), 21 deletions(-)
+ create mode 100644 docs/spike/evidence/tie-cache/README.md
+ create mode 100644 docs/spike/evidence/tie-cache/invariance-ex2.txt
+ create mode 100644 docs/spike/evidence/tie-cache/invariance-k4.json
+ create mode 100644 docs/spike/evidence/tie-cache/tapes_check.sh
+ create mode 100644 docs/spike/tie-cache.md
+ create mode 100644 spike/test_tie_cache.py
+ create mode 100644 spike/tie_cache.py
+ create mode 100644 spike/tie_cache_bench.py
+ create mode 100644 spike/tie_invariance.py
+
+diff --git a/docs/spike/evidence/tie-cache/README.md b/docs/spike/evidence/tie-cache/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..f24d915e9bb307217a58487a3f3204a5b29edb5d
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/README.md
+@@ -0,0 +1,78 @@
++# Tie cache: evidence
++
++Code: branch `client/tie-cache`. Runs on the x86 proving host (`x86-host`), from a copy of the branch's tree
++(`~/fp2-tiecache/tree`, COMMIT da160689 + the uncommitted branch changes, synced before each run), with `cpu/prove` and
++the verifier copied from `~/fp2-batch/df6531f5` (`git diff --quiet df6531f5 da160689 -- cpu verifier`: identical).
++Python: the x86 lanes' nix env (`/nix/store/9lf3…-python3-3.13.17-env`). Keys: the ex2 run is real keys (its
++`times.jsonl`: `"keys": "real"`, no `--test-keys`); toy security parameters (FlashProve 2 toy, not 128-bit).
++
++## 1. Invariance
++
++**ex2** (`invariance-ex2.txt`): a real CPU run, k = 2, b1 and b2 (df6531f5). Each client planned the other session's
++turn-1 stack in b1 (as an export, by plan_batch) and in b2 (as a past stack, by kv_programs during its check). All 8
++files of that stack's tie program are byte-identical b1 vs b2, for both clients (16 SAME), and identical between the
++two clients (8 SAME). 0 DIFF.
++
++**k = 4, gI1's records, b1 … b5** (`invariance-k4.json`, `.log`; `spike/tie_invariance.py`, int/s2 da160689):
++the four gI1 clients' `session.json` (pulled from the H100 run) rebuild the exact batch records b1..b5 (`multi.element`,
++checked by `ints_session.checked`). Each record planned once as a client does (`multi.plan_batch`), then `kv_programs`
++for every past stack. **16 stacks planned in 2 to 5 batches each: identical in all 16** (8 files each, plus the
++program-input digest `tie_cache.program_digest`, which equals the sha256 of the `<stack>.setup.jsonl` kv_programs
++writes: ff7ffab1… both ways on ex2).
++
++**Tapes** (`tapes-check.log`, `tapes_check.sh`, under the lock): the verifier gets the batch plan's `0/tapes`, which
++differs between b1 and b2 (one entry: the batch's own tape). No tie program names any tape (the only 64-hex digests in
++its three files are the frame, the layout and a fixed plan digest; `invariance-ex2.txt`). One tie under its b2 program:
++YES with b2's tapes, b1's tapes, an empty folder and no `--tapes`; the same tie with one byte flipped: NO ("the proof of
++work fails").
++
++Conclusion: the tie program, and so the verdict, does not depend on the reading batch.
++
++## 2. Tests (`spike/test_tie_cache.py`; `test-ex2.log`)
++
++Offline (no verifier): 17 checks. On ex2 with the real verifier, under `flock /tmp/kvprove-prove.lock nice -n 10`,
++per client (A and B): (a) honest: the same verdict (YES) with and without the cache, b2 hits the stack verified in b1
++and doesn't plan it; (b) negative: a flipped tie of a cached stack misses and is REJECTED by the tie verifier; a flipped
++names file misses, is planned and verified again, and the batch check REJECTS it ("the names of … do not fit its
++head"); a changed cached copy misses and is re-verified; (c) a flipped batch proof (every tie fine) and a flipped
++foreign tie, from an empty cache: NO and no entry written; the NOs leave a seeded cache unchanged.
++
++## 3. Measured before/after (ex2, k = 2; `bench-ex2.jsonl`; `spike/tie_cache_bench.py`)
++
++Client verify per client per turn (batch_turn's timed section: JSON checks, own tie, foreign ties, batch check; the
++client's batch plan is outside it, as before), measured, n = 3, median [min–max], x86 host, under the lock, load 9.5–10.1,
++da160689. "on": cache emptied at the start of each round, then b1, b2 in order (as a live run).
++
++| client | t | cache | verify, s | foreign window, s | kv_programs, s | tie verifies, s | hits |
++|---|---|---|---|---|---|---|---|
++| A | 1 | off | 0.355 [0.333–0.356] | 0.07 | 0 | 0.02 | – |
++| A | 1 | on  | 0.344 [0.306–0.352] | 0.06 | 0 | 0.02 | 0 of 1 |
++| A | 2 | off | 1.187 [1.119–1.271] | 0.92 | 0.82 | 0.04 | – |
++| A | 2 | on  | 0.343 [0.316–0.363] | 0.06 | 0 | 0.02 | 1 of 2 |
++| B | 1 | off | 0.303 [0.279–0.306] | 0.05 | 0 | 0.02 | – |
++| B | 1 | on  | 0.295 [0.293–0.303] | 0.05 | 0 | 0.02 | 0 of 1 |
++| B | 2 | off | 1.025 [1.024–1.040] | 0.80 | 0.72 | 0.04 | – |
++| B | 2 | on  | 0.319 [0.316–0.324] | 0.06 | 0 | 0.02 | 1 of 2 |
++
++At k = 2, t = 2 there is one foreign past stack per client; the cache removes its ~0.8 s and the verify goes back to
++the t = 1 level. Without the cache, verify at t = 2 is 3.0–3.4× the t = 1 value.
++
++## 4. k = 4, per client per turn (model from measured components)
++
++No k = 4 CPU run with proofs exists on the x86 host and none was made (it would hold the shared lock for about 1.5 h).
++From the k = 4 planning run (§1; load 14–20, not under the lock): the measured kv_programs time of client1's 3(t − 1)
++foreign past stacks, and the measured staging + lookup of all its 3t foreign stacks; tie verify 0.02 s per tie (ex2,
++measured). Batch check and the rest (~0.28 s, ex2) are the same in both columns and are left out.
++
++| t | client1's foreign past stacks | kv_programs for them, s (measured) | foreign window without cache, s (model) | lookup of 3t stacks, s (measured) | foreign window with cache, s (model: lookup + 3 new exports' verifies) |
++|---|---|---|---|---|---|
++| 1 | 0 | 0 | 0.06 | 0.06 | 0.12 |
++| 2 | 3 | 4.71 | 4.83 | 0.16 | 0.22 |
++| 3 | 6 | 9.77 | 9.95 | 0.15 | 0.21 |
++| 4 | 9 | 16.23 | 16.47 | 0.29 | 0.35 |
++| 5 | 12 | 11.88 | 12.18 | 0.29 | 0.35 |
++
++kv_programs per stack varied 0.8–3.7 s with the host's load (b5 ran at lower contention than b4). The gI1 pod
++measured ~1.05 s per stack, i.e. 9.6–16 s foreign window per client at t = 4; this model predicts ~0.35 s with the cache,
++so all-clients verify at t = 4 would go from 46.3 s to roughly 4 × (0.35 + 0.28) ≈ 2.5 s on the pod (projection, not
++measured on the pod). The batch check still grows with t (proof 2.05 → 2.25 MB over t = 1..4 on gI1).
+diff --git a/docs/spike/evidence/tie-cache/invariance-ex2.txt b/docs/spike/evidence/tie-cache/invariance-ex2.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..2026406986886e2ba4ecffc18a633b6e08a8ba9e
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/invariance-ex2.txt
+@@ -0,0 +1,43 @@
++# ex2 (df6531f5, x86): each client plan b1 vs b2, every file of a stack planned in both; and clientA vs clientB b1
++SAME clientA b1 b2 kv748325946220.jsonl 9be19ff42c724211
++SAME clientA b1 b2 kv748325946220.jsonl.bound b84288fbee5fce58
++SAME clientA b1 b2 kv748325946220.jsonl.thin 48f05d5e93a3365c
++SAME clientA b1 b2 kv748325946220-link.jsonl 8bb43697fbc6144d
++SAME clientA b1 b2 kv748325946220-link.jsonl.bound b84288fbee5fce58
++SAME clientA b1 b2 kv748325946220-link.jsonl.thin 04342428568ae5d2
++SAME clientA b1 b2 kv748325946220.master.jsonl ff7ffab1bb310715
++SAME clientA b1 b2 kv748325946220.setup.jsonl ff7ffab1bb310715
++SAME clientB b1 b2 kv766471135717.jsonl 159ab632b7242c90
++SAME clientB b1 b2 kv766471135717.jsonl.bound 482a84db6ddb78ca
++SAME clientB b1 b2 kv766471135717.jsonl.thin a2c0ac520595d459
++SAME clientB b1 b2 kv766471135717-link.jsonl 78451b7395a0f99b
++SAME clientB b1 b2 kv766471135717-link.jsonl.bound 482a84db6ddb78ca
++SAME clientB b1 b2 kv766471135717-link.jsonl.thin b3c8ffb9838a39c5
++SAME clientB b1 b2 kv766471135717.master.jsonl f3a7557344a05eb1
++SAME clientB b1 b2 kv766471135717.setup.jsonl f3a7557344a05eb1
++SAME clientA clientB b1 kv748325946220.jsonl
++SAME clientA clientB b1 kv748325946220.jsonl.bound
++SAME clientA clientB b1 kv748325946220.jsonl.thin
++SAME clientA clientB b1 kv748325946220-link.jsonl
++SAME clientA clientB b1 kv748325946220-link.jsonl.bound
++SAME clientA clientB b1 kv748325946220-link.jsonl.thin
++SAME clientA clientB b1 kv748325946220.master.jsonl
++SAME clientA clientB b1 kv748325946220.setup.jsonl
++# hex digests named in the tie program files (no tape digest among them)
++kv748325946220.jsonl: 1c51eef402ad311d 886179308c4aa818 a326dfeffdfd0039 d0a1a1f8cf55ce91 
++kv748325946220.jsonl.thin: 1c51eef402ad311d a326dfeffdfd0039 
++kv748325946220-link.jsonl: 1c51eef402ad311d 886179308c4aa818 a326dfeffdfd0039 d0a1a1f8cf55ce91 
++# tapes folder entries b1 vs b2 (clientA)
++3281ae3af9fbc64310d5c71d18744e2643c3619f883bc3940664148ae411a27c
++63944cdd1d61fa714ab436bdd1068cd61ce801fdee05fd540490d281f78f6d69
++dc50714ed3c9ec1cc2e398edd84788ace4ba36666f5cc64c311006e60b66e9c8
++e4b1b95a5894efaa8bf46e886f1b58a2c5fb0af2d909c48e58dd302bf1a687e9
++safeguard0
++weights0
++--
++3281ae3af9fbc64310d5c71d18744e2643c3619f883bc3940664148ae411a27c
++63944cdd1d61fa714ab436bdd1068cd61ce801fdee05fd540490d281f78f6d69
++dc50714ed3c9ec1cc2e398edd84788ace4ba36666f5cc64c311006e60b66e9c8
++f55e0f57634a68278023d2eb9436c3dda4ef1dd8a2a4f33863638cc16d365faf
++safeguard0
++weights0
+diff --git a/docs/spike/evidence/tie-cache/invariance-k4.json b/docs/spike/evidence/tie-cache/invariance-k4.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c7f5b9412d29f7d7f88bc058f519a8d65eb9cd5
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/invariance-k4.json
+@@ -0,0 +1,987 @@
++{
++ "batches": {
++  "b1": {
++   "plan_s": 147.4,
++   "load": 20.0,
++   "kv_programs": {},
++   "cache_seed_s": 0.174,
++   "cache_seed_hits": 0,
++   "cache_lookup_s": 0.059,
++   "cache_lookup_hits": 3,
++   "foreign_stacks_client1": 3,
++   "foreign_past_stacks_client1": 0
++  },
++  "b2": {
++   "plan_s": 153.9,
++   "load": 18.7,
++   "kv_programs": {
++    "kv080530224261": 1.558,
++    "kv158394949919": 1.687,
++    "kv692821707826": 1.425,
++    "kv577329394194": 1.6
++   },
++   "cache_seed_s": 0.117,
++   "cache_seed_hits": 0,
++   "cache_lookup_s": 0.16,
++   "cache_lookup_hits": 6,
++   "foreign_stacks_client1": 6,
++   "foreign_past_stacks_client1": 3
++  },
++  "b3": {
++   "plan_s": 133.7,
++   "load": 14.3,
++   "kv_programs": {
++    "kv080530224261": 1.918,
++    "kv622196557185": 1.624,
++    "kv158394949919": 1.654,
++    "kv833752262170": 1.474,
++    "kv692821707826": 1.671,
++    "kv507944133618": 1.712,
++    "kv577329394194": 1.704,
++    "kv562318914619": 1.558
++   },
++   "cache_seed_s": 0.118,
++   "cache_seed_hits": 0,
++   "cache_lookup_s": 0.153,
++   "cache_lookup_hits": 9,
++   "foreign_stacks_client1": 9,
++   "foreign_past_stacks_client1": 6
++  },
++  "b4": {
++   "plan_s": 141.4,
++   "load": 16.7,
++   "kv_programs": {
++    "kv080530224261": 3.71,
++    "kv622196557185": 3.192,
++    "kv333440067923": 3.375,
++    "kv158394949919": 3.342,
++    "kv833752262170": 2.021,
++    "kv334381173524": 1.411,
++    "kv692821707826": 1.273,
++    "kv507944133618": 1.424,
++    "kv192898496047": 1.38,
++    "kv577329394194": 1.838,
++    "kv562318914619": 2.063,
++    "kv802476054121": 1.479
++   },
++   "cache_seed_s": 0.273,
++   "cache_seed_hits": 0,
++   "cache_lookup_s": 0.287,
++   "cache_lookup_hits": 12,
++   "foreign_stacks_client1": 12,
++   "foreign_past_stacks_client1": 9
++  },
++  "b5": {
++   "plan_s": 155.0,
++   "load": 14.7,
++   "kv_programs": {
++    "kv080530224261": 0.83,
++    "kv622196557185": 0.815,
++    "kv333440067923": 1.047,
++    "kv093906899948": 0.95,
++    "kv158394949919": 0.888,
++    "kv833752262170": 0.808,
++    "kv334381173524": 0.81,
++    "kv006055931488": 0.845,
++    "kv692821707826": 0.853,
++    "kv507944133618": 0.867,
++    "kv192898496047": 0.853,
++    "kv498134841973": 0.817,
++    "kv577329394194": 0.898,
++    "kv562318914619": 2.144,
++    "kv802476054121": 1.091,
++    "kv654825289359": 1.009
++   },
++   "cache_seed_s": 0.302,
++   "cache_seed_hits": 0,
++   "cache_lookup_s": 0.29,
++   "cache_lookup_hits": 15,
++   "foreign_stacks_client1": 15,
++   "foreign_past_stacks_client1": 12
++  }
++ },
++ "stacks": {
++  "kv080530224261": {
++   "b1": {
++    "kv080530224261-link.jsonl": "cf988f491aa80cfc4e3397f07305aef6294cf3080b291bc41b333da3b66bce53",
++    "kv080530224261-link.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261-link.jsonl.thin": "d34e74877c1993d4cf6a36bd6d736129cfbc0bdbdd828084517740ee13c306e7",
++    "kv080530224261.jsonl": "f0768443472d595adc71d0adf590868ca1253b6a7467385731c02c580f08338f",
++    "kv080530224261.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261.jsonl.thin": "6fadee8578b82ddff05804d2370ed965f874d1063b630063d86110e2f3befb3d",
++    "kv080530224261.master.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "kv080530224261.setup.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "<program inputs>": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61"
++   },
++   "b2": {
++    "kv080530224261-link.jsonl": "cf988f491aa80cfc4e3397f07305aef6294cf3080b291bc41b333da3b66bce53",
++    "kv080530224261-link.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261-link.jsonl.thin": "d34e74877c1993d4cf6a36bd6d736129cfbc0bdbdd828084517740ee13c306e7",
++    "kv080530224261.jsonl": "f0768443472d595adc71d0adf590868ca1253b6a7467385731c02c580f08338f",
++    "kv080530224261.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261.jsonl.thin": "6fadee8578b82ddff05804d2370ed965f874d1063b630063d86110e2f3befb3d",
++    "kv080530224261.master.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "kv080530224261.setup.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "<program inputs>": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61"
++   },
++   "b3": {
++    "kv080530224261-link.jsonl": "cf988f491aa80cfc4e3397f07305aef6294cf3080b291bc41b333da3b66bce53",
++    "kv080530224261-link.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261-link.jsonl.thin": "d34e74877c1993d4cf6a36bd6d736129cfbc0bdbdd828084517740ee13c306e7",
++    "kv080530224261.jsonl": "f0768443472d595adc71d0adf590868ca1253b6a7467385731c02c580f08338f",
++    "kv080530224261.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261.jsonl.thin": "6fadee8578b82ddff05804d2370ed965f874d1063b630063d86110e2f3befb3d",
++    "kv080530224261.master.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "kv080530224261.setup.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "<program inputs>": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61"
++   },
++   "b4": {
++    "kv080530224261-link.jsonl": "cf988f491aa80cfc4e3397f07305aef6294cf3080b291bc41b333da3b66bce53",
++    "kv080530224261-link.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261-link.jsonl.thin": "d34e74877c1993d4cf6a36bd6d736129cfbc0bdbdd828084517740ee13c306e7",
++    "kv080530224261.jsonl": "f0768443472d595adc71d0adf590868ca1253b6a7467385731c02c580f08338f",
++    "kv080530224261.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261.jsonl.thin": "6fadee8578b82ddff05804d2370ed965f874d1063b630063d86110e2f3befb3d",
++    "kv080530224261.master.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "kv080530224261.setup.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "<program inputs>": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61"
++   },
++   "b5": {
++    "kv080530224261-link.jsonl": "cf988f491aa80cfc4e3397f07305aef6294cf3080b291bc41b333da3b66bce53",
++    "kv080530224261-link.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261-link.jsonl.thin": "d34e74877c1993d4cf6a36bd6d736129cfbc0bdbdd828084517740ee13c306e7",
++    "kv080530224261.jsonl": "f0768443472d595adc71d0adf590868ca1253b6a7467385731c02c580f08338f",
++    "kv080530224261.jsonl.bound": "d3f9fcb770024d84f9fe985f0e0c0fc6b29c66aa6d3d05170d27baf2f3e3ed52",
++    "kv080530224261.jsonl.thin": "6fadee8578b82ddff05804d2370ed965f874d1063b630063d86110e2f3befb3d",
++    "kv080530224261.master.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "kv080530224261.setup.jsonl": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61",
++    "<program inputs>": "927981b8156b7215e8fa6664bf73aef94a326e242dc02d8cb99cbc26e6eadf61"
++   }
++  },
++  "kv158394949919": {
++   "b1": {
++    "kv158394949919-link.jsonl": "3242117852a8312e5ded8673c8a776cd44213644145fb26a58b131c6a07d92a2",
++    "kv158394949919-link.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919-link.jsonl.thin": "678ae947246c7b37ea2d4610732fc71cddaafcf9cf1499eff663015827225079",
++    "kv158394949919.jsonl": "a466213144f9fc1d1fa53aa54ad14b0b499d657f56dfa953ae5d79cbaf13e4dc",
++    "kv158394949919.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919.jsonl.thin": "a4ae78478eb94352b6d205119cec438af5e5dff1327b3c7b4172e94c90f2c5d5",
++    "kv158394949919.master.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "kv158394949919.setup.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "<program inputs>": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2"
++   },
++   "b2": {
++    "kv158394949919-link.jsonl": "3242117852a8312e5ded8673c8a776cd44213644145fb26a58b131c6a07d92a2",
++    "kv158394949919-link.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919-link.jsonl.thin": "678ae947246c7b37ea2d4610732fc71cddaafcf9cf1499eff663015827225079",
++    "kv158394949919.jsonl": "a466213144f9fc1d1fa53aa54ad14b0b499d657f56dfa953ae5d79cbaf13e4dc",
++    "kv158394949919.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919.jsonl.thin": "a4ae78478eb94352b6d205119cec438af5e5dff1327b3c7b4172e94c90f2c5d5",
++    "kv158394949919.master.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "kv158394949919.setup.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "<program inputs>": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2"
++   },
++   "b3": {
++    "kv158394949919-link.jsonl": "3242117852a8312e5ded8673c8a776cd44213644145fb26a58b131c6a07d92a2",
++    "kv158394949919-link.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919-link.jsonl.thin": "678ae947246c7b37ea2d4610732fc71cddaafcf9cf1499eff663015827225079",
++    "kv158394949919.jsonl": "a466213144f9fc1d1fa53aa54ad14b0b499d657f56dfa953ae5d79cbaf13e4dc",
++    "kv158394949919.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919.jsonl.thin": "a4ae78478eb94352b6d205119cec438af5e5dff1327b3c7b4172e94c90f2c5d5",
++    "kv158394949919.master.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "kv158394949919.setup.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "<program inputs>": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2"
++   },
++   "b4": {
++    "kv158394949919-link.jsonl": "3242117852a8312e5ded8673c8a776cd44213644145fb26a58b131c6a07d92a2",
++    "kv158394949919-link.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919-link.jsonl.thin": "678ae947246c7b37ea2d4610732fc71cddaafcf9cf1499eff663015827225079",
++    "kv158394949919.jsonl": "a466213144f9fc1d1fa53aa54ad14b0b499d657f56dfa953ae5d79cbaf13e4dc",
++    "kv158394949919.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919.jsonl.thin": "a4ae78478eb94352b6d205119cec438af5e5dff1327b3c7b4172e94c90f2c5d5",
++    "kv158394949919.master.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "kv158394949919.setup.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "<program inputs>": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2"
++   },
++   "b5": {
++    "kv158394949919-link.jsonl": "3242117852a8312e5ded8673c8a776cd44213644145fb26a58b131c6a07d92a2",
++    "kv158394949919-link.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919-link.jsonl.thin": "678ae947246c7b37ea2d4610732fc71cddaafcf9cf1499eff663015827225079",
++    "kv158394949919.jsonl": "a466213144f9fc1d1fa53aa54ad14b0b499d657f56dfa953ae5d79cbaf13e4dc",
++    "kv158394949919.jsonl.bound": "4df0c3728bc26c55a2015705ef8bcdf835b4678059f8810dfd51497bd3109941",
++    "kv158394949919.jsonl.thin": "a4ae78478eb94352b6d205119cec438af5e5dff1327b3c7b4172e94c90f2c5d5",
++    "kv158394949919.master.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "kv158394949919.setup.jsonl": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2",
++    "<program inputs>": "66dd9217b952bc6202ddea28f7289ea2c163aba7fa6674739a934ba5fcf64fd2"
++   }
++  },
++  "kv692821707826": {
++   "b1": {
++    "kv692821707826-link.jsonl": "4f23cc0c237eb6196727f5dfd1719850e6f2aefa3e88ec75e4bfed34e6de9244",
++    "kv692821707826-link.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826-link.jsonl.thin": "3cddb5d60c4dc18ba2d22eb1acd851a36609d03dfd1d44aa506474e25e3989af",
++    "kv692821707826.jsonl": "2f6750f03cbfd3cb0fa8931b19e8d00edd38e3a97de5a9eb0a33123257a723f7",
++    "kv692821707826.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826.jsonl.thin": "9b281ec8958033e857c42583c517333aea63de24ecb7c11e3ffd821f036a8598",
++    "kv692821707826.master.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "kv692821707826.setup.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "<program inputs>": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be"
++   },
++   "b2": {
++    "kv692821707826-link.jsonl": "4f23cc0c237eb6196727f5dfd1719850e6f2aefa3e88ec75e4bfed34e6de9244",
++    "kv692821707826-link.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826-link.jsonl.thin": "3cddb5d60c4dc18ba2d22eb1acd851a36609d03dfd1d44aa506474e25e3989af",
++    "kv692821707826.jsonl": "2f6750f03cbfd3cb0fa8931b19e8d00edd38e3a97de5a9eb0a33123257a723f7",
++    "kv692821707826.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826.jsonl.thin": "9b281ec8958033e857c42583c517333aea63de24ecb7c11e3ffd821f036a8598",
++    "kv692821707826.master.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "kv692821707826.setup.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "<program inputs>": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be"
++   },
++   "b3": {
++    "kv692821707826-link.jsonl": "4f23cc0c237eb6196727f5dfd1719850e6f2aefa3e88ec75e4bfed34e6de9244",
++    "kv692821707826-link.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826-link.jsonl.thin": "3cddb5d60c4dc18ba2d22eb1acd851a36609d03dfd1d44aa506474e25e3989af",
++    "kv692821707826.jsonl": "2f6750f03cbfd3cb0fa8931b19e8d00edd38e3a97de5a9eb0a33123257a723f7",
++    "kv692821707826.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826.jsonl.thin": "9b281ec8958033e857c42583c517333aea63de24ecb7c11e3ffd821f036a8598",
++    "kv692821707826.master.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "kv692821707826.setup.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "<program inputs>": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be"
++   },
++   "b4": {
++    "kv692821707826-link.jsonl": "4f23cc0c237eb6196727f5dfd1719850e6f2aefa3e88ec75e4bfed34e6de9244",
++    "kv692821707826-link.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826-link.jsonl.thin": "3cddb5d60c4dc18ba2d22eb1acd851a36609d03dfd1d44aa506474e25e3989af",
++    "kv692821707826.jsonl": "2f6750f03cbfd3cb0fa8931b19e8d00edd38e3a97de5a9eb0a33123257a723f7",
++    "kv692821707826.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826.jsonl.thin": "9b281ec8958033e857c42583c517333aea63de24ecb7c11e3ffd821f036a8598",
++    "kv692821707826.master.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "kv692821707826.setup.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "<program inputs>": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be"
++   },
++   "b5": {
++    "kv692821707826-link.jsonl": "4f23cc0c237eb6196727f5dfd1719850e6f2aefa3e88ec75e4bfed34e6de9244",
++    "kv692821707826-link.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826-link.jsonl.thin": "3cddb5d60c4dc18ba2d22eb1acd851a36609d03dfd1d44aa506474e25e3989af",
++    "kv692821707826.jsonl": "2f6750f03cbfd3cb0fa8931b19e8d00edd38e3a97de5a9eb0a33123257a723f7",
++    "kv692821707826.jsonl.bound": "9474d9bd91c47a44a8c383619b1c3e5e37282721c0f6cd7b8096491a2fc9596b",
++    "kv692821707826.jsonl.thin": "9b281ec8958033e857c42583c517333aea63de24ecb7c11e3ffd821f036a8598",
++    "kv692821707826.master.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "kv692821707826.setup.jsonl": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be",
++    "<program inputs>": "5a0cd8b52c1f5168612d2d2a8c01aa0c15d60fe91d20ca03485bb409afb955be"
++   }
++  },
++  "kv577329394194": {
++   "b1": {
++    "kv577329394194-link.jsonl": "f81b269cb29034cc195864fe2a65ff548a24460b14fc4cb217c8ec266c855676",
++    "kv577329394194-link.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194-link.jsonl.thin": "b074b550d1ed0c236a6c8a233c601ae5b1b6f41c51e20da281a3389085110486",
++    "kv577329394194.jsonl": "027231721b49eb22503eef66c19493d57219e53b13af3e02f8d9019798039c4e",
++    "kv577329394194.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194.jsonl.thin": "d361bb997be5f44b0d4d00a03e0a9bdad3ec4a79739d0adc08de129b7b759d0b",
++    "kv577329394194.master.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "kv577329394194.setup.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "<program inputs>": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd"
++   },
++   "b2": {
++    "kv577329394194-link.jsonl": "f81b269cb29034cc195864fe2a65ff548a24460b14fc4cb217c8ec266c855676",
++    "kv577329394194-link.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194-link.jsonl.thin": "b074b550d1ed0c236a6c8a233c601ae5b1b6f41c51e20da281a3389085110486",
++    "kv577329394194.jsonl": "027231721b49eb22503eef66c19493d57219e53b13af3e02f8d9019798039c4e",
++    "kv577329394194.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194.jsonl.thin": "d361bb997be5f44b0d4d00a03e0a9bdad3ec4a79739d0adc08de129b7b759d0b",
++    "kv577329394194.master.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "kv577329394194.setup.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "<program inputs>": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd"
++   },
++   "b3": {
++    "kv577329394194-link.jsonl": "f81b269cb29034cc195864fe2a65ff548a24460b14fc4cb217c8ec266c855676",
++    "kv577329394194-link.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194-link.jsonl.thin": "b074b550d1ed0c236a6c8a233c601ae5b1b6f41c51e20da281a3389085110486",
++    "kv577329394194.jsonl": "027231721b49eb22503eef66c19493d57219e53b13af3e02f8d9019798039c4e",
++    "kv577329394194.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194.jsonl.thin": "d361bb997be5f44b0d4d00a03e0a9bdad3ec4a79739d0adc08de129b7b759d0b",
++    "kv577329394194.master.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "kv577329394194.setup.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "<program inputs>": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd"
++   },
++   "b4": {
++    "kv577329394194-link.jsonl": "f81b269cb29034cc195864fe2a65ff548a24460b14fc4cb217c8ec266c855676",
++    "kv577329394194-link.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194-link.jsonl.thin": "b074b550d1ed0c236a6c8a233c601ae5b1b6f41c51e20da281a3389085110486",
++    "kv577329394194.jsonl": "027231721b49eb22503eef66c19493d57219e53b13af3e02f8d9019798039c4e",
++    "kv577329394194.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194.jsonl.thin": "d361bb997be5f44b0d4d00a03e0a9bdad3ec4a79739d0adc08de129b7b759d0b",
++    "kv577329394194.master.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "kv577329394194.setup.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "<program inputs>": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd"
++   },
++   "b5": {
++    "kv577329394194-link.jsonl": "f81b269cb29034cc195864fe2a65ff548a24460b14fc4cb217c8ec266c855676",
++    "kv577329394194-link.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194-link.jsonl.thin": "b074b550d1ed0c236a6c8a233c601ae5b1b6f41c51e20da281a3389085110486",
++    "kv577329394194.jsonl": "027231721b49eb22503eef66c19493d57219e53b13af3e02f8d9019798039c4e",
++    "kv577329394194.jsonl.bound": "864bd031e932d4cbaa2032812b60166a5c4a3aee113592f977fd0d1f7db206c5",
++    "kv577329394194.jsonl.thin": "d361bb997be5f44b0d4d00a03e0a9bdad3ec4a79739d0adc08de129b7b759d0b",
++    "kv577329394194.master.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "kv577329394194.setup.jsonl": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd",
++    "<program inputs>": "2f965302ea5de3bc69b2ded1b3b9b87bc26195d48eea599c624fa07f1fb72dbd"
++   }
++  },
++  "kv622196557185": {
++   "b2": {
++    "kv622196557185-link.jsonl": "65c9af594d9c2515401d890c88b1a203cab6939fcc4c08b1ee1491a4b43bb188",
++    "kv622196557185-link.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185-link.jsonl.thin": "69b0b8735876e3a9ba99db84bb570beedf0581ab80290b9f0ce6bd1599f5d9a3",
++    "kv622196557185.jsonl": "82f570cbc4f03be5051c9155de58668e4dd523de585742813f59595bfbf6de72",
++    "kv622196557185.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185.jsonl.thin": "9bf619479bebaf55e510432d79a7d1cead64cea350281405458c8aa96452b084",
++    "kv622196557185.master.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "kv622196557185.setup.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "<program inputs>": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913"
++   },
++   "b3": {
++    "kv622196557185-link.jsonl": "65c9af594d9c2515401d890c88b1a203cab6939fcc4c08b1ee1491a4b43bb188",
++    "kv622196557185-link.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185-link.jsonl.thin": "69b0b8735876e3a9ba99db84bb570beedf0581ab80290b9f0ce6bd1599f5d9a3",
++    "kv622196557185.jsonl": "82f570cbc4f03be5051c9155de58668e4dd523de585742813f59595bfbf6de72",
++    "kv622196557185.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185.jsonl.thin": "9bf619479bebaf55e510432d79a7d1cead64cea350281405458c8aa96452b084",
++    "kv622196557185.master.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "kv622196557185.setup.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "<program inputs>": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913"
++   },
++   "b4": {
++    "kv622196557185-link.jsonl": "65c9af594d9c2515401d890c88b1a203cab6939fcc4c08b1ee1491a4b43bb188",
++    "kv622196557185-link.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185-link.jsonl.thin": "69b0b8735876e3a9ba99db84bb570beedf0581ab80290b9f0ce6bd1599f5d9a3",
++    "kv622196557185.jsonl": "82f570cbc4f03be5051c9155de58668e4dd523de585742813f59595bfbf6de72",
++    "kv622196557185.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185.jsonl.thin": "9bf619479bebaf55e510432d79a7d1cead64cea350281405458c8aa96452b084",
++    "kv622196557185.master.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "kv622196557185.setup.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "<program inputs>": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913"
++   },
++   "b5": {
++    "kv622196557185-link.jsonl": "65c9af594d9c2515401d890c88b1a203cab6939fcc4c08b1ee1491a4b43bb188",
++    "kv622196557185-link.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185-link.jsonl.thin": "69b0b8735876e3a9ba99db84bb570beedf0581ab80290b9f0ce6bd1599f5d9a3",
++    "kv622196557185.jsonl": "82f570cbc4f03be5051c9155de58668e4dd523de585742813f59595bfbf6de72",
++    "kv622196557185.jsonl.bound": "0994b4edfa338169ea28a7f76146aba2f4f9a85aed50acd4e45d6c3070cb8ebe",
++    "kv622196557185.jsonl.thin": "9bf619479bebaf55e510432d79a7d1cead64cea350281405458c8aa96452b084",
++    "kv622196557185.master.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "kv622196557185.setup.jsonl": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913",
++    "<program inputs>": "501c0161db65a1e66ef4e74ee39e1b736200e3b36198df0927fb7855eaa73913"
++   }
++  },
++  "kv833752262170": {
++   "b2": {
++    "kv833752262170-link.jsonl": "f93e6a13fbcb97c90b95379bf117c28529520aba462a36b6ecf8fb451fc27f8a",
++    "kv833752262170-link.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170-link.jsonl.thin": "05d45f6008b29f13014c56ae873807cd2835c0562cd2f9d585fbb119f5d60d96",
++    "kv833752262170.jsonl": "14e32a14400342e26c486991d5da4847ba0530c7d087ea9e9daca6469b449db2",
++    "kv833752262170.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170.jsonl.thin": "0513d4432b2d90a0f3138d6873b8b34a9d5e1dcd5577daa1795cab1ad80ce223",
++    "kv833752262170.master.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "kv833752262170.setup.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "<program inputs>": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20"
++   },
++   "b3": {
++    "kv833752262170-link.jsonl": "f93e6a13fbcb97c90b95379bf117c28529520aba462a36b6ecf8fb451fc27f8a",
++    "kv833752262170-link.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170-link.jsonl.thin": "05d45f6008b29f13014c56ae873807cd2835c0562cd2f9d585fbb119f5d60d96",
++    "kv833752262170.jsonl": "14e32a14400342e26c486991d5da4847ba0530c7d087ea9e9daca6469b449db2",
++    "kv833752262170.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170.jsonl.thin": "0513d4432b2d90a0f3138d6873b8b34a9d5e1dcd5577daa1795cab1ad80ce223",
++    "kv833752262170.master.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "kv833752262170.setup.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "<program inputs>": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20"
++   },
++   "b4": {
++    "kv833752262170-link.jsonl": "f93e6a13fbcb97c90b95379bf117c28529520aba462a36b6ecf8fb451fc27f8a",
++    "kv833752262170-link.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170-link.jsonl.thin": "05d45f6008b29f13014c56ae873807cd2835c0562cd2f9d585fbb119f5d60d96",
++    "kv833752262170.jsonl": "14e32a14400342e26c486991d5da4847ba0530c7d087ea9e9daca6469b449db2",
++    "kv833752262170.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170.jsonl.thin": "0513d4432b2d90a0f3138d6873b8b34a9d5e1dcd5577daa1795cab1ad80ce223",
++    "kv833752262170.master.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "kv833752262170.setup.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "<program inputs>": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20"
++   },
++   "b5": {
++    "kv833752262170-link.jsonl": "f93e6a13fbcb97c90b95379bf117c28529520aba462a36b6ecf8fb451fc27f8a",
++    "kv833752262170-link.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170-link.jsonl.thin": "05d45f6008b29f13014c56ae873807cd2835c0562cd2f9d585fbb119f5d60d96",
++    "kv833752262170.jsonl": "14e32a14400342e26c486991d5da4847ba0530c7d087ea9e9daca6469b449db2",
++    "kv833752262170.jsonl.bound": "da07c32dc4e2886d56d30260ba3c5a68f7e5b9cc59be1359da309eb15b576a3e",
++    "kv833752262170.jsonl.thin": "0513d4432b2d90a0f3138d6873b8b34a9d5e1dcd5577daa1795cab1ad80ce223",
++    "kv833752262170.master.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "kv833752262170.setup.jsonl": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20",
++    "<program inputs>": "ad3cd186fd001dc473f91c24355c31d5cbd9957664fb76b63234f2e118413a20"
++   }
++  },
++  "kv507944133618": {
++   "b2": {
++    "kv507944133618-link.jsonl": "328c0db58a92aaf4614ce9f5b90cc39b4e5c94fd2938aaa7b73d7fc0bfffc763",
++    "kv507944133618-link.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618-link.jsonl.thin": "01111553fdfd68989bf5990fe6d57a470221ff692e3c38e4a53b1ff4d6de238b",
++    "kv507944133618.jsonl": "b78b2d1d69b90bd92e10800688b3cc0cdecdcaf046c9251855496990fa8156a0",
++    "kv507944133618.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618.jsonl.thin": "c2d3cd54a5f6a55e089b25cfdd18199294f5e74de6a86715da487f29ab64a9ad",
++    "kv507944133618.master.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "kv507944133618.setup.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "<program inputs>": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064"
++   },
++   "b3": {
++    "kv507944133618-link.jsonl": "328c0db58a92aaf4614ce9f5b90cc39b4e5c94fd2938aaa7b73d7fc0bfffc763",
++    "kv507944133618-link.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618-link.jsonl.thin": "01111553fdfd68989bf5990fe6d57a470221ff692e3c38e4a53b1ff4d6de238b",
++    "kv507944133618.jsonl": "b78b2d1d69b90bd92e10800688b3cc0cdecdcaf046c9251855496990fa8156a0",
++    "kv507944133618.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618.jsonl.thin": "c2d3cd54a5f6a55e089b25cfdd18199294f5e74de6a86715da487f29ab64a9ad",
++    "kv507944133618.master.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "kv507944133618.setup.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "<program inputs>": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064"
++   },
++   "b4": {
++    "kv507944133618-link.jsonl": "328c0db58a92aaf4614ce9f5b90cc39b4e5c94fd2938aaa7b73d7fc0bfffc763",
++    "kv507944133618-link.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618-link.jsonl.thin": "01111553fdfd68989bf5990fe6d57a470221ff692e3c38e4a53b1ff4d6de238b",
++    "kv507944133618.jsonl": "b78b2d1d69b90bd92e10800688b3cc0cdecdcaf046c9251855496990fa8156a0",
++    "kv507944133618.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618.jsonl.thin": "c2d3cd54a5f6a55e089b25cfdd18199294f5e74de6a86715da487f29ab64a9ad",
++    "kv507944133618.master.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "kv507944133618.setup.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "<program inputs>": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064"
++   },
++   "b5": {
++    "kv507944133618-link.jsonl": "328c0db58a92aaf4614ce9f5b90cc39b4e5c94fd2938aaa7b73d7fc0bfffc763",
++    "kv507944133618-link.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618-link.jsonl.thin": "01111553fdfd68989bf5990fe6d57a470221ff692e3c38e4a53b1ff4d6de238b",
++    "kv507944133618.jsonl": "b78b2d1d69b90bd92e10800688b3cc0cdecdcaf046c9251855496990fa8156a0",
++    "kv507944133618.jsonl.bound": "426d4ebe56f142c8c01034c56cc67afeca459a5b5149dc52bbf8d853a50795f7",
++    "kv507944133618.jsonl.thin": "c2d3cd54a5f6a55e089b25cfdd18199294f5e74de6a86715da487f29ab64a9ad",
++    "kv507944133618.master.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "kv507944133618.setup.jsonl": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064",
++    "<program inputs>": "36e7af788c66be8ee580e6098d86b60791cf6163a6f72e49b570d2e22c8da064"
++   }
++  },
++  "kv562318914619": {
++   "b2": {
++    "kv562318914619-link.jsonl": "678a158921e6feb9bf6e710d0f50dd13112ffc701d7a8e3a0331f9e9b160c850",
++    "kv562318914619-link.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619-link.jsonl.thin": "d454b16cd224783c60356561371436594f0919d5c7e56afeb6f1e99cb8f07d7e",
++    "kv562318914619.jsonl": "8af1d0798a5b7031b807e5e9a6c1f4dfad06fcefb67c4074ddbaa63b7c50da5e",
++    "kv562318914619.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619.jsonl.thin": "a740415b263dbda3526fe159877e24a2dfaad4a6c788f5d2be540d28172b3a56",
++    "kv562318914619.master.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "kv562318914619.setup.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "<program inputs>": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f"
++   },
++   "b3": {
++    "kv562318914619-link.jsonl": "678a158921e6feb9bf6e710d0f50dd13112ffc701d7a8e3a0331f9e9b160c850",
++    "kv562318914619-link.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619-link.jsonl.thin": "d454b16cd224783c60356561371436594f0919d5c7e56afeb6f1e99cb8f07d7e",
++    "kv562318914619.jsonl": "8af1d0798a5b7031b807e5e9a6c1f4dfad06fcefb67c4074ddbaa63b7c50da5e",
++    "kv562318914619.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619.jsonl.thin": "a740415b263dbda3526fe159877e24a2dfaad4a6c788f5d2be540d28172b3a56",
++    "kv562318914619.master.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "kv562318914619.setup.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "<program inputs>": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f"
++   },
++   "b4": {
++    "kv562318914619-link.jsonl": "678a158921e6feb9bf6e710d0f50dd13112ffc701d7a8e3a0331f9e9b160c850",
++    "kv562318914619-link.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619-link.jsonl.thin": "d454b16cd224783c60356561371436594f0919d5c7e56afeb6f1e99cb8f07d7e",
++    "kv562318914619.jsonl": "8af1d0798a5b7031b807e5e9a6c1f4dfad06fcefb67c4074ddbaa63b7c50da5e",
++    "kv562318914619.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619.jsonl.thin": "a740415b263dbda3526fe159877e24a2dfaad4a6c788f5d2be540d28172b3a56",
++    "kv562318914619.master.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "kv562318914619.setup.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "<program inputs>": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f"
++   },
++   "b5": {
++    "kv562318914619-link.jsonl": "678a158921e6feb9bf6e710d0f50dd13112ffc701d7a8e3a0331f9e9b160c850",
++    "kv562318914619-link.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619-link.jsonl.thin": "d454b16cd224783c60356561371436594f0919d5c7e56afeb6f1e99cb8f07d7e",
++    "kv562318914619.jsonl": "8af1d0798a5b7031b807e5e9a6c1f4dfad06fcefb67c4074ddbaa63b7c50da5e",
++    "kv562318914619.jsonl.bound": "a781a60a943dedd12536c5f9ec9a3eebe712b358a7bfe3a021cd8a353532dc93",
++    "kv562318914619.jsonl.thin": "a740415b263dbda3526fe159877e24a2dfaad4a6c788f5d2be540d28172b3a56",
++    "kv562318914619.master.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "kv562318914619.setup.jsonl": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f",
++    "<program inputs>": "3d8eb38fcaf5faa0c97de28fe66023bd3e37848bb577c19569e34e106480f00f"
++   }
++  },
++  "kv333440067923": {
++   "b3": {
++    "kv333440067923-link.jsonl": "a38d2f01437725223bca5ba7587d891f47d5dc852fb34d508281a5c8b7832011",
++    "kv333440067923-link.jsonl.bound": "a189958243849a036c413e255f274832e5753138f4918f0361198f369f72c9d4",
++    "kv333440067923-link.jsonl.thin": "378f02368ed3235ee42071e7882fbf3b9247872bdc8c4810a70eeca19787aedb",
++    "kv333440067923.jsonl": "e128e06f75fff14de46f67d82bf9b777c1a3729cac09634009b628f69d57ad12",
++    "kv333440067923.jsonl.bound": "a189958243849a036c413e255f274832e5753138f4918f0361198f369f72c9d4",
++    "kv333440067923.jsonl.thin": "d42887ec75194f419c392d5129bf68adf98620f233398f0f5a919bd838ae92b1",
++    "kv333440067923.master.jsonl": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b",
++    "kv333440067923.setup.jsonl": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b",
++    "<program inputs>": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b"
++   },
++   "b4": {
++    "kv333440067923-link.jsonl": "a38d2f01437725223bca5ba7587d891f47d5dc852fb34d508281a5c8b7832011",
++    "kv333440067923-link.jsonl.bound": "a189958243849a036c413e255f274832e5753138f4918f0361198f369f72c9d4",
++    "kv333440067923-link.jsonl.thin": "378f02368ed3235ee42071e7882fbf3b9247872bdc8c4810a70eeca19787aedb",
++    "kv333440067923.jsonl": "e128e06f75fff14de46f67d82bf9b777c1a3729cac09634009b628f69d57ad12",
++    "kv333440067923.jsonl.bound": "a189958243849a036c413e255f274832e5753138f4918f0361198f369f72c9d4",
++    "kv333440067923.jsonl.thin": "d42887ec75194f419c392d5129bf68adf98620f233398f0f5a919bd838ae92b1",
++    "kv333440067923.master.jsonl": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b",
++    "kv333440067923.setup.jsonl": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b",
++    "<program inputs>": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b"
++   },
++   "b5": {
++    "kv333440067923-link.jsonl": "a38d2f01437725223bca5ba7587d891f47d5dc852fb34d508281a5c8b7832011",
++    "kv333440067923-link.jsonl.bound": "a189958243849a036c413e255f274832e5753138f4918f0361198f369f72c9d4",
++    "kv333440067923-link.jsonl.thin": "378f02368ed3235ee42071e7882fbf3b9247872bdc8c4810a70eeca19787aedb",
++    "kv333440067923.jsonl": "e128e06f75fff14de46f67d82bf9b777c1a3729cac09634009b628f69d57ad12",
++    "kv333440067923.jsonl.bound": "a189958243849a036c413e255f274832e5753138f4918f0361198f369f72c9d4",
++    "kv333440067923.jsonl.thin": "d42887ec75194f419c392d5129bf68adf98620f233398f0f5a919bd838ae92b1",
++    "kv333440067923.master.jsonl": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b",
++    "kv333440067923.setup.jsonl": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b",
++    "<program inputs>": "7f66156fe6e53d0f16831f444c88287d6bdddc3095b335529356cfc7f336c64b"
++   }
++  },
++  "kv334381173524": {
++   "b3": {
++    "kv334381173524-link.jsonl": "9b900ad4582d5c49ad199eaf9c7d100843fd7b23d96db9c1a77e8e7041aa1d78",
++    "kv334381173524-link.jsonl.bound": "6a82917e3385bfd76628f9e1c6cea388e7a6d005efd235c4999e982b688f590e",
++    "kv334381173524-link.jsonl.thin": "038fe6ca7de8db137fcfbd1facb48c3b662a998f57f7484f70d7709ccc88f4a7",
++    "kv334381173524.jsonl": "630fefa55717cc261df26827d79fc731aa434da08284773731aa0a644fdfe70d",
++    "kv334381173524.jsonl.bound": "6a82917e3385bfd76628f9e1c6cea388e7a6d005efd235c4999e982b688f590e",
++    "kv334381173524.jsonl.thin": "d7231fb6c3ef4c8c921a40d887731641ba69ef3605dfc276a2ec817685cf92ee",
++    "kv334381173524.master.jsonl": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85",
++    "kv334381173524.setup.jsonl": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85",
++    "<program inputs>": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85"
++   },
++   "b4": {
++    "kv334381173524-link.jsonl": "9b900ad4582d5c49ad199eaf9c7d100843fd7b23d96db9c1a77e8e7041aa1d78",
++    "kv334381173524-link.jsonl.bound": "6a82917e3385bfd76628f9e1c6cea388e7a6d005efd235c4999e982b688f590e",
++    "kv334381173524-link.jsonl.thin": "038fe6ca7de8db137fcfbd1facb48c3b662a998f57f7484f70d7709ccc88f4a7",
++    "kv334381173524.jsonl": "630fefa55717cc261df26827d79fc731aa434da08284773731aa0a644fdfe70d",
++    "kv334381173524.jsonl.bound": "6a82917e3385bfd76628f9e1c6cea388e7a6d005efd235c4999e982b688f590e",
++    "kv334381173524.jsonl.thin": "d7231fb6c3ef4c8c921a40d887731641ba69ef3605dfc276a2ec817685cf92ee",
++    "kv334381173524.master.jsonl": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85",
++    "kv334381173524.setup.jsonl": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85",
++    "<program inputs>": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85"
++   },
++   "b5": {
++    "kv334381173524-link.jsonl": "9b900ad4582d5c49ad199eaf9c7d100843fd7b23d96db9c1a77e8e7041aa1d78",
++    "kv334381173524-link.jsonl.bound": "6a82917e3385bfd76628f9e1c6cea388e7a6d005efd235c4999e982b688f590e",
++    "kv334381173524-link.jsonl.thin": "038fe6ca7de8db137fcfbd1facb48c3b662a998f57f7484f70d7709ccc88f4a7",
++    "kv334381173524.jsonl": "630fefa55717cc261df26827d79fc731aa434da08284773731aa0a644fdfe70d",
++    "kv334381173524.jsonl.bound": "6a82917e3385bfd76628f9e1c6cea388e7a6d005efd235c4999e982b688f590e",
++    "kv334381173524.jsonl.thin": "d7231fb6c3ef4c8c921a40d887731641ba69ef3605dfc276a2ec817685cf92ee",
++    "kv334381173524.master.jsonl": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85",
++    "kv334381173524.setup.jsonl": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85",
++    "<program inputs>": "6ed3ee02b7a21403a7f5b20f439ad24f2e7636911ec5d989578ce81729116e85"
++   }
++  },
++  "kv192898496047": {
++   "b3": {
++    "kv192898496047-link.jsonl": "a7761c7145d708ae17a1f297daf2b5c8ed413fbd76e1853472e9b1f70469a5ef",
++    "kv192898496047-link.jsonl.bound": "ac7c1e37eb504bb354a549f392c26f7dd77fbbf3755fcfa11a2eb3171e1d6ed9",
++    "kv192898496047-link.jsonl.thin": "57faf6a9e78728d53f91e77ffc8aa924026cba882da986c62ce31ab315bdadbf",
++    "kv192898496047.jsonl": "e99a08f2b49e915cc2d51c52c1d7e4c79fa74cc9d6fe5bc9de116bfa372e2ac9",
++    "kv192898496047.jsonl.bound": "ac7c1e37eb504bb354a549f392c26f7dd77fbbf3755fcfa11a2eb3171e1d6ed9",
++    "kv192898496047.jsonl.thin": "129069210af7a3b699f0ce210afc90a257d36b0774888f6a0f68e84eaa77aa8e",
++    "kv192898496047.master.jsonl": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a",
++    "kv192898496047.setup.jsonl": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a",
++    "<program inputs>": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a"
++   },
++   "b4": {
++    "kv192898496047-link.jsonl": "a7761c7145d708ae17a1f297daf2b5c8ed413fbd76e1853472e9b1f70469a5ef",
++    "kv192898496047-link.jsonl.bound": "ac7c1e37eb504bb354a549f392c26f7dd77fbbf3755fcfa11a2eb3171e1d6ed9",
++    "kv192898496047-link.jsonl.thin": "57faf6a9e78728d53f91e77ffc8aa924026cba882da986c62ce31ab315bdadbf",
++    "kv192898496047.jsonl": "e99a08f2b49e915cc2d51c52c1d7e4c79fa74cc9d6fe5bc9de116bfa372e2ac9",
++    "kv192898496047.jsonl.bound": "ac7c1e37eb504bb354a549f392c26f7dd77fbbf3755fcfa11a2eb3171e1d6ed9",
++    "kv192898496047.jsonl.thin": "129069210af7a3b699f0ce210afc90a257d36b0774888f6a0f68e84eaa77aa8e",
++    "kv192898496047.master.jsonl": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a",
++    "kv192898496047.setup.jsonl": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a",
++    "<program inputs>": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a"
++   },
++   "b5": {
++    "kv192898496047-link.jsonl": "a7761c7145d708ae17a1f297daf2b5c8ed413fbd76e1853472e9b1f70469a5ef",
++    "kv192898496047-link.jsonl.bound": "ac7c1e37eb504bb354a549f392c26f7dd77fbbf3755fcfa11a2eb3171e1d6ed9",
++    "kv192898496047-link.jsonl.thin": "57faf6a9e78728d53f91e77ffc8aa924026cba882da986c62ce31ab315bdadbf",
++    "kv192898496047.jsonl": "e99a08f2b49e915cc2d51c52c1d7e4c79fa74cc9d6fe5bc9de116bfa372e2ac9",
++    "kv192898496047.jsonl.bound": "ac7c1e37eb504bb354a549f392c26f7dd77fbbf3755fcfa11a2eb3171e1d6ed9",
++    "kv192898496047.jsonl.thin": "129069210af7a3b699f0ce210afc90a257d36b0774888f6a0f68e84eaa77aa8e",
++    "kv192898496047.master.jsonl": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a",
++    "kv192898496047.setup.jsonl": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a",
++    "<program inputs>": "e319b0e859bbb3032cc21850c4a545895487af2a61a2477ec4001b957767938a"
++   }
++  },
++  "kv802476054121": {
++   "b3": {
++    "kv802476054121-link.jsonl": "5d9863cb3811fd368e0cfa0092d58ac91ff7c024dd0ea1276ef49f9a0da92c3d",
++    "kv802476054121-link.jsonl.bound": "3b60e3fd63be41c1c24b28e5d656f4106e2fb3906193f81dc9a2cca1157acc92",
++    "kv802476054121-link.jsonl.thin": "98d649251b69e675b5c69d5092298d0fc604196ce1336bee26c049c4cbb9d6d8",
++    "kv802476054121.jsonl": "c345ae4ca36e64ab29a5f93abe5005d742c34bd359bfe04901b083a82cc0e143",
++    "kv802476054121.jsonl.bound": "3b60e3fd63be41c1c24b28e5d656f4106e2fb3906193f81dc9a2cca1157acc92",
++    "kv802476054121.jsonl.thin": "61187817c8a7d250db95a3840e0c37dfec898e0befdc3a68d2dfe3f5613cd892",
++    "kv802476054121.master.jsonl": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0",
++    "kv802476054121.setup.jsonl": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0",
++    "<program inputs>": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0"
++   },
++   "b4": {
++    "kv802476054121-link.jsonl": "5d9863cb3811fd368e0cfa0092d58ac91ff7c024dd0ea1276ef49f9a0da92c3d",
++    "kv802476054121-link.jsonl.bound": "3b60e3fd63be41c1c24b28e5d656f4106e2fb3906193f81dc9a2cca1157acc92",
++    "kv802476054121-link.jsonl.thin": "98d649251b69e675b5c69d5092298d0fc604196ce1336bee26c049c4cbb9d6d8",
++    "kv802476054121.jsonl": "c345ae4ca36e64ab29a5f93abe5005d742c34bd359bfe04901b083a82cc0e143",
++    "kv802476054121.jsonl.bound": "3b60e3fd63be41c1c24b28e5d656f4106e2fb3906193f81dc9a2cca1157acc92",
++    "kv802476054121.jsonl.thin": "61187817c8a7d250db95a3840e0c37dfec898e0befdc3a68d2dfe3f5613cd892",
++    "kv802476054121.master.jsonl": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0",
++    "kv802476054121.setup.jsonl": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0",
++    "<program inputs>": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0"
++   },
++   "b5": {
++    "kv802476054121-link.jsonl": "5d9863cb3811fd368e0cfa0092d58ac91ff7c024dd0ea1276ef49f9a0da92c3d",
++    "kv802476054121-link.jsonl.bound": "3b60e3fd63be41c1c24b28e5d656f4106e2fb3906193f81dc9a2cca1157acc92",
++    "kv802476054121-link.jsonl.thin": "98d649251b69e675b5c69d5092298d0fc604196ce1336bee26c049c4cbb9d6d8",
++    "kv802476054121.jsonl": "c345ae4ca36e64ab29a5f93abe5005d742c34bd359bfe04901b083a82cc0e143",
++    "kv802476054121.jsonl.bound": "3b60e3fd63be41c1c24b28e5d656f4106e2fb3906193f81dc9a2cca1157acc92",
++    "kv802476054121.jsonl.thin": "61187817c8a7d250db95a3840e0c37dfec898e0befdc3a68d2dfe3f5613cd892",
++    "kv802476054121.master.jsonl": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0",
++    "kv802476054121.setup.jsonl": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0",
++    "<program inputs>": "2cec98f6577d15c10a31680e16e40889b1551f5d8b6b14d041292720b67e48b0"
++   }
++  },
++  "kv093906899948": {
++   "b4": {
++    "kv093906899948-link.jsonl": "502ca12c666386f1fa19f4abc8c796b332cca98d7de3b237c75930c2c1f88408",
++    "kv093906899948-link.jsonl.bound": "49d18063544a4a8c65c20240a86a57a0b754b6899c265991656cddcfddb01689",
++    "kv093906899948-link.jsonl.thin": "cb2381e95f823801b972dbbf9a15063298c768282bdeb74b54b403df4b55dafe",
++    "kv093906899948.jsonl": "1c1a9791aff6ff2620d810708968b7e42b15148c7b7dd9898509e6bfd80d9ee3",
++    "kv093906899948.jsonl.bound": "49d18063544a4a8c65c20240a86a57a0b754b6899c265991656cddcfddb01689",
++    "kv093906899948.jsonl.thin": "1fcf4580acc0ed2e29b2439a48e0673fe825d666aff218ef2aecfb2789ce040f",
++    "kv093906899948.master.jsonl": "c4ed5e29f437447ec124e12386aef2c7ebdf370d452b23871542b08a7396938c",
++    "kv093906899948.setup.jsonl": "c4ed5e29f437447ec124e12386aef2c7ebdf370d452b23871542b08a7396938c",
++    "<program inputs>": "c4ed5e29f437447ec124e12386aef2c7ebdf370d452b23871542b08a7396938c"
++   },
++   "b5": {
++    "kv093906899948-link.jsonl": "502ca12c666386f1fa19f4abc8c796b332cca98d7de3b237c75930c2c1f88408",
++    "kv093906899948-link.jsonl.bound": "49d18063544a4a8c65c20240a86a57a0b754b6899c265991656cddcfddb01689",
++    "kv093906899948-link.jsonl.thin": "cb2381e95f823801b972dbbf9a15063298c768282bdeb74b54b403df4b55dafe",
++    "kv093906899948.jsonl": "1c1a9791aff6ff2620d810708968b7e42b15148c7b7dd9898509e6bfd80d9ee3",
++    "kv093906899948.jsonl.bound": "49d18063544a4a8c65c20240a86a57a0b754b6899c265991656cddcfddb01689",
++    "kv093906899948.jsonl.thin": "1fcf4580acc0ed2e29b2439a48e0673fe825d666aff218ef2aecfb2789ce040f",
++    "kv093906899948.master.jsonl": "c4ed5e29f437447ec124e12386aef2c7ebdf370d452b23871542b08a7396938c",
++    "kv093906899948.setup.jsonl": "c4ed5e29f437447ec124e12386aef2c7ebdf370d452b23871542b08a7396938c",
++    "<program inputs>": "c4ed5e29f437447ec124e12386aef2c7ebdf370d452b23871542b08a7396938c"
++   }
++  },
++  "kv006055931488": {
++   "b4": {
++    "kv006055931488-link.jsonl": "b451e84341ceb83594168ae0d17c836922a7ca349172ebc4a0a999542d8b7de8",
++    "kv006055931488-link.jsonl.bound": "e769201086e2ef55f9791b11c37b154dbf55ac4c8ef3c20c7f2576f2d9576015",
++    "kv006055931488-link.jsonl.thin": "d78092433c9fe286f5b3fb7c5598ea4c5b1fe1a36030e674b13ba5bd851a5f86",
++    "kv006055931488.jsonl": "e66c8069583d92349a67f84ee3ef7624649d1a963fb5e9b4dd4cecf0196d9006",
++    "kv006055931488.jsonl.bound": "e769201086e2ef55f9791b11c37b154dbf55ac4c8ef3c20c7f2576f2d9576015",
++    "kv006055931488.jsonl.thin": "0fdc3a99ce1c6c50c7323609cd1db9c03cc1e8cbc7bf1ed36c9e23aa4dcc82f2",
++    "kv006055931488.master.jsonl": "3e6a3b6b5105a3bd67ed88023a62eae0960e55cb6cddf6428a8a9b7c12aad462",
++    "kv006055931488.setup.jsonl": "3e6a3b6b5105a3bd67ed88023a62eae0960e55cb6cddf6428a8a9b7c12aad462",
++    "<program inputs>": "3e6a3b6b5105a3bd67ed88023a62eae0960e55cb6cddf6428a8a9b7c12aad462"
++   },
++   "b5": {
++    "kv006055931488-link.jsonl": "b451e84341ceb83594168ae0d17c836922a7ca349172ebc4a0a999542d8b7de8",
++    "kv006055931488-link.jsonl.bound": "e769201086e2ef55f9791b11c37b154dbf55ac4c8ef3c20c7f2576f2d9576015",
++    "kv006055931488-link.jsonl.thin": "d78092433c9fe286f5b3fb7c5598ea4c5b1fe1a36030e674b13ba5bd851a5f86",
++    "kv006055931488.jsonl": "e66c8069583d92349a67f84ee3ef7624649d1a963fb5e9b4dd4cecf0196d9006",
++    "kv006055931488.jsonl.bound": "e769201086e2ef55f9791b11c37b154dbf55ac4c8ef3c20c7f2576f2d9576015",
++    "kv006055931488.jsonl.thin": "0fdc3a99ce1c6c50c7323609cd1db9c03cc1e8cbc7bf1ed36c9e23aa4dcc82f2",
++    "kv006055931488.master.jsonl": "3e6a3b6b5105a3bd67ed88023a62eae0960e55cb6cddf6428a8a9b7c12aad462",
++    "kv006055931488.setup.jsonl": "3e6a3b6b5105a3bd67ed88023a62eae0960e55cb6cddf6428a8a9b7c12aad462",
++    "<program inputs>": "3e6a3b6b5105a3bd67ed88023a62eae0960e55cb6cddf6428a8a9b7c12aad462"
++   }
++  },
++  "kv498134841973": {
++   "b4": {
++    "kv498134841973-link.jsonl": "b169cf45991fa2464219514ddb5aef5f5788774c32962e0c1e61e4cfc8436f35",
++    "kv498134841973-link.jsonl.bound": "1d1de7e831ea55dec56a2cc8cd819273a1f8f89acc2da0906bbb5fa4ef335ad0",
++    "kv498134841973-link.jsonl.thin": "7bbb7ff43b99f2f4dd0c3feac3d378a14e85c075250133f37db42a7f1a6cfc93",
++    "kv498134841973.jsonl": "97e1883b3f8efd025c3c45e4bd58f8fce9eadabf7a586efa6f688e067b54bd3b",
++    "kv498134841973.jsonl.bound": "1d1de7e831ea55dec56a2cc8cd819273a1f8f89acc2da0906bbb5fa4ef335ad0",
++    "kv498134841973.jsonl.thin": "ff7c7526828877a9fee051793965c860ee123e2f31ad09ac9c3a66589470205e",
++    "kv498134841973.master.jsonl": "cedf7cd3715986a410317760646fed50bb8203a58f8f7a15434817f2006a6a6f",
++    "kv498134841973.setup.jsonl": "cedf7cd3715986a410317760646fed50bb8203a58f8f7a15434817f2006a6a6f",
++    "<program inputs>": "cedf7cd3715986a410317760646fed50bb8203a58f8f7a15434817f2006a6a6f"
++   },
++   "b5": {
++    "kv498134841973-link.jsonl": "b169cf45991fa2464219514ddb5aef5f5788774c32962e0c1e61e4cfc8436f35",
++    "kv498134841973-link.jsonl.bound": "1d1de7e831ea55dec56a2cc8cd819273a1f8f89acc2da0906bbb5fa4ef335ad0",
++    "kv498134841973-link.jsonl.thin": "7bbb7ff43b99f2f4dd0c3feac3d378a14e85c075250133f37db42a7f1a6cfc93",
++    "kv498134841973.jsonl": "97e1883b3f8efd025c3c45e4bd58f8fce9eadabf7a586efa6f688e067b54bd3b",
++    "kv498134841973.jsonl.bound": "1d1de7e831ea55dec56a2cc8cd819273a1f8f89acc2da0906bbb5fa4ef335ad0",
++    "kv498134841973.jsonl.thin": "ff7c7526828877a9fee051793965c860ee123e2f31ad09ac9c3a66589470205e",
++    "kv498134841973.master.jsonl": "cedf7cd3715986a410317760646fed50bb8203a58f8f7a15434817f2006a6a6f",
++    "kv498134841973.setup.jsonl": "cedf7cd3715986a410317760646fed50bb8203a58f8f7a15434817f2006a6a6f",
++    "<program inputs>": "cedf7cd3715986a410317760646fed50bb8203a58f8f7a15434817f2006a6a6f"
++   }
++  },
++  "kv654825289359": {
++   "b4": {
++    "kv654825289359-link.jsonl": "ea0c3e62f8cb85b41d6b8f2b24b522a0385fb33c92014a4c3bbaea5745154e52",
++    "kv654825289359-link.jsonl.bound": "eee9dc444f403aed82db26d7da5e84e69f1c122711eeb5654e4c6d4db6217496",
++    "kv654825289359-link.jsonl.thin": "ba7200e2b4555e9a90ff284d0c102ad6f94166f50d0f3e392fdc90ce64fcf21e",
++    "kv654825289359.jsonl": "efc9295130c4f3225e67a1ede24aaf15b320861e170ab9e0fad4488b874156c8",
++    "kv654825289359.jsonl.bound": "eee9dc444f403aed82db26d7da5e84e69f1c122711eeb5654e4c6d4db6217496",
++    "kv654825289359.jsonl.thin": "96c3661f1ca6fbb7476f8e8a36d03fdabcb66699665d1b677ff14f8f83f001b0",
++    "kv654825289359.master.jsonl": "c42baef3d09c391e7f874351262cc8fa24c31dcaff78c60b31113bf0ab770561",
++    "kv654825289359.setup.jsonl": "c42baef3d09c391e7f874351262cc8fa24c31dcaff78c60b31113bf0ab770561",
++    "<program inputs>": "c42baef3d09c391e7f874351262cc8fa24c31dcaff78c60b31113bf0ab770561"
++   },
++   "b5": {
++    "kv654825289359-link.jsonl": "ea0c3e62f8cb85b41d6b8f2b24b522a0385fb33c92014a4c3bbaea5745154e52",
++    "kv654825289359-link.jsonl.bound": "eee9dc444f403aed82db26d7da5e84e69f1c122711eeb5654e4c6d4db6217496",
++    "kv654825289359-link.jsonl.thin": "ba7200e2b4555e9a90ff284d0c102ad6f94166f50d0f3e392fdc90ce64fcf21e",
++    "kv654825289359.jsonl": "efc9295130c4f3225e67a1ede24aaf15b320861e170ab9e0fad4488b874156c8",
++    "kv654825289359.jsonl.bound": "eee9dc444f403aed82db26d7da5e84e69f1c122711eeb5654e4c6d4db6217496",
++    "kv654825289359.jsonl.thin": "96c3661f1ca6fbb7476f8e8a36d03fdabcb66699665d1b677ff14f8f83f001b0",
++    "kv654825289359.master.jsonl": "c42baef3d09c391e7f874351262cc8fa24c31dcaff78c60b31113bf0ab770561",
++    "kv654825289359.setup.jsonl": "c42baef3d09c391e7f874351262cc8fa24c31dcaff78c60b31113bf0ab770561",
++    "<program inputs>": "c42baef3d09c391e7f874351262cc8fa24c31dcaff78c60b31113bf0ab770561"
++   }
++  },
++  "kv622541229358": {
++   "b5": {
++    "kv622541229358-link.jsonl": "f2678d5af6375c04ab04afd3c73bbefe6c5bce8fb2246c9fb65433c7a0ac0d03",
++    "kv622541229358-link.jsonl.bound": "7fe0f4828adc59aa5d54bebf58bd43633792b4eca31fea217453140e5bf146fb",
++    "kv622541229358-link.jsonl.thin": "fb4d4e6e1885fd64a878a988a00ce2f29519875e857fa4a7e041e3bed38858e8",
++    "kv622541229358.jsonl": "9c1d0825c44616fa655c0a7265fca8b4375205cccdcb471b9485cf6e4dbc25a3",
++    "kv622541229358.jsonl.bound": "7fe0f4828adc59aa5d54bebf58bd43633792b4eca31fea217453140e5bf146fb",
++    "kv622541229358.jsonl.thin": "52b0024dd6f6622fc5922ef572369d2d60645d3c5faee66c0e40637f7829b277",
++    "kv622541229358.master.jsonl": "9ec637619bfe74cc5d5a7d8b48effad136715ef9ec33ef45caecbb2ee5490839",
++    "kv622541229358.setup.jsonl": "9ec637619bfe74cc5d5a7d8b48effad136715ef9ec33ef45caecbb2ee5490839",
++    "<program inputs>": "9ec637619bfe74cc5d5a7d8b48effad136715ef9ec33ef45caecbb2ee5490839"
++   }
++  },
++  "kv892165978419": {
++   "b5": {
++    "kv892165978419-link.jsonl": "13862109547a5b1a28946fea35b2d36b0c769967ba2c214eb48828aabb5d4d82",
++    "kv892165978419-link.jsonl.bound": "21610df3f615d7e4535b0ff6b23f3c7e9d336ba4f78f39ebee9ef4aab21e4f6c",
++    "kv892165978419-link.jsonl.thin": "bb9045d31823c6420dbcac82058963c40d77149423c8749ac188596194035820",
++    "kv892165978419.jsonl": "0621165eba1a03a5f3e6be12a63ee2fe36c514dc3db3fbdfc44affa36eeba0f8",
++    "kv892165978419.jsonl.bound": "21610df3f615d7e4535b0ff6b23f3c7e9d336ba4f78f39ebee9ef4aab21e4f6c",
++    "kv892165978419.jsonl.thin": "ec1a9d3aa71175ee69246d0901eeec488116338c5e221b84c7b71fb57ba43d06",
++    "kv892165978419.master.jsonl": "a4be49ff71526e95166905c4c6d9480ff6636421ea7b42dde0721100858d994f",
++    "kv892165978419.setup.jsonl": "a4be49ff71526e95166905c4c6d9480ff6636421ea7b42dde0721100858d994f",
++    "<program inputs>": "a4be49ff71526e95166905c4c6d9480ff6636421ea7b42dde0721100858d994f"
++   }
++  },
++  "kv280824016954": {
++   "b5": {
++    "kv280824016954-link.jsonl": "2e65eb909497175d6a514ed1600de0abbcd7ab1c1aaa5c0c8a5aae9f0eda7606",
++    "kv280824016954-link.jsonl.bound": "191a14732c874b0b77a7e79f81dcab5e2b753e5234d7ffa425881ff03f7ab383",
++    "kv280824016954-link.jsonl.thin": "b60071ec92a088db73867ac6e970173acdd0df07c948b1b8dd1312bf12c1a6a7",
++    "kv280824016954.jsonl": "fcc816e839d641f85c48d0d2908df6ead9de1ba896fbebd8c123974c5804f75b",
++    "kv280824016954.jsonl.bound": "191a14732c874b0b77a7e79f81dcab5e2b753e5234d7ffa425881ff03f7ab383",
++    "kv280824016954.jsonl.thin": "c3a184a02bf69387889e7e89c4754b8b099692a69bc92fc03eabc2b81e3e2659",
++    "kv280824016954.master.jsonl": "6c8f29fcea26b0eecbb453434861c716cddb32b05ca49fc1c4e3c5a5470f91d1",
++    "kv280824016954.setup.jsonl": "6c8f29fcea26b0eecbb453434861c716cddb32b05ca49fc1c4e3c5a5470f91d1",
++    "<program inputs>": "6c8f29fcea26b0eecbb453434861c716cddb32b05ca49fc1c4e3c5a5470f91d1"
++   }
++  },
++  "kv810735574739": {
++   "b5": {
++    "kv810735574739-link.jsonl": "eaa846c969e107063883c2026e7b22b986878a6d67dc46879b153cea21a4073f",
++    "kv810735574739-link.jsonl.bound": "f2b1cbe86031aa1cc953de420f2e9b3587844231ca4750f1ace8644e3abee2ce",
++    "kv810735574739-link.jsonl.thin": "6ebbc612f2267fe8c243f33ab598b38dbe31b19cec89805ab275995faacf48e3",
++    "kv810735574739.jsonl": "ac0cbf13148f1c0debc1defa91b6424ea69d3a51dc26ed8eae49f3557fe36671",
++    "kv810735574739.jsonl.bound": "f2b1cbe86031aa1cc953de420f2e9b3587844231ca4750f1ace8644e3abee2ce",
++    "kv810735574739.jsonl.thin": "326823385d2da023b6663864a684502e1709ac27c97c122613755d66d8827315",
++    "kv810735574739.master.jsonl": "d24827ad15d162a1a50dbe949ed21cb5467a29d95894403c2113b1250d62f1b3",
++    "kv810735574739.setup.jsonl": "d24827ad15d162a1a50dbe949ed21cb5467a29d95894403c2113b1250d62f1b3",
++    "<program inputs>": "d24827ad15d162a1a50dbe949ed21cb5467a29d95894403c2113b1250d62f1b3"
++   }
++  }
++ },
++ "verdict": {
++  "kv080530224261": {
++   "batches": [
++    "b1",
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv158394949919": {
++   "batches": [
++    "b1",
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv692821707826": {
++   "batches": [
++    "b1",
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv577329394194": {
++   "batches": [
++    "b1",
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv622196557185": {
++   "batches": [
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv833752262170": {
++   "batches": [
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv507944133618": {
++   "batches": [
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv562318914619": {
++   "batches": [
++    "b2",
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv333440067923": {
++   "batches": [
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv334381173524": {
++   "batches": [
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv192898496047": {
++   "batches": [
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv802476054121": {
++   "batches": [
++    "b3",
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv093906899948": {
++   "batches": [
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv006055931488": {
++   "batches": [
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv498134841973": {
++   "batches": [
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv654825289359": {
++   "batches": [
++    "b4",
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv622541229358": {
++   "batches": [
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv892165978419": {
++   "batches": [
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv280824016954": {
++   "batches": [
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  },
++  "kv810735574739": {
++   "batches": [
++    "b5"
++   ],
++   "files": 9,
++   "identical": true
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/docs/spike/evidence/tie-cache/tapes_check.sh b/docs/spike/evidence/tie-cache/tapes_check.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd4b26ca8abbe69e365f25d0b9042d037db160e0
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/tapes_check.sh
+@@ -0,0 +1,16 @@
++#!/bin/sh
++# One tie (clientA's view of kv748325946220) verified under its b2 tie program with b2's tapes, b1's tapes, an empty tapes folder, no --tapes.
++V=$HOME/fp2-tiecache/tree/verifier/target/release/verifier
++D=$HOME/fp2-batch/df6531f5/out/ex2/clientA
++P=$D/programs/b2/plan/0/kv748325946220.jsonl
++T=$D/inbox/b2/others/kv748325946220.proof
++E=$(mktemp -d)
++cd $HOME/fp2-tiecache/tree
++for args in "--tapes $D/programs/b2/plan/0/tapes" "--tapes $D/programs/b1/plan/0/tapes" "--tapes $E" ""; do
++  $V $P $T $args --toy > $E/out 2>&1; rc=$?; echo "rc=$rc [$args] $(tail -1 $E/out)"
++done
++cp $T $E/flipped
++$(cat $HOME/fp2-tiecache/PY) -c "
++import sys; p=sys.argv[1]; d=bytearray(open(p,'rb').read()); d[len(d)//2]^=1; open(p,'wb').write(d)" $E/flipped
++$V $P $E/flipped --tapes $E --toy > $E/out 2>&1; rc=$?; echo "rc=$rc [flipped tie, empty tapes] $(tail -1 $E/out)"
++rm -rf $E
+diff --git a/docs/spike/tie-cache.md b/docs/spike/tie-cache.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..06d85c3a84966cc2a5300e73717a2fb3eb943942
+--- /dev/null
++++ b/docs/spike/tie-cache.md
+@@ -0,0 +1,89 @@
++# The client's tie cache
++
++*Branch `client/tie-cache` (from int/s2 da160689). Code: `spike/tie_cache.py`, used by `spike/multi.py batch_turn` (the
++client check of the CPU driver and of the GPU driver's `OwnRequest` client). Evidence and measurements: `docs/spike/evidence/tie-cache/README.md`.*
++
++## Problem
++
++In a shared batch, each client checks the tie of every other session's stack that the batch reads: k − 1 new exports and,
++at turn t, (k − 1)(t − 1) past stacks. For each past stack the client planned the tie program again (`kv_programs`: the
++stack's part of the batch plan's `setup.jsonl`, its master, two `python -m plan.link` runs, about 1 s) and verified the
++tie again, every turn, and then threw both away. On the H100 run (gI1, k = 4) that was about 42 of the 46 s of
++all-clients verify time at b4, and all of its growth in t (`evidence-diag-2026-12-19/verify-split.md`).
++
++## Invariance (the premise)
++
++A stack's tie program is a function of the stack's part of the batch plan's setup alone, plus the planner's code:
++`plan.link` takes only that part (`plan/link.py`: "SETUP PROGRAM [STACK]"), and `common.part` renumbers the stack's
++buffers "so they don't depend on the other stacks". The part holds the stack's frame and layout, not the batch's.
++Checked, not assumed:
++
++- **ex2, real CPU run, k = 2 (commit df6531f5, x86 host):** for each client, the other session's turn-1 stack planned
++  as an export in b1 and as a past stack in b2: all 8 files (`.jsonl`, `-link.jsonl`, their `.thin` and `.bound`,
++  `.setup.jsonl`, `.master.jsonl`) byte-identical; the same files are also identical between the two clients.
++- **gI1's records, k = 4, b1 … b5 (int/s2 da160689, x86 host):** the exact batch records rebuilt from the four
++  clients' `session.json`, each planned as a client plans it; 16 stacks planned in 2 to 5 batches each, all 8 files and
++  the program-input digest identical in every batch (`evidence/tie-cache/README.md` §1).
++- **Tapes.** The verifier gets the batch plan's `0/tapes`, which differs between batches (the batch's own tape), but no
++  tie program names any tape (grep of the digests in the three program files finds only the frame, the layout and the
++  fixed plan digest) and a tie verifies YES with b1's tapes, b2's tapes, an empty folder and no `--tapes` (`evidence/tie-cache/tapes-check.log`). So tapes are not in the key.
++
++The tie program does not depend on the batch that reads the stack, so the verdict "this tie proves this committed stack
++well formed for this frame" is batch-independent too. Nothing found that would make it legitimately depend on the
++reading batch.
++
++## What is cached
++
++Per other session's stack, after a YES of the whole batch check: an entry `HOME/tie-cache/<stack>.json` with the key,
++and owner-only copies `<stack>.proof` and `<stack>.names` of exactly the bytes that were verified.
++
++Key (all must be equal for a hit):
++
++| part | what | why |
++|---|---|---|
++| stack | the stack's name | which stack |
++| names | sha256 of the names file | its bytes after the prefix are the commitment root: the immutable stack |
++| tie | sha256 of the tie proof | the proof that was verified (a different tie is checked again, never trusted) |
++| program | sha256 of the stack's setup part, as `kv_programs` writes it | the tie program's only data input; holds the frame and layout |
++| planner | sha256 over every file under `plan/` and `own.py` | the code `python -m plan.link` loads (146 files + `own.py`) |
++| verifier | sha256 of the verifier binary | the checker that said YES |
++
++Files: folder 0700, files 0600, each written to a temporary file in the same folder, fsynced, renamed; copies first, the
++entry last. A hit also re-hashes the cached copies against the key, so a torn or changed copy is a miss.
++`KVP_TIE_CACHE=0` turns lookups and writes off.
++
++## Flow (batch_turn)
++
++Every stack's tie and names are first copied into a staging folder (0700, under the cache folder) and hashed there.
++Hit: no planning and no standalone verify. Miss: `kv_programs`, then the verifier on the staged tie; a NO there ends
++the check. Either way the batch check (`client.check`) gets the staged copies as that stack's head and names. Pending
++entries are written only if the batch check says YES; on any NO the staging folder is removed and nothing is written.
++
++## Why a hit is sound
++
++The verdict of the verifier is a deterministic function of (program files, tie bytes, verifier). A hit means the
++tie bytes, the verifier binary, the program's input and the planner code are exactly those of a check that said YES,
++so planning and verifying again would produce the same program and the same YES. To make a cached YES stand for
++something it didn't check, an adversary would have to:
++
++- **hand a different tie or names file:** changes its sha256, a miss; the new file is planned for and verified;
++- **change the stack's frame or layout** (the batch record's past entry): changes the setup part, a miss;
++- **change the planner or verifier:** changes their digest, a miss (only the client's own disk can do this);
++- **edit the cache on the client's disk:** outside the threat model (the same disk holds `accepted/` and
++  `session.json`), but a changed copy is a miss anyway, and an entry with a wrong key never matches the files read.
++
++Sha256 collisions aside, there is no other input. The batch proof is still checked every turn against every stack's
++head and names (cached or fresh), so a hit never removes the check that binds this batch to those roots.
++
++## What isn't cached
++
++- **The batch proof:** new every turn; checked every turn with all heads.
++- **The client's batch plan** (70–86 s per client per batch on gI1): a function of the whole batch record.
++- **New exports' ties:** the first sight of a root is always planned (by the batch plan) and verified; it becomes an
++  entry after that batch's YES.
++- **The client's own tie:** checked every turn as before; its own past stacks come from `accepted/`, not the cache.
++
++## Limits
++
++- Entries are never evicted; they are ~133 KB per foreign stack. A session's entries can go when it ends.
++- The cache saves the standalone tie checks only; the batch plan and batch check still grow with t.
+diff --git a/spike/multi.py b/spike/multi.py
+index f943899f96e8580465b8b39f36193547edddb47d..3221c9750a36a66d9b7cad8a5fd92f9ec0b6b4ef 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -40,6 +40,7 @@ import numpy as np
+ ROOT = Path(__file__).resolve().parent.parent
+ sys.path[:0] = [str(ROOT / "spike")]
+ import session as s1  # noqa: E402  (spike/session.py; it puts ROOT and ROOT/tests on sys.path)
++import tie_cache  # noqa: E402  (spike/tie_cache.py)
+ 
+ import kit  # noqa: E402
+ import row  # noqa: E402
+@@ -454,28 +455,40 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+     ok, line = s1.verifier(plan / f"0/{name}.jsonl", inbox / f"{name}.proof", *["--tapes", tapes] * tapes.exists())
+     if not ok:
+         return fail(f"the tie of {name}: {line}")
+-    heads = {}
+-    for x in elements:  # every other stack's tie, under a tie program the client plans itself from its batch plan
+-        if x.get("rows") == [slot]:
+-            continue
+-        for stack in [x["export"]] * bool(x.get("export")) + [y[0] for y in x.get("past", [])]:
+-            tie, names = inbox / "others" / f"{stack}.proof", inbox / "others/public" / f"{stack}.names"
+-            if not tie.exists() or not names.exists():
+-                return fail(f"no tie of the other stack {stack}")
+-            _, _, program = s1.kv_programs(plan, stack)
+-            ok, line = s1.verifier(program, tie, *["--tapes", tapes] * tapes.exists())
+-            if not ok:
+-                return fail(f"the tie of the other stack {stack}: {line}")
+-            heads[stack] = (tie, names)
+-    foreign_s = time.time() - started
+-    for j in range(1, t):
+-        other = c["stacks"][str(j)]["name"]
+-        heads[other] = (client.home / "accepted" / f"{other}.proof", client.home / "accepted" / f"{other}.names")
+-    heads[name] = (inbox / f"{name}.proof", inbox / f"public/{name}.names")
+-    ok, lines = client.check(plan, inbox, heads)
++    heads, kv_s, tie_s = {}, 0.0, 0.0
++    # Every other stack's tie, under a tie program the client plans itself from its batch plan, unless the client's tie
++    # cache (spike/tie_cache.py) holds a YES for exactly this stack, names, tie, program inputs, planner and verifier.
++    # Each stack's tie and names are read from owner-only copies (the cache's staging folder), here and in the batch check.
++    with tie_cache.TieCache(client.home, first_visit.VERIFIER, ROOT) as cache:
++        for x in elements:
++            if x.get("rows") == [slot]:
++                continue
++            for stack in [x["export"]] * bool(x.get("export")) + [y[0] for y in x.get("past", [])]:
++                tie, names = inbox / "others" / f"{stack}.proof", inbox / "others/public" / f"{stack}.names"
++                if not tie.exists() or not names.exists():
++                    return fail(f"no tie of the other stack {stack}")
++                tie, names, key = cache.staged(stack, tie, names, plan / "setup.jsonl")
++                if not cache.hit(key):
++                    at = time.time()
++                    _, _, program = s1.kv_programs(plan, stack)
++                    kv_s, at = kv_s + time.time() - at, time.time()
++                    ok, line = s1.verifier(program, tie, *["--tapes", tapes] * tapes.exists())
++                    tie_s += time.time() - at
++                    if not ok:
++                        return fail(f"the tie of the other stack {stack}: {line}")
++                    cache.verified(key, tie, names, b, t)
++                heads[stack] = (tie, names)
++        foreign_s = time.time() - started
++        for j in range(1, t):
++            other = c["stacks"][str(j)]["name"]
++            heads[other] = (client.home / "accepted" / f"{other}.proof", client.home / "accepted" / f"{other}.names")
++        heads[name] = (inbox / f"{name}.proof", inbox / f"public/{name}.names")
++        ok, lines = client.check(plan, inbox, heads)
++        cached = cache.commit() if ok else 0  # entries only after the whole batch check said YES
+     seconds = time.time() - start
+-    note(client.out, what="verify batch", b=b, t=t, client=client.home.name, seconds=round(seconds, 1), foreign_ties=round(foreign_s, 1),
+-         others=len(heads) - t, ok=ok, bytes=sum(p.stat().st_size for p in inbox.rglob("*") if p.is_file()))
++    note(client.out, what="verify batch", b=b, t=t, client=client.home.name, seconds=round(seconds, 1), foreign_ties=round(foreign_s, 2),
++         kv_s=round(kv_s, 2), tie_s=round(tie_s, 2), cache_hits=len(cache.hits), cache_misses=len(cache.misses), cached=cached,
++         tie_cache=tie_cache.enabled(), others=len(heads) - t, ok=ok, bytes=sum(p.stat().st_size for p in inbox.rglob("*") if p.is_file()))
+     if ok and accept:
+         (accepted := client.home / "accepted").mkdir(exist_ok=True)
+         shutil.copy(inbox / f"{name}.proof", accepted / f"{name}.proof")
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..da26a87af0edf626c03231ed0b90e0ad7a919c55
+--- /dev/null
++++ b/spike/test_tie_cache.py
+@@ -0,0 +1,234 @@
++#!/usr/bin/env python3
++# The client tie cache (spike/tie_cache.py, docs/spike/tie-cache.md).
++#     python3 spike/test_tie_cache.py                 offline: the cache alone (no planner, no verifier; seconds)
++#     python3 spike/test_tie_cache.py --ex2 OUT        also on a real two-session, two-batch CPU run (real keys): copies
++#                                                       OUT's clients (never its provider) to a scratch folder and runs
++#                                                       spike/multi.py batch_turn there with the real verifier. Run it
++#                                                       under the host's lock (flock /tmp/kvprove-prove.lock nice -n 10).
++# Offline checks: a commit writes owner-only files (0600) in an owner-only folder (0700) and no temporary file stays;
++#   the staging folder goes on exit; nothing is written without commit (the NO path); a hit needs every part of the key
++#   (names, tie, program inputs, planner, verifier) and cached copies with the key's digests; KVP_TIE_CACHE=0 never hits.
++# ex2 checks (each client, each batch):
++#   (a) honest: the verdict with the cache equals the verdict without it (YES); batch 2 hits the stack the client
++#       verified in batch 1 and skips its planning (kv_s = 0 for it), batch 1 seeds the cache;
++#   (b) negative: with a seeded cache, a tie of that stack with one byte flipped misses the cache, is verified again and
++#       is REJECTED; a names file with one byte flipped misses, is planned and verified again, and the batch is REJECTED;
++#       a cached copy changed on disk misses and is verified again (YES); the seeded entry is left as it was;
++#   (c) the cache isn't written on NO: an empty cache, batch 1 with a flipped batch proof (every tie fine, the batch
++#       check NO) leaves no entry; a flipped foreign tie leaves no entry.
++import json
++import os
++import shutil
++import stat
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import tie_cache as TC  # noqa: E402
++
++FAILS = []
++
++
++def expect(cond, what):
++    print(("ok   " if cond else "FAIL ") + what, flush=True)
++    if not cond:
++        FAILS.append(what)
++
++
++# Offline
++
++
++def offline():
++    real_program = TC.program_digest
++    TC.program_digest = lambda setup, stack: TC.sha_bytes(Path(setup).read_bytes() + stack.encode())
++    try:
++        with tempfile.TemporaryDirectory() as tmp:
++            tmp = Path(tmp)
++            home, src = tmp / "client", tmp / "src"
++            home.mkdir(), src.mkdir()
++            (verifier := src / "verifier").write_bytes(b"verifier v1")
++            (setup := src / "setup.jsonl").write_bytes(b"setup of the batch")
++            (tie := src / "kv000000000001.proof").write_bytes(b"tie" * 100)
++            (names := src / "kv000000000001.names").write_bytes(b"\0\0\0\1" + bytes(range(32)))
++            stack = "kv000000000001"
++
++            def check_once(commit, tie=tie, names=names, setup=setup, verifier=verifier):
++                TC._memo.pop(("verifier", Path(verifier)), None)
++                with TC.TieCache(home, verifier) as c:
++                    stage = c.stage
++                    t, n, key = c.staged(stack, tie, names, setup)
++                    expect(stat.S_IMODE(os.stat(t).st_mode) == 0o600 and stat.S_IMODE(os.stat(stage).st_mode) == 0o700,
++                           "offline: staged copies 0600 in a 0700 staging folder")
++                    found = c.hit(key)
++                    if not found:
++                        c.verified(key, t, n, 1, 1)
++                    if commit:
++                        c.commit()
++                expect(not stage.exists(), "offline: the staging folder goes on exit")
++                return found
++
++            expect(not check_once(commit=False), "offline: empty cache misses")
++            expect(not any(p.suffix == ".json" for p in (home / TC.FOLDER).iterdir()), "offline: no commit (a NO) writes no entry")
++            expect(not check_once(commit=True), "offline: still a miss before the first commit")
++            folder = home / TC.FOLDER
++            expect(stat.S_IMODE(os.stat(folder).st_mode) == 0o700, "offline: cache folder 0700")
++            files = sorted(p.name for p in folder.iterdir())
++            expect(files == [f"{stack}.json", f"{stack}.names", f"{stack}.proof"], f"offline: entry, tie and names only, no temporary file ({files})")
++            expect(all(stat.S_IMODE(os.stat(folder / f).st_mode) == 0o600 for f in files), "offline: cache files 0600")
++            expect(check_once(commit=True), "offline: the same stack, names, tie, program, planner and verifier hits")
++
++            def changed(path, data):
++                other = src / ("changed-" + path.name)
++                other.write_bytes(data)
++                return other
++
++            expect(not check_once(False, tie=changed(tie, b"tie" * 99 + b"tiE")), "offline: a changed tie misses")
++            expect(not check_once(False, names=changed(names, b"\0\0\0\1" + bytes(range(1, 33)))), "offline: a changed names file misses")
++            expect(not check_once(False, setup=changed(setup, b"setup of another frame")), "offline: changed program inputs miss")
++            expect(not check_once(False, verifier=changed(verifier, b"verifier v2")), "offline: another verifier binary misses")
++            real_planner, TC.planner_digest = TC.planner_digest, lambda root=None: "0" * 64
++            expect(not check_once(False), "offline: another planner misses")
++            TC.planner_digest = real_planner
++            expect(check_once(False), "offline: the cache still hits after those misses (they wrote nothing)")
++            (folder / f"{stack}.proof").write_bytes(b"tie" * 99 + b"tiE")
++            expect(not check_once(False), "offline: a cached copy changed on disk misses")
++            check_once(True)
++            expect(check_once(False), "offline: re-verified and committed again, it hits")
++            os.environ["KVP_TIE_CACHE"] = "0"
++            expect(not check_once(False), "offline: KVP_TIE_CACHE=0 never hits")
++            del os.environ["KVP_TIE_CACHE"]
++            try:
++                TC.TieCache(home, verifier).entry_path("../x")
++                expect(False, "offline: a name that isn't a stack name is refused")
++            except ValueError:
++                expect(True, "offline: a name that isn't a stack name is refused")
++    finally:
++        TC.program_digest = real_program
++
++
++# On a real run (spike/multi.py batch_turn, the real verifier)
++
++
++def ex2(source):
++    import multi  # noqa: E402  (needs the planner's modules: numpy)
++
++    s1 = multi.s1
++    scratch = Path(tempfile.mkdtemp(prefix="tiecache-ex2-", dir=os.environ.get("TMPDIR", "/tmp")))
++    clients = sorted(p.name for p in Path(source).iterdir() if (p / "inbox/b1/turn.json").exists())
++    for name in clients:  # the clients only: they never read the provider's folder
++        shutil.copytree(Path(source) / name, scratch / name, symlinks=True, ignore=shutil.ignore_patterns("tie-cache"))
++
++    def reset_plan(client, b):
++        """Batch b's client plan as it was before the client's check: no tie program of a past stack (kv_programs makes
++        them in the check; plan_batch makes only the exports')."""
++        kv = json.loads((client.home / "inbox" / f"b{b}" / "batch.json").read_text())
++        exports = {x["export"] for x in kv["sessions"]}
++        home = client.home / "programs" / f"b{b}" / "plan" / "0"
++        for x in kv["sessions"]:
++            for stack, *_ in x["past"]:
++                if stack not in exports:
++                    for p in home.glob(f"{stack}*"):
++                        if p.name.startswith(f"{stack}.") or p.name.startswith(f"{stack}-link."):
++                            p.unlink()
++
++    def entries(client):
++        folder = client.home / TC.FOLDER
++        return sorted(p.stem for p in folder.glob("*.json")) if folder.exists() else []
++
++    lookups = []  # (stack, hit) of every lookup, from the cache itself (a NO from a foreign tie writes no times.jsonl row)
++    real_hit = TC.TieCache.hit
++
++    def hit(self, key):
++        found = real_hit(self, key)
++        lookups.append((key["stack"], found))
++        return found
++
++    TC.TieCache.hit = hit
++
++    def run(client, b, inbox=None, cache=True):
++        os.environ["KVP_TIE_CACHE"] = "1" if cache else "0"
++        lookups.clear()
++        inbox = inbox or client.home / "inbox" / f"b{b}"
++        t = json.loads((inbox / "turn.json").read_text())["turn"]
++        reset_plan(client, b)
++        size = len((scratch / "times.jsonl").read_text().splitlines()) if (scratch / "times.jsonl").exists() else 0
++        ok, said, _ = multi.batch_turn(client, b, t, inbox, accept=False, run=f"b{b}")
++        lines = (scratch / "times.jsonl").read_text().splitlines() if (scratch / "times.jsonl").exists() else []
++        rec = json.loads(lines[-1]) if len(lines) > size else {}  # none if the check ended before the batch check
++        rec["cache_hits"] = sum(found for _, found in lookups)
++        rec["lookups"] = list(lookups)
++        return ok, said, rec
++
++    def scratch_inbox(client, b, tag, change):
++        inbox = client.home / "inbox" / f"b{b}.{tag}"
++        s1.wipe(inbox)
++        shutil.copytree(client.home / "inbox" / f"b{b}", inbox)
++        change(inbox)
++        return inbox
++
++    def flip(path):
++        data = bytearray(path.read_bytes())
++        data[len(data) // 2] ^= 1
++        path.write_bytes(bytes(data))
++
++    for name in clients:
++        client = s1.Client(scratch, name)
++        shutil.rmtree(client.home / TC.FOLDER, ignore_errors=True)
++        no1, no2 = run(client, 1, cache=False), run(client, 2, cache=False)
++        expect(no1[0] and no2[0] and not entries(client), f"{name}: without the cache b1, b2 say YES ({no1[1]}, {no2[1]}) and write no entry")
++        y1 = run(client, 1)
++        seeded = entries(client)
++        expect(y1[0] and y1[2]["cache_hits"] == 0 and len(seeded) == y1[2]["cached"] > 0,
++               f"(a) {name}: b1 with an empty cache says YES and seeds {seeded}")
++        y2 = run(client, 2)
++        b2 = json.loads((client.home / "inbox/b2/batch.json").read_text())
++        past = [y[0] for x in b2["sessions"] if x["rows"] != [client.state()["params"]["slot"]] for y in x["past"]]
++        expect(y2[0] and y2[1] == no2[1] and y2[2]["cache_hits"] == len(past) >= 1,
++               f"(a) {name}: b2 with the cache says {y2[1]} as without it ({no2[1]}); hits {y2[2]['cache_hits']} = the {past} verified in b1")
++        expect(not any((client.home / f"programs/b2/plan/0/{s}.setup.jsonl").exists() for s in past),
++               f"(a) {name}: b2 didn't plan the hit stacks' tie programs (kv_s {y2[2]['kv_s']} s, without the cache {no2[2]['kv_s']} s)")
++        stack = past[0]
++        warm = run(client, 2)  # b2 again: now its export of the other session is cached too (b2 said YES)
++        full = warm[2]["cache_hits"]
++        expect(warm[0] and full == len(entries(client)),
++               f"(a) {name}: a warm b2 hits every foreign stack it has an entry for ({full})")
++        before = {p.name: p.read_bytes() for p in (client.home / TC.FOLDER).iterdir() if p.is_file()}
++
++        bad = scratch_inbox(client, 2, "tc-tie", lambda i: flip(i / "others" / f"{stack}.proof"))
++        r = run(client, 2, bad)
++        expect(not r[0] and (stack, False) in r[2]["lookups"] and f"the tie of the other stack {stack}" in r[1],
++               f"(b) {name}: a flipped tie of the cached {stack} misses (hits {r[2]['cache_hits']} of {full}) and is REJECTED ({r[1]})")
++        bad = scratch_inbox(client, 2, "tc-names", lambda i: flip(i / "others/public" / f"{stack}.names"))
++        r = run(client, 2, bad)
++        expect(not r[0] and r[2]["cache_hits"] == full - 1 and (stack, False) in r[2]["lookups"] and r[2]["kv_s"] > 0.3,
++               f"(b) {name}: a flipped names file of {stack} misses (hits {r[2]['cache_hits']} of {full}), is planned and verified "
++               f"again (kv_s {r[2]['kv_s']} s), and is REJECTED ({r[1]})")
++        after = {p.name: p.read_bytes() for p in (client.home / TC.FOLDER).iterdir() if p.is_file()}
++        expect(after == before, f"(b)/(c) {name}: those NOs left the cache as it was")
++        flip(client.home / TC.FOLDER / f"{stack}.proof")
++        r = run(client, 2)
++        expect(r[0] and r[2]["cache_hits"] == full - 1 and r[2]["cached"] == 1,
++               f"(b) {name}: a cached copy changed on disk misses (hits {r[2]['cache_hits']} of {full}), is verified again from the inbox ({r[1]}) and re-cached")
++        r = run(client, 2)
++        expect(r[0] and r[2]["cache_hits"] == full, f"(b) {name}: then it hits again ({r[2]['cache_hits']} of {full})")
++
++        shutil.rmtree(client.home / TC.FOLDER)
++        bad = scratch_inbox(client, 1, "tc-batch", lambda i: flip(i / "batch.proof"))
++        r = run(client, 1, bad)
++        expect(not r[0] and not entries(client), f"(c) {name}: b1 with a flipped batch proof says NO ({r[1]}) and writes no entry")
++        shutil.rmtree(client.home / TC.FOLDER, ignore_errors=True)
++        other = next(p.stem for p in (client.home / "inbox/b1/others").glob("*.proof"))
++        bad = scratch_inbox(client, 1, "tc-tie", lambda i: flip(i / "others" / f"{other}.proof"))
++        r = run(client, 1, bad)
++        expect(not r[0] and not entries(client), f"(c) {name}: b1 with a flipped foreign tie says NO ({r[1]}) and writes no entry")
++    TC.TieCache.hit = real_hit
++    shutil.rmtree(scratch)
++
++
++if __name__ == "__main__":
++    offline()
++    if "--ex2" in sys.argv:
++        ex2(sys.argv[sys.argv.index("--ex2") + 1])
++    print(f"{len(FAILS)} failed" if FAILS else "all passed")
++    sys.exit(1 if FAILS else 0)
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fc9436e7e441d4615f4f653b8d96b27f9f91180
+--- /dev/null
++++ b/spike/tie_cache.py
+@@ -0,0 +1,170 @@
++#!/usr/bin/env python3
++"""A client's cache of the other sessions' ties it has already verified (docs/spike/tie-cache.md).
++
++In a shared batch (spike/multi.py batch_turn) a client checks the tie of every other session's stack that the batch
++reads: k - 1 new exports and, at turn t, (k - 1)(t - 1) past stacks. Before this cache it planned each past stack's tie
++program again (spike/session.py kv_programs: two `python -m plan.link` runs, about 1 s) and verified its tie again,
++every turn. Those programs and verdicts don't depend on the batch that reads the stack (docs/spike/tie-cache.md, the
++invariance evidence), so the client keeps, per stack, the verdict of a check that ended in a YES of the whole batch.
++
++An entry holds the key below and owner-only copies of the tie and names it verified. A hit needs every part of the key
++equal:
++
++    stack     the stack's name
++    names     sha256 of the names file (its bytes after the 4-byte prefix are the commitment root)
++    tie       sha256 of the tie proof
++    program   sha256 of the stack's part of the batch plan's setup.jsonl, as kv_programs writes it (the only input of
++              plan.link besides the planner's code; it holds the stack's frame and layout)
++    planner   sha256 over every file under plan/ and own.py (the code python -m plan.link loads)
++    verifier  sha256 of the verifier binary
++
++Every file the client reads for a stack is first copied into a staging folder of its own (0700, files 0600) and hashed
++there; the client verifies, and hands to the batch check, those copies. A hit's copies have the cached bytes, so the
++batch check binds the batch proof to exactly the tie and root the client verified before. Entries are written only
++after the batch check said YES (commit()); on a NO the staging folder is removed and nothing is written.
++
++KVP_TIE_CACHE=0 turns the cache off (every stack planned and verified, as before); the staging copies are used anyway.
++"""
++
++import hashlib
++import json
++import os
++import shutil
++import tempfile
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++VERSION = 1
++FOLDER = "tie-cache"
++_memo = {}
++
++
++def sha_bytes(data):
++    return hashlib.sha256(data).hexdigest()
++
++
++def sha_file(path):
++    h = hashlib.sha256()
++    with open(path, "rb") as f:
++        for block in iter(lambda: f.read(1 << 20), b""):
++            h.update(block)
++    return h.hexdigest()
++
++
++def enabled():
++    return os.environ.get("KVP_TIE_CACHE", "1") != "0"
++
++
++def planner_digest(root=ROOT):
++    """sha256 over (relative path, bytes) of every file under plan/ (no __pycache__) and own.py: the module closure of
++    `python -m plan.link` (checked on the x86 host: 146 files under plan/ and own.py), and more. Once per process."""
++    if ("planner", root) not in _memo:
++        h = hashlib.sha256()
++        files = [p for p in sorted((root / "plan").rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
++        for path in [*files, root / "own.py"]:
++            rel = str(path.relative_to(root)).encode()
++            h.update(len(rel).to_bytes(8, "big") + rel + bytes.fromhex(sha_file(path)))
++        _memo["planner", root] = h.hexdigest()
++    return _memo["planner", root]
++
++
++def verifier_digest(path):
++    path = Path(path)
++    if ("verifier", path) not in _memo:
++        _memo["verifier", path] = sha_file(path)
++    return _memo["verifier", path]
++
++
++def program_digest(setup, stack):
++    """sha256 of the bytes spike/session.py kv_programs writes to plan/0/<stack>.setup.jsonl (plan.common.write_part)."""
++    from plan import common, thin
++
++    header, lines = common.part(setup, stack)
++    return sha_bytes((thin.text(header) + "\n" + lines).encode())
++
++
++def _write_private(path, data):
++    """Atomically: a 0600 temporary file in the same folder, fsynced, then renamed over path."""
++    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
++    try:
++        with os.fdopen(fd, "wb") as f:
++            f.write(data)
++            f.flush()
++            os.fsync(f.fileno())
++        os.replace(tmp, path)
++    except BaseException:
++        Path(tmp).unlink(missing_ok=True)
++        raise
++
++
++class TieCache:
++    """One client's cache (HOME/tie-cache/) and one batch check's staging folder. Use as a context manager: the
++    staging folder goes on exit; commit() before exit writes the pending entries."""
++
++    def __init__(self, home, verifier, root=ROOT):
++        self.dir = Path(home) / FOLDER
++        self.verifier, self.root = Path(verifier), root
++        self.pending, self.hits, self.misses = [], [], []
++        self.stage = None
++
++    def __enter__(self):
++        self.dir.mkdir(mode=0o700, exist_ok=True)
++        os.chmod(self.dir, 0o700)
++        self.stage = Path(tempfile.mkdtemp(dir=self.dir, prefix=".stage-"))  # 0700
++        return self
++
++    def __exit__(self, *_):
++        if self.stage is not None:
++            shutil.rmtree(self.stage, ignore_errors=True)
++            self.stage = None
++
++    def _copy(self, src, name):
++        dst = self.stage / name
++        fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
++        with os.fdopen(fd, "wb") as f, open(src, "rb") as g:
++            shutil.copyfileobj(g, f)
++        return dst
++
++    def staged(self, stack, tie, names, setup):
++        """Copies the stack's tie and names into the staging folder and returns (tie copy, names copy, key)."""
++        tie_copy, names_copy = self._copy(tie, f"{stack}.proof"), self._copy(names, f"{stack}.names")
++        key = {"version": VERSION, "stack": stack, "names": sha_file(names_copy), "tie": sha_file(tie_copy),
++               "program": program_digest(setup, stack), "planner": planner_digest(self.root),
++               "verifier": verifier_digest(self.verifier)}
++        return tie_copy, names_copy, key
++
++    def entry_path(self, stack):
++        if not stack.replace("kv", "", 1).isdigit():  # stack names are "kv" + 12 digits (spike/session.py stack_name)
++            raise ValueError(f"not a stack name: {stack!r}")
++        return self.dir / f"{stack}.json"
++
++    def hit(self, key):
++        """Whether a verified entry has exactly this key, and its copies still have the key's digests."""
++        if not enabled():
++            return False
++        try:
++            entry = json.loads(self.entry_path(key["stack"]).read_text())
++            found = entry.get("key") == key
++            found = found and sha_file(self.dir / f"{key['stack']}.proof") == key["tie"]
++            found = found and sha_file(self.dir / f"{key['stack']}.names") == key["names"]
++        except (OSError, ValueError):
++            found = False
++        (self.hits if found else self.misses).append(key["stack"])
++        return found
++
++    def verified(self, key, tie_copy, names_copy, batch=None, turn=None):
++        """A stack whose tie the client just verified (a miss): its entry is written by commit(), after a YES."""
++        self.pending.append((key, tie_copy, names_copy, {"batch": batch, "turn": turn}))
++
++    def commit(self):
++        """After the batch check said YES: the copies, then the entry (last, so an entry never names missing copies)."""
++        if not enabled():
++            return 0
++        for key, tie_copy, names_copy, at in self.pending:
++            stack = key["stack"]
++            self.entry_path(stack)
++            _write_private(self.dir / f"{stack}.proof", tie_copy.read_bytes())
++            _write_private(self.dir / f"{stack}.names", names_copy.read_bytes())
++            _write_private(self.dir / f"{stack}.json", json.dumps({"key": key, **at}, indent=1).encode())
++        done, self.pending = len(self.pending), []
++        return done
+diff --git a/spike/tie_cache_bench.py b/spike/tie_cache_bench.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..56810c932608f5da6f679e0d652b2dd845b2cd4e
+--- /dev/null
++++ b/spike/tie_cache_bench.py
+@@ -0,0 +1,75 @@
++#!/usr/bin/env python3
++"""The client's batch check (spike/multi.py batch_turn) replayed with and without the tie cache, on a finished CPU
++multi-session run's client folders (copied; never the provider's).
++
++    flock /tmp/kvprove-prove.lock nice -n 10 python3 spike/tie_cache_bench.py OUT RESULT.jsonl [N]
++
++For each client, N rounds of: every batch in order without the cache (KVP_TIE_CACHE=0), then every batch in order
++with a cache emptied at the start of the round (so batch 1 sees every tie first, and later batches hit what earlier
++ones verified, as in a live run). Before each check the batch's plan is put back as it was before the client's check
++(no tie program of a past stack: kv_programs makes those in the check). One JSON row per check: the batch_turn record
++(seconds, foreign_ties, kv_s, tie_s, cache_hits, cache_misses) with mode, round, host, load, commit.
++"""
++
++import json
++import os
++import shutil
++import socket
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import multi  # noqa: E402
++import tie_cache as TC  # noqa: E402
++
++s1 = multi.s1
++
++
++def reset_plan(client, b):
++    kv = json.loads((client.home / "inbox" / f"b{b}" / "batch.json").read_text())
++    exports = {x["export"] for x in kv["sessions"]}
++    home = client.home / "programs" / f"b{b}" / "plan" / "0"
++    for x in kv["sessions"]:
++        for stack, *_ in x["past"]:
++            if stack not in exports:
++                for p in home.glob(f"{stack}*"):
++                    if p.name.startswith(f"{stack}.") or p.name.startswith(f"{stack}-link."):
++                        p.unlink()
++
++
++def main(source, result, n=3):
++    commit = (multi.ROOT / "COMMIT").read_text().strip() if (multi.ROOT / "COMMIT").exists() else "?"
++    scratch = Path(tempfile.mkdtemp(prefix="tiecache-bench-"))
++    clients = sorted(p.name for p in Path(source).iterdir() if (p / "inbox/b1/turn.json").exists())
++    for name in clients:
++        shutil.copytree(Path(source) / name, scratch / name, symlinks=True, ignore=shutil.ignore_patterns("tie-cache"))
++    good = True
++    with open(result, "a") as out:
++        for name in clients:
++            client = s1.Client(scratch, name)
++            batches = sorted(int(p.name[1:]) for p in (client.home / "inbox").iterdir() if p.name[1:].isdigit())
++            for r in range(1, n + 1):
++                for mode in ("off", "on"):
++                    os.environ["KVP_TIE_CACHE"] = "0" if mode == "off" else "1"
++                    shutil.rmtree(client.home / TC.FOLDER, ignore_errors=True)
++                    for b in batches:
++                        inbox = client.home / "inbox" / f"b{b}"
++                        t = json.loads((inbox / "turn.json").read_text())["turn"]
++                        reset_plan(client, b)
++                        ok, said, seconds = multi.batch_turn(client, b, t, inbox, accept=False, run=f"b{b}")
++                        good &= ok
++                        rec = json.loads((scratch / "times.jsonl").read_text().splitlines()[-1])
++                        row = {"client": name, "b": b, "t": t, "mode": mode, "round": r, "said": said, "host": socket.gethostname(),
++                               "commit": commit, "seconds": round(seconds, 3), **{k: rec[k] for k in ("foreign_ties", "kv_s", "tie_s", "cache_hits",
++                                                                         "cache_misses", "others", "load")}}
++                        out.write(json.dumps(row) + "\n")
++                        out.flush()
++                        print(json.dumps(row), flush=True)
++    shutil.rmtree(scratch)
++    return good
++
++
++if __name__ == "__main__":
++    a = sys.argv[1:]
++    sys.exit(0 if main(a[0], a[1], int(a[2]) if len(a) > 2 else 3) else 1)
+diff --git a/spike/tie_invariance.py b/spike/tie_invariance.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..92406105f4d263b0bf9d02233d3ff946d4cd8691
+--- /dev/null
++++ b/spike/tie_invariance.py
+@@ -0,0 +1,94 @@
++#!/usr/bin/env python3
++"""Evidence for the client tie cache (docs/spike/tie-cache.md): a past stack's tie program, planned from batch b, is
++byte-identical to the one planned from batch b' > b; and what kv_programs and a cache lookup cost per stack.
++
++    python3 spike/tie_invariance.py OUT SESSIONS T [STANDIN_TIE STANDIN_NAMES]
++
++SESSIONS holds client<j>/session.json of a k-session multi-turn run (nonce, slot, accepted stacks with descriptions and
++roots: public to nobody but each client, used here only to rebuild the batch records b1..bT exactly as spike/multi.py
++Batch.record built them). For each batch the record is planned once (every client of a batch plans the same record;
++spike/multi.py client_programs), then kv_programs plans every past stack's tie program, timed one by one. Every
++stack's tie program files are hashed; the report says, per stack, whether its files are the same in every batch that
++planned it. With a stand-in tie and names (any files: a lookup's cost doesn't depend on their bytes), it also times
++the cache's staging and lookup for client1's foreign stacks in each batch. Planning only: no prover, no verifier.
++"""
++
++import json
++import sys
++import tempfile
++import time
++from pathlib import Path
++
++sys.path[:0] = [str(Path(__file__).resolve().parent)]
++import multi  # noqa: E402
++import tie_cache  # noqa: E402
++from functions.ints import session as ints_session  # noqa: E402
++from plan import first_visit  # noqa: E402
++
++s1 = multi.s1
++
++
++def stack_files(plan, stack):
++    home = plan / "0"
++    return sorted(p for p in home.iterdir() if p.is_file() and (p.name.startswith(f"{stack}.") or p.name.startswith(f"{stack}-link.")))
++
++
++def main(out, sessions, T, standin=None):
++    out, sessions = Path(out).resolve(), Path(sessions).resolve()
++    clients = sorted(p.parent for p in sessions.glob("client*/session.json"))
++    states = [json.loads((p / "session.json").read_text()) for p in clients]
++    report = {"batches": {}, "stacks": {}}
++    for t in range(1, T + 1):
++        elements = [multi.element(s["nonce"], s["stacks"], t, s["params"]["slot"])[0] for s in states]
++        kv = {"sessions": elements}
++        ints_session.checked(kv, multi.C, multi.CARDS, multi.SLOTS)
++        plan, seconds = multi.plan_batch(out / f"b{t}", kv)
++        row = {"plan_s": seconds and round(seconds, 1), "load": round(__import__("os").getloadavg()[0], 1), "kv_programs": {}}
++        for x in elements:
++            for stack, *_ in x["past"]:
++                fresh = not (plan / "0" / f"{stack}.setup.jsonl").exists()
++                at = time.time()
++                s1.kv_programs(plan, stack)
++                if fresh:
++                    row["kv_programs"][stack] = round(time.time() - at, 3)
++        for x in elements:
++            for stack in [x["export"], *(y[0] for y in x["past"])]:
++                files = {p.name: tie_cache.sha_file(p) for p in stack_files(plan, stack)}
++                files["<program inputs>"] = tie_cache.program_digest(plan / "setup.jsonl", stack)
++                report["stacks"].setdefault(stack, {})[f"b{t}"] = files
++        if standin:
++            own = elements[0]
++            foreign = [y for x in elements[1:] for y in [x["export"], *(z[0] for z in x["past"])]]
++            with tempfile.TemporaryDirectory() as home:
++                for rounds in ("seed", "lookup"):
++                    with tie_cache.TieCache(home, first_visit.VERIFIER) as cache:
++                        at = time.time()
++                        for stack in foreign:
++                            tie, names, key = cache.staged(stack, standin[0], standin[1], plan / "setup.jsonl")
++                            if not cache.hit(key):
++                                cache.verified(key, tie, names, t, t)
++                        took = time.time() - at
++                        cache.commit()
++                    row[f"cache_{rounds}_s"] = round(took, 3)
++                    row[f"cache_{rounds}_hits"] = len(cache.hits)
++            row["foreign_stacks_client1"] = len(foreign)
++            row["foreign_past_stacks_client1"] = sum(len(x["past"]) for x in elements[1:])
++            assert own["rows"] == [states[0]["params"]["slot"]]
++        report["batches"][f"b{t}"] = row
++        print(json.dumps({f"b{t}": row}), flush=True)
++    verdict = {}
++    for stack, by_batch in report["stacks"].items():
++        seen = list(by_batch.values())
++        verdict[stack] = {"batches": sorted(by_batch), "files": len(seen[0]),
++                          "identical": all(x == seen[0] for x in seen)}
++    report["verdict"] = verdict
++    (out / "invariance.json").write_text(json.dumps(report, indent=1))
++    many = {k: v for k, v in verdict.items() if len(v["batches"]) > 1}
++    print(f"{len(many)} stacks planned in 2+ batches; identical in all: {sum(v['identical'] for v in many.values())}; "
++          f"differing: {[k for k, v in many.items() if not v['identical']]}")
++    return all(v["identical"] for v in many.values())
++
++
++if __name__ == "__main__":
++    a = sys.argv[1:]
++    sys.exit(0 if main(a[0], a[1], int(a[2]), a[3:5] or None) else 1)

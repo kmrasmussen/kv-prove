@@ -1,0 +1,465 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:38:21 +0100
+Subject: [PATCH 62/64] docs/spike/evidence/tie-cache: the review-fix runs at
+ 0e1dee90 (logs added on purpose despite *.log)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/evidence/tie-cache/README.md       |   9 +
+ .../review-fixes-test-ex2-review.log          | 175 ++++++++++++++++++
+ .../review-fixes-test_gpu_multi.offline.log   | 117 ++++++++++++
+ .../review-fixes-test_plan_whole.offline.log  |   5 +
+ .../review-fixes-test_tie_cache.offline.log   | 107 +++++++++++
+ 5 files changed, 413 insertions(+)
+ create mode 100644 docs/spike/evidence/tie-cache/review-fixes-test-ex2-review.log
+ create mode 100644 docs/spike/evidence/tie-cache/review-fixes-test_gpu_multi.offline.log
+ create mode 100644 docs/spike/evidence/tie-cache/review-fixes-test_plan_whole.offline.log
+ create mode 100644 docs/spike/evidence/tie-cache/review-fixes-test_tie_cache.offline.log
+
+diff --git a/docs/spike/evidence/tie-cache/README.md b/docs/spike/evidence/tie-cache/README.md
+index 54b3718d918d3550028e6f411fac39754ef13022..ea713ba6a7cc063619495171f23b8b44a5ff45f7 100644
+--- a/docs/spike/evidence/tie-cache/README.md
++++ b/docs/spike/evidence/tie-cache/README.md
+@@ -78,3 +78,12 @@ kv_programs per stack varied 0.8–3.7 s with the host's load (b5 ran at lower c
+ measured ~1.05 s per stack, i.e. 9.6–16 s foreign window per client at t = 4; this model predicts ~0.35 s with the cache,
+ so all-clients verify at t = 4 would go from 46.3 s to roughly 4 × (0.35 + 0.28) ≈ 2.5 s on the pod (projection, not
+ measured on the pod). The batch check still grows with t (proof 2.05 → 2.25 MB over t = 1..4 on gI1).
++
++## 4. Review fixes (F1–F10, `tie-cache-review.md`)
++
++Branch `client/tie-cache` at 0e1dee90, x86 host (`x86-host`), the same tree copy and Python as above, synced to
++the tip (`BRANCH_TIP`). Offline, niced: `spike/test_tie_cache.py`, `spike/test_plan_whole.py`, `spike/b2/test_gpu_multi.py`,
++all pass (`review-fixes-*.offline.log`). Real verifier, under `flock /tmp/kvprove-prove.lock nice -n 10`:
++`spike/test_tie_cache.py --ex2 ~/fp2-batch/df6531f5/out/ex2` (real keys, toy security parameters): 154 ok, 0 FAIL,
++3 min 39 s (`review-fixes-test-ex2-review.log`). The ex2 fixture's client plans are marked as the plans of their batch
++records by the harness (F8); a fresh plan by the branch's model code would not fit the df6531f5 provider's index seal.
+diff --git a/docs/spike/evidence/tie-cache/review-fixes-test-ex2-review.log b/docs/spike/evidence/tie-cache/review-fixes-test-ex2-review.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..b78cb6d60cb57842c2e06655db76dd903f23b595
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/review-fixes-test-ex2-review.log
+@@ -0,0 +1,175 @@
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: empty cache misses
++ok   offline: no commit (a NO) writes no entry
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: still a miss before the first commit
++ok   offline: cache folder 0700
++ok   offline: entry, tie and names only, no temporary file (['kv000000000001.json', 'kv000000000001.names', 'kv000000000001.proof'])
++ok   offline: cache files 0600
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the same stack, names, tie, program, planner and verifier hits
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a changed tie misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: a cached stack under another names file is equivocation (kv000000000001 was verified in batch 1 with names sha256 22b288a146b89e36..., now handed with 893d4d0d7d5d07b6...)
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: changed program inputs miss
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another verifier binary misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the verifier rebuilt in place, in the same process, misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another planner (plan/) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another own.py misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: other driver code (spike/session.py) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: other driver code (spike/multi.py) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: other driver code (spike/tie_cache.py) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's TAPE set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's THIN set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's COMMON set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's DEALT set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's LIVE set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's KLT set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's KLB set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's HEAD set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another Python version misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the verifier without --toy misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the verifier with --tapes misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the cache still hits after those misses (they wrote nothing)
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a cached copy changed on disk misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: re-verified and committed again, it hits
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: KVP_TIE_CACHE=0 never hits
++ok   offline: '../x' isn't a stack name: refused
++ok   offline: 'kv/../x' isn't a stack name: refused
++ok   offline: 'kvX' isn't a stack name: refused
++ok   offline: 'kv00000000001' isn't a stack name: refused
++ok   offline: 'kv0000000000001' isn't a stack name: refused
++ok   offline: 'kv00000000000١' isn't a stack name: refused
++ok   offline: 'kv000000000001\n' isn't a stack name: refused
++ok   offline: None isn't a stack name: refused
++ok   offline: kv and 12 digits is a stack name
++ok   intake: a symbolic link (to a plain file) is refused (link is not a plain file)
++ok   intake: a FIFO is refused (fifo is not a plain file)
++ok   intake: a device is refused (zero is not a plain file)
++ok   intake: a missing file is refused (missing is missing)
++ok   intake: a file over the limit is refused (big is over 1999 bytes)
++ok   intake: a folder is refused (tmp22bip26k is not a plain file)
++ok   intake: a plain file under the limit is copied (0600)
++ok   intake: a file at the limit is copied
++ok   clientA: without the cache b1, b2 say YES (YES, YES) and write no entry
++ok   (a) clientA: b1 with an empty cache says YES and seeds ['kv748325946220']
++ok   (F1) clientA: the entries' keys hold the foreign check's flags as passed (['--toy']) and the driver digest
++ok   (F3) clientA: the 1 foreign ties are verified without --tapes (YES)
++ok   (a) clientA: b2 with the cache says YES as without it (YES); hits 1 = the ['kv748325946220'] verified in b1
++ok   (a) clientA: b2 didn't plan the hit stacks' tie programs (kv_s 0.0 s, without the cache 0.68 s)
++ok   (a) clientA: a warm b2 hits every foreign stack it has an entry for (2)
++ok   (b) clientA: a flipped tie of the cached kv748325946220 misses (hits 1 of 2) and is REJECTED (the tie of the other stack kv748325946220: NO: line 437 (work, test): the proof of work fails)
++ok   (b, F10) clientA: a flipped names file of the cached kv748325946220 is the provider's equivocation: a hard NO before any planning (the provider equivocates: kv748325946220 was verified in batch 1 with names sha256 2000ae19e01981d5..., now handed with 9058cdf32b79df5c...)
++ok   (b) clientA: without an entry, the flipped names file misses, is planned and verified again (kv_s 0.67 s), and the batch is REJECTED (NO: line 2 (batch, ): the names of kv748325946220 do not fit its head)
++ok   (b)/(c) clientA: those NOs left the cache as it was
++ok   (b) clientA: a cached copy changed on disk misses (hits 1 of 2), is verified again from the inbox (YES) and re-cached
++ok   (b) clientA: then it hits again (2 of 2)
++ok   (F5) clientA: a foreign tie behind a symbolic link (same bytes) is refused before any read (no tie of the other stack kv748325946220: kv748325946220.proof is not a plain file)
++ok   (F6) clientA: a past stack named 'kv/../x' is refused before any file is read (batch.json: 'kv/../x' is not a stack name (kv and 12 digits))
++ok   (F6) clientA: a past stack named 'kvX' is refused before any file is read (batch.json: 'kvX' is not a stack name (kv and 12 digits))
++ok   (F6) clientA: a past stack named 'kv748325946220/../../accepted/kv748325946220' is refused before any file is read (batch.json: 'kv748325946220/../../accepted/kv748325946220' is not a stack name (kv and 12 digits))
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1324978 products in 1401691 gates, records [31609, 187769, 520409, 49883]
++tape 0: 1324978 products in 1401691 gates, records [31609, 187769, 520409, 49883]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++ok   (F8) clientA: b2 retried with another batch.json in the same programs/b2 is planned again
++ok   (F9) clientA: kv748325946220's frame changed in b2's batch.json (same tie and names) misses and is REJECTED (the tie of the other stack kv748325946220: NO: line 2 (once, ): the first table's sample is not that of its root)
++ok   (F8/F9) clientA: the honest b2 with its own plan back: YES, hits 2 of 2
++ok   (c) clientA: b1 with a flipped batch proof says NO (NO: line 2901 (open, ): the opened columns do not lead to the root) and writes no entry
++ok   (c) clientA: b1 with a flipped foreign tie says NO (the tie of the other stack kv748325946220: NO: line 437 (work, test): the proof of work fails) and writes no entry
++ok   clientB: without the cache b1, b2 say YES (YES, YES) and write no entry
++ok   (a) clientB: b1 with an empty cache says YES and seeds ['kv766471135717']
++ok   (F1) clientB: the entries' keys hold the foreign check's flags as passed (['--toy']) and the driver digest
++ok   (F3) clientB: the 1 foreign ties are verified without --tapes (YES)
++ok   (a) clientB: b2 with the cache says YES as without it (YES); hits 1 = the ['kv766471135717'] verified in b1
++ok   (a) clientB: b2 didn't plan the hit stacks' tie programs (kv_s 0.0 s, without the cache 0.67 s)
++ok   (a) clientB: a warm b2 hits every foreign stack it has an entry for (2)
++ok   (b) clientB: a flipped tie of the cached kv766471135717 misses (hits 1 of 2) and is REJECTED (the tie of the other stack kv766471135717: NO: line 437 (work, test): the proof of work fails)
++ok   (b, F10) clientB: a flipped names file of the cached kv766471135717 is the provider's equivocation: a hard NO before any planning (the provider equivocates: kv766471135717 was verified in batch 1 with names sha256 8b2ebc415903f56d..., now handed with d7ec45f9e21e256a...)
++ok   (b) clientB: without an entry, the flipped names file misses, is planned and verified again (kv_s 1.34 s), and the batch is REJECTED (NO: line 2 (batch, ): the names of kv766471135717 do not fit its head)
++ok   (b)/(c) clientB: those NOs left the cache as it was
++ok   (b) clientB: a cached copy changed on disk misses (hits 1 of 2), is verified again from the inbox (YES) and re-cached
++ok   (b) clientB: then it hits again (2 of 2)
++ok   (F5) clientB: a foreign tie behind a symbolic link (same bytes) is refused before any read (no tie of the other stack kv766471135717: kv766471135717.proof is not a plain file)
++ok   (F6) clientB: a past stack named 'kv/../x' is refused before any file is read (batch.json: 'kv/../x' is not a stack name (kv and 12 digits))
++ok   (F6) clientB: a past stack named 'kvX' is refused before any file is read (batch.json: 'kvX' is not a stack name (kv and 12 digits))
++ok   (F6) clientB: a past stack named 'kv766471135717/../../accepted/kv766471135717' is refused before any file is read (batch.json: 'kv766471135717/../../accepted/kv766471135717' is not a stack name (kv and 12 digits))
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++tape 0: 1324978 products in 1401691 gates, records [31609, 187769, 520409, 49883]
++tape 0: 1324978 products in 1401691 gates, records [31609, 187769, 520409, 49883]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
++audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
++ok   (F8) clientB: b2 retried with another batch.json in the same programs/b2 is planned again
++ok   (F9) clientB: kv766471135717's frame changed in b2's batch.json (same tie and names) misses and is REJECTED (the tie of the other stack kv766471135717: NO: line 2 (once, ): the first table's sample is not that of its root)
++ok   (F8/F9) clientB: the honest b2 with its own plan back: YES, hits 2 of 2
++ok   (c) clientB: b1 with a flipped batch proof says NO (NO: line 2901 (open, ): the opened columns do not lead to the root) and writes no entry
++ok   (c) clientB: b1 with a flipped foreign tie says NO (the tie of the other stack kv766471135717: NO: line 437 (work, test): the proof of work fails) and writes no entry
++ok   (F7) clientA b1: own tie and names swapped in the inbox after staging: YES, accepted/ and the root are the verified bytes
++ok   (F7) clientA b2: own tie and names swapped in the inbox after staging: YES, accepted/ and the root are the verified bytes
++ok   (F7) clientB b1: own tie and names swapped in the inbox after staging: YES, accepted/ and the root are the verified bytes
++ok   (F7) clientB b2: own tie and names swapped in the inbox after staging: YES, accepted/ and the root are the verified bytes
++all passed
++
++real	3m38,989s
++user	2m54,041s
++sys	0m22,709s
+diff --git a/docs/spike/evidence/tie-cache/review-fixes-test_gpu_multi.offline.log b/docs/spike/evidence/tie-cache/review-fixes-test_gpu_multi.offline.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc501897f674f72aaa80c732ce6fffdeb8f4c87e
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/review-fixes-test_gpu_multi.offline.log
+@@ -0,0 +1,117 @@
++client1: a session at slot 0.0
++client2: a session at slot 1.0
++gpu batch 1 (2 sessions): 2 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++gpu batch 1: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 2 (2 sessions): 2 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++gpu batch 2: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 3 (2 sessions): 2 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++gpu batch 3: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client2 ACCEPTS (YES) in 0.5 s
++turn k = 2, batches 1..3: GPU calls, maps, witness-key CPU commits, records: PASS
++client1: a session at slot 0.0
++client2: a session at slot 1.0
++client3: a session at slot 0.1
++client4: a session at slot 1.1
++pre batch 1 (k = 4): roots 7928ca162fbd, f4a250fb8715, eb1ceb07394e, 9f81a43a233a in 0 s
++pre batch 2 (k = 4): roots a17413c8a37a, c53f7174fc7f, f5822a894762, 70eb5f61db7f in 0 s
++pre batch 3 (k = 4): roots 9d0f62bdaf04, 99358bbe6348, df4615adbd48, c28e30e2696a in 0 s
++kv752783645406: prepared key, first GPU use
++kv638320354959: prepared key, first GPU use
++kv062558716202: prepared key, first GPU use
++kv840179568294: prepared key, first GPU use
++gpu batch 1 (4 sessions): 4 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 1: GPU roots EQUAL the CPU's
++gpu batch 1: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client3 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client4 ACCEPTS (YES) in 0.5 s
++kv822015951269: prepared key, first GPU use
++kv501343577450: prepared key, first GPU use
++kv510349204215: prepared key, first GPU use
++kv280942381741: prepared key, first GPU use
++gpu batch 2 (4 sessions): 4 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 2: GPU roots EQUAL the CPU's
++gpu batch 2: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client3 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client4 ACCEPTS (YES) in 0.5 s
++kv564074091154: prepared key, first GPU use
++kv730868064001: prepared key, first GPU use
++kv880626824926: prepared key, first GPU use
++kv805191383400: prepared key, first GPU use
++gpu batch 3 (4 sessions): 4 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 3: GPU roots EQUAL the CPU's
++gpu batch 3: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client3 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client4 ACCEPTS (YES) in 0.5 s
++pre + gpu_turn k = 4, batches 1..3: roots EQUAL, no fallback, no re-plan, scratch-key CPU roots: PASS
++client1: a session at slot 0.0
++client2: a session at slot 1.0
++pre batch 1 (k = 2): roots 0e8e1d2a900c, 9f45aad76492 in 0 s
++pre batch 2 (k = 2): roots 35567618dd16, 119e51915c0e in 0 s
++pre batch 3 (k = 2): roots 259240be460c, f83001586abc in 0 s
++kv170712564942: prepared key, first GPU use
++kv561773672853: prepared key, first GPU use
++gpu batch 1 (2 sessions): 2 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 1: GPU roots EQUAL the CPU's
++gpu batch 1: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client2 ACCEPTS (YES) in 0.5 s
++kv171050672968: prepared key, first GPU use
++kv846905601154: prepared key, first GPU use
++gpu batch 2 (2 sessions): 2 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 2: GPU roots DIFFER FROM the CPU's
++gpu batch 2: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client2 ACCEPTS (YES) in 0.5 s
++batch 3: pipeline fallback (batch 2: a GPU root differs from the CPU root)
++kv802933968911: prepared key, first GPU use
++kv164307765872: prepared key, first GPU use
++gpu batch 3 (2 sessions): 2 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++gpu batch 3: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client2 ACCEPTS (YES) in 0.5 s
++fallback k = 2: a differing GPU root at batch 2 -> batch 3 wiped and run as turn(): PASS
++client1: a session at slot 0.0
++client2: a session at slot 1.0
++client3: a session at slot 0.1
++client4: a session at slot 1.1
++pre batch 1 (k = 4): roots 30a3aa7370ba, 0e0e45534a86, 5212b2206bcb, 9bd474f4d8a8 in 2 s
++kv615989920056: prepared key, first GPU use
++kv304690166881: prepared key, first GPU use
++kv091381885524: prepared key, first GPU use
++kv547913302692: prepared key, first GPU use
++gpu batch 1 (4 sessions): 4 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 1: GPU roots EQUAL the CPU's
++gpu batch 1: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client3 ACCEPTS (YES) in 0.5 s
++gpu batch 1: client4 ACCEPTS (YES) in 0.5 s
++pre batch 2 (k = 4): roots 9abac507ad52, bcef7520f2f0, ca0e5ef673d8, 08ecbb922dba in 2 s
++kv609649603676: prepared key, first GPU use
++kv168684921618: prepared key, first GPU use
++kv065240597161: prepared key, first GPU use
++kv211064380810: prepared key, first GPU use
++gpu batch 2 (4 sessions): 4 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 2: GPU roots EQUAL the CPU's
++gpu batch 2: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client3 ACCEPTS (YES) in 0.5 s
++gpu batch 2: client4 ACCEPTS (YES) in 0.5 s
++pre batch 3 (k = 4): roots 19b55f7ad30b, e22f6d99e144, 5cb25917958a, a42914f0d675 in 2 s
++kv245983072579: prepared key, first GPU use
++kv743635476840: prepared key, first GPU use
++kv278471679021: prepared key, first GPU use
++kv549496730157: prepared key, first GPU use
++gpu batch 3 (4 sessions): 4 stacks set up and tied on the GPU in 0 s, batch proved on the GPU in 0 s (real keys, --evidence, no replay)
++batch 3: GPU roots EQUAL the CPU's
++gpu batch 3: client1 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client2 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client3 ACCEPTS (YES) in 0.5 s
++gpu batch 3: client4 ACCEPTS (YES) in 0.5 s
++prepare beside the run, k = 4, batches 1..3: waits, one plan each, roots EQUAL: PASS
++client planners: 4 fresh interpreters (-I), one folder each: PASS
++client1: a session at slot 0.0
++client2: a session at slot 1.0
++own request line: honest ACCEPTS; wrong prompt ACCEPTED without --requests, REJECTED with it; extra receipt REJECTED; own openings only REJECTED; hand-off keeps all openings: PASS
++test_gpu_multi: ALL PASS
+diff --git a/docs/spike/evidence/tie-cache/review-fixes-test_plan_whole.offline.log b/docs/spike/evidence/tie-cache/review-fixes-test_plan_whole.offline.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e47deb04a0b60d242e992a386018f60f8f17b03
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/review-fixes-test_plan_whole.offline.log
+@@ -0,0 +1,5 @@
++plan_programs: half plan planned again, whole plan reused
++plan_batch: half plan planned again, whole plan reused
++plan_batch: a whole plan of another batch record planned again, then reused
++client_plan: half plan planned again, whole plan reused
++test_plan_whole: ALL PASS
+diff --git a/docs/spike/evidence/tie-cache/review-fixes-test_tie_cache.offline.log b/docs/spike/evidence/tie-cache/review-fixes-test_tie_cache.offline.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..0afdcf1c8c4bc9f49c2594c4a9878fa949da4956
+--- /dev/null
++++ b/docs/spike/evidence/tie-cache/review-fixes-test_tie_cache.offline.log
+@@ -0,0 +1,107 @@
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: empty cache misses
++ok   offline: no commit (a NO) writes no entry
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: still a miss before the first commit
++ok   offline: cache folder 0700
++ok   offline: entry, tie and names only, no temporary file (['kv000000000001.json', 'kv000000000001.names', 'kv000000000001.proof'])
++ok   offline: cache files 0600
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the same stack, names, tie, program, planner and verifier hits
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a changed tie misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: a cached stack under another names file is equivocation (kv000000000001 was verified in batch 1 with names sha256 22b288a146b89e36..., now handed with 893d4d0d7d5d07b6...)
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: changed program inputs miss
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another verifier binary misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the verifier rebuilt in place, in the same process, misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another planner (plan/) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another own.py misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: other driver code (spike/session.py) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: other driver code (spike/multi.py) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: other driver code (spike/tie_cache.py) misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's TAPE set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's THIN set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's COMMON set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's DEALT set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's LIVE set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's KLT set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's KLB set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the planner's HEAD set misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: another Python version misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the verifier without --toy misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the verifier with --tapes misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: the cache still hits after those misses (they wrote nothing)
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: a cached copy changed on disk misses
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: re-verified and committed again, it hits
++ok   offline: staged copies 0600 in a 0700 staging folder
++ok   offline: the staging folder goes on exit
++ok   offline: KVP_TIE_CACHE=0 never hits
++ok   offline: '../x' isn't a stack name: refused
++ok   offline: 'kv/../x' isn't a stack name: refused
++ok   offline: 'kvX' isn't a stack name: refused
++ok   offline: 'kv00000000001' isn't a stack name: refused
++ok   offline: 'kv0000000000001' isn't a stack name: refused
++ok   offline: 'kv00000000000١' isn't a stack name: refused
++ok   offline: 'kv000000000001\n' isn't a stack name: refused
++ok   offline: None isn't a stack name: refused
++ok   offline: kv and 12 digits is a stack name
++ok   intake: a symbolic link (to a plain file) is refused (link is not a plain file)
++ok   intake: a FIFO is refused (fifo is not a plain file)
++ok   intake: a device is refused (zero is not a plain file)
++ok   intake: a missing file is refused (missing is missing)
++ok   intake: a file over the limit is refused (big is over 1999 bytes)
++ok   intake: a folder is refused (tmpu269plx_ is not a plain file)
++ok   intake: a plain file under the limit is copied (0600)
++ok   intake: a file at the limit is copied
++all passed

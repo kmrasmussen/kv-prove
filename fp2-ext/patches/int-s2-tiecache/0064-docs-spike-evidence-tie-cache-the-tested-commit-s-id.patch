@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:39:53 +0100
+Subject: [PATCH 64/64] docs/spike/evidence/tie-cache: the tested commit's id
+ after the host-name rewrite
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/evidence/tie-cache/README.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/docs/spike/evidence/tie-cache/README.md b/docs/spike/evidence/tie-cache/README.md
+index ea713ba6a7cc063619495171f23b8b44a5ff45f7..3c39a7f69b8e049744b0477924cf341ccf9df7f3 100644
+--- a/docs/spike/evidence/tie-cache/README.md
++++ b/docs/spike/evidence/tie-cache/README.md
+@@ -87,3 +87,7 @@ all pass (`review-fixes-*.offline.log`). Real verifier, under `flock /tmp/kvprov
+ `spike/test_tie_cache.py --ex2 ~/fp2-batch/df6531f5/out/ex2` (real keys, toy security parameters): 154 ok, 0 FAIL,
+ 3 min 39 s (`review-fixes-test-ex2-review.log`). The ex2 fixture's client plans are marked as the plans of their batch
+ records by the harness (F8); a fresh plan by the branch's model code would not fit the df6531f5 provider's index seal.
++
++The branch was then rewritten (git filter-branch on int/s2 1f54b715..client/tie-cache) to replace the proving
++host's name with `x86-host` in the evidence files, so the patch series names no host. Tested commit 0e1dee90 became
++3194bf69; `git diff 0e1dee90 3194bf69` touches only this README and bench-ex2.jsonl, no code.

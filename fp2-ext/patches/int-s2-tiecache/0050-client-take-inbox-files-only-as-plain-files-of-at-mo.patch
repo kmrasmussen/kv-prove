@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:22:03 +0100
+Subject: [PATCH 50/64] client: take inbox files only as plain files of at most
+ 64 MiB (review F5)
+
+The staging copy opened the provider's inbox file with a plain open(): it followed symbolic links, and a FIFO hung
+it while /dev/zero filled the disk. Now lstat must show a plain file, the open uses O_NOFOLLOW|O_NONBLOCK, fstat must
+show that same plain file, and at most 64 MiB (kit.py's intake rule) is read. A refusal is a NO that names the
+file. Tests: offline intake (link, FIFO, device, missing, folder, over the limit refused; plain and at-limit copied);
+ex2 (F5): a foreign tie behind a symbolic link to the same bytes is refused.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py          | 12 ++++++----
+ spike/test_tie_cache.py | 49 ++++++++++++++++++++++++++++++++++++++++-
+ spike/tie_cache.py      | 31 ++++++++++++++++++++++++--
+ 3 files changed, 85 insertions(+), 7 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index 48abf2e81d3afce65ea9e8e4f6cc545c67bd112b..53dd095e8b42c90cd6f89ea29579c6c6850e977f 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -457,7 +457,10 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+     # into an owner-only staging folder (spike/tie_cache.py) and hashed there; only those copies are verified, handed to
+     # the batch check, copied to accepted/ and read for the stored root. Nothing is read from the inbox after that.
+     with tie_cache.TieCache(client.home, first_visit.VERIFIER, ROOT) as cache:
+-        own_tie, own_names = cache.own(name, inbox / f"{name}.proof", inbox / f"public/{name}.names")
++        try:
++            own_tie, own_names = cache.own(name, inbox / f"{name}.proof", inbox / f"public/{name}.names")
++        except tie_cache.Refused as e:
++            return fail(f"the tie of {name}: {e}")
+         ok, line = s1.verifier(plan / f"0/{name}.jsonl", own_tie, *["--tapes", tapes] * tapes.exists())
+         if not ok:
+             return fail(f"the tie of {name}: {line}")
+@@ -468,9 +471,10 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+                 continue
+             for stack in [x["export"]] * bool(x.get("export")) + [y[0] for y in x.get("past", [])]:
+                 tie, names = inbox / "others" / f"{stack}.proof", inbox / "others/public" / f"{stack}.names"
+-                if not tie.exists() or not names.exists():
+-                    return fail(f"no tie of the other stack {stack}")
+-                tie, names, key = cache.staged(stack, tie, names, plan / "setup.jsonl")
++                try:
++                    tie, names, key = cache.staged(stack, tie, names, plan / "setup.jsonl")
++                except tie_cache.Refused as e:
++                    return fail(f"no tie of the other stack {stack}: {e}")
+                 if not cache.hit(key):
+                     at = time.time()
+                     _, _, program = s1.kv_programs(plan, stack)
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index 2070b2e869f391209203df43a072bbf0ab3f1959..fa18614857c2d99beaedbae60c0fdf15759abb13 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -5,7 +5,8 @@
+ #                                                       OUT's clients (never its provider) to a scratch folder and runs
+ #                                                       spike/multi.py batch_turn there with the real verifier. Run it
+ #                                                       under the host's lock (flock /tmp/kvprove-prove.lock nice -n 10).
+-# Offline checks: a commit writes owner-only files (0600) in an owner-only folder (0700) and no temporary file stays;
++# Offline checks: the inbox intake (F5) refuses a symbolic link, a FIFO (without hanging), a device, a missing file and a
++#   file over the limit, and copies a plain file; a commit writes owner-only files (0600) in an owner-only folder (0700) and no temporary file stays;
+ #   the staging folder goes on exit; nothing is written without commit (the NO path); a hit needs every part of the key
+ #   (names, tie, program inputs, planner, verifier) and cached copies with the key's digests; KVP_TIE_CACHE=0 never hits.
+ # ex2 checks (each client, each batch):
+@@ -107,6 +108,42 @@ def offline():
+                 expect(True, "offline: a name that isn't a stack name is refused")
+     finally:
+         TC.program_digest = real_program
++    intake()
++
++
++def intake():
++    """F5: what _copy takes from the provider's inbox."""
++    with tempfile.TemporaryDirectory() as tmp:
++        tmp = Path(tmp)
++        (plain := tmp / "plain").write_bytes(b"x" * 1000)
++        (tmp / "link").symlink_to(plain)
++        os.mkfifo(tmp / "fifo")
++        (big := tmp / "big").write_bytes(b"y" * 2000)
++        (tmp / "client").mkdir()
++        with TC.TieCache(tmp / "client", plain) as c:
++            def refused(src, why, limit=TC.LIMIT):
++                real, TC.LIMIT = TC.LIMIT, limit
++                try:
++                    c._copy(src, f"copy-{src.name}")
++                    expect(False, f"intake: {why} is refused")
++                except TC.Refused as e:
++                    expect(not (c.stage / f"copy-{src.name}").exists(), f"intake: {why} is refused ({e})")
++                finally:
++                    TC.LIMIT = real
++            refused(tmp / "link", "a symbolic link (to a plain file)")
++            refused(tmp / "fifo", "a FIFO")
++            refused(Path("/dev/zero"), "a device")
++            refused(tmp / "missing", "a missing file")
++            refused(big, "a file over the limit", limit=1999)
++            refused(tmp, "a folder")
++            copy = c._copy(plain, "copy")
++            expect(copy.read_bytes() == plain.read_bytes() and stat.S_IMODE(os.stat(copy).st_mode) == 0o600,
++                   "intake: a plain file under the limit is copied (0600)")
++            real, TC.LIMIT = TC.LIMIT, 2000
++            try:
++                expect(c._copy(big, "at-limit").read_bytes() == big.read_bytes(), "intake: a file at the limit is copied")
++            finally:
++                TC.LIMIT = real
+ 
+ 
+ # On a real run (spike/multi.py batch_turn, the real verifier)
+@@ -215,6 +252,16 @@ def ex2(source):
+         r = run(client, 2)
+         expect(r[0] and r[2]["cache_hits"] == full, f"(b) {name}: then it hits again ({r[2]['cache_hits']} of {full})")
+ 
++        def linked(i):  # the same bytes, behind a symbolic link
++            target = i / "others" / f"{stack}.proof"
++            target.rename(i / "elsewhere.proof")
++            target.symlink_to(i / "elsewhere.proof")
++
++        bad = scratch_inbox(client, 2, "tc-link", linked)
++        r = run(client, 2, bad)
++        expect(not r[0] and f"no tie of the other stack {stack}" in r[1] and "not a plain file" in r[1],
++               f"(F5) {name}: a foreign tie behind a symbolic link (same bytes) is refused before any read ({r[1]})")
++
+         shutil.rmtree(client.home / TC.FOLDER)
+         bad = scratch_inbox(client, 1, "tc-batch", lambda i: flip(i / "batch.proof"))
+         r = run(client, 1, bad)
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index 1bd5ebbd57171380e3c9eabe4ef5ac107b50f67a..952df2bdf11ec47d29093f70acf842baaeb356c7 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -30,15 +30,21 @@ import hashlib
+ import json
+ import os
+ import shutil
++import stat
+ import tempfile
+ from pathlib import Path
+ 
+ ROOT = Path(__file__).resolve().parent.parent
+ VERSION = 1
+ FOLDER = "tie-cache"
++LIMIT = 64 << 20  # a file the client takes from the provider: a plain file of at most 64 MiB (kit.py's intake rule)
+ _memo = {}
+ 
+ 
++class Refused(ValueError):
++    """A provider's file the client won't read: missing, not a plain file of its own (a link, FIFO, device), or too big."""
++
++
+ def sha_bytes(data):
+     return hashlib.sha256(data).hexdigest()
+ 
+@@ -119,10 +125,31 @@ class TieCache:
+             self.stage = None
+ 
+     def _copy(self, src, name):
++        """src's bytes into a new 0600 file of the staging folder. src must be a plain file (lstat, never followed: no
++        link, FIFO or device is opened) of at most LIMIT bytes; it is opened without following a link and without
++        blocking, and its fstat must be that same plain file. At most LIMIT + 1 bytes are read. Else Refused."""
++        try:
++            first = os.lstat(src)
++            if not stat.S_ISREG(first.st_mode):
++                raise Refused(f"{Path(src).name} is not a plain file")
++            fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
++        except FileNotFoundError:
++            raise Refused(f"{Path(src).name} is missing") from None
++        except OSError as e:
++            raise Refused(f"{Path(src).name} can't be read as a plain file ({e.strerror})") from None
++        with os.fdopen(fd, "rb") as g:
++            now = os.fstat(g.fileno())
++            if not stat.S_ISREG(now.st_mode) or (now.st_dev, now.st_ino) != (first.st_dev, first.st_ino):
++                raise Refused(f"{Path(src).name} is not a plain file")
++            if now.st_size > LIMIT:
++                raise Refused(f"{Path(src).name} is over {LIMIT} bytes")
++            data = g.read(LIMIT + 1)
++            if len(data) > LIMIT:
++                raise Refused(f"{Path(src).name} is over {LIMIT} bytes")
+         dst = self.stage / name
+         fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+-        with os.fdopen(fd, "wb") as f, open(src, "rb") as g:
+-            shutil.copyfileobj(g, f)
++        with os.fdopen(fd, "wb") as f:
++            f.write(data)
+         return dst
+ 
+     def own(self, stack, tie, names):

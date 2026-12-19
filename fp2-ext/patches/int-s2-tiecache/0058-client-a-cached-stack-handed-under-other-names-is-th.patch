@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:25:21 +0100
+Subject: [PATCH 58/64] client: a cached stack handed under other names is the
+ provider's equivocation, a hard NO (review F10)
+
+A stack is immutable: its root is fixed when it is made, and a cache entry exists only after a whole batch said YES
+with that root bound. The same stack name under another names file was a silent miss; it is now a hard NO naming
+the stack and the batch where it was verified (tie_cache.Equivocation), unless the cached names copy itself no
+longer matches its entry (a changed cache on disk stays a miss). Tests: offline (another names file for a cached
+stack raises Equivocation); ex2 (b, F10): a flipped names file of a cached stack is a NO before any planning, and
+with the entry set aside the same file misses, is planned and verified again, and the batch is REJECTED.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py          |  6 +++++-
+ spike/test_tie_cache.py | 24 +++++++++++++++++++-----
+ spike/tie_cache.py      | 14 +++++++++++++-
+ 3 files changed, 37 insertions(+), 7 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index bf32cece1587c0a1dd6219c92fa42d88f1a265e3..0a1fbcb9ff4cfe2fafc9661c578e16d39b6f5ceb 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -490,7 +490,11 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+                     tie, names, key = cache.staged(stack, tie, names, plan / "setup.jsonl")
+                 except tie_cache.Refused as e:
+                     return fail(f"no tie of the other stack {stack}: {e}")
+-                if not cache.hit(key):
++                try:
++                    found = cache.hit(key)
++                except tie_cache.Equivocation as e:
++                    return fail(f"the provider equivocates: {e}")
++                if not found:
+                     at = time.time()
+                     _, _, program = s1.kv_programs(plan, stack)
+                     kv_s, at = kv_s + time.time() - at, time.time()
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index 4302b4d72a229976212bb86ccb5ec59547667517..c78df7038a49e0132f451abbecd8b3ee977047c2 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -16,7 +16,8 @@
+ #   (a) honest: the verdict with the cache equals the verdict without it (YES); batch 2 hits the stack the client
+ #       verified in batch 1 and skips its planning (kv_s = 0 for it), batch 1 seeds the cache;
+ #   (b) negative: with a seeded cache, a tie of that stack with one byte flipped misses the cache, is verified again and
+-#       is REJECTED; a names file with one byte flipped misses, is planned and verified again, and the batch is REJECTED;
++#       is REJECTED; a names file with one byte flipped is the provider's equivocation (F10): a hard NO, nothing planned;
++#       without the entry the same names file misses, is planned and verified again, and the batch is REJECTED;
+ #       a cached copy changed on disk misses and is verified again (YES); the seeded entry is left as it was;
+ #   (c) the cache isn't written on NO: an empty cache, batch 1 with a flipped batch proof (every tie fine, the batch
+ #       check NO) leaves no entry; a flipped foreign tie leaves no entry;
+@@ -94,7 +95,11 @@ def offline():
+                 return other
+ 
+             expect(not check_once(False, tie=changed(tie, b"tie" * 99 + b"tiE")), "offline: a changed tie misses")
+-            expect(not check_once(False, names=changed(names, b"\0\0\0\1" + bytes(range(1, 33)))), "offline: a changed names file misses")
++            try:
++                check_once(False, names=changed(names, b"\0\0\0\1" + bytes(range(1, 33))))
++                expect(False, "offline: a cached stack under another names file is equivocation")
++            except TC.Equivocation as e:
++                expect(True, f"offline: a cached stack under another names file is equivocation ({e})")
+             expect(not check_once(False, setup=changed(setup, b"setup of another frame")), "offline: changed program inputs miss")
+             expect(not check_once(False, verifier=changed(verifier, b"verifier v2")), "offline: another verifier binary misses")
+             before = verifier.read_bytes()
+@@ -284,9 +289,18 @@ def ex2(source):
+                f"(b) {name}: a flipped tie of the cached {stack} misses (hits {r[2]['cache_hits']} of {full}) and is REJECTED ({r[1]})")
+         bad = scratch_inbox(client, 2, "tc-names", lambda i: flip(i / "others/public" / f"{stack}.names"))
+         r = run(client, 2, bad)
+-        expect(not r[0] and r[2]["cache_hits"] == full - 1 and (stack, False) in r[2]["lookups"] and r[2]["kv_s"] > 0.3,
+-               f"(b) {name}: a flipped names file of {stack} misses (hits {r[2]['cache_hits']} of {full}), is planned and verified "
+-               f"again (kv_s {r[2]['kv_s']} s), and is REJECTED ({r[1]})")
++        expect(not r[0] and r[1].startswith(f"the provider equivocates: {stack} was verified in batch") and not r[2].get("kv_s"),
++               f"(b, F10) {name}: a flipped names file of the cached {stack} is the provider's equivocation: a hard NO before "
++               f"any planning ({r[1]})")
++        os.environ["KVP_TIE_CACHE"] = "1"
++        shelved = client.home / "shelved-cache"
++        shutil.move(client.home / TC.FOLDER, shelved)
++        r = run(client, 2, bad)
++        expect(not r[0] and (stack, False) in r[2]["lookups"] and r[2]["kv_s"] > 0.3,
++               f"(b) {name}: without an entry, the flipped names file misses, is planned and verified again (kv_s "
++               f"{r[2]['kv_s']} s), and the batch is REJECTED ({r[1]})")
++        shutil.rmtree(client.home / TC.FOLDER)
++        shutil.move(shelved, client.home / TC.FOLDER)
+         after = {p.name: p.read_bytes() for p in (client.home / TC.FOLDER).iterdir() if p.is_file()}
+         expect(after == before, f"(b)/(c) {name}: those NOs left the cache as it was")
+         flip(client.home / TC.FOLDER / f"{stack}.proof")
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index 47213e9fe8f1e0e19d5c9b4329a9d0ad6bc81fa6..849745061f96a3ed93d0d5ef58420ce761cc2c94 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -57,6 +57,10 @@ def stack_name(name):
+     return isinstance(name, str) and STACK.fullmatch(name) is not None
+ 
+ 
++class Equivocation(ValueError):
++    """The provider hands a stack the client verified, and the batch check bound, under another names file (root)."""
++
++
+ class Refused(ValueError):
+     """A provider's file the client won't read: missing, not a plain file of its own (a link, FIFO, device), or too big."""
+ 
+@@ -212,14 +216,22 @@ class TieCache:
+         return self.dir / f"{stack}.json"
+ 
+     def hit(self, key):
+-        """Whether a verified entry has exactly this key, and its copies still have the key's digests."""
++        """Whether a verified entry has exactly this key, and its copies still have the key's digests. Raises
++        Equivocation if the entry (a YES of a whole batch) has the same stack under other names: a stack is immutable,
++        its root fixed when it was made, so two roots for one name are the provider's equivocation."""
+         if not enabled():
+             return False
+         try:
+             entry = json.loads(self.entry_path(key["stack"]).read_text())
++            was = entry.get("key", {}).get("names") if isinstance(entry.get("key"), dict) else None
++            if was is not None and was != key["names"] and sha_file(self.dir / f"{key['stack']}.names") == was:
++                raise Equivocation(f"{key['stack']} was verified in batch {entry.get('batch')} with names sha256 "
++                                   f"{was[:16]}..., now handed with {key['names'][:16]}...")
+             found = entry.get("key") == key
+             found = found and sha_file(self.dir / f"{key['stack']}.proof") == key["tie"]
+             found = found and sha_file(self.dir / f"{key['stack']}.names") == key["names"]
++        except Equivocation:
++            raise
+         except (OSError, ValueError):
+             found = False
+         (self.hits if found else self.misses).append(key["stack"])

@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:22:56 +0100
+Subject: [PATCH 52/64] client: verify other sessions' ties without --tapes
+ (review F3)
+
+The cached verdict on a foreign tie excluded the batch plan's tapes (which differ per batch) on evidence only
+(tapes-check.log: YES with b1's, b2's, empty and no tapes). Foreign ties are now verified without --tapes, so the
+verdict cannot depend on them by construction. Test (ex2, F3): every foreign tie call's argv lacks --tapes and the
+batches still say YES.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py          |  2 +-
+ spike/test_tie_cache.py | 21 +++++++++++++++++----
+ 2 files changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index 9800b9dd29e39c2aac6960d224a3113b154ad3c1..37b2a9185fbe6ff63f4fef44af440acf97005be2 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -483,7 +483,7 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+                     at = time.time()
+                     _, _, program = s1.kv_programs(plan, stack)
+                     kv_s, at = kv_s + time.time() - at, time.time()
+-                    ok, line = s1.verifier(program, tie, *["--tapes", tapes] * tapes.exists())
++                    ok, line = s1.verifier(program, tie)  # no --tapes: the verdict can't depend on the batch's tapes
+                     tie_s += time.time() - at
+                     if not ok:
+                         return fail(f"the tie of the other stack {stack}: {line}")
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index 3cbf2d12b6b910f121cdb7ddd61921dca37c87c7..55fc881553b35b6e47656ff80c5ddb1b155c039e 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -186,10 +186,18 @@ def ex2(source):
+         return found
+ 
+     TC.TieCache.hit = hit
++    argvs = []  # every verifier call's words (F3)
++    real_verifier = s1.verifier
++
++    def recording(*words):
++        argvs.append([str(w) for w in words])
++        return real_verifier(*words)
++
++    s1.verifier = recording
+ 
+     def run(client, b, inbox=None, cache=True):
+         os.environ["KVP_TIE_CACHE"] = "1" if cache else "0"
+-        lookups.clear()
++        lookups.clear(), argvs.clear()
+         inbox = inbox or client.home / "inbox" / f"b{b}"
+         t = json.loads((inbox / "turn.json").read_text())["turn"]
+         reset_plan(client, b)
+@@ -199,6 +207,7 @@ def ex2(source):
+         rec = json.loads(lines[-1]) if len(lines) > size else {}  # none if the check ended before the batch check
+         rec["cache_hits"] = sum(found for _, found in lookups)
+         rec["lookups"] = list(lookups)
++        rec["argvs"] = list(argvs)
+         return ok, said, rec
+ 
+     def scratch_inbox(client, b, tag, change):
+@@ -222,6 +231,9 @@ def ex2(source):
+         seeded = entries(client)
+         expect(y1[0] and y1[2]["cache_hits"] == 0 and len(seeded) == y1[2]["cached"] > 0,
+                f"(a) {name}: b1 with an empty cache says YES and seeds {seeded}")
++        foreign = [w for w in y1[2]["argvs"] if Path(w[0]).name.removesuffix(".jsonl") in seeded]
++        expect(len(foreign) == len(seeded) and all("--tapes" not in w for w in foreign),
++               f"(F3) {name}: the {len(foreign)} foreign ties are verified without --tapes (YES)")
+         y2 = run(client, 2)
+         b2 = json.loads((client.home / "inbox/b2/batch.json").read_text())
+         past = [y[0] for x in b2["sessions"] if x["rows"] != [client.state()["params"]["slot"]] for y in x["past"]]
+@@ -286,6 +298,7 @@ def ex2(source):
+         r = run(client, 1, bad)
+         expect(not r[0] and not entries(client), f"(c) {name}: b1 with a flipped foreign tie says NO ({r[1]}) and writes no entry")
+     TC.TieCache.hit = real_hit
++    s1.verifier = real_verifier
+ 
+     for name in clients:  # F7, on a copy of the client of its own (accept=True writes accepted/ and session.json)
+         for b in (1, 2):
+@@ -297,10 +310,10 @@ def ex2(source):
+             own = turn["stack"]
+             tie, names = inbox / f"{own}.proof", inbox / f"public/{own}.names"
+             original = tie.read_bytes(), names.read_bytes()
+-            real_verifier, calls = s1.verifier, []
++            plain, calls = s1.verifier, []
+ 
+             def swapping(*words):
+-                done = real_verifier(*words)
++                done = plain(*words)
+                 if not calls:  # the own tie's check: the files were staged before it
+                     flip(tie), flip(names)
+                 calls.append(words)
+@@ -311,7 +324,7 @@ def ex2(source):
+                 reset_plan(client, b)
+                 ok, said, _ = multi.batch_turn(client, b, turn["turn"], inbox, accept=True, run=f"b{b}")
+             finally:
+-                s1.verifier = real_verifier
++                s1.verifier = plain
+             kept = client.home / "accepted"
+             root = client.state()["stacks"][str(turn["turn"])]["root"]
+             expect(ok and tie.read_bytes() != original[0] and (kept / f"{own}.proof").read_bytes() == original[0]

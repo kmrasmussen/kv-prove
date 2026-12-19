@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:34:00 +0100
+Subject: [PATCH 61/64] spike/multi: batch_turn's comment names the whole tie
+ cache key
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index 0a1fbcb9ff4cfe2fafc9661c578e16d39b6f5ceb..b69a819bc6dbb03a03157b18e6ba2dd1db281ae8 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -480,7 +480,8 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+         if not ok:
+             return fail(f"the tie of {name}: {line}")
+         # Every other stack's tie, under a tie program the client plans itself from its batch plan, unless the client's
+-        # tie cache holds a YES for exactly this stack, names, tie, program inputs, planner and verifier.
++        # tie cache holds a YES under exactly this key: stack, names, tie, program inputs, planner, driver, verifier, its
++        # flags and the planner's runtime (spike/tie_cache.py).
+         for x in elements:
+             if x.get("rows") == [slot]:
+                 continue

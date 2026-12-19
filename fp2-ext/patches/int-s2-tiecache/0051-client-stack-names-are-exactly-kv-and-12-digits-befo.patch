@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:22:27 +0100
+Subject: [PATCH 51/64] client: stack names are exactly kv and 12 digits before
+ they reach a path (review F6)
+
+functions/ints/session.py checked() only asks that a stack name starts with "kv"; batch_turn then used the names in
+paths ("kv/../../accepted/kv..." read the client's own accepted head as a foreign one) and the cache's entry_path
+accepted non-ASCII digits, and a name like "kvX" made commit() raise after a batch YES. Right after checked(), every
+stack name of batch.json must match kv[0-9]{12} exactly (tie_cache.stack_name, also used by entry_path), else a NO
+before any file is read. Tests: offline (../x, kv/../x, kvX, 11 and 13 digits, an Arabic-Indic digit, a newline,
+None); ex2 (F6): kv/../x, kvX and a traversal into accepted/ in a past entry are refused with no cache lookup.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/multi.py          |  4 ++++
+ spike/test_tie_cache.py | 24 +++++++++++++++++++-----
+ spike/tie_cache.py      |  9 ++++++++-
+ 3 files changed, 31 insertions(+), 6 deletions(-)
+
+diff --git a/spike/multi.py b/spike/multi.py
+index 53dd095e8b42c90cd6f89ea29579c6c6850e977f..9800b9dd29e39c2aac6960d224a3113b154ad3c1 100644
+--- a/spike/multi.py
++++ b/spike/multi.py
+@@ -427,6 +427,10 @@ def batch_turn(client, b, t, inbox, accept=True, run=None):
+     except ValueError as e:
+         return fail(f"batch.json: {e}")
+     elements = kv.get("sessions", [kv])
++    for x in elements:  # every stack name reaches paths below: exactly "kv" and 12 digits, before any file is read
++        for stack in [x.get("export")] * bool(x.get("export")) + [y[0] for y in x.get("past", [])]:
++            if not tie_cache.stack_name(stack):
++                return fail(f"batch.json: {stack!r} is not a stack name (kv and 12 digits)")
+     ours = stacks_of(c) | {name}
+     for x in elements:
+         if x.get("rows") == [slot]:
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index fa18614857c2d99beaedbae60c0fdf15759abb13..3cbf2d12b6b910f121cdb7ddd61921dca37c87c7 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -101,11 +101,13 @@ def offline():
+             os.environ["KVP_TIE_CACHE"] = "0"
+             expect(not check_once(False), "offline: KVP_TIE_CACHE=0 never hits")
+             del os.environ["KVP_TIE_CACHE"]
+-            try:
+-                TC.TieCache(home, verifier).entry_path("../x")
+-                expect(False, "offline: a name that isn't a stack name is refused")
+-            except ValueError:
+-                expect(True, "offline: a name that isn't a stack name is refused")
++            for bad in ("../x", "kv/../x", "kvX", "kv00000000001", "kv0000000000001", "kv00000000000\u0661", "kv000000000001\n", None):
++                try:
++                    TC.TieCache(home, verifier).entry_path(bad)
++                    expect(False, f"offline: {bad!r} isn't a stack name: refused")
++                except ValueError:
++                    expect(not TC.stack_name(bad), f"offline: {bad!r} isn't a stack name: refused")
++            expect(TC.stack_name(stack), "offline: kv and 12 digits is a stack name")
+     finally:
+         TC.program_digest = real_program
+     intake()
+@@ -262,6 +264,18 @@ def ex2(source):
+         expect(not r[0] and f"no tie of the other stack {stack}" in r[1] and "not a plain file" in r[1],
+                f"(F5) {name}: a foreign tie behind a symbolic link (same bytes) is refused before any read ({r[1]})")
+ 
++        for odd in ("kv/../x", "kvX", f"{stack}/../../accepted/{stack}"):
++            def renamed(i, odd=odd):
++                kv = json.loads((i / "batch.json").read_text())
++                theirs = next(x for x in kv["sessions"] if x["rows"] != [client.state()["params"]["slot"]])
++                theirs["past"][0][0] = odd
++                (i / "batch.json").write_text(json.dumps(kv))
++
++            bad = scratch_inbox(client, 2, "tc-name", renamed)
++            r = run(client, 2, bad)
++            expect(not r[0] and r[1] == f"batch.json: {odd!r} is not a stack name (kv and 12 digits)" and not r[2]["lookups"],
++                   f"(F6) {name}: a past stack named {odd!r} is refused before any file is read ({r[1]})")
++
+         shutil.rmtree(client.home / TC.FOLDER)
+         bad = scratch_inbox(client, 1, "tc-batch", lambda i: flip(i / "batch.proof"))
+         r = run(client, 1, bad)
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index 952df2bdf11ec47d29093f70acf842baaeb356c7..a8078c330042a6ead36ced685edb25021f825cec 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -29,6 +29,7 @@ KVP_TIE_CACHE=0 turns the cache off (every stack planned and verified, as before
+ import hashlib
+ import json
+ import os
++import re
+ import shutil
+ import stat
+ import tempfile
+@@ -38,9 +39,15 @@ ROOT = Path(__file__).resolve().parent.parent
+ VERSION = 1
+ FOLDER = "tie-cache"
+ LIMIT = 64 << 20  # a file the client takes from the provider: a plain file of at most 64 MiB (kit.py's intake rule)
++STACK = re.compile(r"kv[0-9]{12}")  # a stack's name (spike/session.py stack_name): "kv" and 12 ASCII digits
+ _memo = {}
+ 
+ 
++def stack_name(name):
++    """Whether name is exactly a stack name; nothing else may reach a path."""
++    return isinstance(name, str) and STACK.fullmatch(name) is not None
++
++
+ class Refused(ValueError):
+     """A provider's file the client won't read: missing, not a plain file of its own (a link, FIFO, device), or too big."""
+ 
+@@ -166,7 +173,7 @@ class TieCache:
+         return tie_copy, names_copy, key
+ 
+     def entry_path(self, stack):
+-        if not stack.replace("kv", "", 1).isdigit():  # stack names are "kv" + 12 digits (spike/session.py stack_name)
++        if not stack_name(stack):
+             raise ValueError(f"not a stack name: {stack!r}")
+         return self.dir / f"{stack}.json"
+ 

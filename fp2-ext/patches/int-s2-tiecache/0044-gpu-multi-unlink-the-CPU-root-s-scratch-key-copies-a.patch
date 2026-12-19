@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:18:14 +0100
+Subject: [PATCH 44/64] gpu/multi: unlink the CPU root's scratch key copies and
+ its cpu-root keep once the root is read
+
+cpu_roots commits each export under byte copies of its real key files (keys/<session>/root-scratch/<export>/, fresh
+ledgers) in plan/0/cpu-root, only to read the root. The copies stayed on disk: real key bytes under a ledger that
+counted nothing published, so a later bug that published from cpu-root could open the tails past the real ledger's
+budget (hygiene fix 1 of the lead's key-reuse diagnosis, evidence-diag-2026-12-19/key-reuse.md, which found gI1 safe).
+Now each export's copies are removed right after its root is read, and the cpu-root keep after all exports, also when
+a commit fails (finally). Nothing reads either afterwards (roots go to pre-turns.json).
+
+test_gpu_multi.py: after pre (k = 4, three batches) no file under root-scratch/ and no cpu-root folder is left. PASS;
+FAIL on 36531e7a (cpu-root left in batches b1..b3). fp2-ext/pod/preturns.py (ops/h100-s1) gets the same fix there.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_multi.py      | 35 ++++++++++++++++++++++-------------
+ spike/b2/test_gpu_multi.py |  2 ++
+ 2 files changed, 24 insertions(+), 13 deletions(-)
+
+diff --git a/spike/b2/gpu_multi.py b/spike/b2/gpu_multi.py
+index 161ae628ec1dcd063efdbd2e18f17ad079145d5e..7730b4d5a051d5e531062d739e4e02af6446f67c 100644
+--- a/spike/b2/gpu_multi.py
++++ b/spike/b2/gpu_multi.py
+@@ -223,24 +223,33 @@ class RootKeep(S.Provider):
+ def cpu_roots(provider, plan, exports):
+     """exports: name -> (nonce, real key files). Each export's root as the CPU makes it under copies of its real key
+     bytes (fresh ledgers, owner-only, one link each, as the prover checks), in a keep copied from the CPU's (its model
+-    setups); first table, copy and tie as commit_kv makes them. Returns (roots, seconds)."""
++    setups); first table, copy and tie as commit_kv makes them. Returns (roots, seconds).
++    The copies (keys/<session>/root-scratch/<export>/) hold the real key bytes under fresh ledgers, so they are unlinked
++    as soon as the export's root is read, and the cpu-root keep when all are (also on failure): nothing made under them
++    is ever published, and no file is left that could open the real keys' tails past their own ledgers."""
+     root_keep = plan / "0/cpu-root"
+     if root_keep.exists():
+         shutil.rmtree(root_keep)
+     shutil.copytree(plan / "0/cpu", root_keep)  # real copies: the prover writes ledgers in a keep
+     other, roots, seconds = RootKeep(provider.out), {}, 0.0
+-    for name, (nonce, keys) in exports.items():
+-        at = provider.keys / provider.sid(nonce) / "root-scratch" / name
+-        at.mkdir(parents=True, exist_ok=True)
+-        copies = []
+-        for path in keys:
+-            own = at / path.name
+-            own.unlink(missing_ok=True)
+-            shutil.copyfile(path, own)
+-            os.chmod(own, 0o600)
+-            copies.append(own)
+-        seconds += other.commit_kv(plan, name, tuple(copies), check=False)[1]
+-        roots[name] = (root_keep / f"public/{name}.names").read_bytes()[4:].hex()
++    try:
++        for name, (nonce, keys) in exports.items():
++            at = provider.keys / provider.sid(nonce) / "root-scratch" / name
++            at.mkdir(parents=True, exist_ok=True)
++            try:
++                copies = []
++                for path in keys:
++                    own = at / path.name
++                    own.unlink(missing_ok=True)
++                    shutil.copyfile(path, own)
++                    os.chmod(own, 0o600)
++                    copies.append(own)
++                seconds += other.commit_kv(plan, name, tuple(copies), check=False)[1]
++                roots[name] = (root_keep / f"public/{name}.names").read_bytes()[4:].hex()
++            finally:
++                shutil.rmtree(at, ignore_errors=True)
++    finally:
++        shutil.rmtree(root_keep, ignore_errors=True)
+     return roots, seconds
+ 
+ 
+diff --git a/spike/b2/test_gpu_multi.py b/spike/b2/test_gpu_multi.py
+index 408a0af441e33b6df080dc8cb141b7ca2424c4a5..93383567e6a3903011143734f81a6f7e7bef6a06 100644
+--- a/spike/b2/test_gpu_multi.py
++++ b/spike/b2/test_gpu_multi.py
+@@ -229,6 +229,8 @@ def test_pre(out, k=4, T=3):
+     assert sorted(pre["batches"]) == [str(t) for t in range(1, T + 1)] and pre["fallback_from"] is None
+     roots = [x for x in calls["cpu_commit"] if x[0] == "RootKeep"]
+     assert len(roots) == k * T and all("/root-scratch/" in key for _, _, keys in roots for key in keys), roots
++    left = [p for p in out.rglob("*") if ("root-scratch" in p.parts and p.is_file()) or p.name == "cpu-root"]
++    assert not left, f"the CPU root's scratch key copies or keep left on disk: {left}"
+     assert all((out / n / "programs" / f"b{t}" / "plan/planned").exists() for n in M.names(k) for t in range(1, T + 1))
+     assert not M.preparing(out) and M.load(out)["prepared_to"] == T
+     provider_states = list((out / "provider" / "sessions").glob("*.json"))

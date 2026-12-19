@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 22:23:47 +0100
+Subject: [PATCH 54/64] client: tie cache key holds the planner's environment
+ and the Python version (review F2)
+
+plan.link's output also depends on environment variables the planner reads (TAPE, THIN, COMMON, DEALT, LIVE, KLT,
+KLB, HEAD) and on the interpreter and its libraries. The key now holds "runtime": those variables as kv_programs'
+subprocess inherits them, sys.version, sys.executable and the numpy, scipy and z3-solver versions. Tests (offline):
+each variable set, and another Python version, is a miss.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/test_tie_cache.py | 10 +++++++++-
+ spike/tie_cache.py      | 22 +++++++++++++++++++++-
+ 2 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/spike/test_tie_cache.py b/spike/test_tie_cache.py
+index 63ef85d5e143cdb35dd028624ee7bac4500ee6b4..da4fac7a89def0e5cffc2ee1b32755be4a5e95dc 100644
+--- a/spike/test_tie_cache.py
++++ b/spike/test_tie_cache.py
+@@ -6,7 +6,8 @@
+ #                                                       spike/multi.py batch_turn there with the real verifier. Run it
+ #                                                       under the host's lock (flock /tmp/kvprove-prove.lock nice -n 10).
+ # Offline checks (on a stand-in tree): the key has the planner (plan/, own.py), the driver (DRIVER files) and the
+-#   verifier's flags as passed (--toy, --tapes), each change a miss; the inbox intake (F5) refuses a symbolic link, a FIFO (without hanging), a device, a missing file and a
++#   verifier's flags as passed (--toy, --tapes), the planner's environment variables and the Python version, each
++#   change a miss; the inbox intake (F5) refuses a symbolic link, a FIFO (without hanging), a device, a missing file and a
+ #   file over the limit, and copies a plain file; a commit writes owner-only files (0600) in an owner-only folder (0700) and no temporary file stays;
+ #   the staging folder goes on exit; nothing is written without commit (the NO path); a hit needs every part of the key
+ #   (names, tie, program inputs, planner, verifier) and cached copies with the key's digests; KVP_TIE_CACHE=0 never hits.
+@@ -105,6 +106,13 @@ def offline():
+             edited("own.py", "another own.py")
+             for rel in TC.DRIVER:
+                 edited(rel, f"other driver code ({rel})")
++            for var in TC.PLANNER_ENV:
++                os.environ[var] = "1"
++                expect(not check_once(False), f"offline: the planner's {var} set misses")
++                del os.environ[var]
++            real_version, sys.version = sys.version, sys.version + " (another)"
++            expect(not check_once(False), "offline: another Python version misses")
++            sys.version = real_version
+             expect(not check_once(False, flags=()), "offline: the verifier without --toy misses")
+             expect(not check_once(False, flags=("--tapes", src, "--toy")), "offline: the verifier with --tapes misses")
+             expect(check_once(False), "offline: the cache still hits after those misses (they wrote nothing)")
+diff --git a/spike/tie_cache.py b/spike/tie_cache.py
+index bca3d9a488dba40ebba9c6b1d924d30311e3df87..a8ddbe4d42d19e719e244d93522ef8c1dcadad62 100644
+--- a/spike/tie_cache.py
++++ b/spike/tie_cache.py
+@@ -20,6 +20,8 @@ equal:
+               verifier, spike/multi.py batch_turn, this file)
+     verifier  sha256 of the verifier binary
+     flags     the verifier's flags exactly as the foreign tie check passes them (no --tapes; --toy)
++    runtime   what else plan.link's output can depend on: the planner's environment variables (PLANNER_ENV, as
++              kv_programs' subprocess inherits them), the Python version and interpreter, numpy, scipy and z3 versions
+ 
+ Every file the client reads for a stack is first copied into a staging folder of its own (0700, files 0600) and hashed
+ there; the client verifies, and hands to the batch check, those copies. A hit's copies have the cached bytes, so the
+@@ -33,6 +35,7 @@ import hashlib
+ import json
+ import os
+ import re
++import sys
+ import shutil
+ import stat
+ import tempfile
+@@ -42,6 +45,9 @@ ROOT = Path(__file__).resolve().parent.parent
+ VERSION = 1
+ FOLDER = "tie-cache"
+ LIMIT = 64 << 20  # a file the client takes from the provider: a plain file of at most 64 MiB (kit.py's intake rule)
++PLANNER_ENV = ("TAPE", "THIN", "COMMON", "DEALT", "LIVE", "KLT", "KLB", "HEAD")  # read by plan/ (equation, draws,
++# memory, taped, twin, moves/replay)
++LIBRARIES = ("numpy", "scipy", "z3-solver")  # the planner's imports beyond the standard library
+ DRIVER = ("spike/session.py", "spike/multi.py", "spike/tie_cache.py")
+ STACK = re.compile(r"kv[0-9]{12}")  # a stack's name (spike/session.py stack_name): "kv" and 12 ASCII digits
+ _memo = {}
+@@ -93,6 +99,19 @@ def driver_digest(root=ROOT):
+     return h.hexdigest()
+ 
+ 
++def runtime():
++    from importlib import metadata
++
++    def version(name):
++        try:
++            return metadata.version(name)
++        except metadata.PackageNotFoundError:
++            return None
++
++    return {"env": {x: os.environ.get(x) for x in PLANNER_ENV}, "python": sys.version, "executable": sys.executable,
++            "libraries": {x: version(x) for x in LIBRARIES}}
++
++
+ def verifier_digest(path):
+     path = Path(path)
+     if ("verifier", path) not in _memo:
+@@ -181,7 +200,8 @@ class TieCache:
+         tie_copy, names_copy = self._copy(tie, f"{stack}.proof"), self._copy(names, f"{stack}.names")
+         key = {"version": VERSION, "stack": stack, "names": sha_file(names_copy), "tie": sha_file(tie_copy),
+                "program": program_digest(setup, stack), "planner": planner_digest(self.root),
+-               "driver": driver_digest(self.root), "verifier": verifier_digest(self.verifier), "flags": self.flags}
++               "driver": driver_digest(self.root), "verifier": verifier_digest(self.verifier), "flags": self.flags,
++               "runtime": runtime()}
+         return tie_copy, names_copy, key
+ 
+     def entry_path(self, stack):
