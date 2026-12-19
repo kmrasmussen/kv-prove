@@ -14,7 +14,6 @@ import shutil
 import subprocess
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path.cwd()
@@ -22,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT / "spike")]
 import session as S  # noqa: E402
 
-os.environ["S1_TREE"] = str(ROOT)
+os.environ["S1_TREE"] = str(ROOT)  # inherited by the -I children: prove-free.sh reads it
 S.PROVER = HERE / "prove-free.sh"
 
 
@@ -65,7 +64,16 @@ def one(gi, gn, t):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "one":  # one turn, in this fresh process
+        sys.exit(one(sys.argv[2], sys.argv[3], int(sys.argv[4])))
     gi, gn, *ts = sys.argv[1:]
-    with ProcessPoolExecutor(max_workers=int(os.environ.get("S1_EQ_WORKERS", "8"))) as pool:
-        codes = list(pool.map(one, [gi] * len(ts), [gn] * len(ts), [int(t) for t in ts]))
+    me = Path(__file__).resolve()
+    run = lambda t: subprocess.Popen([sys.executable, "-I", str(me), "one", gi, gn, str(t)], cwd=ROOT,
+                                     stdout=open(Path(gi) / f"eq-{t}.log", "w"), stderr=subprocess.STDOUT)
+    # The first turn alone (it makes the provider's model keep, which the others then copy), the rest each in its own
+    # fresh process (python3 -I: own.py's guard forbids forked workers finishing another's files), all at once.
+    codes = [run(ts[0]).wait()]
+    codes += [p.wait() for p in [run(t) for t in ts[1:]]]
+    for t in ts:
+        print(open(Path(gi) / f"eq-{t}.log").read().strip().splitlines()[-1:] or ["(no output)"], flush=True)
     sys.exit(0 if codes and all(c == 0 for c in codes) else 1)

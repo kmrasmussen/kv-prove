@@ -24,7 +24,7 @@ import os
 import shutil
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
+import subprocess
 from pathlib import Path
 
 ROOT = Path.cwd()
@@ -95,11 +95,17 @@ def skel_one(out, t):
 
 
 def skel(out, ts):
-    out, provider, client, nonce = session(out)  # nonce, keys and base weights exist before the workers start
+    """Each turn's plan in its own fresh process (python3 -I; own.py's guard forbids a forked planner), all at once."""
+    out, provider, client, nonce = session(out)  # nonce, keys and base weights exist before the planners start
     provider.weights()
-    with ProcessPoolExecutor(max_workers=len(ts)) as pool:
-        for t, s in pool.map(skel_one, [out] * len(ts), ts):
-            print(f"skeleton plan t{t}: {s:.0f} s", flush=True)
+    me = Path(__file__).resolve()
+    procs = [(t, subprocess.Popen([sys.executable, "-I", str(me), "skel-one", str(out), str(t)], cwd=ROOT,
+                                  stdout=open(out / f"skel-{t}.log", "w"), stderr=subprocess.STDOUT)) for t in ts]
+    failed = [t for t, p in procs if p.wait()]
+    for t in ts:
+        print(f"skeleton plan t{t}: {(out / f'.skel-{t}').read_text().strip() if (out / f'.skel-{t}').exists() else 'FAILED'} s", flush=True)
+    if failed:
+        sys.exit(f"skeleton planners failed: turns {failed}")
 
 
 # --- chain ----------------------------------------------------------------------------------------------------------------
@@ -247,7 +253,9 @@ def gpu(out, t):
 
 if __name__ == "__main__":
     task, out, *rest = sys.argv[1:]
-    if task == "skel":
+    if task == "skel-one":
+        print(skel_one(out, int(rest[0])), flush=True)
+    elif task == "skel":
         skel(out, [int(x) for x in rest])
     elif task == "chain":
         chain(out, int(rest[0]))

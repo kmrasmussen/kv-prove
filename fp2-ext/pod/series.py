@@ -20,7 +20,6 @@ import os
 import subprocess
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 KEYS = os.environ.get("S1_KEYS", "test")  # test: B2b driver, TESTING build, --test-keys; real: int/s1-drv driver, --evidence
@@ -123,14 +122,36 @@ def preplan_one(out, t):
     return t, time.time() - start
 
 
+def fresh(args, logs, limit):
+    """Each job in its own fresh interpreter (python3 -I, never a fork of this one: FlashProve 2's write guard, own.py,
+    counts the files a process made, so a forked planner may not finish another's folder), at most `limit` at once."""
+    running, failed = [], []
+    for words, log in zip(args, logs):
+        while len(running) >= limit:
+            for p in running[:]:
+                if p.poll() is not None:
+                    running.remove(p)
+                    p.returncode and failed.append(" ".join(map(str, p.args[-2:])))
+            time.sleep(0.5)
+        running.append(subprocess.Popen([sys.executable, "-I", *map(str, words)], cwd=ROOT, stdout=open(log, "w"), stderr=subprocess.STDOUT))
+    for p in running:
+        p.wait()
+        p.returncode and failed.append(" ".join(map(str, p.args[-2:])))
+    return failed
+
+
 def preplan(out, ts):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    S.Client(out), S.Provider(out)  # the client's nonce and the provider's keys, created once, before the workers
+    S.Client(out), S.Provider(out)  # the client's nonce and the provider's keys, created once, before the planners
     S.Provider(out).weights()
-    with ProcessPoolExecutor(max_workers=int(os.environ.get("S1_PLAN_WORKERS", "4"))) as pool:
-        for t, s in pool.map(preplan_one, [out] * len(ts), ts):
-            print(f"preplanned plain {t} in {s:.0f} s", flush=True)
+    me = Path(__file__).resolve()
+    failed = fresh([[me, "plan-one", out, t] for t in ts], [out / f"plan-one-{t}.log" for t in ts],
+                   int(os.environ.get("S1_PLAN_WORKERS", "4")))
+    for t in ts:
+        print(f"preplanned plain {t}: {(out / f'.preplanned-{t}').read_text().strip() if (out / f'.preplanned-{t}').exists() else 'FAILED'} s", flush=True)
+    if failed:
+        sys.exit(f"planners failed: {failed}")
 
 
 def new_records(out, before):
@@ -260,6 +281,8 @@ if __name__ == "__main__":
                 BT.init(out, K)
                 (out / ".batch-init").touch()
             m.prepare(out, turns, K)
+    elif task == "plan-one":  # one plain plan (provider and client), in this fresh process
+        print(preplan_one(rest[0], int(rest[1])), flush=True)
     elif task == "run":
         run(rest[0], int(rest[1]), rest[2])
     elif task == "summary":
