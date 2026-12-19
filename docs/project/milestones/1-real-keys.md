@@ -591,3 +591,10 @@ Per the owner's principles (match FlashProve 2; technical choices are the lead's
 - **Q3 Default for RK-7 and RK-8:** `"second"` (narrow).
 - **Q4 Name length:** yes, 18 digits.
 - **Q5 Client verdict:** recorded, not required. A NO stops RK for a report. Acceptance belongs to Clean Client.
+
+## Owner review, round 1 (Q&A, 2026-12-19)
+
+- **The RK-1 … RK-10 plan and order are approved.** Steps that touch disjoint files may run in parallel.
+- **RK-2:** fix the ledger lock race properly now, and reject unsafe key files. Don't rely on the global prover lock.
+- **RK-5, changed by the owner:** fold the witness pass into the proving call now (one prover call per turn; KV_t committed inside that call before the export's challenges, preserving §3.1's ordering of the design). This supersedes the "clean stop, merge later" plan. If folding is impossible within FlashProve 2's prover, the agent stops and reports exactly why, with file:line evidence. Only then does the clean-stop fallback (`--stop-after N`, books nothing) get built. In either case the turn's cost must be reported per turn, the witness included.
+- **RK-6** is approved as specified: both FlashProve 2 layouts on the toy, default narrow; production size later.
