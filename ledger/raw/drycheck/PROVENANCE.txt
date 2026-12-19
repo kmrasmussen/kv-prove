@@ -1,0 +1,1 @@
+source tree: kvprove-rk/ae847f94 (COMMIT ae847f9481d97c6c587ba50f0ba1a8d6e509a949); spike/ identical to ed88681c; plan-only, no prover; nice -n 10; host load ~14 during runs (3 planners in parallel)

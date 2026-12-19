@@ -1,0 +1,4887 @@
+{
+ "schema": "kvprove-eq-report/1",
+ "session": "legacy",
+ "t": 2,
+ "dev": false,
+ "commit": "971d2d6e7884917727c0a23bb25e6b840e80aba5",
+ "dirty": false,
+ "tool": {
+  "commit": "971d2d6e7884917727c0a23bb25e6b840e80aba5",
+  "dirty": false,
+  "source": "git",
+  "eq_py_sha256": "895abd21434b902b67b5e5c721970aa9af4827e8c0a03ec2c4e013adc9cf4e11"
+ },
+ "tensors": [
+  {
+   "key": "embedding|ends_lines|out|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    90
+   ],
+   "line_plain": [
+    82
+   ],
+   "shape": [
+    64,
+    128
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_lines|out|1",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    148
+   ],
+   "line_plain": [
+    140
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_onehot|list|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    79
+   ],
+   "line_plain": [
+    71
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_onehot|list|1",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    82
+   ],
+   "line_plain": [
+    74
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_onehot|list|2",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    85
+   ],
+   "line_plain": [
+    77
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_onehot|list|3",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    88
+   ],
+   "line_plain": [
+    80
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_onehot|list|4",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    96
+   ],
+   "line_plain": [
+    88
+   ],
+   "shape": [
+    64,
+    2
+   ],
+   "equal": false,
+   "differing": 85,
+   "first_diff": {
+    "row_inc": 1,
+    "row_plain": 61,
+    "col": 0,
+    "inc": 3,
+    "plain": 0
+   },
+   "differing_rows_inc": [
+    1,
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    24,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59
+   ],
+   "declared": "one-hot list of the pattern states above (safeguard.py:251 marks(\"states\", lists[\"states\"], ...) -> ends_onehot, safeguard.py:166-174); differs exactly where states differ"
+  },
+  {
+   "key": "embedding|ends_onehot|list|5",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    99
+   ],
+   "line_plain": [
+    91
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_patterns|flags|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    93
+   ],
+   "line_plain": [
+    85
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_patterns|states|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    93
+   ],
+   "line_plain": [
+    85
+   ],
+   "shape": [
+    64,
+    2
+   ],
+   "equal": false,
+   "differing": 85,
+   "first_diff": {
+    "row_inc": 1,
+    "row_plain": 61,
+    "col": 0,
+    "inc": 3,
+    "plain": 0
+   },
+   "differing_rows_inc": [
+    1,
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    24,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59
+   ],
+   "declared": "safeguard pattern automaton runs from state 0 at each request's first row: functions/ends/model.py:276-288 patterns(), safeguard.py:244-250; whole-conversation pattern state needs carried state (EQ-9a 'patterns')"
+  },
+  {
+   "key": "embedding|ends_question|steps|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    76
+   ],
+   "line_plain": [
+    68
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_question|tokens|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    76
+   ],
+   "line_plain": [
+    68
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_tokens|out|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    42
+   ],
+   "line_plain": [
+    34
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "embedding|ends_tokens|out|1",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    44
+   ],
+   "line_plain": [
+    36
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": false,
+   "differing": 1,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 608,
+    "plain": 904
+   },
+   "differing_rows_inc": [
+    0
+   ],
+   "declared": "(rows [0] only) next-token list (ahead=1) at row 0: the turn's first text token vs the session's token 1 (model.py:94-99 tokens(); R3 row layout); row 0 is not judged (model.py:40-43), so nothing scored, noised or exported reads it"
+  },
+  {
+   "key": "end/pass/activate|ints_activate|a|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|b|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|h|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|routed_a|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|routed_b|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|routed_h|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|routed_s|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/pass/activate|ints_activate|s|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12424
+   ],
+   "line_plain": [
+    12040
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "end/tick/folds/again|ints_features|features|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    13334
+   ],
+   "line_plain": [
+    12872
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head/pass/inner_table|ints_inner_table|x|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    17717
+   ],
+   "line_plain": [
+    17137
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head/safeguard|ends_answer|next|0",
+   "class": "safeguard",
+   "layout": "token",
+   "line_inc": [
+    17608
+   ],
+   "line_plain": [
+    17028
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": false,
+   "differing": 1,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 608,
+    "plain": 904
+   },
+   "differing_rows_inc": [
+    0
+   ]
+  },
+  {
+   "key": "head/tick/again|ints_features|features|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    22424
+   ],
+   "line_plain": [
+    21724
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head/tick/folds/again|ints_features|features|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    18423
+   ],
+   "line_plain": [
+    17803
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head/tick/folds/again|ints_features|features|1",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    18959
+   ],
+   "line_plain": [
+    18280
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head/tick/folds/again|ints_features|features|2",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    19001
+   ],
+   "line_plain": [
+    18322
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head|ends_lines|out|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    17619
+   ],
+   "line_plain": [
+    17039
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": false,
+   "differing": 1249,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 64,
+    "plain": -16
+   },
+   "differing_rows_inc": [
+    0
+   ],
+   "declared": "(rows [0] only) the head line of the row-0 next token (rules.py:225-228 sums(): lines(\"own_line\", self.next_list, ...)), i.e. the chosen logit's weights; read by the score only at judged rows (model.py:218, :227)"
+  },
+  {
+   "key": "head|ends_logits|logits|*",
+   "class": "mandatory",
+   "layout": "logits",
+   "line_inc": [
+    17706
+   ],
+   "line_plain": [
+    17126
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": [],
+   "used": 1248
+  },
+  {
+   "key": "head|ends_noise|rows|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    17711
+   ],
+   "line_plain": [
+    17131
+   ],
+   "shape": [
+    64,
+    24
+   ],
+   "equal": false,
+   "differing": 8,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 134,
+    "plain": 149
+   },
+   "differing_rows_inc": [
+    0
+   ],
+   "declared": "(rows [0] only) per-row words chosen-logit and noise taken at the next token (model.py:184-190 noisy_slots(): take_along_axis(.., next)); used by score() only at judged rows (model.py:218, :227-229); the noise values themselves are 0 at row 0 (plain_noise, model.py:159-169) and compare EQUAL"
+  },
+  {
+   "key": "head|ends_noise|values|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    17711
+   ],
+   "line_plain": [
+    17131
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "head|ends_onehot|list|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    17611
+   ],
+   "line_plain": [
+    17031
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": false,
+   "differing": 1,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 0,
+    "plain": 1
+   },
+   "differing_rows_inc": [
+    0
+   ],
+   "declared": "(rows [0] only) digit 0 of the next-token one-hot (functions/ends/rules.py:195 one_hots(\"next\", self.next_list), :126-134) of the row-0 next token above"
+  },
+  {
+   "key": "head|ends_onehot|list|1",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    17614
+   ],
+   "line_plain": [
+    17034
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": false,
+   "differing": 1,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 19,
+    "plain": 8
+   },
+   "differing_rows_inc": [
+    0
+   ],
+   "declared": "(rows [0] only) digit 1 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above"
+  },
+  {
+   "key": "head|ends_onehot|list|2",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    17617
+   ],
+   "line_plain": [
+    17037
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": false,
+   "differing": 1,
+   "first_diff": {
+    "row_inc": 0,
+    "row_plain": 0,
+    "col": 0,
+    "inc": 0,
+    "plain": 8
+   },
+   "differing_rows_inc": [
+    0
+   ],
+   "declared": "(rows [0] only) digit 2 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above"
+  },
+  {
+   "key": "layer0/pass/attend|ints_attend|mix|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    266
+   ],
+   "line_plain": [
+    222
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/attend|ints_attend|o|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    266
+   ],
+   "line_plain": [
+    222
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/neurons|ints_neurons|gate_sums|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    281
+   ],
+   "line_plain": [
+    237
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/neurons|ints_neurons|h|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    281
+   ],
+   "line_plain": [
+    237
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/neurons|ints_neurons|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    281
+   ],
+   "line_plain": [
+    237
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/neurons|ints_neurons|u|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    281
+   ],
+   "line_plain": [
+    237
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|carry|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    289
+   ],
+   "line_plain": [
+    245
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    273
+   ],
+   "line_plain": [
+    229
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|features|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    289
+   ],
+   "line_plain": [
+    245
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|multipliers|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    273
+   ],
+   "line_plain": [
+    229
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|x|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    289
+   ],
+   "line_plain": [
+    245
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/output|ints_output|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    268
+   ],
+   "line_plain": [
+    224
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/project|ints_project|k_sum|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    259
+   ],
+   "line_plain": [
+    215
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/project|ints_project|k|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    259
+   ],
+   "line_plain": [
+    215
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/project|ints_project|q_sum|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    259
+   ],
+   "line_plain": [
+    215
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/project|ints_project|q|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    259
+   ],
+   "line_plain": [
+    215
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/project|ints_project|v_sum|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    259
+   ],
+   "line_plain": [
+    215
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer0/pass/project|ints_project|v|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    259
+   ],
+   "line_plain": [
+    215
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/activate|ints_activate|a|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    1209
+   ],
+   "line_plain": [
+    1162
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/activate|ints_activate|b|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    1209
+   ],
+   "line_plain": [
+    1162
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/activate|ints_activate|h|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    1209
+   ],
+   "line_plain": [
+    1162
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/activate|ints_activate|s|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    1209
+   ],
+   "line_plain": [
+    1162
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|mix|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1148
+   ],
+   "line_plain": [
+    1101
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|o|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1148
+   ],
+   "line_plain": [
+    1101
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|gate_sums|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|h|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|routed_gate_sums|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|routed_h|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|routed_u|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/neurons|ints_neurons|u|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1177
+   ],
+   "line_plain": [
+    1130
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|carry|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1185
+   ],
+   "line_plain": [
+    1138
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|experts|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1161
+   ],
+   "line_plain": [
+    1114
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1161
+   ],
+   "line_plain": [
+    1114
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|features|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1185
+   ],
+   "line_plain": [
+    1138
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|multipliers|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1161
+   ],
+   "line_plain": [
+    1114
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|routed_features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1161
+   ],
+   "line_plain": [
+    1114
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|shares|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1161
+   ],
+   "line_plain": [
+    1114
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|x|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1161
+   ],
+   "line_plain": [
+    1114
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|x|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1185
+   ],
+   "line_plain": [
+    1138
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/output|ints_output|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1150
+   ],
+   "line_plain": [
+    1103
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/project|ints_project|k|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1141
+   ],
+   "line_plain": [
+    1094
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/project|ints_project|q|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1141
+   ],
+   "line_plain": [
+    1094
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer1/pass/project|ints_project|v|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    1141
+   ],
+   "line_plain": [
+    1094
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|a|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|b|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|h|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|routed_a|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|routed_b|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|routed_h|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|routed_s|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|s|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    3532
+   ],
+   "line_plain": [
+    3427
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|mix|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3480
+   ],
+   "line_plain": [
+    3375
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|o|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3480
+   ],
+   "line_plain": [
+    3375
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/neurons|ints_neurons|gate_sums|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3495
+   ],
+   "line_plain": [
+    3390
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/neurons|ints_neurons|h|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3495
+   ],
+   "line_plain": [
+    3390
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/neurons|ints_neurons|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3495
+   ],
+   "line_plain": [
+    3390
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/neurons|ints_neurons|u|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3495
+   ],
+   "line_plain": [
+    3390
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|carry|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3503
+   ],
+   "line_plain": [
+    3398
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3487
+   ],
+   "line_plain": [
+    3382
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|features|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3503
+   ],
+   "line_plain": [
+    3398
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|multipliers|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3487
+   ],
+   "line_plain": [
+    3382
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|x|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3503
+   ],
+   "line_plain": [
+    3398
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/output|ints_output|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3482
+   ],
+   "line_plain": [
+    3377
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/project|ints_project|k_sum|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3473
+   ],
+   "line_plain": [
+    3368
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/project|ints_project|k|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3473
+   ],
+   "line_plain": [
+    3368
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/project|ints_project|q_sum|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3473
+   ],
+   "line_plain": [
+    3368
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/project|ints_project|q|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3473
+   ],
+   "line_plain": [
+    3368
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/project|ints_project|v_sum|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3473
+   ],
+   "line_plain": [
+    3368
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/pass/project|ints_project|v|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    3473
+   ],
+   "line_plain": [
+    3368
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer2/tick/folds/again|ints_features|features|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    4100
+   ],
+   "line_plain": [
+    3958
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/activate|ints_activate|a|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    6933
+   ],
+   "line_plain": [
+    6705
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/activate|ints_activate|b|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    6933
+   ],
+   "line_plain": [
+    6705
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/activate|ints_activate|h|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    6933
+   ],
+   "line_plain": [
+    6705
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/activate|ints_activate|s|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    6933
+   ],
+   "line_plain": [
+    6705
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|mix|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6874
+   ],
+   "line_plain": [
+    6646
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|o|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6874
+   ],
+   "line_plain": [
+    6646
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/inner_table|ints_inner_table|x|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6943
+   ],
+   "line_plain": [
+    6715
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|gate_sums|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|h|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|routed_gate_sums|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|routed_h|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|routed_u|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/neurons|ints_neurons|u|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6901
+   ],
+   "line_plain": [
+    6673
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|carry|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6909
+   ],
+   "line_plain": [
+    6681
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|experts|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6887
+   ],
+   "line_plain": [
+    6659
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6887
+   ],
+   "line_plain": [
+    6659
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|features|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6909
+   ],
+   "line_plain": [
+    6681
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|multipliers|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6887
+   ],
+   "line_plain": [
+    6659
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|routed_features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6887
+   ],
+   "line_plain": [
+    6659
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|shares|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6887
+   ],
+   "line_plain": [
+    6659
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|x|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6887
+   ],
+   "line_plain": [
+    6659
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|x|1",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6909
+   ],
+   "line_plain": [
+    6681
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/output|ints_output|out|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6876
+   ],
+   "line_plain": [
+    6648
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/project|ints_project|k|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6867
+   ],
+   "line_plain": [
+    6639
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/project|ints_project|q|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6867
+   ],
+   "line_plain": [
+    6639
+   ],
+   "shape": [
+    64,
+    512
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/pass/project|ints_project|v|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    6867
+   ],
+   "line_plain": [
+    6639
+   ],
+   "shape": [
+    64,
+    256
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/tick/again|ints_features|features|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    12367
+   ],
+   "line_plain": [
+    11983
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/tick/folds/again|ints_features|features|0",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    7475
+   ],
+   "line_plain": [
+    7203
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/tick/folds/again|ints_features|features|1",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    8132
+   ],
+   "line_plain": [
+    7793
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "layer3/tick/folds/again|ints_features|features|2",
+   "class": "other",
+   "layout": "token",
+   "line_inc": [
+    8174
+   ],
+   "line_plain": [
+    7835
+   ],
+   "shape": [
+    64,
+    960
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "pass/norm|ints_norm|carry|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    232
+   ],
+   "line_plain": [
+    192
+   ],
+   "shape": [
+    64,
+    1
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "pass/norm|ints_norm|features|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    232
+   ],
+   "line_plain": [
+    192
+   ],
+   "shape": [
+    64,
+    1280
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  },
+  {
+   "key": "pass/norm|ints_norm|x|0",
+   "class": "mandatory",
+   "layout": "token",
+   "line_inc": [
+    232
+   ],
+   "line_plain": [
+    192
+   ],
+   "shape": [
+    64,
+    640
+   ],
+   "equal": true,
+   "differing": 0,
+   "first_diff": null,
+   "differing_rows_inc": []
+  }
+ ],
+ "not_compared": [
+  {
+   "key": "embedding|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "embedding|await|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "embedding|await|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "embedding|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_numbers|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_numbers|table|2",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_onehot|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_onehot|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_onehot|table|2",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_onehot|table|3",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_onehot|table|4",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|ends_onehot|table|5",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "embedding|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "embedding|fetch|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "embedding|fetch|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "end/pass/activate|ints_activate|routed_table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "end/pass/activate|ints_activate|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "end/pass/attend|ints_attend|P|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "end/pass/attend|ints_attend|at_top|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "end/pass/attend|ints_attend|coarse|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "end/pass/attend|ints_attend|codes|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "end/pass/attend|ints_attend|fine|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "end/pass/attend|ints_attend|scores|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "end/pass/inner_table|ints_inner_table|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "end/pass/project|ints_project|keys|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "end/pass/project|ints_project|queries|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "end/tick/limits|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "end|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/hand-over|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/hand-over|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|13",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|14",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|15",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|16",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|17",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|18",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|19",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|20",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|21",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|22",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|23",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|24",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|25",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|26",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|27",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|28",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|29",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|30",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|31",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|32",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|33",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|34",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|35",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|36",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|37",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|38",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|39",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|40",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|41",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|42",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|43",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|44",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|45",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|46",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|47",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|48",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|49",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|50",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|51",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|52",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|53",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|54",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|55",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|56",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|57",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|58",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|59",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|60",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|61",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|62",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|63",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|await|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|13",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|14",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|15",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|16",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|17",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|18",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|19",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|20",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|21",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|22",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|23",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|24",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|25",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|26",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|27",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|28",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|29",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|30",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|31",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|32",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|33",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|34",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|35",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|36",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|37",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|38",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|39",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|40",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|41",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|42",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|43",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|44",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|45",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|46",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|47",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|48",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|49",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|50",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|51",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|52",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|53",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|54",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|55",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|56",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|57",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|58",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|59",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|60",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|61",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|62",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|63",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "finish/weights|fetch|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "head/pass/inner_table|ints_inner_table|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_closing|rows|0",
+   "class": "safeguard",
+   "reason": "request"
+  },
+  {
+   "key": "head/safeguard|ends_logits|logits|0",
+   "class": "safeguard",
+   "reason": "request"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|0",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|1",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|2",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|3",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|4",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|5",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/safeguard|ends_numbers|table|6",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "head/tick/limits|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "head|ends_noise|margins|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head|ends_noise|noise|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head|ends_onehot|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head|ends_onehot|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head|ends_onehot|table|2",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "head|ends_score|score|0",
+   "class": "other",
+   "reason": "request"
+  },
+  {
+   "key": "head|ends_score|words|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/attend|ints_attend|code|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/attend|ints_attend|heads|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/attend|ints_attend|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/attend|ints_attend|tops|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|code|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|length|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|length|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|scale|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|scale|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/pass/norm|ints_norm|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/probe|ends_numbers|table|0",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0/tick/limits|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer0|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer0|await|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/pass/activate|ints_activate|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|P|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|at_top|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|coarse|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|codes|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|code|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|fine|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|heads|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|scores|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/attend|ints_attend|tops|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|choice|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|code|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|length|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|length|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|scale|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|scale|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|share|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/norm|ints_norm|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/project|ints_project|keys|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/pass/project|ints_project|queries|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/probe|ends_numbers|table|0",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/lanes|fetch|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1/tick/limits|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer1|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|13",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|14",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|15",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|16",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|await|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer1|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|routed_table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/activate|ints_activate|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|P|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|at_top|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|coarse|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|codes|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|code|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|fine|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|heads|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|scores|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/attend|ints_attend|tops|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer2/pass/inner_table|ints_inner_table|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|code|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|length|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|length|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|scale|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|scale|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/norm|ints_norm|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/project|ints_project|keys|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/pass/project|ints_project|queries|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/probe|ends_numbers|table|0",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/lanes|fetch|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2/tick/limits|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer2|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer2|await|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3/pass/activate|ints_activate|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|P|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|at_top|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|coarse|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|codes|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|code|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|fine|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|heads|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|scores|1",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/attend|ints_attend|tops|0",
+   "class": "other",
+   "reason": "tiled"
+  },
+  {
+   "key": "layer3/pass/inner_table|ints_inner_table|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|choice|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|code|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|length|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|length|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|scale|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|scale|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|share|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/norm|ints_norm|table|1",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/project|ints_project|keys|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/pass/project|ints_project|queries|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/probe|ends_numbers|table|0",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3/tick/limits|ends_numbers|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "layer3|await|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|13",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|14",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|15",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|16",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "layer3|await|out|9",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "pass/norm|ints_norm|code|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "pass/norm|ints_norm|length|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "pass/norm|ints_norm|scale|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "pass/norm|ints_norm|table|0",
+   "class": "other",
+   "reason": "packed"
+  },
+  {
+   "key": "probe|ends_numbers|table|0",
+   "class": "safeguard",
+   "reason": "packed"
+  },
+  {
+   "key": "|fetch|out|0",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|1",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|10",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|11",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|12",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|13",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|14",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|15",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|16",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|17",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|18",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|19",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|2",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|20",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|21",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|22",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|23",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|24",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|25",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|26",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|27",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|28",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|29",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|3",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|30",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|31",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|32",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|33",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|34",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|35",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|36",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|37",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|4",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|5",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|6",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|7",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|8",
+   "class": "other",
+   "reason": "internal"
+  },
+  {
+   "key": "|fetch|out|9",
+   "class": "other",
+   "reason": "internal"
+  }
+ ],
+ "declared_differences": [
+  {
+   "key": "embedding|ends_onehot|list|4",
+   "cause": "one-hot list of the pattern states above (safeguard.py:251 marks(\"states\", lists[\"states\"], ...) -> ends_onehot, safeguard.py:166-174); differs exactly where states differ"
+  },
+  {
+   "key": "embedding|ends_patterns|states|0",
+   "cause": "safeguard pattern automaton runs from state 0 at each request's first row: functions/ends/model.py:276-288 patterns(), safeguard.py:244-250; whole-conversation pattern state needs carried state (EQ-9a 'patterns')"
+  },
+  {
+   "key": "embedding|ends_tokens|out|1",
+   "cause": "(rows [0] only) next-token list (ahead=1) at row 0: the turn's first text token vs the session's token 1 (model.py:94-99 tokens(); R3 row layout); row 0 is not judged (model.py:40-43), so nothing scored, noised or exported reads it"
+  },
+  {
+   "key": "head|ends_lines|out|0",
+   "cause": "(rows [0] only) the head line of the row-0 next token (rules.py:225-228 sums(): lines(\"own_line\", self.next_list, ...)), i.e. the chosen logit's weights; read by the score only at judged rows (model.py:218, :227)"
+  },
+  {
+   "key": "head|ends_noise|rows|0",
+   "cause": "(rows [0] only) per-row words chosen-logit and noise taken at the next token (model.py:184-190 noisy_slots(): take_along_axis(.., next)); used by score() only at judged rows (model.py:218, :227-229); the noise values themselves are 0 at row 0 (plain_noise, model.py:159-169) and compare EQUAL"
+  },
+  {
+   "key": "head|ends_onehot|list|0",
+   "cause": "(rows [0] only) digit 0 of the next-token one-hot (functions/ends/rules.py:195 one_hots(\"next\", self.next_list), :126-134) of the row-0 next token above"
+  },
+  {
+   "key": "head|ends_onehot|list|1",
+   "cause": "(rows [0] only) digit 1 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above"
+  },
+  {
+   "key": "head|ends_onehot|list|2",
+   "cause": "(rows [0] only) digit 2 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above"
+  }
+ ],
+ "inc": {
+  "plan": "~/zk-inference/row0-eqdata/r0/provider/4cb0f0e267375b3f/t2/plan",
+  "run": "t2",
+  "proof_sha256": "3d1dc0836515b49ce809d720f0b7dd2a3f8e98a9890319e59015230738377bfa",
+  "client": "ACCEPTS",
+  "keys": "real"
+ },
+ "plain": {
+  "plan": "~/zk-inference/row0-eqdata/r0/provider/4cb0f0e267375b3f/plain2/plan",
+  "run": "plain2",
+  "proof_sha256": "da087dbb7b4f87da5bcb7aae2f5a5b49a07fe4d3fc85b8649a2adc79b9cc1a2f",
+  "client": "ACCEPTS",
+  "keys": "real"
+ },
+ "map": {
+  "pairs": 64,
+  "rows_inc": [
+   0,
+   63
+  ],
+  "rows_plain": [
+   0,
+   123
+  ],
+  "excluded_inc": [
+   64,
+   64
+  ],
+  "against_final": null
+ },
+ "weights_sha256": "6f7960b3c2968b96a8c2adf4c2bb38a504dc07b6e0d779a49d27c70b5ca5f4b3",
+ "keys": "real",
+ "summary": {
+  "mandatory": 86,
+  "mandatory_equal": 86,
+  "other": 54,
+  "other_equal": 54,
+  "safeguard": 1,
+  "safeguard_equal": 0,
+  "result": "ALL BIT-EQUAL",
+  "why_incomplete": [],
+  "first_different_mandatory": null,
+  "first_different": null
+ },
+ "expected": "~/zk-inference/fp2-row0-rk-eq/spike/eq-expected.txt"
+}

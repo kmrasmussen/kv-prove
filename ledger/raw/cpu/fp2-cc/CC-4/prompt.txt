@@ -1,0 +1,36 @@
+# CC-4 (c) 4: prompt binding, this lane's session cc4 on the x86 proving host, REAL KEYS (no --test-keys), toy
+# command: bash spike/tests/cc4_session.sh P Q OUT (commit 950cf019; turn 1 honest, then turn 2 from a dishonest provider)
+# the dishonest provider (spike/cc_provider.py --neg prompt): its request's token 10 replaced by (x % 989) + 11; description and frames honest; a tamper run (scratch keys, its own plan folder t2.prompt), handed to OUT/client-p, a copy of the client's home after turn 1
+
+prover: spike/prove.sh
+$ cd Q && python3 -I spike/client.py H open --mode tie  [17:20:13, load 10.24]
+open: session started, nonce written to outbox/hello.json
+exit=0
+$ cd P && python3 spike/cc_provider.py init OUT client  [17:20:16, load 10.24]
+init: client's session opened from its hello
+exit=0
+$ cd P && python3 spike/cc_provider.py turn OUT 1 client  [17:20:19, load 10.62]
+functions.ints.small: AUDIT FAILS: AssertionError("line 38677 (open, finish/weights): the tails aren't random")
+functions.ints.small: AUDIT FAILS: AssertionError("line 38677 (open, finish/weights): the tails aren't random")
+turn 1: witness 32 s, kv206546816742 set up and tied in 5 s, batch proved in 327 s, 1997218 bytes (real keys)
+turn 1: handed over to OUT/client/inbox/t1
+prove exit=0
+$ cd Q && python3 -I spike/client.py H check 1  [20:14:06, load 13.87]
+turn 1: ACCEPTS (toy, YES TOY UNCERTIFIED; 7 verifier calls, verify 2.32 s, plan 98.7 s)
+client exit=0
+(harness: copies of H after turn 1 -> OUT/client-x, OUT/client-p; same nonce)
+=== prompt binding: the provider proves another prompt ===
+$ cd P && python3 spike/cc_provider.py turn OUT 2 client --neg prompt --to client-p  [20:16:28, load 13.14]
+dishonest provider: request token 10 of turn 2 is 354, not the client's
+functions.ints.small: AUDIT FAILS: AssertionError("line 39797 (open, finish/weights): the tails aren't random")
+functions.ints.small: AUDIT FAILS: AssertionError("line 39797 (open, finish/weights): the tails aren't random")
+turn 2 (prompt): the prover finished
+turn 2 (prompt): handed over to OUT/client-p/inbox/t2
+prove exit=0
+$ cd Q && python3 -I spike/client.py OUT/client-p check 2  [20:54:41, load 17.20]
+turn 2: REJECTS: the batch: NO: line 3489 (input, ), request 0: request 0 does not lead to the batch's root
+client exit=1
+$ cd Q && python3 -I spike/legacy_check.py OUT/client-p 2   (harness-only control: the 5adf39da logic)  [20:57:01, load 20.01]
+turn 2 (5adf39da logic, no --requests): ACCEPTS (toy, YES TOY UNCERTIFIED; 7 verifier calls, verify 1.53 s, plan 1.4 s)
+legacy exit=0
+CC4 SESSION DONE 20:57:11

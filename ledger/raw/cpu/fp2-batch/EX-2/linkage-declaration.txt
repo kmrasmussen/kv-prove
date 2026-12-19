@@ -1,0 +1,28 @@
+D-EX-1 (cross-batch linkability in shared batches): ACCEPTED and DECLARED (lead, by the existing owner decision in
+DREAM-AND-MONDAY.md). Other clients of a batch can tell that a conversation continues across batches; not its content.
+
+What a client sees of every OTHER session in a batch it shares (all from public files of its inbox/b<B>/: batch.json,
+the batch program it plans itself from batch.json, others/<name>.proof, others/public/<name>.names):
+
+A. Fields that LINK a session across batches (measured, EX-2 test 5, link-scan.txt: each appeared in both b1 and b2):
+   1. stack name     the other session's past stack, "kv" + 12 digits (spike/session.py stack_name), in batch.json and
+                     as a header key of the batch program;
+   2. frame          "kv frame " + blake2b(description), in batch.json and in the program header (+ ", laid as <layout>");
+   3. root           the stack's commitment root, bytes 4..35 of others/public/<name>.names;
+   4. tie digest     the stack's one-time tie proof others/<name>.proof (identical bytes in every batch that reads it).
+   A stack exported in batch B is read, under the same name, frame, root and tie, in every later batch of its session,
+   so a co-batched client links "the same unknown session" across all of them. Per-batch renaming would remove 1 and 2
+   only; 3 and 4 link regardless (OI-1).
+
+B. Fields that are linkable by construction but were not counted by the scan:
+   5. slot           the session's (card, slot) is sticky for its whole life (a stack is laid by (card, slot));
+   6. position P, offset R and c   per element of batch.json; P grows by c - 1 per turn, so a sequence of P values
+                     links turns of one session even without names;
+   7. past structure the number of past stacks and their spans (equal to the session's turn count - 1).
+
+C. Visible per batch, not linking by itself: the other session's export name and frame (fresh each turn; they become
+   linking as in A once a later batch reads them), its export's tie and root (others/), and its request length.
+
+NOT visible (EX-2 test 4, scans.txt: "NO SESSION ID IN ..." for both clients): the other session's nonce, provider sid,
+full descriptions, chain hashes, the provider's paths, its prompts and replies, its keys, and any k/v value (the
+attention of a slot reads another session's stack through a gate that is 0 there and with all its keys hidden).

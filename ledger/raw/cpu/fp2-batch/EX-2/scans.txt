@@ -1,0 +1,2 @@
+NO SESSION ID IN clientA's 36 inbox files (7 needles of clientB)
+NO SESSION ID IN clientB's 36 inbox files (7 needles of clientA)

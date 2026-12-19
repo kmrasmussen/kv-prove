@@ -1,0 +1,57 @@
+# CC-4, the export controls re-judged with the client's OWN index seals (lead's decision, as the attack lane's F-1):
+# the client commits each index of its own programs itself (spike/public.py own_seals, client tree's cpu/prove through
+# spike/prove.sh, lock + nice) and never passes a provider's seal; a handed seal that differs is REJECTS.
+# Real keys, toy; x86 proving host; client tree overlay eaccda36. command: bash spike/tests/cc4_ownseal.sh Q OUT RKCOPY honest-rk1 A
+# (B: its own check ran inside cc4_noexport.sh with the same client, 21:49)
+
+
+== honest: RK's real-key turn 1
+$ cd Q && python3 -I spike/client.py <copy> check 1
+turn 1: ACCEPTS (toy, YES TOY UNCERTIFIED; 7 verifier calls, verify 0.56 s, plan 995.1 s)
+exit=0
+handed seals equal the client own: {'index.seal': True, 'guard.index.seal': True, 'ranges.index.seal': True}
+  tie exit 0 | YES TOY: 132634 bytes, 4 checks, 0 requests, 0.0 s
+  index exit 0 | YES TOY: 0 bytes, 2 checks, 0 requests, 0.2 s
+  guard.index exit 0 | YES TOY: 0 bytes, 1 checks, 0 requests, 0.1 s
+  safeguard exit 0 | YES TOY: 972650 bytes, 4 checks, 0 requests, 0.0 s
+  ranges.index exit 0 | YES TOY: 0 bytes, 1 checks, 0 requests, 0.0 s
+  weights exit 0 | YES TOY: 704858 bytes, 4 checks, 0 requests, 0.0 s
+  batch exit 0 | YES TOY UNCERTIFIED: 1997858 bytes, 4 checks, 4 requests, 0.1 s
+
+== control A: binding changed to the wrong tensor (k bound to v)
+$ cd Q && python3 -I spike/client.py <copy> check 2
+turn 2: REJECTS: the batch: NO: line 43 (work, ): the proof of work fails
+exit=1
+handed seals equal the client own: {'index.seal': False, 'guard.index.seal': True, 'ranges.index.seal': True}
+  tie exit 0 | YES TOY: 131610 bytes, 4 checks, 0 requests, 0.0 s
+  index exit 0 | YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s
+  guard.index exit 0 | YES TOY: 0 bytes, 1 checks, 0 requests, 0.0 s
+  safeguard exit 0 | YES TOY: 971882 bytes, 4 checks, 0 requests, 0.0 s
+  ranges.index exit 0 | YES TOY: 0 bytes, 1 checks, 0 requests, 0.0 s
+  weights exit 0 | YES TOY: 705786 bytes, 4 checks, 0 requests, 0.1 s
+  batch exit 1 | NO: line 43 (work, ): the proof of work fails
+
+== control B: binding removed (the stack bound to itself; only vacant rows 0). Client check (cc4_noexport.sh):
+$ cd Q && KVPROVE_KEEP_WORK=1 python3 -I spike/client.py OUT/client-x check 2  [21:49:47, load 12.68]
+turn 2: REJECTS: the batch: NO: line 43 (work, ): the proof of work fails
+client exit=1
+handed seals equal the client own: {'index.seal': False, 'guard.index.seal': True, 'ranges.index.seal': True}
+  tie exit 0 | YES TOY: 132506 bytes, 4 checks, 0 requests, 0.0 s
+  index exit 0 | YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s
+  guard.index exit 0 | YES TOY: 0 bytes, 1 checks, 0 requests, 0.0 s
+  safeguard exit 0 | YES TOY: 971882 bytes, 4 checks, 0 requests, 0.0 s
+  ranges.index exit 0 | YES TOY: 0 bytes, 1 checks, 0 requests, 0.0 s
+  weights exit 0 | YES TOY: 705786 bytes, 4 checks, 0 requests, 0.0 s
+  batch exit 1 | NO: line 43 (work, ): the proof of work fails
+
+== harness-only controls: the PROVIDER's own batch program and its own (handed) index seal, same proofs (cc4_control2.py)
+-- control A:
+YES TOY UNCERTIFIED: 2020354 bytes, 4 checks, 4 requests, 0.2 s
+exit=0
+-- control B:
+YES TOY UNCERTIFIED: 2021074 bytes, 4 checks, 4 requests, 0.2 s
+exit=0
+
+# Reading: with its own programs and own seals the client says NO at the batch check itself (line 43, work: the proof of
+# work fails, exit 1) for both dishonest exports; the provider's own program and seal say YES to the same proofs. The
+# proof is caught by the client's own program, not only by seal bookkeeping. Honest turn: ACCEPTS, seals equal.

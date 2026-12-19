@@ -1,0 +1,5 @@
+rows {0}
+row 0 only -> True
+rows 0,1  -> False
+row 5     -> False
+unrestricted states, rows 1..59 -> True

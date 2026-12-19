@@ -1,0 +1,25 @@
+Traceback (most recent call last):
+  File "~/fp2-ap/fork-dev/spike/ap/changes.py", line 160, in main
+    w = make()
+  File "~/fp2-ap/fork-dev/spike/ap/changes.py", line 82, in <lambda>
+    result[f"{name}.proof"] = lambda: Walk(linked(Path(tempfile.mkdtemp(dir=tmp)), tie), read(inbox / f"{name}.proof"))
+                                      ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/fp2-ap/fork-dev/tests/suite/walk.py", line 48, in __init__
+    getattr(self, "on_" + x["op"], id)(x)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "~/fp2-ap/fork-dev/tests/suite/walk.py", line 149, in on_work
+    self.work(x["bits"])
+    ~~~~~~~~~^^^^^^^^^^^
+  File "~/fp2-ap/fork-dev/tests/suite/walk.py", line 104, in work
+    self.read("nonce", "nonce", 8, bits) if bits else self.read("toss", "", 0)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/fp2-ap/fork-dev/tests/suite/walk.py", line 59, in read
+    self.state = self.turn(self.steps[-1], self.proof, self.state, self.waits, self.seeds)
+                 ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/fp2-ap/fork-dev/tests/suite/walk.py", line 71, in turn
+    assert not bits or passes(state, number(proof[start:end]), bits), "a work fails"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: a work fails
+STEP 0: batch.proof: 2022482 bytes walked to the end, 14445 steps, 43 kinds: another last nonce, which leaves the proof true (1), another nonce (1951), attempt (1), bitcommit answers (11), bitcommit root (11), bitend 1 (1), bitend 26 (5), bitfold 1 (5), bitfold 26 (10), bitopen, leaf (209), bitopen, neighbour (627), bitopen, path (1528), commit answers (43), commit root (43), nonce (1952), open index, column (21), open index, path (238), open kv841213420519, column (23), open kv841213420519, path (320), open kv841213420519, salt (23), open kv933874671203, column (23), open kv933874671203, path (314), open kv933874671203, salt (23), open own, column (608), open own, path (5893), open safeguard, column (28), open safeguard, path (313), open safeguard, salt (28), open weights, column (23), open weights, path (310), open weights, salt (23), option (1), root of requests (1), send (15), spare (1), sum-check field bare, ends (3), sum-check field bare, last round (3), sum-check field bare, round (63), sum-check field, ends (2), sum-check field, last round (7), sum-check field, round (122), sum-check field, sum (7), turns (1563)
+STEP 0: kv933874671203.proof: the walk fails: a work fails
+exit=2

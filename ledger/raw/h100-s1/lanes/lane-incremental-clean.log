@@ -1,0 +1,95 @@
+315 instructions, 0.16 GB a card
+loaded in 0.6 s, 84.09 GB are left
+wiped in 6.6 ms
+batch 0: 704.398 ms, 2 bytes (407.1 ms after the last line; the cards' threads lost their CPUs for 716.4 ms)
+wrote ~/kv/fp2/out/s1/gI1/provider/gpu-keep/cards/master/master.unused
+the last proof took 0.7 ms more to write
+315 instructions, 0.16 GB a card
+loaded in 0.4 s, 84.09 GB are left
+wiped in 8.9 ms
+batch 0: 290.212 ms, 2 bytes (115.3 ms after the last line; the cards' threads lost their CPUs for 70.3 ms)
+wrote ~/kv/fp2/out/s1/gI1/provider/gpu-keep/cards/setup.unused
+the last proof took 1.4 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 0.7 s, 84.37 GB are left
+wiped in 6.1 ms
+batch 0: 258.520 ms, 2 bytes (176.2 ms after the last line; the cards' threads lost their CPUs for 201.4 ms)
+wrote ~/kv/fp2/out/s1/gI1/provider/gpu-keep/cards/master/guard.master.unused
+the last proof took 0.6 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 0.6 s, 84.37 GB are left
+wiped in 6.2 ms
+batch 0: 275.458 ms, 2 bytes (221.1 ms after the last line; the cards' threads lost their CPUs for 276.4 ms)
+wrote ~/kv/fp2/out/s1/gI1/provider/gpu-keep/cards/guard.setup.unused
+the last proof took 1.3 ms more to write
+the tape has 54 levels and 12067 groups
+1009 instructions, 0.35 GB a card
+loaded in 0.2 s, 83.64 GB are left
+0.2 MB were drawn again in 2.2 ms
+wiped in 6.4 ms
+batch 0: 71.712 ms, 972202 bytes (6.9 ms after the last line; the cards' threads lost their CPUs for 0.1 ms)
+wrote ~/kv/fp2/out/s1/gI1/provider/batches/b1/plan/0/safeguard.cards.proof
+the last proof took 32.8 ms more to write
+the tape has 54 levels and 6071 groups
+6099 instructions, 0.62 GB a card
+loaded in 0.3 s, 83.08 GB are left
+0.2 MB were drawn again in 0.7 ms
+wiped in 6.6 ms
+batch 0: 267.928 ms, 705786 bytes (7.2 ms after the last line; the cards' threads lost their CPUs for 12.7 ms)
+wrote ~/kv/fp2/out/s1/gI1/provider/batches/b1/plan/0/weights.cards.proof
+the last proof took 26.3 ms more to write
+kv080530224261: key files from an unfinished run, taken again
+kv158394949919: key files from an unfinished run, taken again
+kv692821707826: key files from an unfinished run, taken again
+kv577329394194: key files from an unfinished run, taken again
+gpu batch 1 (4 sessions): 4 stacks set up and tied on the GPU in 39 s, batch proved on the GPU in 10 s (real keys, --evidence, no replay)
+batch 1: GPU roots EQUAL the CPU's
+gpu batch 1: client1 ACCEPTS (YES) in 0.6 s
+gpu batch 1: client2 ACCEPTS (YES) in 0.8 s
+gpu batch 1: client3 ACCEPTS (YES) in 0.5 s
+gpu batch 1: client4 ACCEPTS (YES) in 0.6 s
+ROW incremental t1 rep1: ok True, prove 9.9 s, kv 38.5, witness 188.4, verify 2.5, proof 2049874 B, wall 563 s
+kv622196557185: key files from an unfinished run, taken again
+kv833752262170: key files from an unfinished run, taken again
+kv507944133618: key files from an unfinished run, taken again
+kv562318914619: key files from an unfinished run, taken again
+gpu batch 2 (4 sessions): 4 stacks set up and tied on the GPU in 28 s, batch proved on the GPU in 3 s (real keys, --evidence, no replay)
+batch 2: GPU roots EQUAL the CPU's
+gpu batch 2: client1 ACCEPTS (YES) in 3.7 s
+gpu batch 2: client2 ACCEPTS (YES) in 3.6 s
+gpu batch 2: client3 ACCEPTS (YES) in 3.4 s
+gpu batch 2: client4 ACCEPTS (YES) in 3.6 s
+ROW incremental t2 rep1: ok True, prove 2.8 s, kv 27.7, witness 206.6, verify 14.3, proof 2129506 B, wall 465 s
+kv333440067923: key files from an unfinished run, taken again
+kv334381173524: key files from an unfinished run, taken again
+kv192898496047: key files from an unfinished run, taken again
+kv802476054121: key files from an unfinished run, taken again
+gpu batch 3 (4 sessions): 4 stacks set up and tied on the GPU in 31 s, batch proved on the GPU in 3 s (real keys, --evidence, no replay)
+batch 3: GPU roots EQUAL the CPU's
+gpu batch 3: client1 ACCEPTS (YES) in 7.2 s
+gpu batch 3: client2 ACCEPTS (YES) in 6.8 s
+gpu batch 3: client3 ACCEPTS (YES) in 6.7 s
+gpu batch 3: client4 ACCEPTS (YES) in 9.8 s
+ROW incremental t3 rep1: ok True, prove 3.1 s, kv 30.9, witness 198.7, verify 30.5, proof 2208618 B, wall 501 s
+kv093906899948: key files from an unfinished run, taken again
+kv006055931488: key files from an unfinished run, taken again
+kv498134841973: key files from an unfinished run, taken again
+kv654825289359: key files from an unfinished run, taken again
+gpu batch 4 (4 sessions): 4 stacks set up and tied on the GPU in 27 s, batch proved on the GPU in 3 s (real keys, --evidence, no replay)
+batch 4: GPU roots EQUAL the CPU's
+gpu batch 4: client1 ACCEPTS (YES) in 9.9 s
+gpu batch 4: client2 ACCEPTS (YES) in 9.8 s
+gpu batch 4: client3 ACCEPTS (YES) in 10.5 s
+gpu batch 4: client4 ACCEPTS (YES) in 16.2 s
+ROW incremental t4 rep1: ok True, prove 3.3 s, kv 26.6, witness 211.3, verify 46.3, proof 2251994 B, wall 505 s
+kv622541229358: key files from an unfinished run, taken again
+kv892165978419: key files from an unfinished run, taken again
+kv280824016954: key files from an unfinished run, taken again
+kv810735574739: key files from an unfinished run, taken again
+gpu batch 5 (4 sessions): 4 stacks set up and tied on the GPU in 26 s, batch proved on the GPU in 3 s (real keys, --evidence, no replay)
+batch 5: GPU roots EQUAL the CPU's
+gpu batch 5: client1 ACCEPTS (YES) in 12.9 s
+gpu batch 5: client2 ACCEPTS (YES) in 12.8 s
+gpu batch 5: client3 ACCEPTS (YES) in 20.7 s
+gpu batch 5: client4 ACCEPTS (YES) in 14.8 s
+ROW incremental t5 rep1: ok True, prove 3.3 s, kv 26.0, witness 218.1, verify 61.1, proof 2396290 B, wall 518 s

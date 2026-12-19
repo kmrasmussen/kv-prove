@@ -1,0 +1,12 @@
+== clientA
+LINKABLE frame 9733c350b82cfb0c IN b1,b2
+LINKABLE name kv748325946220 IN b1,b2
+LINKABLE root 89a43675e7c86acd IN b1,b2
+LINKABLE tie 7a665d6547e94e85 IN b1,b2
+LINK SCAN: 4 identifiers linkable across 2 batches
+== clientB
+LINKABLE frame 847e479ab6b4b988 IN b1,b2
+LINKABLE name kv766471135717 IN b1,b2
+LINKABLE root bf14eb2e066579c5 IN b1,b2
+LINKABLE tie dba5c7f1474bea26 IN b1,b2
+LINK SCAN: 4 identifiers linkable across 2 batches

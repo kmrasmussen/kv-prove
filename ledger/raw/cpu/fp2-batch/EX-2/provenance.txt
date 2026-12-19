@@ -1,0 +1,16 @@
+commit: df6531f5
+host: x86 proving host
+uname -m: x86_64
+nproc: 14
+               total        used        free      shared  buff/cache   available
+Mem:              30           8          12           1          14          22
+uptime before:  17:32:19  up 10 days 16:08,  0 users,  load average: 10,37, 9,96, 8,68
+460ec655c8a103b262414e0e2d47e42401597f22a4158a1d7a1c40f16540f0ea  cpu/prove
+607717c8e41d4304145ddcb796687fbc3cb2bac483d36a4658d8530dbe83c9d8  verifier/target/release/verifier
+87544ef7533651e7a4a89ff7b14c60607809d0379d7070fd2ab1d363b3a63856  spike/prove.sh
+ea314d4a59eca189e68ba2caf8da2a1d31d1c389a61f23660ab429f2b126d39a  spike/session.py
+cd1ffe873400c43907906b1e87af716c77fe0aabfcc2364290ed72a5913c17f7  spike/multi.py
+witness variant: base (spike/session.py's kill-after-ints_project pass; RK-5 not shipped at this base)
+kv_running: n/a (RK-6 not at this base; the base's default layout)
+toy spec (examples/toy.par, toy = true); real PRF keys (no --test-keys); toy security (~12 bits, planner audit UNCERTIFIED); not the fastest spec
+uptime after:  19:26:02  up 10 days 18:01,  0 users,  load average: 12,64, 11,36, 11,96

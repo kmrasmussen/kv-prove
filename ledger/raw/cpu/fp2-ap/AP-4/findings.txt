@@ -1,0 +1,52 @@
+AP-4 findings (x86 proving host, real keys; deployment ad252f6d = rk/real-keys ed88681c + spike/ap)
+toy spec (examples/toy.par, toy = true); real PRF keys (no --test-keys); toy security (~12 bits, planner audit UNCERTIFIED); not the fastest spec
+
+F-1  replay-earlier (T3): the verifier PANICS on a provider-supplied index seal (no verdict, not a refusal)
+  Tamper: the honest inbox/t2 handed over as turn 3 (C2's tie and names renamed to name(3)), all other files as turn 2's.
+  Client verdict: ERROR, stage index:
+    NO VERDICT: line 2 (once, ): panicked at src/stacks.rs:120:9: the index record has another length   (verifier exit 3)
+  Nothing was accepted. But it is a panic on adversarial input, classified as the caller's own fault.
+  Cause (verifier/src/stacks.rs, fn seal, at ed88681c):
+    /// Reads the index record, which is the caller's own file, and returns ID and sample.
+    assert!(fits(seal.len()), "the index record has another length");     // line 120: assert!, not ensure!
+    assert!(sample == z || ..., "the index record does not fit its description");
+  The verifier treats the index record (seal) as trusted caller input: its checks are assert! (panic -> NO VERDICT,
+  exit 3 while OWN is set) rather than ensure! (NO, exit 1). Each turn's plan has its own index (its length depends on
+  the turn's program), so turn 2's seal does not fit turn 3's program. The spike's client takes index.seal FROM THE
+  PROVIDER's inbox (spike/session.py Client.check: --seal inbox/index.seal) and passes it as if it were its own.
+  So a provider can make the client end in "no verdict" instead of a refusal.
+  Impact: no acceptance (soundness intact for this case); a robustness / verdict-contract defect: a provider attack
+  is reported as the client's own fault. Requested fix (CC / verifier owners, not AP's files): either the client makes
+  or checks the seal itself before passing it (FlashProve 2's design: "the caller's own file"), or the verifier's
+  seal checks become ensure! when the seal comes from outside.
+
+F-2  replay-earlier-seal (T3 with turn 3's own index seals): rejected at stage tie, but at an earlier check than the spec
+  predicted. Client verdict: REJECT, stage tie:
+    NO: line 2 (once, ): the first table's sample is not that of its root   (verifier exit 1)
+  Spec expected: tie, "NO: line L_w0 (work...): the proof of work fails". Cause (verifier/src/stacks.rs:88-90):
+    let sample = hash(&[&chain(&[0; 32], sampling, &[root, frame]), &[0; 8]], Tag::Sample);
+    ensure!(blind || sample == z, "the first table's sample is not that of its root");
+  `frame` is the client's own turn-3 frame; C2's tie was made under frame(2). So the frame binding T3 tests is what
+  rejects it - checked before the first proof of work. A clean refusal (exit 1) of a real proof (turn 2's tie),
+  for the intended reason, at another place. Counted as NOT AS EXPECTED by the harness (spec §6.3: another reason is
+  not a pass); the lead decides whether the expected reason for tie-stage handovers (T3, O1, O4) becomes this line.
+
+F-3  contract (AP-0 (c) 2 (ii)): the toy's honest `layout` file is 0 bytes, so "layout replaced by an empty file" is no
+  change (ACCEPT is correct; the control as written is vacuous here). A one-byte layout is ALSO accepted
+  (ACCEPT turn 2 ... YES TOY UNCERTIFIED). So the verifier does not read/bind `--layout` when the program expects
+  none. Outside the wrong-history class; reported as an open question for the CC / verifier owners.
+
+F-4  record builds (T1 drop-last, O2 other-stack, F7 export-rule-removed): real proofs produced (prover --check exit 0;
+  see results/<kind>.json "prover"), the PROVIDER's own program accepts each (control: YES ... - the row 16 shape: a
+  provider-made verifier key would accept). The client, as specified (seal from the inbox), ends in F-1:
+    ERROR stage index: NO VERDICT: line 2 (once, ): panicked at src/stacks.rs:120:9 / 123:9   (exit 3) - nothing accepted.
+  The cheater's re-planned program has its own index, so its seal does not fit the client's index program.
+  The same tamper inboxes with the CLIENT's own honest index seals (no proving; OUT/ap/side/<kind>/own-seals):
+    drop-last            REJECT batch  NO: line 47 (work, ): the proof of work fails   exit 1   (t3 L_w0 = 47)
+    other-stack          REJECT batch  NO: line 43 (work, ): the proof of work fails   exit 1   (t2 L_w0 = 43)
+    export-rule-removed  REJECT batch  NO: line 39 (work, ): the proof of work fails   exit 1   (t1 L_w0 = 39)
+  i.e. exactly the spec's expected stage, reason and frozen line. The harness records the as-specified runs as NOT AS
+  EXPECTED (an ERROR is not a rejection under spec 6.3); these own-seal checks are recorded here, not in results/.
+  F7 note: the planner refuses a stack that no rule reads ("no rule reads [kv.../layer0/k, ...]"), so F7 as written
+  (export rule left out) cannot be planned; the cheater instead plans the rule with a zero mask (rows = 0, no longer
+  tied to the turn's k and v), spike/ap/cheat.py.

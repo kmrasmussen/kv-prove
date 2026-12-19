@@ -1,0 +1,48 @@
+[19:02:29] H100 session 1, run 50523787693, dry run 0, reps 1, root ~/kv, user tester
+2026-12-19T19:02:29Z
+Linux <h100-pod> 6.8.0-149-generic #149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+VERSION_ID="24.04"
+ldd (Ubuntu GLIBC 2.39-0ubuntu8.13) 2.39
+224
+               total        used        free      shared  buff/cache   available
+Mem:            2015          78         654           0        1292        1937
+Swap:              0           0           0
+Filesystem      Size  Used Avail Use% Mounted on
+shm             117G     0  117G   0% /dev/shm
+overlay          50G  181M   50G   1% /
+/usr/bin/python3.12
+Python 3.12.3
+name, memory.total [MiB], driver_version, compute_cap, clocks.max.sm [MHz], power.limit [W]
+NVIDIA H100 80GB HBM3, 81559 MiB, 595.112.07, 9.0, 1980 MHz, 700.00 W
+[19:02:29] --- verify-artifacts: verify
+run 50523787693 success ci/fp2-gpu-batch d29869d151869c001fef55117103d090b71fd3d4
+manifest: series fp2-ext/patches/int-s1-batch5 source fix/row0 2ff4746a8587 tree 906f15b6b40c kv-prove d29869d15186
+f808daa4da21019f74e12f93d273154ec2ae1706ebcaaa8edae78635531fc1c2  build/prove
+20c8ed66c8f8422d96a504be15f78a124c3bb6120e8c9f1d972ffd266ad46657  build-testing/prove
+9e625f4f990be50e4b8883dde555346f5e31ef7b4ff3591de410f1ffc2f61a23  cpu/prove
+b6dbc4f94e8a0544c9482f6039e735116c6616cd244cc62b3dc367461823888c  client/target/release/road
+607717c8e41d4304145ddcb796687fbc3cb2bac483d36a4658d8530dbe83c9d8  verifier/target/release/verifier
+344f89a8366d322015e7f1e7a3c7bd07887cdb61a602bc541a89d41241512919  proved/out/fv
+OK: run artifacts verified
+[19:02:34] --- verify-artifacts: exit 0
+[19:02:34] --- python-env: python_env
+no usable venv tarball: pip install on the pod (measured 1m51s on the H100 pod)
+python ok: numpy 2.3.5 torch 2.9.1+cu128
+[19:04:24] --- python-env: exit 0
+	linux-vdso.so.1 (0x00007ffc6fdeb000)
+	libcublasLt.so.13 => /usr/local/cuda/lib64/libcublasLt.so.13 (0x00007fcb22400000)
+	libcupti.so.13 => /usr/local/cuda/lib64/libcupti.so.13 (0x00007fcb21d46000)
+	libcuda.so.1 => /usr/lib/x86_64-linux-gnu/libcuda.so.1 (0x00007fcb1c400000)
+	libstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007fcb1c182000)
+	libm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x00007fcb4661c000)
+	libgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007fcb465ec000)
+	libc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x00007fcb1bf70000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007fcb50bae000)
+	librt.so.1 => /usr/lib/x86_64-linux-gnu/librt.so.1 (0x00007fcb465e7000)
+	libpthread.so.0 => /usr/lib/x86_64-linux-gnu/libpthread.so.0 (0x00007fcb465e2000)
+	libdl.so.2 => /usr/lib/x86_64-linux-gnu/libdl.so.2 (0x00007fcb465dd000)
+	libutil.so.1 => /usr/lib/x86_64-linux-gnu/libutil.so.1 (0x00007fcb465d6000)
+[19:04:24] planning started on 224 cores (k = 4, reps 1, turns 8, keys real)
+[19:04:24] EQ started: python3 ~/kv/eqhook.py ~/kv/fp2/out/s1/gIa ~/kv/fp2/out/s1/gNa 1 2 3 4 5 6 7 8
+[19:04:28] pod-session1.sh exits 1 (last command: wait $NL)

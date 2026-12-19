@@ -1,0 +1,34 @@
+row0: query row 0 (the session's position 0) sees no past key. Real-key 3-turn re-run, eq.py compare, controls.
+
+Code: fix/row0-rk e0df46de (ed88681c + model.py/rules.py/session.py row0), then 1195b665 (eq.py row-restricted
+declarations, eq-declared.txt row-0 keys). Same change for GPU: fix/row0 2ff4746a (+ attend.cu, attend_ref.py),
+c7e33b86 (+ cherry-pick of rk/real-keys 5afd6546 audit fix, + the eq commit).
+Run: x86 proving host, scratch tree = ~/kvprove-rk/ed88681c (rsync, minus out/ and ev*) + the patch; file by file
+equal to e0df46de (sha256 of every tracked file; only spike/eq.py differed, by the then-uncommitted local edit).
+Runner row0.sh = hour2b.sh with OUT=out/r0, python steps under nice -n 10; every prover call via spike/prove.sh
+(flock /tmp/kvprove-prove.lock nice -n 10 cpu/prove). Real keys (no --test-keys); toy spec, toy security (~12 bits).
+Times n = 1 under lock contention (load 12-19): NOT a benchmark.
+
+Proving (steps.log): turn 1 279 s, turn 2 283 s, turn 3 355 s, plain 2 319 s, plain 3 361 s; client ACCEPTS (YES) on all.
+Turns 2-3 print "AUDIT FAILS ... (open, finish/weights): the tails aren't random": the known planner-audit bug
+(messages.py on_random strips a trailing 2; turn 2's stack kv387379978572 ends in 2). audit/recheck-t2-t3.log:
+proof.jsonl of t2 and t3 FAIL with ed88681c's messages.py and pass with 5afd6546's. Audit only.
+
+Equality:
+  as run (compare2.log, compare3.log; eq-before-declarations/): t=2 and t=3 DIFFERENT, 86/86 mandatory equal,
+    48/54 other; the 6 other keys differ at row 0 only (report.json differing_rows_inc == [0]).
+  with 1195b665's eq.py + eq-declared.txt (eq-declared/):
+    python3 spike/eq.py compare --out out/r0 --t T --turns spike/turns/legacy.json --report ev-r0/eq-declared/tT
+    EQ RESULT session=legacy t=2 keys=real: ALL BIT-EQUAL (86/86 mandatory, 54/54 other equal; rows 0..63; safeguard 0/1 equal, not counted)
+    EQ RESULT session=legacy t=3 keys=real: ALL BIT-EQUAL (86/86 mandatory, 54/54 other equal; rows 0..63; safeguard 0/1 equal, not counted)
+  negative control, same eq.py on HOUR-2's out/h2b (ed88681c, no row0) (neg/):
+    EQ RESULT session=legacy t=2 keys=real: DIFFERENT (18/86 mandatory, 21/54 other equal; ...), exit 1; t=3 the same.
+  Declared at row 0 only: embedding|ends_tokens|out|1, head|ends_onehot|list|0..2, head|ends_lines|out|0,
+  head|ends_noise|rows|0 (cause and code paths in spike/eq-declared.txt). Safeguard (not counted):
+  head/safeguard|ends_answer|next|0, row 0 only. declared-rows-check.txt: a rows=0 entry excuses [0] only.
+
+GPU emulation (spike/b2/attend_ref.py on fix/row0, lead host, /tmp/b2b-ref = s2 session files):
+  emulation/attend-full.log: ALL EQUAL (real s2 lines 266, 288, 1172 vs model.py and vs replay under the old rule; synthetic 1-8)
+  emulation/attend-mutants.log: ALL MUTANTS CAUGHT, incl. row0-seen (the kernel before row0)
+  emulation/attend-batch.log: ALL EQUAL; ALL CONTROLS CAUGHT, incl. row0-seen on EX-1 record-b2 and synthetic batch B
+CI: int-s1-batch5 (fix/row0 2ff4746a) run 50523787693 success; int-s1-batch6 (c7e33b86) run 50537066113.

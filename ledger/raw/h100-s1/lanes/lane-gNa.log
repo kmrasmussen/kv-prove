@@ -1,0 +1,50 @@
+315 instructions, 0.16 GB a card
+loaded in 0.6 s, 84.09 GB are left
+wiped in 9.3 ms
+batch 0: 396.937 ms, 2 bytes (213.1 ms after the last line; the cards' threads lost their CPUs for 363.6 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/cards/master/master.unused
+the last proof took 0.7 ms more to write
+315 instructions, 0.16 GB a card
+loaded in 0.3 s, 84.09 GB are left
+wiped in 11.3 ms
+batch 0: 663.657 ms, 2 bytes (547.1 ms after the last line; the cards' threads lost their CPUs for 790.9 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/cards/setup.unused
+the last proof took 88.4 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 2.0 s, 84.38 GB are left
+wiped in 90.4 ms
+batch 0: 1092.800 ms, 2 bytes (697.1 ms after the last line; the cards' threads lost their CPUs for 1341.3 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/cards/master/guard.master.unused
+the last proof took 0.7 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 2.2 s, 84.37 GB are left
+wiped in 8.7 ms
+batch 0: 1006.254 ms, 2 bytes (797.5 ms after the last line; the cards' threads lost their CPUs for 1527.4 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/cards/guard.setup.unused
+the last proof took 0.7 ms more to write
+the tape has 54 levels and 12067 groups
+1009 instructions, 0.35 GB a card
+loaded in 0.2 s, 83.64 GB are left
+0.2 MB were drawn again in 1.7 ms
+wiped in 6.5 ms
+batch 0: 79.114 ms, 971322 bytes (6.9 ms after the last line; the cards' threads lost their CPUs for 0.1 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/safeguard.cards.proof
+the last proof took 34.7 ms more to write
+the tape has 54 levels and 6071 groups
+6099 instructions, 0.62 GB a card
+loaded in 3.2 s, 83.08 GB are left
+0.2 MB were drawn again in 1.9 ms
+wiped in 6.5 ms
+batch 0: 2507.791 ms, 705050 bytes (7.3 ms after the last line; the cards' threads lost their CPUs for 2621.4 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/weights.cards.proof
+the last proof took 295.3 ms more to write
+gpu plain 1: proved on the GPU in 6 s, 1979714 bytes
+gpu plain 1: client ACCEPTS (YES) in 1.7 s
+ROW naive t1 rep1: ok True, prove 5.7 s, kv None, witness None, verify 1.7, proof 1979714 B, wall 70 s
+ROW naive t2 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 15 s
+ROW naive t3 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 19 s
+ROW naive t4 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 22 s
+ROW naive t5 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 36 s
+ROW naive t6 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 20 s
+ROW naive t7 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 20 s
+ROW naive t8 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 15 s

@@ -1,0 +1,65 @@
+{"what": "plan", "side": "provider", "run": "plain-k4-t3", "t": 3, "k": 4, "seconds": 68.3, "at": "19:05:36", "load": 59.826171875}
+{"what": "plan", "side": "s0", "run": "plain3", "seconds": 90.8, "at": "19:07:08", "load": 42.8935546875}
+{"what": "plan", "side": "s1", "run": "plain3", "seconds": 72.8, "at": "19:08:21", "load": 45.28662109375}
+{"what": "plan", "side": "provider", "run": "plain-k4-t1", "t": 1, "k": 4, "seconds": 79.3, "at": "19:08:33", "load": 44.98583984375}
+{"what": "gpu commit model", "run": "plain-k4-t1", "seconds": 84.7, "reused": false, "at": "19:09:58", "load": 26.533203125}
+{"what": "gpu batch plain", "t": 1, "k": 4, "c": 60, "prove": 3.7, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 1978082, "before": {"load": 26.533203125, "others": []}, "after": {"load": 25.369140625, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:10:02", "load": 25.369140625}
+{"what": "plan", "side": "s2", "run": "plain3", "seconds": 209.4, "at": "19:11:51", "load": 23.71875}
+{"what": "plan", "side": "s0", "run": "plain1", "seconds": 197.8, "at": "19:13:22", "load": 90.7802734375}
+{"what": "plan", "side": "s3", "run": "plain3", "seconds": 164.3, "at": "19:14:35", "load": 100.296875}
+{"what": "plan", "side": "s1", "run": "plain1", "seconds": 235.2, "at": "19:17:21", "load": 20.86328125}
+{"what": "plan", "side": "s3", "run": "plain4", "seconds": 320.4, "at": "19:21:53", "load": 95.2138671875}
+{"what": "plan", "side": "s2", "run": "plain4", "seconds": 319.0, "at": "19:21:53", "load": 95.2138671875}
+{"what": "plan", "side": "s0", "run": "plain8", "seconds": 321.8, "at": "19:21:54", "load": 91.5927734375}
+{"what": "plan", "side": "s1", "run": "plain4", "seconds": 325.9, "at": "19:21:58", "load": 91.5927734375}
+{"what": "plan", "side": "provider", "run": "plain-k4-t4", "t": 4, "k": 4, "seconds": 327.0, "at": "19:21:59", "load": 107.16064453125}
+{"what": "plan", "side": "s2", "run": "plain5", "seconds": 327.2, "at": "19:22:00", "load": 107.16064453125}
+{"what": "plan", "side": "s3", "run": "plain7", "seconds": 327.9, "at": "19:22:01", "load": 107.16064453125}
+{"what": "plan", "side": "s1", "run": "plain5", "seconds": 330.4, "at": "19:22:03", "load": 107.16064453125}
+{"what": "plan", "side": "s0", "run": "plain6", "seconds": 328.6, "at": "19:22:03", "load": 107.16064453125}
+{"what": "plan", "side": "s1", "run": "plain8", "seconds": 330.9, "at": "19:22:03", "load": 107.16064453125}
+{"what": "plan", "side": "s2", "run": "plain7", "seconds": 330.5, "at": "19:22:04", "load": 118.51904296875}
+{"what": "plan", "side": "s3", "run": "plain8", "seconds": 333.3, "at": "19:22:06", "load": 118.51904296875}
+{"what": "plan", "side": "s3", "run": "plain5", "seconds": 334.0, "at": "19:22:06", "load": 118.51904296875}
+{"what": "plan", "side": "s0", "run": "plain4", "seconds": 334.0, "at": "19:22:06", "load": 118.51904296875}
+{"what": "plan", "side": "provider", "run": "plain-k4-t8", "t": 8, "k": 4, "seconds": 333.4, "at": "19:22:07", "load": 118.51904296875}
+{"what": "plan", "side": "provider", "run": "plain-k4-t7", "t": 7, "k": 4, "seconds": 336.0, "at": "19:22:08", "load": 118.51904296875}
+{"what": "plan", "side": "s1", "run": "plain6", "seconds": 336.2, "at": "19:22:08", "load": 118.51904296875}
+{"what": "plan", "side": "s2", "run": "plain6", "seconds": 335.6, "at": "19:22:09", "load": 118.51904296875}
+{"what": "plan", "side": "s1", "run": "plain7", "seconds": 341.1, "at": "19:22:14", "load": 117.11572265625}
+{"what": "plan", "side": "provider", "run": "plain-k4-t6", "t": 6, "k": 4, "seconds": 341.4, "at": "19:22:14", "load": 117.11572265625}
+{"what": "plan", "side": "provider", "run": "plain-k4-t5", "t": 5, "k": 4, "seconds": 342.6, "at": "19:22:15", "load": 112.7822265625}
+{"what": "plan", "side": "s3", "run": "plain6", "seconds": 342.6, "at": "19:22:15", "load": 112.7822265625}
+{"what": "plan", "side": "s2", "run": "plain8", "seconds": 342.6, "at": "19:22:15", "load": 112.7822265625}
+{"what": "plan", "side": "s0", "run": "plain5", "seconds": 341.1, "at": "19:22:16", "load": 112.7822265625}
+{"what": "plan", "side": "s0", "run": "plain7", "seconds": 346.8, "at": "19:22:19", "load": 111.35791015625}
+{"what": "gpu commit model", "run": "plain-k4-t1", "seconds": 74.8, "reused": false, "at": "19:24:24", "load": 46.8095703125}
+{"what": "gpu batch plain", "t": 1, "k": 4, "c": 60, "prove": 7.9, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 1976770, "before": {"load": 46.8095703125, "others": []}, "after": {"load": 35.8779296875, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:24:44", "load": 35.8779296875}
+{"what": "plan", "side": "s3", "run": "plain1", "seconds": 226.3, "at": "19:28:44", "load": 31.39892578125}
+{"what": "gpu batch plain verify", "t": 1, "k": 4, "seconds": 15.0, "ok": false, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 4.8}, {"client": "s1", "number": 1, "ok": true, "seconds": 5.7}, {"client": "s2", "number": 2, "ok": false, "seconds": 2.7}, {"client": "s3", "number": 3, "ok": true, "seconds": 1.8}], "at": "19:28:46", "load": 29.44482421875}
+{"what": "plan", "side": "provider", "run": "plain-k4-t2", "t": 2, "k": 4, "seconds": 82.0, "at": "19:30:08", "load": 33.31005859375}
+{"what": "gpu commit model", "run": "plain-k4-t2", "seconds": 5.2, "reused": true, "at": "19:30:18", "load": 38.9130859375}
+{"what": "gpu batch plain", "t": 2, "k": 4, "c": 60, "prove": 6.3, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2001466, "before": {"load": 38.9130859375, "others": []}, "after": {"load": 56.22021484375, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:30:29", "load": 59.40576171875}
+{"what": "plan", "side": "s0", "run": "plain2", "seconds": 78.9, "at": "19:31:49", "load": 58.517578125}
+{"what": "plan", "side": "s1", "run": "plain2", "seconds": 229.8, "at": "19:35:42", "load": 18.60546875}
+{"what": "plan", "side": "s2", "run": "plain2", "seconds": 138.0, "at": "19:38:01", "load": 19.00732421875}
+{"what": "plan", "side": "s3", "run": "plain2", "seconds": 55.4, "at": "19:38:56", "load": 54.60009765625}
+{"what": "gpu batch plain verify", "t": 2, "k": 4, "seconds": 2.6, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 1.8}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.3}, {"client": "s2", "number": 2, "ok": true, "seconds": 0.2}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.2}], "at": "19:38:57", "load": 54.60009765625}
+{"what": "gpu commit model", "run": "plain-k4-t3", "seconds": 2.2, "reused": true, "at": "19:38:59", "load": 54.60009765625}
+{"what": "gpu batch plain", "t": 3, "k": 4, "c": 60, "prove": 2.6, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2197146, "before": {"load": 54.60009765625, "others": []}, "after": {"load": 50.8681640625, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:39:02", "load": 50.8681640625}
+{"what": "gpu batch plain verify", "t": 3, "k": 4, "seconds": 0.9, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 0.2}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.2}, {"client": "s2", "number": 2, "ok": true, "seconds": 0.2}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.2}], "at": "19:39:03", "load": 50.8681640625}
+{"what": "gpu commit model", "run": "plain-k4-t4", "seconds": 2.3, "reused": true, "at": "19:39:05", "load": 48.07568359375}
+{"what": "gpu batch plain", "t": 4, "k": 4, "c": 60, "prove": 3.0, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2148906, "before": {"load": 48.07568359375, "others": []}, "after": {"load": 48.07568359375, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:39:08", "load": 48.07568359375}
+{"what": "gpu batch plain verify", "t": 4, "k": 4, "seconds": 1.6, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 0.3}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.2}, {"client": "s2", "number": 2, "ok": true, "seconds": 0.2}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.8}], "at": "19:39:10", "load": 50.55224609375}
+{"what": "gpu commit model", "run": "plain-k4-t5", "seconds": 8.3, "reused": true, "at": "19:39:18", "load": 65.08251953125}
+{"what": "gpu batch plain", "t": 5, "k": 4, "c": 60, "prove": 10.3, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2160282, "before": {"load": 65.08251953125, "others": []}, "after": {"load": 71.79541015625, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:39:29", "load": 71.79541015625}
+{"what": "gpu batch plain verify", "t": 5, "k": 4, "seconds": 1.0, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 0.2}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.3}, {"client": "s2", "number": 2, "ok": true, "seconds": 0.3}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.2}], "at": "19:39:30", "load": 67.6474609375}
+{"what": "gpu commit model", "run": "plain-k4-t6", "seconds": 2.1, "reused": true, "at": "19:39:32", "load": 67.6474609375}
+{"what": "gpu batch plain", "t": 6, "k": 4, "c": 60, "prove": 2.7, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2188578, "before": {"load": 67.6474609375, "others": []}, "after": {"load": 63.03076171875, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:39:35", "load": 63.03076171875}
+{"what": "gpu batch plain verify", "t": 6, "k": 4, "seconds": 1.0, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 0.2}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.2}, {"client": "s2", "number": 2, "ok": true, "seconds": 0.2}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.2}], "at": "19:39:36", "load": 63.03076171875}
+{"what": "gpu commit model", "run": "plain-k4-t7", "seconds": 2.2, "reused": true, "at": "19:39:38", "load": 63.03076171875}
+{"what": "gpu batch plain", "t": 7, "k": 4, "c": 60, "prove": 2.7, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2433226, "before": {"load": 63.03076171875, "others": []}, "after": {"load": 58.78369140625, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:39:41", "load": 58.78369140625}
+{"what": "gpu batch plain verify", "t": 7, "k": 4, "seconds": 1.1, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 0.3}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.3}, {"client": "s2", "number": 2, "ok": true, "seconds": 0.3}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.3}], "at": "19:39:42", "load": 58.78369140625}
+{"what": "gpu commit model", "run": "plain-k4-t8", "seconds": 5.9, "reused": true, "at": "19:39:48", "load": 54.716796875}
+{"what": "gpu batch plain", "t": 8, "k": 4, "c": 60, "prove": 10.3, "kv_setup_tie": null, "witness": null, "cpu_side": null, "proof": 2531322, "before": {"load": 54.716796875, "others": []}, "after": {"load": 48.9755859375, "others": []}, "keys": "real", "evidence": true, "replay": false, "numbers": [0, 1, 2, 3], "at": "19:39:58", "load": 48.9755859375}
+{"what": "gpu batch plain verify", "t": 8, "k": 4, "seconds": 6.6, "ok": true, "each": [{"client": "s0", "number": 0, "ok": true, "seconds": 4.0}, {"client": "s1", "number": 1, "ok": true, "seconds": 0.8}, {"client": "s2", "number": 2, "ok": true, "seconds": 1.5}, {"client": "s3", "number": 3, "ok": true, "seconds": 0.3}], "at": "19:40:05", "load": 46.50634765625}

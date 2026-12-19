@@ -1,0 +1,152 @@
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797707313.7050436, "seconds": 84.84}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797707398.5524964, "seconds": 3.69}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707544.0587494, "seconds": 63.0}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707607.063671, "seconds": 5.66}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707615.2215483, "seconds": 8.04}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707623.2762709, "seconds": 6.86}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707630.6333597, "seconds": 9.49}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707640.1367333, "seconds": 9.69}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707650.133308, "seconds": 12.41}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707662.5587423, "seconds": 9.58}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707672.727336, "seconds": 16.5}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707689.3273344, "seconds": 19.79}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707711.0240817, "seconds": 11.0}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707722.0332243, "seconds": 8.79}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707731.5256784, "seconds": 14.5}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707746.1223717, "seconds": 5.7}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707751.9617665, "seconds": 5.96}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707757.9365704, "seconds": 8.59}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707830.6215272, "seconds": 108.41}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707939.319933, "seconds": 20.7}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707960.6197543, "seconds": 15.3}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707976.023777, "seconds": 10.66}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797707986.7903886, "seconds": 11.23}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797707998.1201308, "seconds": 15.8}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708014.5291786, "seconds": 10.09}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708024.7219388, "seconds": 10.44}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708035.3403525, "seconds": 13.38}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708048.7438977, "seconds": 14.78}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708083.520476, "seconds": 106.14}
+{"what": "gpu model commit", "lane": "naive", "waited": 21.54, "start": 1797708189.6622305, "seconds": 74.84}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 74.83, "start": 1797708264.4998374, "seconds": 11.72}
+{"what": "gpu call", "lane": "naive", "waited": 11.7, "start": 1797708276.2230256, "seconds": 7.9}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 7.21, "start": 1797708284.1244829, "seconds": 14.8}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708298.9301102, "seconds": 17.39}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708319.6226645, "seconds": 14.8}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708334.4307206, "seconds": 17.09}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708355.2211812, "seconds": 11.3}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708366.5317185, "seconds": 24.39}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708393.5697534, "seconds": 6.61}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708400.2225666, "seconds": 10.2}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708415.0218658, "seconds": 7.0}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708422.0386484, "seconds": 13.42}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708437.075794, "seconds": 9.95}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708447.1243608, "seconds": 10.6}
+{"what": "gpu model commit", "lane": "ablation-naive", "waited": 0.0, "start": 1797708460.6245196, "seconds": 8.65}
+{"what": "gpu call", "lane": "ablation-naive", "waited": 0.0, "start": 1797708469.292814, "seconds": 11.73}
+{"what": "gpu model commit", "lane": "incremental", "waited": 0.0, "start": 1797708551.83995, "seconds": 31.71}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708583.548365, "seconds": 4.57}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708588.1227875, "seconds": 2.56}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708590.6825337, "seconds": 1.77}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708592.457131, "seconds": 2.16}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708594.6142213, "seconds": 2.14}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708596.7521076, "seconds": 1.79}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708598.5475738, "seconds": 2.39}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708600.941698, "seconds": 2.92}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708603.8596992, "seconds": 4.47}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708608.3370469, "seconds": 4.91}
+{"what": "gpu model commit", "lane": "naive", "waited": 4.8, "start": 1797708613.242702, "seconds": 5.24}
+{"what": "gpu call", "lane": "incremental", "waited": 5.24, "start": 1797708618.4867973, "seconds": 4.86}
+{"what": "gpu call", "lane": "naive", "waited": 4.85, "start": 1797708623.351453, "seconds": 6.28}
+{"what": "gpu call", "lane": "incremental", "waited": 6.28, "start": 1797708629.6332514, "seconds": 4.02}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797708633.6606994, "seconds": 9.88}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708723.836612, "seconds": 7.89}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708731.8274257, "seconds": 12.08}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708746.635126, "seconds": 10.13}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708756.77693, "seconds": 11.47}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708770.754426, "seconds": 10.88}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708781.6554215, "seconds": 17.17}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708799.482313, "seconds": 14.24}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708813.7367716, "seconds": 12.78}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708830.530713, "seconds": 11.89}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708842.5233624, "seconds": 21.7}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708867.0214164, "seconds": 7.01}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708874.0618942, "seconds": 22.98}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708901.2280085, "seconds": 8.74}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708909.9972322, "seconds": 12.92}
+{"what": "gpu model commit", "lane": "ablation16", "waited": 0.0, "start": 1797708923.845684, "seconds": 9.48}
+{"what": "gpu call", "lane": "ablation16", "waited": 0.0, "start": 1797708933.4315298, "seconds": 11.89}
+{"what": "gpu model commit", "lane": "incremental", "waited": 0.0, "start": 1797709063.3366106, "seconds": 2.93}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709066.3005693, "seconds": 2.11}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709068.409194, "seconds": 2.73}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709071.1361084, "seconds": 2.48}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709073.6154065, "seconds": 2.39}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709076.0106306, "seconds": 2.35}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709078.3626523, "seconds": 1.88}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709080.2493014, "seconds": 2.47}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709082.7253375, "seconds": 2.26}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709084.9900644, "seconds": 1.84}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709086.8373983, "seconds": 2.91}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709089.7471504, "seconds": 2.43}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709092.1762695, "seconds": 1.82}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709094.0098288, "seconds": 2.8}
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797709137.3127742, "seconds": 2.24}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797709139.5647905, "seconds": 2.61}
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797709143.2336915, "seconds": 2.26}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797709145.5086327, "seconds": 2.99}
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797709150.3355684, "seconds": 8.3}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797709159.0214655, "seconds": 10.28}
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797709170.4105072, "seconds": 2.13}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797709172.554833, "seconds": 2.74}
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797709176.4026608, "seconds": 2.25}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797709178.671394, "seconds": 2.74}
+{"what": "gpu model commit", "lane": "naive", "waited": 0.0, "start": 1797709182.6089349, "seconds": 5.91}
+{"what": "gpu call", "lane": "naive", "waited": 0.0, "start": 1797709188.5317192, "seconds": 10.3}
+{"what": "gpu model commit", "lane": "incremental", "waited": 0.0, "start": 1797709543.445285, "seconds": 3.7}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709547.164564, "seconds": 2.46}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709549.6293397, "seconds": 2.87}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709552.495092, "seconds": 3.05}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709555.5520737, "seconds": 2.36}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709557.9080598, "seconds": 2.43}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709560.3410776, "seconds": 2.5}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709562.8489783, "seconds": 2.57}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709565.4212267, "seconds": 2.56}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709567.9860258, "seconds": 2.27}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709570.2620385, "seconds": 2.57}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709572.8291676, "seconds": 3.39}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709576.2171085, "seconds": 1.85}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797709578.079005, "seconds": 3.15}
+{"what": "gpu model commit", "lane": "scale", "waited": 0.0, "start": 1797709666.3209476, "seconds": 2.51}
+{"what": "gpu call", "lane": "scale", "waited": 0.0, "start": 1797709668.8780894, "seconds": 2.95}
+{"what": "gpu model commit", "lane": "scale", "waited": 0.0, "start": 1797709672.3908045, "seconds": 3.37}
+{"what": "gpu call", "lane": "scale", "waited": 0.0, "start": 1797709675.8392272, "seconds": 12.78}
+{"what": "gpu model commit", "lane": "scale", "waited": 0.0, "start": 1797709695.2246988, "seconds": 14.22}
+{"what": "gpu call", "lane": "scale", "waited": 0.0, "start": 1797709709.5223699, "seconds": 15.9}
+{"what": "gpu model commit", "lane": "incremental", "waited": 0.0, "start": 1797710038.0285597, "seconds": 2.99}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710041.0455499, "seconds": 2.14}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710043.186485, "seconds": 2.75}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710045.9396958, "seconds": 2.51}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710048.4488225, "seconds": 2.23}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710050.6810017, "seconds": 2.2}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710052.8803313, "seconds": 1.82}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710054.702969, "seconds": 2.16}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710056.862626, "seconds": 2.15}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710059.0115442, "seconds": 1.77}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710060.7866695, "seconds": 2.09}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710062.880466, "seconds": 2.32}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710065.2048142, "seconds": 2.47}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710067.684503, "seconds": 3.27}
+{"what": "gpu model commit", "lane": "incremental", "waited": 0.0, "start": 1797710541.7415984, "seconds": 3.19}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710545.01353, "seconds": 2.12}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710547.1348388, "seconds": 2.49}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710549.6230965, "seconds": 2.6}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710552.2297513, "seconds": 2.13}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710554.3632224, "seconds": 2.15}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710556.5157545, "seconds": 1.81}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710558.3286684, "seconds": 2.11}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710560.4388769, "seconds": 2.11}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710562.547564, "seconds": 1.77}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710564.3232164, "seconds": 2.22}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710566.5488367, "seconds": 2.22}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710568.766912, "seconds": 2.27}
+{"what": "gpu call", "lane": "incremental", "waited": 0.0, "start": 1797710571.0533001, "seconds": 3.34}

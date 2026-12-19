@@ -1,0 +1,9 @@
+build-KL.TurnEquiv exit 0
+build-KL.TurnRun exit 0
+build-Statements.TurnSpecs exit 0
+recheck-KL.TurnEquiv exit 0
+recheck-KL.TurnRun exit 0
+recheck-Statements.TurnSpecs exit 0
+print-axioms exit 1
+DONE
+print-axioms (rerun) exit 0

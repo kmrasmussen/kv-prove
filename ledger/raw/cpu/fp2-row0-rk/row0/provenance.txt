@@ -1,0 +1,11 @@
+3a3dea9754d6fd67cf0ac9cd06f92c4206a37c5e762a0116b0b6b48a411cb76e  cpu/prove
+607717c8e41d4304145ddcb796687fbc3cb2bac483d36a4658d8530dbe83c9d8  verifier/target/release/verifier
+87544ef7533651e7a4a89ff7b14c60607809d0379d7070fd2ab1d363b3a63856  spike/prove.sh
+102db4f98bb4acd9914464d45dde73f92ada7f9bc85bda361d5eeaadba95ed33  spike/session.py
+bbc35f99b2e2aa85cdec56153524756b2167b4e2a1d6482237a23dc54a68fdb4  spike/eq.py
+1e8015b466a5c8dd53ae5114d1193776c709def8097ed696594923c1c7e132ea  functions/ints/model.py
+d0bd14c063031896b0634a78cd4889cf3247458fb0495b465031fadb0a7c05f7  functions/ints/rules.py
+2e5dca343c2fc891fbaebf2eb1f7823528d34b19370c1014ee42aaad63e40904  functions/ints/session.py
+x86_64
+14
+ 19:12:17  up 10 days 17:48,  0 users,  load average: 12,65, 12,99, 12,88

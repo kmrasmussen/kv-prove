@@ -1,0 +1,29 @@
+commit: ad252f6d4c6039e14587e07f5a8d3971ff9e31aa
+spike/ap/{contract,tampers}.py updated in place from lane/AP 892c1fa2296bc16b92844275eead8c004f95b901 at 19:13:04
+spike/ap/contract.py updated in place from lane/AP  at 19:13:44
+spike/ap/common.py, turn.py updated; prove-pod.sh removed at 19:24:36 (lock-free override removed)
+spike/ap/tampers.py updated 19:26:18 (seal variants)
+spike/ap/{run,tampers}.py updated 20:01:32 (check pattern, rejudge)
+spike/ap/{run,cheat,tampers}.py updated 20:10:17 (F7 mask, L_wh own)
+host: x86 proving host
+uname -m: x86_64
+nproc: 14
+               total        used        free      shared  buff/cache   available
+Mem:              30          14           8           2          12          15
+uptime:  20:45:44  up 10 days 19:21,  0 users,  load average: 22,19, 18,74, 16,57
+7d40650ecb2f9ed5a0f331b74404c77cb59b53ff35205c7ceff4bca84a6db3b5  cpu/prove
+607717c8e41d4304145ddcb796687fbc3cb2bac483d36a4658d8530dbe83c9d8  verifier/target/release/verifier
+87544ef7533651e7a4a89ff7b14c60607809d0379d7070fd2ab1d363b3a63856  spike/prove.sh
+102db4f98bb4acd9914464d45dde73f92ada7f9bc85bda361d5eeaadba95ed33  spike/session.py
+d3e95a0fad0d9397c5809781c6400d3572bddc47271246d0b7637b9c3e7cabf8  spike/ap/build.py
+8486e8332fa61992c58f227e5f04d5ca26489ffe6d3a670e8bc75d005f364c39  spike/ap/cheat.py
+36412e41d11fc31f1e64034f5add57cf3cd6e0e1c9ee7fdbaaab4187682fb497  spike/ap/common.py
+3c71b441612bff622195fd3ba27ff080653633f72c32e50d83821bce9eb061bd  spike/ap/contract.py
+4be313b4d0efa7aa7aeb93b1c83066b93db5afa8b2c4df70f20b9dcbe8eba9bc  spike/ap/run.py
+fa730cd5c4f5aa7bbd070702d1a8c4225ee1549df7582d16912ad3173d90af4e  spike/ap/scrub.py
+6ede8e7c9358cb178c7cbb543f326166b89db2bae55daf61d1aa6c8f20f067a9  spike/ap/tampers.py
+73126979cf2c0bfa59751bc9c9f20343b358cc0eb617c7d75c35d8701ba26859  spike/ap/turn.py
+866bb08dc0b285fb179bb7e0648804fa40dacbb1c4ce56e97794fbc9785f4eef  spike/ap/verdict.py
+client: spike/ap/verdict.py (adapter around spike/session.py's client; the CC client was not available)
+keys: real (no --test-keys); OUT holds no --test-keys call: 0 occurrences in AP logs
+toy spec (examples/toy.par, toy = true); real PRF keys (no --test-keys); toy security (~12 bits, planner audit UNCERTIFIED); not the fastest spec

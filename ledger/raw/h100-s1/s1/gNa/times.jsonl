@@ -1,0 +1,110 @@
+{"what": "plan", "side": "provider", "run": "plain1", "seconds": 63.5, "at": "19:05:32", "load": 54.0654296875}
+{"what": "plan", "side": "provider", "run": "plain7", "seconds": 67.0, "at": "19:05:36", "load": 59.826171875}
+{"what": "plan", "side": "provider", "run": "plain3", "seconds": 68.2, "at": "19:05:36", "load": 59.826171875}
+{"what": "plan", "side": "provider", "run": "plain8", "seconds": 68.3, "at": "19:05:37", "load": 59.826171875}
+{"what": "plan", "side": "provider", "run": "plain2", "seconds": 68.0, "at": "19:05:37", "load": 59.826171875}
+{"what": "plan", "side": "provider", "run": "plain6", "seconds": 68.1, "at": "19:05:37", "load": 59.826171875}
+{"what": "plan", "side": "provider", "run": "plain5", "seconds": 68.7, "at": "19:05:37", "load": 59.826171875}
+{"what": "plan", "side": "provider", "run": "plain4", "seconds": 68.3, "at": "19:05:37", "load": 59.826171875}
+{"what": "plan", "side": "client", "run": "plain1", "seconds": 93.1, "at": "19:07:06", "load": 42.8935546875}
+{"what": "plan", "side": "client", "run": "plain3", "seconds": 91.6, "at": "19:07:09", "load": 42.8935546875}
+{"what": "plan", "side": "client", "run": "plain2", "seconds": 92.0, "at": "19:07:10", "load": 44.423828125}
+{"what": "plan", "side": "client", "run": "plain8", "seconds": 92.9, "at": "19:07:10", "load": 44.423828125}
+{"what": "plan", "side": "client", "run": "plain4", "seconds": 93.8, "at": "19:07:12", "load": 44.423828125}
+{"what": "plan", "side": "client", "run": "plain7", "seconds": 97.2, "at": "19:07:13", "load": 44.423828125}
+{"what": "plan", "side": "client", "run": "plain6", "seconds": 96.4, "at": "19:07:14", "load": 50.07568359375}
+{"what": "plan", "side": "client", "run": "plain5", "seconds": 98.3, "at": "19:07:16", "load": 50.07568359375}
+{"what": "gpu commit model", "run": "plain1", "seconds": 62.9, "reused": false, "at": "19:13:26", "load": 102.40966796875}
+{"what": "gpu plain", "t": 1, "c": 60, "prove": 5.7, "proof": 1979714, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:13:32", "load": 112.38671875}
+{"what": "gpu plain verify", "t": 1, "seconds": 1.7, "ok": true, "at": "19:13:34", "load": 116.52001953125}
+{"what": "gpu commit model", "run": "plain2", "seconds": 8.0, "reused": true, "at": "19:13:43", "load": 125.927734375}
+{"what": "gpu commit model", "run": "plain3", "seconds": 9.5, "reused": true, "at": "19:14:00", "load": 117.1533203125}
+{"what": "gpu commit model", "run": "plain4", "seconds": 12.4, "reused": true, "at": "19:14:22", "load": 106.42041015625}
+{"what": "gpu commit model", "run": "plain5", "seconds": 16.5, "reused": true, "at": "19:14:49", "load": 85.798828125}
+{"what": "gpu commit model", "run": "plain6", "seconds": 11.0, "reused": true, "at": "19:15:22", "load": 54.80419921875}
+{"what": "gpu commit model", "run": "plain7", "seconds": 14.5, "reused": true, "at": "19:15:46", "load": 43.90673828125}
+{"what": "gpu commit model", "run": "plain8", "seconds": 6.0, "reused": true, "at": "19:15:57", "load": 38.0048828125}
+{"what": "gpu commit model", "run": "plain1", "seconds": 108.4, "reused": false, "at": "19:18:59", "load": 17.39306640625}
+{"what": "gpu commit model", "run": "plain2", "seconds": 15.3, "reused": true, "at": "19:19:35", "load": 18.6396484375}
+{"what": "gpu commit model", "run": "plain3", "seconds": 11.2, "reused": true, "at": "19:19:58", "load": 21.38671875}
+{"what": "gpu commit model", "run": "plain4", "seconds": 10.1, "reused": true, "at": "19:20:24", "load": 15.77392578125}
+{"what": "gpu commit model", "run": "plain5", "seconds": 13.4, "reused": true, "at": "19:20:48", "load": 13.7412109375}
+{"what": "gpu commit model", "run": "plain1", "seconds": 106.1, "reused": false, "at": "19:23:09", "load": 70.1376953125}
+{"what": "gpu plain", "t": 1, "c": 60, "prove": 11.7, "proof": 1975938, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:24:36", "load": 38.30517578125}
+{"what": "gpu plain verify", "t": 1, "seconds": 0.4, "ok": true, "at": "19:24:36", "load": 38.30517578125}
+{"what": "gpu commit model", "run": "plain2", "seconds": 14.8, "reused": true, "at": "19:24:58", "load": 35.84228515625}
+{"what": "gpu plain", "t": 2, "c": 60, "prove": 17.4, "proof": 2002522, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:25:16", "load": 27.74560546875}
+{"what": "gpu plain verify", "t": 2, "seconds": 2.6, "ok": true, "at": "19:25:19", "load": 27.74560546875}
+{"what": "gpu commit model", "run": "plain3", "seconds": 14.8, "reused": true, "at": "19:25:34", "load": 27.57958984375}
+{"what": "gpu plain", "t": 3, "c": 60, "prove": 17.1, "proof": 2199258, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:25:51", "load": 24.40869140625}
+{"what": "gpu plain verify", "t": 3, "seconds": 3.1, "ok": true, "at": "19:25:54", "load": 23.17431640625}
+{"what": "gpu commit model", "run": "plain4", "seconds": 11.3, "reused": true, "at": "19:26:06", "load": 20.853515625}
+{"what": "gpu plain", "t": 4, "c": 60, "prove": 24.4, "proof": 2148586, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:26:30", "load": 23.32373046875}
+{"what": "gpu plain verify", "t": 4, "seconds": 2.5, "ok": true, "at": "19:26:33", "load": 23.32373046875}
+{"what": "gpu commit model", "run": "plain5", "seconds": 6.6, "reused": true, "at": "19:26:40", "load": 21.25537109375}
+{"what": "gpu plain", "t": 5, "c": 60, "prove": 10.2, "proof": 2160010, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:26:50", "load": 23.42041015625}
+{"what": "gpu plain verify", "t": 5, "seconds": 3.9, "ok": true, "at": "19:26:54", "load": 23.42041015625}
+{"what": "gpu commit model", "run": "plain6", "seconds": 7.0, "reused": true, "at": "19:27:02", "load": 24.03857421875}
+{"what": "gpu plain", "t": 6, "c": 60, "prove": 13.4, "proof": 2188354, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:27:15", "load": 21.7607421875}
+{"what": "gpu plain verify", "t": 6, "seconds": 1.5, "ok": true, "at": "19:27:17", "load": 21.7607421875}
+{"what": "gpu commit model", "run": "plain7", "seconds": 9.9, "reused": true, "at": "19:27:27", "load": 19.50390625}
+{"what": "gpu plain", "t": 7, "c": 60, "prove": 10.6, "proof": 2432394, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:27:37", "load": 17.72216796875}
+{"what": "gpu plain verify", "t": 7, "seconds": 1.8, "ok": true, "at": "19:27:39", "load": 16.783203125}
+{"what": "gpu commit model", "run": "plain8", "seconds": 8.6, "reused": true, "at": "19:27:49", "load": 15.91943359375}
+{"what": "gpu plain", "t": 8, "c": 60, "prove": 11.7, "proof": 2530234, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:28:01", "load": 29.67822265625}
+{"what": "gpu plain verify", "t": 8, "seconds": 2.3, "ok": true, "at": "19:28:03", "load": 29.67822265625}
+{"what": "plan", "side": "provider", "run": "plain14", "seconds": 68.1, "at": "19:30:20", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain12", "seconds": 68.9, "at": "19:30:21", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain16", "seconds": 69.0, "at": "19:30:21", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain15", "seconds": 69.0, "at": "19:30:21", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain11", "seconds": 69.1, "at": "19:30:21", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain13", "seconds": 70.9, "at": "19:30:22", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain9", "seconds": 71.5, "at": "19:30:24", "load": 47.96923828125}
+{"what": "plan", "side": "provider", "run": "plain10", "seconds": 71.6, "at": "19:30:24", "load": 47.96923828125}
+{"what": "plan", "side": "client", "run": "plain11", "seconds": 82.3, "at": "19:31:44", "load": 63.08935546875}
+{"what": "plan", "side": "client", "run": "plain14", "seconds": 87.7, "at": "19:31:48", "load": 58.517578125}
+{"what": "plan", "side": "client", "run": "plain9", "seconds": 83.6, "at": "19:31:48", "load": 58.517578125}
+{"what": "plan", "side": "client", "run": "plain12", "seconds": 86.9, "at": "19:31:48", "load": 58.517578125}
+{"what": "plan", "side": "client", "run": "plain16", "seconds": 86.9, "at": "19:31:48", "load": 58.517578125}
+{"what": "plan", "side": "client", "run": "plain15", "seconds": 87.0, "at": "19:31:48", "load": 58.517578125}
+{"what": "plan", "side": "client", "run": "plain13", "seconds": 87.7, "at": "19:31:51", "load": 54.47216796875}
+{"what": "plan", "side": "client", "run": "plain10", "seconds": 95.5, "at": "19:32:00", "load": 47.54150390625}
+{"what": "gpu commit model", "run": "plain9", "seconds": 7.9, "reused": true, "at": "19:32:11", "load": 41.67626953125}
+{"what": "gpu plain", "t": 9, "c": 60, "prove": 12.1, "proof": 2750266, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:32:23", "load": 36.892578125}
+{"what": "gpu plain verify", "t": 9, "seconds": 2.5, "ok": true, "at": "19:32:26", "load": 34.81884765625}
+{"what": "gpu commit model", "run": "plain10", "seconds": 10.1, "reused": true, "at": "19:32:36", "load": 32.45654296875}
+{"what": "gpu plain", "t": 10, "c": 60, "prove": 11.5, "proof": 2833386, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:32:48", "load": 31.8037109375}
+{"what": "gpu plain verify", "t": 10, "seconds": 2.4, "ok": true, "at": "19:32:50", "load": 31.97998046875}
+{"what": "gpu commit model", "run": "plain11", "seconds": 10.9, "reused": true, "at": "19:33:01", "load": 33.4306640625}
+{"what": "gpu plain", "t": 11, "c": 60, "prove": 17.2, "proof": 2754026, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:33:18", "load": 28.32568359375}
+{"what": "gpu plain verify", "t": 11, "seconds": 0.5, "ok": true, "at": "19:33:19", "load": 28.32568359375}
+{"what": "gpu commit model", "run": "plain12", "seconds": 14.2, "reused": true, "at": "19:33:33", "load": 26.34130859375}
+{"what": "gpu plain", "t": 12, "c": 60, "prove": 12.8, "proof": 2837962, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:33:46", "load": 22.1982421875}
+{"what": "gpu plain verify", "t": 12, "seconds": 3.2, "ok": true, "at": "19:33:49", "load": 21.06103515625}
+{"what": "gpu commit model", "run": "plain13", "seconds": 11.9, "reused": true, "at": "19:34:02", "load": 24.5107421875}
+{"what": "gpu plain", "t": 13, "c": 60, "prove": 21.7, "proof": 2763010, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:34:24", "load": 26.28369140625}
+{"what": "gpu plain verify", "t": 13, "seconds": 2.1, "ok": true, "at": "19:34:26", "load": 26.50146484375}
+{"what": "gpu commit model", "run": "plain14", "seconds": 7.0, "reused": true, "at": "19:34:34", "load": 24.859375}
+{"what": "gpu plain", "t": 14, "c": 60, "prove": 23.0, "proof": 3023138, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:34:57", "load": 18.8203125}
+{"what": "gpu plain verify", "t": 14, "seconds": 3.5, "ok": true, "at": "19:35:00", "load": 17.87353515625}
+{"what": "gpu commit model", "run": "plain15", "seconds": 8.7, "reused": true, "at": "19:35:09", "load": 16.5888671875}
+{"what": "gpu plain", "t": 15, "c": 60, "prove": 12.9, "proof": 2849098, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:35:22", "load": 15.4951171875}
+{"what": "gpu plain verify", "t": 15, "seconds": 0.4, "ok": true, "at": "19:35:23", "load": 15.4951171875}
+{"what": "gpu commit model", "run": "plain16", "seconds": 9.5, "reused": true, "at": "19:35:33", "load": 16.25830078125}
+{"what": "gpu plain", "t": 16, "c": 60, "prove": 11.9, "proof": 2863522, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:35:45", "load": 19.35791015625}
+{"what": "gpu plain verify", "t": 16, "seconds": 2.7, "ok": true, "at": "19:35:48", "load": 19.35791015625}
+{"what": "plan", "side": "provider", "run": "plain32", "seconds": 181.4, "at": "19:45:54", "load": 16.53857421875}
+{"what": "plan", "side": "provider", "run": "plain64", "seconds": 188.1, "at": "19:46:01", "load": 18.81689453125}
+{"what": "plan", "side": "provider", "run": "plain127", "seconds": 200.3, "at": "19:46:13", "load": 25.33154296875}
+{"what": "plan", "side": "client", "run": "plain32", "seconds": 60.7, "at": "19:46:55", "load": 46.1474609375}
+{"what": "plan", "side": "client", "run": "plain64", "seconds": 69.7, "at": "19:47:11", "load": 55.11669921875}
+{"what": "plan", "side": "client", "run": "plain127", "seconds": 91.3, "at": "19:47:45", "load": 96.474609375}
+{"what": "gpu commit model", "run": "plain32", "seconds": 2.5, "reused": true, "at": "19:47:48", "load": 96.474609375}
+{"what": "gpu plain", "t": 32, "c": 60, "prove": 2.9, "proof": 4307898, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:47:51", "load": 90.0302734375}
+{"what": "gpu plain verify", "t": 32, "seconds": 0.5, "ok": true, "at": "19:47:52", "load": 90.0302734375}
+{"what": "gpu commit model", "run": "plain64", "seconds": 3.4, "reused": true, "at": "19:47:55", "load": 84.18212890625}
+{"what": "gpu plain", "t": 64, "c": 60, "prove": 12.8, "proof": 7783282, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:48:08", "load": 72.9912109375}
+{"what": "gpu plain verify", "t": 64, "seconds": 5.6, "ok": true, "at": "19:48:14", "load": 69.38818359375}
+{"what": "gpu commit model", "run": "plain127", "seconds": 14.2, "reused": true, "at": "19:48:29", "load": 56.33642578125}
+{"what": "gpu plain", "t": 127, "c": 60, "prove": 15.9, "proof": 25584450, "before": [], "after": [], "keys": "real", "evidence": true, "replay": false, "at": "19:48:45", "load": 47.0712890625}
+{"what": "gpu plain verify", "t": 127, "seconds": 8.9, "ok": true, "at": "19:48:54", "load": 45.7841796875}
