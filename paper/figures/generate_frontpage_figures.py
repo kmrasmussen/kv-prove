@@ -149,8 +149,15 @@ def make_fig_p1(d: dict) -> None:
     # Panel (a): Peak GPU Memory (8B, 1x H100 80 GB)
     # =========================================================================
     style_axes(ax1)
+    ax1.axvspan(2.0, 10.0, color=C_SHADE, alpha=0.72, zorder=0)
+    ax1.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
+    ax1.text(
+        9.82, 99.5,
+        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        ha="right", va="top", fontsize=6.5, color=C_SLATE,
+    )
     ax1.axhline(80.0, color=C_SLATE, lw=1.1, ls="--", alpha=0.85, zorder=2)
-    ax1.text(0.85, 82.0, "80 GB H100 limit", ha="left", va="bottom", fontsize=7.4, color=C_SLATE)
+    ax1.text(0.85, 81.8, "80 GB limit", ha="left", va="bottom", fontsize=7.2, color=C_SLATE)
 
     # Static Single-Shot: SOLID on measured (T1, T2, T4), DOTTED on inferred (T4 -> T8) + X
     ax1.plot(
@@ -198,14 +205,22 @@ def make_fig_p1(d: dict) -> None:
     ax1.set_ylabel("Peak GPU Memory (GB)")
     ax1.set_title("(a) Peak Memory (8B, 1× H100)", pad=7)
     ax1.legend(
-        loc="upper left", bbox_to_anchor=(0.0, 0.78),
-        frameon=False, handlelength=1.5, borderaxespad=0.2,
+        loc="upper left", bbox_to_anchor=(0.01, 0.77),
+        frameon=True, facecolor="white", framealpha=0.92, edgecolor="none",
+        handlelength=1.4, borderaxespad=0.15, borderpad=0.22,
     )
 
     # =========================================================================
     # Panel (b): Cumulative Proving Time (8B, 1x H100, B=8)
     # =========================================================================
     style_axes(ax2)
+    ax2.axvspan(2.0, 10.15, color=C_SHADE, alpha=0.72, zorder=0)
+    ax2.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
+    ax2.text(
+        9.95, 70.5,
+        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        ha="right", va="top", fontsize=6.5, color=C_SLATE,
+    )
 
     # Naive Re-Proving: SOLID T1-T2 (measured), DOTTED T2-T8 (model) + X
     ax2.plot(
@@ -271,12 +286,14 @@ def make_fig_p1(d: dict) -> None:
     )
 
     apply_turn_xaxis(ax2, x_right=10.15)
-    ax2.set_ylim(0.0, 72.0)
+    ax2.set_ylim(0.0, 73.0)
     ax2.set_yticks([0, 15, 30, 45, 60])
     ax2.set_ylabel("Cumulative Proving Time (s/req)")
     ax2.set_title("(b) Cumulative Time (8B, $B\\!=\\!8$)", pad=7)
     ax2.legend(
-        loc="upper left", frameon=False, handlelength=1.5, borderaxespad=0.25,
+        loc="upper left", bbox_to_anchor=(0.01, 0.90),
+        frameon=True, facecolor="white", framealpha=0.92, edgecolor="none",
+        handlelength=1.4, borderaxespad=0.15, borderpad=0.22,
     )
 
     for ext in ("pdf", "png"):
@@ -297,6 +314,13 @@ def make_fig_p2(d: dict) -> None:
     # Panel (a): Per-Turn Proving Time (8B, 1x H100, B=8)
     # =========================================================================
     style_axes(ax1)
+    ax1.axvspan(2.0, 10.0, color=C_SHADE, alpha=0.72, zorder=0)
+    ax1.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
+    ax1.text(
+        9.82, 16.9,
+        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        ha="right", va="top", fontsize=6.5, color=C_SLATE,
+    )
 
     # Naive Re-Proving: SOLID T1-T2 (measured), DOTTED T2-T8 (model) + X
     ax1.plot(
@@ -333,12 +357,14 @@ def make_fig_p2(d: dict) -> None:
     )
 
     apply_turn_xaxis(ax1, x_right=10.0)
-    ax1.set_ylim(0.0, 17.2)
+    ax1.set_ylim(0.0, 17.5)
     ax1.set_yticks([0, 4, 8, 12, 16])
     ax1.set_ylabel("Per-Turn Proving Time (s/req)")
     ax1.set_title("(a) Per-Turn Time (8B, $B\\!=\\!8$)", pad=7)
     ax1.legend(
-        loc="upper left", frameon=False, handlelength=1.5, borderaxespad=0.25,
+        loc="upper left", bbox_to_anchor=(0.01, 0.88),
+        frameon=True, facecolor="white", framealpha=0.92, edgecolor="none",
+        handlelength=1.4, borderaxespad=0.15, borderpad=0.22,
     )
 
     # =========================================================================
