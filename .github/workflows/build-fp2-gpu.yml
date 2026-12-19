@@ -7,6 +7,11 @@ name: Build FlashProve 2 GPU artifacts (Big Iron)
 # Pod side: fp2-ext/ci/fetch-artifacts.sh RUN_ID. Regenerating patches: fp2-ext/patches/README.md.
 
 on:
+  # A push to a ci/fp2-* branch that changes a series or this file builds the default series. This also makes the
+  # workflow known to GitHub before it is on main, which `gh workflow run --ref` needs.
+  push:
+    branches: ["ci/fp2-*"]
+    paths: ["fp2-ext/**", ".github/workflows/build-fp2-gpu.yml"]
   workflow_dispatch:
     inputs:
       series:
@@ -24,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-fp2-gpu-${{ github.ref }}-${{ inputs.series }}
+  group: build-fp2-gpu-${{ github.ref }}-${{ inputs.series || 'default' }}
   cancel-in-progress: false
 
 env:
