@@ -78,8 +78,31 @@ jobs:
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq
-          apt-get install -y --no-install-recommends -qq build-essential g++-13 make git ca-certificates python3 python3-venv xz-utils binutils file
-          nvcc --version; g++ --version | head -1; df -h / | tail -1; nproc; free -g | head -2
+          apt-get install -y --no-install-recommends -qq build-essential g++-13 make git ca-certificates python3 python3-venv xz-utils binutils file ccache
+          nvcc --version; g++ --version | head -1; ccache --version | head -1; df -h / | tail -1; nproc; free -g | head -2
+
+      # ccache, so a series that changes a few .cu files rebuilds only those. The Makefile fixes NVCC (override), so nvcc is
+      # wrapped by ccache's masquerade: a symlink named nvcc to ccache, first on PATH (ccache runs the next nvcc on PATH;
+      # version probes and the link pass through). C++ files: CXX="ccache g++" on make's line (the Makefile allows CXX there).
+      # The cache is per variant; a run restores the newest cache of its branch (or the default branch) and saves its own.
+      - name: ccache for nvcc and g++
+        run: |
+          set -euo pipefail
+          mkdir -p /opt/ccache-bin && ln -sf "$(command -v ccache)" /opt/ccache-bin/nvcc
+          echo /opt/ccache-bin >> "$GITHUB_PATH"
+          {
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_MAXSIZE=3G"
+            echo "CCACHE_NOHASHDIR=1"
+          } >> "$GITHUB_ENV"
+      - name: Restore the ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-fp2-gpu-${{ matrix.variant }}-${{ github.run_id }}
+          restore-keys: ccache-fp2-gpu-${{ matrix.variant }}-
 
       - uses: actions/checkout@v4
         with:
@@ -116,12 +139,21 @@ jobs:
           set -euo pipefail
           cd fp2
           start=$(date +%s)
-          make -j"${{ inputs.jobs || '4' }}" BUILD=${{ matrix.build_dir }} ${{ matrix.make_extra }} CUDA=/usr/local/cuda CUTLASS=/opt/cutlass ${{ matrix.build_dir }}/prove
+          ccache -z > /dev/null; command -v nvcc
+          make -j"${{ inputs.jobs || '4' }}" BUILD=${{ matrix.build_dir }} ${{ matrix.make_extra }} CXX="ccache g++" CUDA=/usr/local/cuda CUTLASS=/opt/cutlass ${{ matrix.build_dir }}/prove
           echo "build seconds: $(( $(date +%s) - start ))"
+          ccache -s
           ls -l ${{ matrix.build_dir }}/prove; file ${{ matrix.build_dir }}/prove
           readelf -d ${{ matrix.build_dir }}/prove | grep -E 'NEEDED|RUNPATH|RPATH'
           cuobjdump --list-elf ${{ matrix.build_dir }}/prove | sed 's/.*\.\(sm_[0-9a-z]*\)\..*/\1/' | sort | uniq -c
           df -h / | tail -1
+
+      - name: Save the ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-fp2-gpu-${{ matrix.variant }}-${{ github.run_id }}
 
       - name: Stage artifact
         run: |
@@ -131,7 +163,7 @@ jobs:
           run = lambda *a: sp.run(a, capture_output=True, text=True, cwd="fp2").stdout.strip()
           print(json.dumps({
             "artifact": "fp2-gpu-${{ matrix.variant }}",
-            "make": "make BUILD=${{ matrix.build_dir }} ${{ matrix.make_extra }} CUDA=/usr/local/cuda CUTLASS=/opt/cutlass ${{ matrix.build_dir }}/prove",
+            "make": "make BUILD=${{ matrix.build_dir }} ${{ matrix.make_extra }} CXX='ccache g++' CUDA=/usr/local/cuda CUTLASS=/opt/cutlass ${{ matrix.build_dir }}/prove (nvcc through ccache)",
             "testing": "${{ matrix.variant }}" == "testing",
             "arch": "sm_90a (Makefile: nvcc -gencode arch=compute_90a,code=sm_90a; host -march=x86-64-v3)",
             "container": os.environ["CUDA_IMAGE"],
