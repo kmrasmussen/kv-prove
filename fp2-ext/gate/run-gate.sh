@@ -128,6 +128,7 @@ note push PASS "copied the run's artifacts, manifest, run.json, artifacts.json, 
 as_tester "cd $KV && env S1_ROOT=$KV S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
 if [ $rc = 0 ] && grep -q 'DRY RUN.*passed' "$REALKV/out/verdicts.txt"; then note dry-run PASS "S1_DRYRUN=1 $SCRIPT: $(grep 'DRY RUN' "$REALKV/out/verdicts.txt" | tail -1)"
 else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc: $(grep -E 'STOP|FAILED' "$REALKV/out/verdicts.txt" "$REALKV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
+echo "----- dry run, last lines (dry.out) -----"; tail -40 "$GATE/dry.out" | cut -c1-400; echo "-----"
 mv "$REALKV/out" "$GATE/out-dry"; rm -f /dev/shm/out-s1.tgz
 
 # 7. The GPU stand-ins (all labelled GATE MOCK) ---------------------------------------------------------------------------
@@ -152,6 +153,8 @@ secs=$(( $(date +%s) - start ))
 if [ $rc = 124 ] || [ $rc = 137 ]; then note session FAIL "the deadline (${DEADLINE} min) ended the GPU-mode rehearsal; see the steps it reached"
 else note session INFO "GPU-mode rehearsal: $SCRIPT exited $rc after ${secs} s"; fi
 echo "$rc" > "$GATE/session.rc"
+echo "----- GPU-mode rehearsal, last lines (session.out) -----"; tail -60 "$GATE/session.out" | cut -c1-400; echo "-----"
+dmesg 2> /dev/null | grep -iE 'killed process|out of memory' | tail -5
 
 # 9. Collect ----------------------------------------------------------------------------------------------------------------
 mkdir -p "$GATE/report/pod"

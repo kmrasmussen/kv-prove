@@ -57,6 +57,8 @@ jobs:
     timeout-minutes: 75
     container:
       image: ubuntu:24.04
+      # below the runner's 16 GB: an out-of-memory kills a process of the rehearsal (seen in the report), not the runner
+      options: --memory=13g --memory-swap=13g
     env:
       SERIES_DIR: ${{ inputs.series || 'fp2-ext/patches/gpu-B2b' }}
       POD_SCRIPT: ${{ inputs.pod_script || 'fp2-ext/pod/pod-session1.sh' }}
