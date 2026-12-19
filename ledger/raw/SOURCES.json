@@ -406,7 +406,7 @@
    "origin_sha256": "2bc8cec332605e54fbedaaf6b4e085b7435495c3d379083075a277639e4bf50c",
    "path": "docs/spike/evidence/H2-3turn/summary.txt",
    "scrubs": [],
-   "source": "fp2-spike rk/real-keys"
+   "source": "fp2-spike rk/real-keys @ 2b6d5675 (pinned)"
   },
   {
    "bytes": 911,
@@ -416,7 +416,7 @@
    "origin_sha256": "c5b2c67ce011f6f1e8378d27baff044fdbfc8cbe291d3890d5a52e79b7c0ac7b",
    "path": "docs/spike/evidence/H2-3turn/provenance.txt",
    "scrubs": [],
-   "source": "fp2-spike rk/real-keys"
+   "source": "fp2-spike rk/real-keys @ 2b6d5675 (pinned)"
   },
   {
    "bytes": 92447,
@@ -426,7 +426,7 @@
    "origin_sha256": "5750c34b93b56fbe85a376cbb7eacb3d535ceec181c1b8fb974797c61e69c56b",
    "path": "docs/spike/evidence/H2-3turn/eq/t2/report.json",
    "scrubs": [],
-   "source": "fp2-spike rk/real-keys"
+   "source": "fp2-spike rk/real-keys @ 2b6d5675 (pinned)"
   },
   {
    "bytes": 95208,
@@ -436,7 +436,7 @@
    "origin_sha256": "de1687ee3a871fd33e5e13bc9894c893dbdcb87e379d74ec4175fdb008b5b835",
    "path": "docs/spike/evidence/H2-3turn/eq/t3/report.json",
    "scrubs": [],
-   "source": "fp2-spike rk/real-keys"
+   "source": "fp2-spike rk/real-keys @ 2b6d5675 (pinned)"
   },
   {
    "bytes": 855,
@@ -446,7 +446,7 @@
    "origin_sha256": "c2484d20f138f4ecfbe9f24c9c95c55bc0a4e3950f1d6e93e2d5b1dc6a599839",
    "path": "docs/spike/evidence/RK-1/negative-control.txt",
    "scrubs": [],
-   "source": "fp2-spike rk/real-keys"
+   "source": "fp2-spike rk/real-keys @ 2b6d5675 (pinned)"
   },
   {
    "bytes": 1234,
@@ -456,7 +456,7 @@
    "origin_sha256": "d54453369d0a9359bd42bc75d55ddd17a035e212eedced178dc8f10e57e5fc5d",
    "path": "docs/spike/evidence/RK-1/provenance.txt",
    "scrubs": [],
-   "source": "fp2-spike rk/real-keys"
+   "source": "fp2-spike rk/real-keys @ 2b6d5675 (pinned)"
   },
   {
    "bytes": 994,
@@ -466,7 +466,7 @@
    "origin_sha256": "712df80af0da9ec6f2525ffa6032066db2eb445a55a0e1dcfe5afa0143d5777e",
    "path": "docs/spike/evidence/EX-1/checked-negatives.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 1151,
@@ -476,7 +476,7 @@
    "origin_sha256": "202dbf4209681cb8e591999885ecc2d304fe9abd30e85167467bfbc02169d699",
    "path": "docs/spike/evidence/EX-2/verify-cost.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 440,
@@ -486,7 +486,7 @@
    "origin_sha256": "7e6b1f9eb318154fec1bf4664bd174cbb88b71fa7320cb5ba2d474c4433ddd72",
    "path": "docs/spike/evidence/EX-2/link-scan.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 130,
@@ -496,7 +496,7 @@
    "origin_sha256": "95201d4ef21850bd324ed4c4c966ea92773cbbf715db2dd2e8f22b12d5cac980",
    "path": "docs/spike/evidence/EX-2/scans.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 1140,
@@ -506,7 +506,7 @@
    "origin_sha256": "f23e7517e301dce394db27c8f2bc8d54de685b7aad7eeaff8f89e09e54874b87",
    "path": "docs/spike/evidence/EX-2/provenance.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 2420,
@@ -516,7 +516,7 @@
    "origin_sha256": "281abeb8c90ea20f9bc3500bf08d318c867d9b93517e0883568c04e6930bbe12",
    "path": "docs/spike/evidence/EX-2/linkage-declaration.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 3015,
@@ -526,7 +526,7 @@
    "origin_sha256": "910f32da4f9d8900663ce989b99ecb7eb904159b636d137294020ec3973d20da",
    "path": "docs/spike/evidence/EX-fairness/table.txt",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 3018,
@@ -536,7 +536,7 @@
    "origin_sha256": "76f98824b5ac14bc014c91856c44245a9b2e052e2ff6ea89de8278fa944cca4c",
    "path": "docs/spike/evidence/EX-fairness/README.md",
    "scrubs": [],
-   "source": "fp2-batch lane/batch"
+   "source": "fp2-batch lane/batch @ fd5453a5 (pinned)"
   },
   {
    "bytes": 1825,
@@ -546,7 +546,7 @@
    "origin_sha256": "04a8367a3d7499278e014949679d51ec3e2b82da08069ea1e2624ea38f63da33",
    "path": "docs/spike/evidence/CC-1/negative.txt",
    "scrubs": [],
-   "source": "fp2-cc lane/CC"
+   "source": "fp2-cc lane/CC @ 0cca4d84 (pinned)"
   },
   {
    "bytes": 2026,
@@ -556,17 +556,7 @@
    "origin_sha256": "8d4e386c8e7b36cb003c70f025ccdcdebf7c234b4bd57f7ece1209cb507e10f4",
    "path": "docs/spike/evidence/CC-4/requests-format.txt",
    "scrubs": [],
-   "source": "fp2-cc lane/CC"
-  },
-  {
-   "bytes": 5021,
-   "commit": "ed6897cd9330677c5f234e9a2fc9f666544b04db",
-   "copy": "cpu/fp2-ap/AP-4/findings.txt",
-   "copy_sha256": "d61da24ee5199f363b73e18ddd7d89fa4b7eb0330abce7d010436754ba1de68b",
-   "origin_sha256": "d61da24ee5199f363b73e18ddd7d89fa4b7eb0330abce7d010436754ba1de68b",
-   "path": "docs/spike/evidence/AP-4/findings.txt",
-   "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-cc lane/CC @ 0cca4d84 (pinned)"
   },
   {
    "bytes": 2245,
@@ -576,7 +566,7 @@
    "origin_sha256": "398ed1446d80b8795a2bafb431a2cf9bbef7c143f1f54d6f2bdf5c08209f9adb",
    "path": "docs/spike/evidence/AP-1/provenance.txt",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 2582,
@@ -586,7 +576,7 @@
    "origin_sha256": "581979b3ee74d840f7b93f188116c5ad968214507d10d9ca401b4ea31641baf9",
    "path": "docs/spike/evidence/AP-5/step0.txt",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 9874,
@@ -596,7 +586,7 @@
    "origin_sha256": "79bfc97451ad3fdabf325b9fefdfe8dcddbf14a03ce631ecc606ebeb7251466b",
    "path": "docs/spike/evidence/AP-1/results/export-rule-removed.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 10702,
@@ -606,7 +596,7 @@
    "origin_sha256": "4b19a9585b3a74388588f5a10cf0ab9a839a30aa120da053c191f84a36c6d353",
    "path": "docs/spike/evidence/AP-1/results/flip-k.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 14363,
@@ -616,7 +606,7 @@
    "origin_sha256": "720720745943925a6f715e0b80f2d53e39327f59e10541e0e8e4aef0392d32d1",
    "path": "docs/spike/evidence/AP-1/results/wrong-c1.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 7957,
@@ -626,7 +616,7 @@
    "origin_sha256": "6958f3abae64acc135f7ac9f2807cd6e4f1d3c08bf8d44f65dc3bb1e76bf64be",
    "path": "docs/spike/evidence/AP-1/results/wrong-ct-names.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 7880,
@@ -636,7 +626,7 @@
    "origin_sha256": "bedfb00ec34007fede684dce125787accea1365106723fe479f233b6a420f79d",
    "path": "docs/spike/evidence/AP-1/results/wrong-ct.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 15693,
@@ -646,7 +636,7 @@
    "origin_sha256": "5531e8071c304f2799c062f9060a2ab70dc6d4880aabdcfcb6c387e37880cbb1",
    "path": "docs/spike/evidence/AP-2/results/other-rows-relabelled.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 9926,
@@ -656,7 +646,7 @@
    "origin_sha256": "7b65dc0ca84f7ad4f04180d0ecb0b33cbfe33d80f3ebd51be84bf39618f875a7",
    "path": "docs/spike/evidence/AP-2/results/other-stack.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 6682,
@@ -666,7 +656,7 @@
    "origin_sha256": "f2e2f83590bb9fd55d7d58ac31e66852b707044bd277f9b99b9e4e4dda1b0b4d",
    "path": "docs/spike/evidence/AP-2/results/other-t1-inbox-seal.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 5526,
@@ -676,7 +666,7 @@
    "origin_sha256": "0884013a491d40be25398df03be1c6ccf21acd50a750250661fe0cf75545b097",
    "path": "docs/spike/evidence/AP-2/results/other-t1-inbox.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 6938,
@@ -686,7 +676,7 @@
    "origin_sha256": "845750f86700e2d71dfd3df2920db9c582b1bf18d4e6102b8856d87147cb78e7",
    "path": "docs/spike/evidence/AP-2/results/other-t2-inbox-seal.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 5782,
@@ -696,7 +686,7 @@
    "origin_sha256": "deb965ea6cb6aced2a560b430c8768f89cd5194f418562350d08ab45932cc628",
    "path": "docs/spike/evidence/AP-2/results/other-t2-inbox.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 9966,
@@ -706,7 +696,7 @@
    "origin_sha256": "659c6523254d113d826ab579d6decbeab47783ef26963ecf9002ba2d74c07ac5",
    "path": "docs/spike/evidence/AP-4/results/drop-last.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 8401,
@@ -716,7 +706,7 @@
    "origin_sha256": "55cf8ecc0e530223147c23fdd8cb1c0cf91da978ae2a70353d1fa4eda3148e17",
    "path": "docs/spike/evidence/AP-4/results/heads-swapped.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 6790,
@@ -726,7 +716,7 @@
    "origin_sha256": "2957a9746d7079c8f21a79b765e610b2896ae432cb8726d77a513584aaf94cf2",
    "path": "docs/spike/evidence/AP-4/results/replay-earlier-seal.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 5563,
@@ -736,7 +726,137 @@
    "origin_sha256": "ec7d41eb3fb8fe6675ca035386d9f0fb7c3df527a337df533b1cfe585d30b23e",
    "path": "docs/spike/evidence/AP-4/results/replay-earlier.json",
    "scrubs": [],
-   "source": "fp2-ap lane/AP"
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
+  },
+  {
+   "bytes": 84484,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/eq-declared/t2/report.json",
+   "copy_sha256": "245ed8960f2915ec29410413936b396cd39e53de8b31f65c04206cba447d10c2",
+   "origin_sha256": "7b1c5afdd60a89eeb958dc03fafc5d6fbb2ff8377a86cd3dd63c728821bde236",
+   "path": "docs/spike/evidence/row0/eq-declared/t2/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 87240,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/eq-declared/t3/report.json",
+   "copy_sha256": "c9bc876ffc3a59588c46c1c484a356cc69c6bc61c88489d83c6d740779a7d3a9",
+   "origin_sha256": "7951a62af8936970e528b766aac3f3bbcbb21052e1291f5fd79885ac58fd1b16",
+   "path": "docs/spike/evidence/row0/eq-declared/t3/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 95155,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/neg/t2/report.json",
+   "copy_sha256": "01c9ec5d269be4737deee7c255d97565f6494810ba8dc5784b3c01d208d9af38",
+   "origin_sha256": "76a1823a45bbc7153de1d410216ad4cbc6fb055ca07043d3b1b291a276682183",
+   "path": "docs/spike/evidence/row0/neg/t2/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 97917,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/neg/t3/report.json",
+   "copy_sha256": "47aa5364a1872b25b97a922dba67d1691c6b573aa7f2bb29635168ac2e4c2fb1",
+   "origin_sha256": "7b930036279e9495c1f6e816574b3848cfa93c4c8f7ad906471611287f392934",
+   "path": "docs/spike/evidence/row0/neg/t3/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 81971,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/eq-before-declarations/t2/report.json",
+   "copy_sha256": "3fd7ba57baa3ecdc53c67e7b26bdb8a6aa16d9dc1002401db1e12064dc8411a5",
+   "origin_sha256": "0125bbc7bbdefa48eb0325ae895e1ce896ec24dd5ad7c3d4e2ca61ecfc442b20",
+   "path": "docs/spike/evidence/row0/eq-before-declarations/t2/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 84727,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/eq-before-declarations/t3/report.json",
+   "copy_sha256": "324ab29f29765216393abd975189d4e09a3c2f13ea47213e2d53fe6e4fc940ba",
+   "origin_sha256": "051e04473df3073b4aaea37a3cfb943ef8d2ced8ebd74b00b806138d6d9c004f",
+   "path": "docs/spike/evidence/row0/eq-before-declarations/t3/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 3100,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/summary.txt",
+   "copy_sha256": "db1f0cba1840d977272eb9fc8a1dafe6e3a68645915f3bf36fa0c82bc269645f",
+   "origin_sha256": "db1f0cba1840d977272eb9fc8a1dafe6e3a68645915f3bf36fa0c82bc269645f",
+   "path": "docs/spike/evidence/row0/summary.txt",
+   "scrubs": [],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 773,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/provenance.txt",
+   "copy_sha256": "97e18b1fad864c472d851a8cf75265c426d6202ee3a78a502cb26b2a84ed07d7",
+   "origin_sha256": "97e18b1fad864c472d851a8cf75265c426d6202ee3a78a502cb26b2a84ed07d7",
+   "path": "docs/spike/evidence/row0/provenance.txt",
+   "scrubs": [],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 106,
+   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "copy": "cpu/fp2-row0-rk/row0/declared-rows-check.txt",
+   "copy_sha256": "32a75dcf0e313033b7b691fd8273ea16dd8d8d6d4f60c8b7c41591f36f743697",
+   "origin_sha256": "32a75dcf0e313033b7b691fd8273ea16dd8d8d6d4f60c8b7c41591f36f743697",
+   "path": "docs/spike/evidence/row0/declared-rows-check.txt",
+   "scrubs": [],
+   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+  },
+  {
+   "bytes": 3906,
+   "commit": "c7e33b86a200c451780c78475190ea85473e33e4",
+   "copy": "cpu/fp2-row0/eq-declared.txt",
+   "copy_sha256": "49c99b412b29fc4ebac7e7346c0c16688d4d9ed66281a913cdda91bf494af033",
+   "origin_sha256": "49c99b412b29fc4ebac7e7346c0c16688d4d9ed66281a913cdda91bf494af033",
+   "path": "spike/eq-declared.txt",
+   "scrubs": [],
+   "source": "fp2-row0 fix/row0 @ c7e33b86 (pinned)"
   },
   {
    "bytes": 4152,
@@ -911,5 +1031,5 @@
    "mirror": "h100_fp2_s1/out/provenance/nvidia-smi-q.txt"
   }
  ],
- "total_bytes": 569480
+ "total_bytes": 1103838
 }

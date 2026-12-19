@@ -177,7 +177,7 @@ def main():
 
     # ---- CPU evidence on branches (committed files only)
     branch_files = [
-        ("fp2-spike", "rk/real-keys", [
+        ("fp2-spike", "2b6d5675", [  # rk/real-keys, pinned
             "docs/spike/evidence/H2-3turn/summary.txt",
             "docs/spike/evidence/H2-3turn/provenance.txt",
             "docs/spike/evidence/H2-3turn/eq/t2/report.json",
@@ -185,7 +185,7 @@ def main():
             "docs/spike/evidence/RK-1/negative-control.txt",
             "docs/spike/evidence/RK-1/provenance.txt",
         ]),
-        ("fp2-batch", "lane/batch", [
+        ("fp2-batch", "fd5453a5", [  # lane/batch, pinned
             "docs/spike/evidence/EX-1/checked-negatives.txt",
             "docs/spike/evidence/EX-2/verify-cost.txt",
             "docs/spike/evidence/EX-2/link-scan.txt",
@@ -195,21 +195,29 @@ def main():
             "docs/spike/evidence/EX-fairness/table.txt",
             "docs/spike/evidence/EX-fairness/README.md",
         ]),
-        ("fp2-cc", "lane/CC", [
+        ("fp2-cc", "0cca4d84", [  # lane/CC, pinned
             "docs/spike/evidence/CC-1/negative.txt",
             "docs/spike/evidence/CC-4/requests-format.txt",
         ]),
-        ("fp2-ap", "lane/AP", ["docs/spike/evidence/AP-4/findings.txt",
+        ("fp2-ap", "ed6897cd", [  # lane/AP, pinned (5d501706 exists, not yet taken in)"docs/spike/evidence/AP-4/findings.txt",
                                "docs/spike/evidence/AP-1/provenance.txt",
                                "docs/spike/evidence/AP-5/step0.txt"]
-         + [p for p in git_ls(os.path.join(ZK, "fp2-ap"), "lane/AP", "docs/spike/evidence")
+         + [p for p in git_ls(os.path.join(ZK, "fp2-ap"), "ed6897cd", "docs/spike/evidence")
             if "/results/" in p and p.endswith(".json")]),
     ]
+    # row-0 fix: equality re-run (CPU, real keys) and its declarations
+    ev = "docs/spike/evidence/row0/"
+    branch_files.append(("fp2-row0-rk", "e74b2e2d", [
+        ev + f"{d}/{t}/report.json" for d in ("eq-declared", "neg", "eq-before-declarations") for t in ("t2", "t3")
+    ] + [ev + f for f in ("summary.txt", "provenance.txt", "declared-rows-check.txt")]))
+    branch_files.append(("fp2-row0", "c7e33b86", ["spike/eq-declared.txt"]))
     for repo, branch, paths in branch_files:
         for p in paths:
             data, sha = git_show(os.path.join(ZK, repo), branch, p)
-            dst = f"cpu/{repo}/" + p.replace("docs/spike/evidence/", "")
-            manifest.append(put(dst, data, {"source": f"{repo} {branch}", "commit": sha, "path": p}))
+            dst = f"cpu/{repo}/" + p.replace("docs/spike/evidence/", "").replace("spike/", "")
+            names = {"fp2-spike": "rk/real-keys", "fp2-batch": "lane/batch", "fp2-cc": "lane/CC", "fp2-ap": "lane/AP",
+                     "fp2-row0-rk": "fix/row0-rk", "fp2-row0": "fix/row0"}
+            manifest.append(put(dst, data, {"source": f"{repo} {names.get(repo, '')} @ {branch} (pinned)", "commit": sha, "path": p}))
 
     # ---- diagnoses written after session 1 (lead's request, 2026-12-19 21:10)
     for rel in ["s2.md", "verify-split.md", "key-reuse.md"]:

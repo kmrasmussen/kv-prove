@@ -1,0 +1,157 @@
+{
+ "kind": "reorder",
+ "family": "order",
+ "turn": 3,
+ "build": "record",
+ "commit": "ad252f6d4c6039e14587e07f5a8d3971ff9e31aa\nspike/ap/{contract,tampers}.py updated in place from lane/AP 892c1fa2296bc16b92844275eead8c004f95b901 at 19:13:04\nspike/ap/contract.py updated in place from lane/AP  at 19:13:44\nspike/ap/common.py, turn.py updated; prove-pod.sh removed at 19:24:36 (lock-free override removed)\nspike/ap/tampers.py updated 19:26:18 (seal variants)\nspike/ap/{run,tampers}.py updated 20:01:32 (check pattern, rejudge)\nspike/ap/{run,cheat,tampers}.py updated 20:10:17 (F7 mask, L_wh own)",
+ "started": "2026-12-19T19:38:22Z",
+ "keys": "real",
+ "toy": "toy spec (examples/toy.par, toy = true); real PRF keys; ~12 bits; UNCERTIFIED",
+ "honest_control": {
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 1951818 bytes, 4 checks, 4 requests, 0.1 s",
+  "reverdict": true
+ },
+ "prover": {
+  "exit": 0,
+  "check": true,
+  "proof": "provider/<sidA>/t3.reorder/plan/0/batch.cpu.proof",
+  "bytes": 1947914,
+  "sha256": "7e7e158c5b4d465127cdc700e23ebb52b50045f3c5e7e7f55f0c69452c2572d6",
+  "honest_sha256": "89fb61edf95ca74f7d831865ba4bc1c2e9abafa17e6539b76a79900454fa13c1",
+  "honest_bytes": 1951818,
+  "written_after_start": true,
+  "tail": [],
+  "seconds": 355.8,
+  "record": {
+   "offset": 128,
+   "position": 120,
+   "past": [
+    [
+     "kv933874671203",
+     2,
+     "kv frame 864d294fd4cf3aee01195bd13d5112a925ba432a7eb90aceb4ae21e05041e5b5"
+    ],
+    [
+     "kv841213420519",
+     2,
+     "kv frame f2826dfc353d4b5318089b1c3416f70249403a3d5b109615c5d858e3a517abc4"
+    ]
+   ],
+   "export": "kv356630909245"
+  }
+ },
+ "scratch_keys": [
+  "provider/keys/<sidA>/scratch/<8hex>/kv356630909245.copy.key",
+  "provider/keys/<sidA>/scratch/<8hex>/kv356630909245.first.key"
+ ],
+ "key_map": {
+  "kv933874671203": "real",
+  "kv841213420519": "real",
+  "kv356630909245": "scratch"
+ },
+ "handed": {
+  "files": [
+   "batch.proof",
+   "guard.index.seal",
+   "index.seal",
+   "kv356630909245.proof",
+   "layout",
+   "openings",
+   "public/kv356630909245.names",
+   "public/safeguard.names",
+   "public/weights.names",
+   "ranges.index.seal",
+   "receipts",
+   "safeguard.proof",
+   "weights.proof"
+  ],
+  "same_set_as_honest": true
+ },
+ "tamper": {
+  "verdict": "REJECT",
+  "stage": "batch",
+  "reason": "NO: line 47 (work, ): the proof of work fails",
+  "verifier_exit": 1,
+  "line": 47,
+  "expected_line": 47,
+  "expected_stage": "batch",
+  "expected_reason": "^NO: line (?P<line>\\d+) \\(work[^)]*\\): the proof of work fails$",
+  "matches": true,
+  "handed_seals_equal_own": {
+   "index.seal": false,
+   "guard.index.seal": true,
+   "ranges.index.seal": true
+  },
+  "reverdict": "2026-12-19T20:36:12Z",
+  "rejudged": "2026-12-19T20:36:12Z"
+ },
+ "control": {
+  "what": "raw verifier, provider's program: YES",
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 1947914 bytes, 4 checks, 4 requests, 0.2 s",
+  "exit": 0,
+  "as_expected": true,
+  "provider_record": {
+   "offset": 128,
+   "position": 120,
+   "past": [
+    [
+     "kv933874671203",
+     2,
+     "kv frame 864d294fd4cf3aee01195bd13d5112a925ba432a7eb90aceb4ae21e05041e5b5"
+    ],
+    [
+     "kv841213420519",
+     2,
+     "kv frame f2826dfc353d4b5318089b1c3416f70249403a3d5b109615c5d858e3a517abc4"
+    ]
+   ],
+   "export": "kv356630909245"
+  }
+ },
+ "outcome": "REJECTED AS EXPECTED",
+ "ended": "2026-12-19T20:23:03Z",
+ "commands": [
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/index.jsonl /dev/null --seal OUT/client/inbox/t3/index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/t3/guard.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.thin OUT/client/inbox/t3/safeguard.proof --seal OUT/client/inbox/t3/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/t3/ranges.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.thin OUT/client/inbox/t3/weights.proof --seal OUT/client/inbox/t3/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/kv356630909245.jsonl OUT/client/inbox/t3/kv356630909245.proof --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/proof.jsonl.thin OUT/client/inbox/t3/batch.proof --head safeguard=OUT/client/inbox/t3/safeguard.proof --names safeguard=OUT/client/inbox/t3/public/safeguard.names --head weights=OUT/client/inbox/t3/weights.proof --names weights=OUT/client/inbox/t3/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/accepted/kv933874671203.proof --names kv933874671203=OUT/client/accepted/kv933874671203.names --head kv356630909245=OUT/client/inbox/t3/kv356630909245.proof --names kv356630909245=OUT/client/inbox/t3/public/kv356630909245.names --receipts OUT/client/inbox/t3/receipts --openings OUT/client/inbox/t3/openings --layout OUT/client/inbox/t3/layout --seal OUT/client/inbox/t3/index.seal --toy",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.setup.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.jsonl kv356630909245 --thin --first",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.setup.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245-link.jsonl kv356630909245 --thin",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.master.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/cpu/master/kv356630909245.unused --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.setup.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/cpu/kv356630909245.unused --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.cpu.proof --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.master.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/cpu/master/kv356630909245.unused --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.setup.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/cpu/kv356630909245.unused --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/kv356630909245.cpu.proof --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu --check --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t3.reorder/plan/proof.jsonl OUT/provider/<sidA>/t3.reorder/plan/0/batch.cpu.proof --weights OUT/provider/<sidA>/t3.reorder/plan/0/weights --keep OUT/provider/<sidA>/t3.reorder/plan/0/cpu --index OUT/provider/<sidA>/t3.reorder/plan/0/cpu/index --requests OUT/provider/<sidA>/t3.reorder/plan/0/batches/0 --receipts OUT/provider/<sidA>/t3.reorder/plan/0/receipts.cpu --openings OUT/provider/<sidA>/t3.reorder/plan/0/openings.cpu --layout OUT/provider/<sidA>/t3.reorder/plan/0/layout.cpu --check --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t3.reorder/plan/0/keys.<8hex>.map --model functions/ints/model.py --replay OUT/provider/<sidA>/t3.reorder/plan/0/replay",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/index.jsonl /dev/null --seal OUT/client/inbox/tamper.reorder/index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/provider/<sidA>/t3.reorder/plan/proof.jsonl.thin OUT/client/inbox/tamper.reorder/batch.proof --head safeguard=OUT/client/inbox/tamper.reorder/safeguard.proof --names safeguard=OUT/client/inbox/tamper.reorder/public/safeguard.names --head weights=OUT/client/inbox/tamper.reorder/weights.proof --names weights=OUT/client/inbox/tamper.reorder/public/weights.names --head kv933874671203=OUT/client/accepted/kv933874671203.proof --names kv933874671203=OUT/client/accepted/kv933874671203.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv356630909245=OUT/client/inbox/tamper.reorder/kv356630909245.proof --names kv356630909245=OUT/client/inbox/tamper.reorder/public/kv356630909245.names --receipts OUT/client/inbox/tamper.reorder/receipts --openings OUT/client/inbox/tamper.reorder/openings --layout OUT/client/inbox/tamper.reorder/layout --seal OUT/client/inbox/tamper.reorder/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/index.jsonl /dev/null --seal OUT/client/programs/t3/plan/own-seals/index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.index /dev/null --seal OUT/client/programs/t3/plan/own-seals/guard.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.thin OUT/client/inbox/t3/safeguard.proof --seal OUT/client/programs/t3/plan/own-seals/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.index /dev/null --seal OUT/client/programs/t3/plan/own-seals/ranges.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.thin OUT/client/inbox/t3/weights.proof --seal OUT/client/programs/t3/plan/own-seals/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/kv356630909245.jsonl OUT/client/inbox/t3/kv356630909245.proof --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/proof.jsonl.thin OUT/client/inbox/t3/batch.proof --head safeguard=OUT/client/inbox/t3/safeguard.proof --names safeguard=OUT/client/inbox/t3/public/safeguard.names --head weights=OUT/client/inbox/t3/weights.proof --names weights=OUT/client/inbox/t3/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/accepted/kv933874671203.proof --names kv933874671203=OUT/client/accepted/kv933874671203.names --head kv356630909245=OUT/client/inbox/t3/kv356630909245.proof --names kv356630909245=OUT/client/inbox/t3/public/kv356630909245.names --receipts OUT/client/inbox/t3/receipts --openings OUT/client/inbox/t3/openings --layout OUT/client/inbox/t3/layout --seal OUT/client/programs/t3/plan/own-seals/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/index.jsonl /dev/null --seal OUT/client/programs/t3/plan/own-seals/index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.index /dev/null --seal OUT/client/programs/t3/plan/own-seals/guard.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.thin OUT/client/inbox/tamper.reorder/safeguard.proof --seal OUT/client/programs/t3/plan/own-seals/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.index /dev/null --seal OUT/client/programs/t3/plan/own-seals/ranges.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.thin OUT/client/inbox/tamper.reorder/weights.proof --seal OUT/client/programs/t3/plan/own-seals/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/kv356630909245.jsonl OUT/client/inbox/tamper.reorder/kv356630909245.proof --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/proof.jsonl.thin OUT/client/inbox/tamper.reorder/batch.proof --head safeguard=OUT/client/inbox/tamper.reorder/safeguard.proof --names safeguard=OUT/client/inbox/tamper.reorder/public/safeguard.names --head weights=OUT/client/inbox/tamper.reorder/weights.proof --names weights=OUT/client/inbox/tamper.reorder/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/accepted/kv933874671203.proof --names kv933874671203=OUT/client/accepted/kv933874671203.names --head kv356630909245=OUT/client/inbox/tamper.reorder/kv356630909245.proof --names kv356630909245=OUT/client/inbox/tamper.reorder/public/kv356630909245.names --receipts OUT/client/inbox/tamper.reorder/receipts --openings OUT/client/inbox/tamper.reorder/openings --layout OUT/client/inbox/tamper.reorder/layout --seal OUT/client/programs/t3/plan/own-seals/index.seal --toy"
+ ],
+ "earlier_verdicts": [
+  {
+   "verdict": "ERROR",
+   "stage": "index",
+   "reason": "NO VERDICT: line 2 (once, ): panicked at src/stacks.rs:123:9: the index record does not fit its description",
+   "verifier_exit": 3
+  }
+ ]
+}

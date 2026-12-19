@@ -1,0 +1,28 @@
+# Declared differences (milestone 3-exact-equality.md §I-3, 'Other class'): other-class keys that may differ between an
+# incremental turn and plain_t, each with its cause traced to code. Never a mandatory key. Format: KEY<TAB>cause.
+# Observed on s2 turn 2 vs plain2 (commit 902c03fa, dev, docs/spike/evidence/EQ-2/dev-s2/); to be re-confirmed on EQ-0's run.
+embedding|ends_patterns|flags|0	safeguard pattern flags mark each request's own rows (judged rows, its first row = 6): functions/ends/model.py:262-275 patterns(); request-relative by design (spec/ENDS.md:30); carried safeguard state is EQ-9
+embedding|ends_patterns|states|0	safeguard pattern automaton runs from state 0 at each request's first row: functions/ends/model.py:276-288 patterns(), safeguard.py:244-250; whole-conversation pattern state needs carried state (EQ-9a 'patterns')
+embedding|ends_onehot|list|4	one-hot list of the pattern states above (safeguard.py:251 marks("states", lists["states"], ...) -> ends_onehot, safeguard.py:166-174); differs exactly where states differ
+# row0 (fix/row0): the input-defined row-0 keys. Under R3 a turn's row 0 is the session's position 0 and its row 1 is
+# position P+1, so the next-token list at row 0 holds the turn's first text token (functions/ends/model.py:94-99
+# tokens(), ahead=1: own_tokens(request)[1:]), where plain's row 0 holds the session's token 1. Declared at row 0 only
+# (rows=0): a difference at any other row still fails. None feeds a judged row, the score or an exported row:
+#  - judged rows are len(prompt)-1 .. (model.py:40-43 judged()); a turn's prompt is the start token and 56 tokens
+#    (spike/session.py:120-135), so row 0 is never judged;
+#  - the score reads only judged rows: model.py:218 own = gaps[at][judged(request)], :227 counts = isin(t, judged),
+#    :228-229 pad/spare at judged rows;
+#  - noise is drawn only at judged rows and question ends: model.py:159-169 plain_noise() writes N at judged_rows()
+#    (:142-147) and clear_rows() (:150-156) alone (head|ends_noise|values|0 compares EQUAL at every row);
+#  - the model body never reads the next list: the embedding takes the token list (functions/ends/rules.py:181-183
+#    lines("embedded", tokens, ...)); exported rows are k, v of rows 1 .. c-1 (functions/ints/session.py export_mask),
+#    which are mandatory keys and compare EQUAL, row 0 included.
+embedding|ends_tokens|out|1	rows=0	next-token list (ahead=1) at row 0: the turn's first text token vs the session's token 1 (model.py:94-99 tokens(); R3 row layout); row 0 is not judged (model.py:40-43), so nothing scored, noised or exported reads it
+head|ends_onehot|list|0	rows=0	digit 0 of the next-token one-hot (functions/ends/rules.py:195 one_hots("next", self.next_list), :126-134) of the row-0 next token above
+head|ends_onehot|list|1	rows=0	digit 1 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above
+head|ends_onehot|list|2	rows=0	digit 2 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above
+head|ends_lines|out|0	rows=0	the head line of the row-0 next token (rules.py:225-228 sums(): lines("own_line", self.next_list, ...)), i.e. the chosen logit's weights; read by the score only at judged rows (model.py:218, :227)
+head|ends_noise|rows|0	rows=0	per-row words chosen-logit and noise taken at the next token (model.py:184-190 noisy_slots(): take_along_axis(.., next)); used by score() only at judged rows (model.py:218, :227-229); the noise values themselves are 0 at row 0 (plain_noise, model.py:159-169) and compare EQUAL
+# Safeguard class (not counted until EQ-9; listed for the record, eq.py applies declarations to the other class only):
+# head/safeguard|ends_answer|next|0 differs at row 0 only, by the same cause: ends_answer (model.py:295-299) rewrites
+# the next list only at rows whose step is the question's (steps == args["step"]), so row 0 keeps ends_tokens' value.
