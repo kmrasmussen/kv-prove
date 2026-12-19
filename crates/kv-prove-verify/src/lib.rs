@@ -29,12 +29,14 @@ pub mod field;
 pub mod frame;
 pub mod hex_util;
 pub mod iop;
+pub mod kv_blinded;
 pub mod merkle;
 pub mod opening;
 pub mod pki;
 pub mod pq_sig;
 pub mod receipt;
 pub mod transcript;
+pub mod verifier_segments;
 
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;

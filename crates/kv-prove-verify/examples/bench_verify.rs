@@ -17,7 +17,7 @@ use std::time::Instant;
 use kv_prove_verify::blake2b::{
     compress_f, compress_f_x2, compress_f_x4, hash_two_32, hash_two_32_x2, Blake2b256, IV,
 };
-use kv_prove_verify::chain::{Chain, ChainKind, FirstQuery};
+use kv_prove_verify::chain::{record_seeds, Chain, ChainKind, FirstQuery};
 use kv_prove_verify::checkpoint::{
     kv_pack_first_bind, kv_pack_second_bind, kv_state_hash, parse_kv_checkpoint,
     serialize_kv_checkpoint, verify_kv_turn_chain, TurnChainBinding,
@@ -25,11 +25,22 @@ use kv_prove_verify::checkpoint::{
 use kv_prove_verify::field::{
     sumcheck_round_poly, verify_sumcheck, Ext3, Fp, GOLDILOCKS_P,
 };
-use kv_prove_verify::frame::{layout_read, Reader, Writer, LABEL_FIRST_CHAIN};
+use kv_prove_verify::frame::{
+    configuration_digest, index_name, layout_read, published_id, read_key_table_unproved,
+    read_proof_header, Reader, Writer, LABEL_FIRST_CHAIN,
+};
 use kv_prove_verify::iop::{
     fold_low, inner_ext3, verify_base_case, verify_base_case_parallel, BaseVerifyInput,
     FoldVerifierRounds, RsCode,
 };
+use kv_prove_verify::kv_blinded::{
+    kv_blinded_commit_turn_slab, kv_blinded_prove_pref_eval, kv_blinded_state_hash,
+    kv_blinded_verify_pref_eval, kv_lsm_append_and_reblind, kv_lsm_derive_merge_seed,
+    kv_lsm_verify_and_reblind, kv_prove_out_algebraic_binding, kv_verify_out_algebraic_binding,
+    KvBlindedBlockDesc, KvBlindedCheckpoint, KvBlindedPrefEvalProof, KvLsmMergeProof,
+    KvOutAlgebraicProof, KvTranscript,
+};
+use kv_prove_verify::verifier_segments::{parse_policy_txt, verify_plan_accounting};
 use kv_prove_verify::merkle::{
     merkle_hash_leaf, verify_merkle_multiproof, verify_merkle_multiproofs_parallel,
     verify_merkle_paths_batch, verify_merkle_paths_parallel, MerkleTree,
@@ -1005,6 +1016,246 @@ fn bench_chain_opening_frame() {
     black_box(sink);
 }
 
+fn bench_phase3_kv_lsm_and_plan() {
+    // 1. KVPRV002 8-Turn Binary LSM Verification (L=2, dkv=16, 2 tok/turn, q=4, 8 turns) 1T & 16T
+    let (l, dkv, tok_per_turn, q, num_turns) = (2u32, 16u32, 2u32, 4u32, 8u32);
+    let base_seed: [u8; 32] = [
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+        0x01, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xa0, 0xb0, 0xc0, 0xd0, 0xe0,
+        0xf0, 0x02,
+    ];
+
+    struct TurnArtifacts {
+        pref: Option<(Vec<Ext3>, Vec<Ext3>, KvBlindedPrefEvalProof)>,
+        new_blk_pub: KvBlindedBlockDesc,
+        out_proof: KvOutAlgebraicProof,
+        merges: Vec<KvLsmMergeProof>,
+    }
+
+    let mut warm_blocks = Vec::new();
+    let mut prover_ckpt = KvBlindedCheckpoint {
+        l,
+        dkv,
+        p: 0,
+        total_turns: 0,
+        queries_per_turn: q,
+        h_kv: [0u8; 32],
+        blocks: Vec::new(),
+    };
+    prover_ckpt.h_kv = kv_blinded_state_hash(&prover_ckpt);
+    let init_ckpt = prover_ckpt.clone();
+    let mut prover_lsm_tr = KvTranscript::new("kv-test-lsm-8turns");
+    let mut turns_art: Vec<TurnArtifacts> = Vec::with_capacity(num_turns as usize);
+
+    for turn in 0..num_turns {
+        let p_in = turn * tok_per_turn;
+        let pref = if p_in > 0 {
+            let mut qtr = KvTranscript::new("kv-test-query");
+            qtr.absorb_u64("turn", turn as u64);
+            let tok_w: Vec<Ext3> = (0..p_in).map(|_| qtr.challenge_ext3("tokW")).collect();
+            let gc_w: Vec<Ext3> = (0..dkv).map(|_| qtr.challenge_ext3("gcW")).collect();
+            let mut warm_copy = warm_blocks.clone();
+            let pe_k =
+                kv_blinded_prove_pref_eval(&mut warm_copy, 0, false, &tok_w, &gc_w).unwrap();
+            Some((tok_w, gc_w, pe_k))
+        } else {
+            None
+        };
+
+        let n_elems = (l * tok_per_turn * dkv) as usize;
+        let mut k_new = vec![0i16; n_elems];
+        let mut v_new = vec![0i16; n_elems];
+        for layer in 0..l {
+            for t in 0..tok_per_turn {
+                for c in 0..dkv {
+                    let idx = ((layer * tok_per_turn + t) * dkv + c) as usize;
+                    k_new[idx] = ((turn + 1) * 137 + layer * 311 + t * 53 + c * 19) as i16 - 1024;
+                    v_new[idx] = ((turn + 1) * 173 + layer * 227 + t * 71 + c * 29) as i16 - 900;
+                }
+            }
+        }
+        let turn_seed = kv_lsm_derive_merge_seed(&base_seed, turn, 99);
+        let mut new_blk = kv_blinded_commit_turn_slab(
+            l,
+            dkv,
+            tok_per_turn,
+            &k_new,
+            &v_new,
+            turn,
+            p_in,
+            q,
+            turn_seed,
+        );
+        let new_blk_pub = new_blk.desc;
+        let out_proof = kv_prove_out_algebraic_binding(
+            &prover_ckpt.h_kv,
+            &mut new_blk,
+            l,
+            dkv,
+            tok_per_turn,
+            &k_new,
+            &v_new,
+        )
+        .unwrap();
+        let merges = kv_lsm_append_and_reblind(
+            &mut prover_lsm_tr,
+            &mut warm_blocks,
+            &mut prover_ckpt,
+            new_blk,
+            &base_seed,
+            true,
+        )
+        .unwrap();
+        turns_art.push(TurnArtifacts {
+            pref,
+            new_blk_pub,
+            out_proof,
+            merges,
+        });
+    }
+
+    let verify_one_session = || -> [u8; 32] {
+        let mut v_ckpt = init_ckpt.clone();
+        let mut v_tr = KvTranscript::new("kv-test-lsm-8turns");
+        for ta in &turns_art {
+            if let Some((ref tok_w, ref gc_w, ref pe_k)) = ta.pref {
+                let mut pub_copy = v_ckpt.blocks.clone();
+                let _ = kv_blinded_verify_pref_eval(&mut pub_copy, 0, false, tok_w, gc_w, pe_k)
+                    .unwrap();
+            }
+            let mut nb = ta.new_blk_pub;
+            kv_verify_out_algebraic_binding(
+                &v_ckpt.h_kv,
+                &mut nb,
+                &ta.out_proof,
+                Some(ta.out_proof.trace_eval_k),
+                Some(ta.out_proof.trace_eval_v),
+            )
+            .unwrap();
+            kv_lsm_verify_and_reblind(&mut v_tr, &mut v_ckpt, nb, &ta.merges, true).unwrap();
+        }
+        v_ckpt.h_kv
+    };
+
+    let iters = 20usize;
+    let mut sink = 0u64;
+    let ms_kv_1t = time_ms(|| {
+        for _ in 0..iters {
+            let h = verify_one_session();
+            sink ^= black_box(h[0] as u64);
+        }
+    }) / iters as f64;
+
+    let threads = 16usize;
+    let iters_16t = 8usize;
+    let acc = AtomicU64::new(0);
+    let ms_kv_16t = time_ms(|| {
+        for _ in 0..iters_16t {
+            std::thread::scope(|s| {
+                for _ in 0..threads {
+                    let acc_ref = &acc;
+                    let verify_ref = &verify_one_session;
+                    s.spawn(move || {
+                        let h = verify_ref();
+                        acc_ref.fetch_xor(h[0] as u64, Ordering::Relaxed);
+                    });
+                }
+            });
+        }
+    }) / (iters_16t * threads) as f64;
+    sink ^= black_box(acc.load(Ordering::Relaxed));
+
+    println!(
+        "[KVPRV002 8-turn LSM verify]      1T  : {:7.3} ms/session ({:6.1} us/turn)",
+        ms_kv_1t,
+        ms_kv_1t * 1000.0 / 8.0
+    );
+    println!(
+        "[KVPRV002 8-turn LSM verify]      16T : {:7.3} ms/session ({:6.1} us/turn, {:.2}x scaling)",
+        ms_kv_16t,
+        ms_kv_16t * 1000.0 / 8.0,
+        ms_kv_1t / ms_kv_16t
+    );
+
+    // 2. Real examples/accepted-proof/ Plan + Key + ID + Proof Header Verification (1T & 16T)
+    let base = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/accepted-proof");
+    if let (Ok(policy_bytes), Ok(layout_bytes), Ok(kl_bytes), Ok(key_bytes), Ok(proof_bytes)) = (
+        std::fs::read(format!("{base}/config/policy.txt")),
+        std::fs::read(format!("{base}/config/layout.txt")),
+        std::fs::read(format!("{base}/config/KL.bin")),
+        std::fs::read(format!("{base}/ivk/key.bin")),
+        std::fs::read(format!("{base}/example.proof")),
+    ) {
+        let policy_str = std::str::from_utf8(&policy_bytes).unwrap();
+        let layout_str = std::str::from_utf8(&layout_bytes).unwrap();
+
+        let verify_one_plan = || -> u64 {
+            let pol = parse_policy_txt(policy_str).unwrap();
+            let lay = layout_read(layout_str).unwrap();
+            let plan = verify_plan_accounting(&pol, &lay, 0, 8).unwrap();
+            let kh = read_key_table_unproved(&mut Reader::new(&key_bytes), &plan.table_shape)
+                .unwrap();
+            let cfg_d = configuration_digest(&[&policy_bytes, &layout_bytes, &kl_bytes]);
+            let t_name = index_name(&kh.root, &plan.table_shape, &cfg_d);
+            let seeds = record_seeds(
+                &t_name,
+                plan.table_shape.cube_bits() as usize,
+                plan.table_shape.answers as usize,
+            );
+            let pid = published_id(&cfg_d, &t_name, &seeds, &kh.record);
+            let phdr = read_proof_header(&mut Reader::new(&proof_bytes)).unwrap();
+            let fq = FirstQuery {
+                label: LABEL_FIRST_CHAIN,
+                parameters: cfg_d,
+                statement: t_name,
+                record: Vec::new(),
+                salted: true,
+                salt_in_proof: true,
+                salt: phdr.first_chain_salt,
+            };
+            let ch = Chain::new(&fq);
+            (pid[0] as u64) ^ (ch.value()[0] as u64)
+        };
+
+        let p_iters = 50usize;
+        let ms_plan_1t = time_ms(|| {
+            for _ in 0..p_iters {
+                sink ^= black_box(verify_one_plan());
+            }
+        }) / p_iters as f64;
+
+        let p_iters_16t = 10usize;
+        let p_acc = AtomicU64::new(0);
+        let ms_plan_16t = time_ms(|| {
+            for _ in 0..p_iters_16t {
+                std::thread::scope(|s| {
+                    for _ in 0..threads {
+                        let acc_ref = &p_acc;
+                        let v_ref = &verify_one_plan;
+                        s.spawn(move || {
+                            acc_ref.fetch_xor(v_ref(), Ordering::Relaxed);
+                        });
+                    }
+                });
+            }
+        }) / (p_iters_16t * threads) as f64;
+        sink ^= black_box(p_acc.load(Ordering::Relaxed));
+
+        println!(
+            "[Accepted-Proof Plan+ID+Hdr]      1T  : {:7.3} ms ({:7.1} us)",
+            ms_plan_1t,
+            ms_plan_1t * 1000.0
+        );
+        println!(
+            "[Accepted-Proof Plan+ID+Hdr]      16T : {:7.3} ms ({:7.1} us, {:.2}x scaling)",
+            ms_plan_16t,
+            ms_plan_16t * 1000.0,
+            ms_plan_1t / ms_plan_16t
+        );
+    }
+    black_box(sink);
+}
+
 fn main() {
     println!("=== Rust kv-prove-verify Head-to-Head Benchmarks (zero-unsafe, release LTO) ===");
     bench_blake2b();
@@ -1013,4 +1264,5 @@ fn main() {
     bench_iop();
     bench_checkpoint_pki_receipt();
     bench_chain_opening_frame();
+    bench_phase3_kv_lsm_and_plan();
 }

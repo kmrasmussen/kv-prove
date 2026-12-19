@@ -28,7 +28,10 @@
 #include "chain/rounds.h"
 #include "code/code.h"
 #include "field/field.h"
+#include "frame/check_key.h"
 #include "frame/heads.h"
+#include "frame/kv_lsm_reblind.h"
+#include "frame/parameters.h"
 #include "frame/req_frame.h"
 #include "hash/blake2b_f.h"
 #include "iop/fold_algebra.h"
@@ -721,6 +724,189 @@ static void run_benchmarks() {
         }
       }) / iters;
       std::printf("[Frame layout_read (27 KB real)]  1T  : %7.3f ms (%7.1f us)\n", ms_lay, ms_lay * 1000.0);
+      (void)sink;
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // 9. Phase 3: KVPRV002 8-Turn Binary LSM Verification (1T & 16T)
+  // ------------------------------------------------------------------------
+  {
+    const u32 L = 2, dkv = 16, tok_per_turn = 2, q = 4, num_turns = 8;
+    const u8 base_seed[32] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+                              0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x01,
+                              0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80,
+                              0x90, 0xa0, 0xb0, 0xc0, 0xd0, 0xe0, 0xf0, 0x02};
+    struct TurnArt {
+      bool has_pref = false;
+      std::vector<E> tokW, gcW;
+      KvBlindedPrefEvalProof pe;
+      KvBlindedBlockDesc new_blk_pub;
+      KvOutAlgebraicProof out_proof;
+      std::vector<KvLsmMergeProof> merges;
+    };
+    std::vector<KvBlindedProverBlock> warm_blocks;
+    KvBlindedCheckpoint prover_ckpt;
+    prover_ckpt.L = L;
+    prover_ckpt.dkv = dkv;
+    prover_ckpt.P = 0;
+    prover_ckpt.total_turns = 0;
+    prover_ckpt.queries_per_turn = q;
+    kv_blinded_state_hash(prover_ckpt, prover_ckpt.H_kv);
+    const KvBlindedCheckpoint init_ckpt = prover_ckpt;
+    KvTranscript prover_lsm_tr("kv-test-lsm-8turns");
+    std::vector<TurnArt> arts(num_turns);
+    std::string err;
+
+    for (u32 turn = 0; turn < num_turns; turn++) {
+      const u32 P_in = turn * tok_per_turn;
+      if (P_in > 0) {
+        KvTranscript qtr("kv-test-query");
+        qtr.absorb_u64("turn", turn);
+        arts[turn].tokW.resize(P_in);
+        arts[turn].gcW.resize(dkv);
+        for (u32 t = 0; t < P_in; t++) arts[turn].tokW[t] = qtr.challenge_E("tokW");
+        for (u32 c = 0; c < dkv; c++) arts[turn].gcW[c] = qtr.challenge_E("gcW");
+        std::vector<KvBlindedProverBlock> wc = warm_blocks;
+        if (!kv_blinded_prove_pref_eval(wc, 0u, false, arts[turn].tokW, arts[turn].gcW, arts[turn].pe, err)) std::exit(5);
+        arts[turn].has_pref = true;
+      }
+      std::vector<int16_t> K_new((size_t)L * tok_per_turn * dkv), V_new((size_t)L * tok_per_turn * dkv);
+      for (u32 l = 0; l < L; l++)
+        for (u32 t = 0; t < tok_per_turn; t++)
+          for (u32 c = 0; c < dkv; c++) {
+            const size_t idx = ((size_t)l * tok_per_turn + t) * dkv + c;
+            K_new[idx] = (int16_t)((int)((turn + 1) * 137 + l * 311 + t * 53 + c * 19) - 1024);
+            V_new[idx] = (int16_t)((int)((turn + 1) * 173 + l * 227 + t * 71 + c * 29) - 900);
+          }
+      u8 turn_seed[32];
+      kv_lsm_derive_merge_seed(base_seed, turn, 99u, turn_seed);
+      KvBlindedProverBlock nb = kv_blinded_commit_turn_slab(L, dkv, tok_per_turn, K_new.data(), V_new.data(), turn, P_in, q, turn_seed);
+      arts[turn].new_blk_pub = nb.desc;
+      if (!kv_prove_out_algebraic_binding(prover_ckpt.H_kv, nb, L, dkv, tok_per_turn, K_new.data(), V_new.data(), arts[turn].out_proof, err)) std::exit(5);
+      if (!kv_lsm_append_and_reblind(prover_lsm_tr, warm_blocks, prover_ckpt, std::move(nb), base_seed, arts[turn].merges, err, true)) std::exit(5);
+    }
+    std::printf("[KVPRV002 8-turn H_kv (C++)]          : ");
+    for (int i = 0; i < 32; i++) std::printf("%02x", prover_ckpt.H_kv[i]);
+    std::printf("\n");
+
+    auto verify_one = [&]() -> u8 {
+      KvBlindedCheckpoint vc = init_ckpt;
+      KvTranscript vt("kv-test-lsm-8turns");
+      std::string verr;
+      for (u32 turn = 0; turn < num_turns; turn++) {
+        if (arts[turn].has_pref) {
+          std::vector<KvBlindedBlockDesc> pc = vc.blocks;
+          E ev = E::zero();
+          if (!kv_blinded_verify_pref_eval(pc, 0u, false, arts[turn].tokW, arts[turn].gcW, arts[turn].pe, ev, verr)) std::exit(6);
+        }
+        KvBlindedBlockDesc nb = arts[turn].new_blk_pub;
+        if (!kv_verify_out_algebraic_binding(vc.H_kv, nb, arts[turn].out_proof, &arts[turn].out_proof.trace_eval_K, &arts[turn].out_proof.trace_eval_V, verr)) std::exit(6);
+        if (!kv_lsm_verify_and_reblind(vt, vc, nb, arts[turn].merges, verr, true)) std::exit(6);
+      }
+      return vc.H_kv[0];
+    };
+
+    const int iters = 20;
+    volatile u64 sink = 0;
+    double ms_1t = time_ms([&]() {
+      for (int it = 0; it < iters; it++) sink ^= verify_one();
+    }) / iters;
+
+    const int threads = 16;
+    const int iters_16t = 8;
+    std::atomic<u64> acc{0};
+    double ms_16t = time_ms([&]() {
+      for (int it = 0; it < iters_16t; it++) {
+        std::vector<std::thread> ts;
+        ts.reserve(threads);
+        for (int t = 0; t < threads; t++) {
+          ts.emplace_back([&]() { acc.fetch_xor(verify_one(), std::memory_order_relaxed); });
+        }
+        for (auto &th : ts) th.join();
+      }
+    }) / (double)(iters_16t * threads);
+    sink ^= acc.load(std::memory_order_relaxed);
+
+    std::printf("[KVPRV002 8-turn LSM verify]      1T  : %7.3f ms/session (%6.1f us/turn)\n", ms_1t, ms_1t * 1000.0 / 8.0);
+    std::printf("[KVPRV002 8-turn LSM verify]      16T : %7.3f ms/session (%6.1f us/turn, %.2fx scaling)\n", ms_16t, ms_16t * 1000.0 / 8.0, ms_1t / ms_16t);
+    (void)sink;
+  }
+
+  // ------------------------------------------------------------------------
+  // 10. Phase 3: Real Accepted-Proof Plan + Key + ID + Proof Header (1T & 16T)
+  // ------------------------------------------------------------------------
+  {
+    auto read_str = [](const char *p) -> std::string {
+      std::ifstream f(p, std::ios::binary);
+      if (!f) return {};
+      std::ostringstream ss;
+      ss << f.rdbuf();
+      return ss.str();
+    };
+    std::string pol_s = read_str("../../examples/accepted-proof/config/policy.txt");
+    std::string lay_s = read_str("../../examples/accepted-proof/config/layout.txt");
+    std::string kl_s = read_str("../../examples/accepted-proof/config/KL.bin");
+    std::string key_s = read_str("../../examples/accepted-proof/ivk/key.bin");
+    std::string prf_s = read_str("../../examples/accepted-proof/example.proof");
+    if (!pol_s.empty() && !lay_s.empty() && !key_s.empty() && !prf_s.empty()) {
+      auto verify_one = [&]() -> u64 {
+        Parameters par;
+        std::string why;
+        if (!read_parameters(pol_s, par, why)) std::exit(7);
+        LayoutLines lines;
+        if (layout_read(lay_s, lines)) std::exit(7);
+        IndexShape shape{par.table_log_n, (size_t)par.table_data, (size_t)par.table_random, par.table_rows_log, par.answers, par.salt};
+        Reader kr(reinterpret_cast<const u8 *>(key_s.data()), key_s.size());
+        if (read_head(kr, TAG_KEY)) std::exit(7);
+        Digest root{};
+        if (!kr.get(root)) std::exit(7);
+        const size_t nrec = (size_t)shape.rows() * (size_t)shape.answers;
+        std::vector<E> rec(nrec);
+        for (size_t i = 0; i < nrec; i++)
+          if (!kr.get(rec[i])) std::exit(7);
+        std::vector<std::string> files = {pol_s, lay_s, kl_s};
+        Digest cfg = configuration_digest(files);
+        std::vector<u8> tname = index_name(root, shape, cfg);
+        std::vector<SampleSeed> seeds = record_seeds(shape, tname);
+        Digest pid = published_id(cfg, tname, seeds, rec);
+        Reader pr(reinterpret_cast<const u8 *>(prf_s.data()), prf_s.size());
+        u32 entry = 0;
+        if (read_head(pr, TAG_PROOF, entry)) std::exit(7);
+        Digest salt{};
+        if (!pr.get(salt)) std::exit(7);
+        (void)entry;
+        FirstQuery fq;
+        fq.label = LABEL_FIRST_CHAIN;
+        fq.parameters = cfg;
+        fq.statement = tname;
+        fq.salted = true;
+        fq.salt_in_proof = true;
+        fq.salt = salt;
+        Chain ch(fq);
+        return (u64)pid.w[0] ^ (u64)ch.value().w[0];
+      };
+      const int p_iters = 50;
+      volatile u64 sink = 0;
+      double ms_1t = time_ms([&]() {
+        for (int it = 0; it < p_iters; it++) sink ^= verify_one();
+      }) / p_iters;
+      const int threads = 16;
+      const int p_iters_16t = 10;
+      std::atomic<u64> p_acc{0};
+      double ms_16t = time_ms([&]() {
+        for (int it = 0; it < p_iters_16t; it++) {
+          std::vector<std::thread> ts;
+          ts.reserve(threads);
+          for (int t = 0; t < threads; t++) {
+            ts.emplace_back([&]() { p_acc.fetch_xor(verify_one(), std::memory_order_relaxed); });
+          }
+          for (auto &th : ts) th.join();
+        }
+      }) / (double)(p_iters_16t * threads);
+      sink ^= p_acc.load(std::memory_order_relaxed);
+      std::printf("[Accepted-Proof Plan+ID+Hdr]      1T  : %7.3f ms (%7.1f us)\n", ms_1t, ms_1t * 1000.0);
+      std::printf("[Accepted-Proof Plan+ID+Hdr]      16T : %7.3f ms (%7.1f us, %.2fx scaling)\n", ms_16t, ms_16t * 1000.0, ms_1t / ms_16t);
       (void)sink;
     }
   }

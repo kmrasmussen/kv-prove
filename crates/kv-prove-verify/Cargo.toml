@@ -9,6 +9,11 @@ repository = "https://github.com/kmrasmussen/kv-prove"
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[[bin]]
+name = "cp_verify_rs"
+path = "src/bin/cp_verify_rs.rs"
+required-features = ["std"]
+
 [features]
 default = ["std"]
 std = []
@@ -17,5 +22,4 @@ std = []
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
 strip = "symbols"
