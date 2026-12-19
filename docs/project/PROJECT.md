@@ -1,0 +1,66 @@
+# KV-Prove: project node
+
+*The single description of the project, kept in the repository under `docs/project/`. The owner and the lead refine it together; every agent reads it first. Last update: 2026-12-19, 15:45.*
+
+## What we are building
+
+Zero-knowledge proofs for **multi-turn LLM agent sessions** that are produced **incrementally**. Each turn gets its own proof, which the client checks before the agent acts on a tool call. The turn proves only its new tokens, against KV cache committed by earlier turns, instead of re-proving the whole history.
+
+We build on **FlashProve 2 (0.20.0)**, Anthropic's verifiable-inference system. Its release states that chat history is proved again at each turn, and that long agent sessions cost 160–190× vLLM serving time. That gap is what we close.
+
+## How we judge it: three regimes
+
+- **Post-hoc single-shot:** one proof of the whole session at the end. Cheapest in total, but nothing is proved before acting.
+- **Naive re-proving:** every turn re-proves the full history (FlashProve 2 today). Per-turn cost grows with history.
+- **Incremental (KV-Prove):** every turn proves only its new tokens.
+
+**The claim we want to earn:** incremental's cumulative cost is close to post-hoc single-shot's (a small **tax**), and its per-turn cost stays flat while naive re-proving's grows. Every number says per turn or cumulative, and measured, model or projection.
+
+## Milestones
+
+1. **[Honest Toy](milestones/1-honest-toy.md) (HT-*):** a multi-turn session on FlashProve 2's toy prover, under real keys, with a separate client. All tampering is rejected, nothing leaks, and per-layer results equal naive re-proving. It is also proven extendable to batching and merging.
+2. **[Flat Tax](milestones/2-flat-tax.md) (FT-*):** cross-session batching and merging of KV commitments work. On quiet, repeated runs the per-turn cost stays flat, and the tax against post-hoc single-shot is measured across all three regimes.
+3. **[Big Iron](milestones/3-big-iron.md) (BI-*):** the same on an H100 with FlashProve 2's GPU prover. A fair, real-size comparison of the three regimes.
+4. **[Ship It](milestones/4-ship-it.md) (SI-*):** every non-regression row verified, the Lean done to the stated assumption, then the write-up.
+
+Each milestone file holds detailed, numbered sub-milestones with exact acceptance criteria. Agents are dispatched to one sub-milestone ID. The global rules in [RULES.md](RULES.md) apply to all of them.
+
+**How we work:** the owner and the lead refine a milestone file together, then dispatch an agent with "do HT-n per milestones/1-honest-toy.md". The agent reports against that sub-milestone's acceptance criteria, and the file's status lines are updated from evidence.
+
+## What we have now
+
+- **Settled and checked:**
+  - the design (reviewed adversarially, revised);
+  - **Lean:** a turn computed on cached KV equals the whole conversation, and a valid turn equals FlashProve 2's relation on the joined text (no gaps);
+  - a cost model with Lean theorems about it, whose projected tax is about 1.2× (central, *projection*);
+  - version-1 bugs reproduced as tests, and the public repo corrected (PRs #33 and #39, awaiting the owner).
+- **Honest Toy, in progress:** three turns prove and verify, but only under test keys, which hide nothing.
+  - The real-keys design was reviewed: build with changes.
+  - The spike is now implementing real keys, real-key-safe tamper tests, the leak test and per-layer equality.
+- **Measured so far (toy, test keys, n = 1):** incremental costs 3.45× post-hoc single-shot over 2 turns. That is expected without batching, because every turn pays a full fixed proof cost.
+- **Also running:**
+  - the GPU attention-kernel port (needed for Big Iron);
+  - the Lean proof that committed KV equals the true KV;
+  - an estimate of the per-commitment cost from FlashProve 2's source.
+- **Paused:** batching and merging (code written, not run), the paper (draft PR #40), the blog (PR #41).
+
+## Decisions
+
+- FlashProve 2 is the base. No version without zero knowledge.
+- Merging and batching are part of the design.
+- The paper is parked until there are results.
+- Nothing is claimed in public until its non-regression row is verified.
+
+## Biggest open risks
+
+1. Real keys: FlashProve 2's randomness ledger and per-turn commitments must fit together.
+2. Whether the per-commitment cost is small enough for a flat tax.
+3. The GPU attention kernel port.
+
+## Links
+
+- **Plan page:** https://claude.ai/artifact/88EgaygAcSx9sqAsLJQfRi
+- **Contract:** `docs/project/RULES.md`
+- **Agent rules:** `docs/project/CONTEXT-FOR-AGENTS.md`
+- **Non-regression:** `docs/project/NONREGRESSION.md`
+- **Design:** `docs/design/kv-layer-fp2.md`
