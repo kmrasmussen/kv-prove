@@ -1,0 +1,672 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 14:49:21 +0100
+Subject: [PATCH 06/42] S1: tamper tests, benchmark chain, results so far
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/S1-results.md |  42 ++++
+ spike/bench.sh           |  13 ++
+ spike/multi.py           | 485 ---------------------------------------
+ spike/session.py         |  29 ++-
+ 4 files changed, 78 insertions(+), 491 deletions(-)
+ create mode 100644 spike/bench.sh
+ delete mode 100644 spike/multi.py
+
+diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
+index f3cd5cfad3d70d189a47802f230cdabb444f6ae2..6e9e3855e8dc771fa33efc1304b3a625cea9f847 100644
+--- a/docs/spike/S1-results.md
++++ b/docs/spike/S1-results.md
+@@ -46,4 +46,46 @@ The result was `client: PASSED`. With one byte of the proof changed, the client
+ 
+ ## 2. Results
+ 
++### 2.1 (a) Turns prove and verify — session `out/s2` (c = 61 text tokens in 64 rows)
++
++```sh
++cd ~/fp2-spike && nix-shell ~/spike-env/shell.nix --run "python3 spike/session.py turn out/s2 1"   # and 2, 3
++```
++
++| turn | stacks read | witness s | kv_t setup + tie s | batch prove s | batch B | tie B | client |
++|-|-|-|-|-|-|-|-|
++| 1 | — | 165 | 3 | 160 | 1,995,106 | ~131k | ACCEPTS (tie, model one-time proofs, index, batch) |
++| 2 | kv1 | 176 | 3 | 172 | 2,023,522 | ~132k | ACCEPTS |
++| 3 | kv1, kv2 | (early-stopped witness) | 3 | see s3 | | | ACCEPTS |
++
++The prover runs every batch with `--check`, which runs the verifier's lines on its own buffers. The planner's audit passes for every turn's program.
++
++### 2.2 (b) Bit-equality with plain FlashProve 2 on the joined text
++
++`spike/session.py compare OUT T` compares turn T's per-token tensors with plain FlashProve 2's at the same text positions. It reads them from both provers' `replay/` files, by (call tag, role), at the session's (card, slot). Plain T proves the joined text `text_1 ‖ … ‖ text_{T−1} ‖ prompt_T` in one request of 64T rows (`Key(length = 64T)` in a copy of `toy.par`).
++
++The tensors compared, for each of the 4 layers, are q, k, v, attention mix and o, the output and neurons sums, and the norm's x and features. Also compared are the embedding norm and the head's token logits (`head logits`, 64 × 5120). That makes 39 model tensors.
++
++- **Turn 1 vs plain 1:** all equal.
++- **Turn 2 vs plain 2:** `compared 39 tensors: ALL BIT-EQUAL` (`out/s2/compare2.txt`).
++- One more tensor, `head/safeguard logits` (the safeguard probe's per-request outputs), differs in rows 2, 31, 34 and 63. It is not counted. It is a request-level safeguard signal, not the model's output: its probe pools over the request and its question rows (ENDS.md), and the turn's request and the joined request are different requests. The toy's head is zero (as in `examples/toy.py`), so the token logits are all equal. Their equality is therefore weak evidence on its own. The final-layer stream that feeds the head (`pass/norm x`, `features`), and every layer's tensors, are equal, and those are what carry the claim.
++
++A first attempt (session s1) was not equal from layer 0's attention on. The cause: a turn of 64 text tokens doesn't fit. The toy's safeguard appends a 3-token question to every request, so a slot of 64 rows holds at most 61 text tokens (`functions/ends/shape.py:64-65`). `batches.py` therefore refused the 64-token request and served it as safeguard pieces. The exported rows 61–63 were pieces' rows, not text. That is precisely R2. The fix:
++- turns of 61 text tokens in 64 aligned rows;
++- the export mask zeroes rows 61–63;
++- later turns hide those rows through `later`;
++- RoPE counts text positions (P = 61(t−1)), not rows.
++
++### 2.3 (c) Tamper tests — all rejected (`out/s2-tamper.log`)
++
++| test | what the prover does | client's verdict |
++|-|-|-|
++| byte-batch-1 / byte-batch-2 | one flipped byte in turn 1's / turn 2's batch proof | NO: `line 2894 (open): the opened columns do not lead to the root` / `line 2901 …` |
++| byte-tie-1 / byte-tie-2 | one flipped byte in kv1's / kv2's tie proof | NO: `the tie of kv1: line 437 (work, test): the proof of work fails` (same for kv2) |
++| flip-k | kv1 = turn 1's rows with one k entry +1 (layer 0, the session's row), honestly set up and tied; batch proved against it | NO: `line 3445 (check): the check fails at entry 0 on card 0` (the export rules) |
++| pad | kv1 with a nonzero entry in a vacant slot's row (layer 1 v) | NO: `line 3445 (check): the check fails …` (R2: every row constrained) |
++| wrong-c1 | turn 2's prover reads kv1′ (kv1 with one entry changed, set up and tied anew under the same description) | NO: `line 43 (work): the proof of work fails` — the batch head absorbs each stack's statement before any challenge, and the client uses its own stored kv1 head. The same proof checked with kv1′ as the head: YES. So the rejection comes from the binding to kv1, not from a broken proof. |
++| swapped | at turn 3, kv1 and kv2 given in each other's place | NO: `line 47 (work): the proof of work fails` |
++| other-chain | a kv1 made in another session (another nonce, so another description), offered as this session's kv1 | see §2.4 |
++
+ (filled in below as runs finish)
+diff --git a/spike/bench.sh b/spike/bench.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..1d1207127ffa0835fa228c998773a5c4f8722a4e
+--- /dev/null
++++ b/spike/bench.sh
+@@ -0,0 +1,13 @@
++#!/bin/sh
++# Spike S1 benchmark chain: one prove at a time, niced.
++cd ~/fp2-spike
++P="python3 spike/session.py"
++$P tamper out/s2 other-chain
++for t in 1 2 3 4 5 6; do $P turn out/s3 $t; done
++for t in 1 2 3 4 5 6; do $P plain out/s3 $t; $P compare out/s3 $t; done
++$P table out/s3
++export SPIKE_C=128
++for t in 1 2 3; do $P turn out/s4 $t; done
++for t in 1 2 3; do $P plain out/s4 $t; $P compare out/s4 $t; done
++$P table out/s4
++echo BENCH DONE
+diff --git a/spike/multi.py b/spike/multi.py
+deleted file mode 100644
+index d5f4c79af6757ceb1777c0ae0b241bd2bf7f887c..0000000000000000000000000000000000000000
+--- a/spike/multi.py
++++ /dev/null
+@@ -1,485 +0,0 @@
+-#!/usr/bin/env python3
+-# Lane B4 (KV layer on FlashProve 2): turns of several sessions in one batch. docs/B4-results.md.
+-"""Toy sessions that share batches. Each batch proves one turn of each of k sessions, each in a slot of its own
+-(sticky across its turns: a stack is laid by (card, slot)). Each session's turn reads its own earlier stacks, gated to
+-its slot, and exports one new stack; the stacks are named kv<N> by a counter of the provider's.
+-
+-    python3 spike/multi.py batch OUT B S:T [S:T ...]    the provider plans, commits and proves batch B with turn T of each
+-                                                         session S; then each session's client checks it
+-    python3 spike/multi.py verify OUT B S                session S's client checks batch B
+-    python3 spike/multi.py plain OUT S T                 plain FlashProve 2 on session S's joined text of turns 1..T
+-    python3 spike/multi.py compare OUT B S               S's turn in batch B against its plain run, bit for bit
+-    python3 spike/multi.py tamper OUT KIND ...           the tamper tests (see tamper())
+-
+-Sessions are letters. OUT/provider.json is the provider's state (counter, stacks, slots, read counters);
+-OUT/client-S/ is session S's client (state.json: secret, nonce, slot, accepted stacks; their heads).
+-"""
+-
+-import hashlib
+-import importlib.util
+-import json
+-import os
+-import shutil
+-import sys
+-import time
+-from pathlib import Path
+-
+-import numpy as np
+-
+-ROOT = Path(__file__).resolve().parent.parent
+-_spec = importlib.util.spec_from_file_location("s1", ROOT / "spike/session.py")
+-s1 = importlib.util.module_from_spec(_spec)
+-_spec.loader.exec_module(s1)  # spike S1's driver: its helpers (commit, prove, witness, verify calls)
+-
+-import kit  # noqa: E402
+-import row  # noqa: E402
+-from plan import first_visit, members  # noqa: E402
+-from run import examples  # noqa: E402
+-from statement import derive, specified  # noqa: E402
+-
+-KIND, CARDS, SLOTS, C, REAL, REPLY = s1.KIND, s1.CARDS, 2, s1.C, s1.REAL, s1.REPLY
+-SLOT_OF = {"B": (0, 0), "A": (1, 0), "C": (0, 1), "D": (1, 1)}  # request number = slot * CARDS + card
+-log, run, note = s1.log, s1.run, s1.note
+-
+-
+-def number(slot):
+-    card, at = slot
+-    return at * CARDS + card
+-
+-
+-def H(*parts):
+-    return hashlib.blake2b("\x00".join(parts).encode(), digest_size=32).hexdigest()
+-
+-
+-# The texts: session S's turn t
+-
+-
+-def prompt(S, t):
+-    rng = np.random.default_rng(1000 * (ord(S) - 64) + t)
+-    return [5, *map(int, rng.integers(10, 1000, REAL - REPLY - 1))]
+-
+-
+-def text(S, t):
+-    return prompt(S, t) + [0] * REPLY
+-
+-
+-# The clients
+-
+-
+-def client_dir(out, S):
+-    return out / f"client-{S}"
+-
+-
+-def client(out, S):
+-    path = client_dir(out, S) / "state.json"
+-    if not path.exists():
+-        path.parent.mkdir(parents=True, exist_ok=True)
+-        secret = os.urandom(32).hex()  # kept by the client; the nonce and chain hashes in a batch's header hide it
+-        path.write_text(json.dumps({"secret": secret, "nonce": H("nonce", secret)[:32], "slot": SLOT_OF[S], "stacks": []}))
+-    return json.loads(path.read_text())
+-
+-
+-def save_client(out, S, c):
+-    (client_dir(out, S) / "state.json").write_text(json.dumps(c, indent=1))
+-
+-
+-def next_description(out, S):
+-    """What the client sends with its turn: the description of the stack that the turn will export. Its chain hash is
+-    salted with the client's secret, so other users of the batch (who see it in the header) can't test a guessed
+-    prompt against it."""
+-    c = client(out, S)
+-    t = len(c["stacks"]) + 1
+-    if t == 1:
+-        chain = H("start", c["secret"])
+-    else:
+-        before = c["stacks"][-1]
+-        chain = H("chain", c["secret"], before["description"], before["root"], json.dumps(prompt(S, t)))
+-    card, slot = c["slot"]
+-    return f"kv session {c['nonce']}, slot {card}.{slot}, turn {t}, P {REAL * (t - 1)}, c {REAL}, chain {chain}"
+-
+-
+-# The provider
+-
+-
+-def provider(out):
+-    path = out / "provider.json"
+-    if not path.exists():
+-        path.write_text(json.dumps({"next": 1, "sessions": {}, "stacks": {}, "reads": {}}))
+-    return json.loads(path.read_text())
+-
+-
+-def save_provider(out, p):
+-    (out / "provider.json").write_text(json.dumps(p, indent=1))
+-
+-
+-def record(out, p, S, t, description, past=None):
+-    """Session S's part of the batch record. past (a tamper) replaces the list of stacks that it reads."""
+-    own = p["sessions"].get(S, [])
+-    if len(own) != t - 1:
+-        sys.exit(f"session {S} has {len(own)} stacks, so its next turn is {len(own) + 1}, not {t}")
+-    past = past if past is not None else own
+-    return {"rows": [list(SLOT_OF[S])], "offset": C * (t - 1), "position": REAL * (t - 1), "real": REAL,
+-            "past": [[name, C // 32, p["stacks"][name]["description"]] for name in past],
+-            "export": None, "description": description}
+-
+-
+-def plan_batch(home, requests, kv):
+-    """As spike S1's plan_batch, with several requests (one line each, in order of their slot's number)."""
+-    plan, weights = home / "plan", home / "weights"
+-    if (plan / "0/batches/0").exists():
+-        return plan
+-    shutil.rmtree(plan, ignore_errors=True)
+-    shutil.rmtree(weights, ignore_errors=True)
+-    shutil.copytree(s1.base(home.parent), weights, copy_function=os.link)
+-    (path := weights / "requests").unlink(missing_ok=True)
+-    path.write_text("".join(json.dumps(s1.request(tokens)) + "\n" for tokens in requests))
+-    model_file, rules_file, par_file = examples.files_of("toy")
+-    par = par_file.read_text()
+-    positions = C * max(1, len(requests[0]) // C + (len(requests[0]) % C > 0)) if kv is None else C
+-    home.mkdir(parents=True, exist_ok=True)
+-    (own_par := home / "toy.par").write_text(par.replace("Key(length = 64,", f"Key(length = {positions},"))
+-    model = derive.recorded(*specified.given(model_file, rules_file, own_par), examples.laid()) | {"positions": positions}
+-    model = {"settings": weights} | kit.laid(model, plan) | {"cards": CARDS}
+-    more = row.TOYS[KIND][1]
+-    env = {key: x for key, x in os.environ.items() if key != "FP2_KV"} | ({"FP2_KV": json.dumps(kv)} if kv else {})
+-    start, old = time.time(), dict(os.environ)
+-    os.environ.clear(), os.environ.update(env)
+-    try:
+-        kit.plan(model, plan, lambda name, out: row.planner(model, name, out, more, True))
+-        row.lay(plan, weights, path)
+-    finally:
+-        os.environ.clear(), os.environ.update(old)
+-    note(home.parent, what="plan", home=home.name, seconds=round(time.time() - start, 1))
+-    return plan
+-
+-
+-def zeros(plan, names):
+-    for line in s1.program_lines(plan):
+-        if line.get("op") == "buf" and line["name"].split("/")[0] in names:
+-            path = plan / "0/weights" / line["name"].rsplit(".", 1)[0]
+-            path.parent.mkdir(parents=True, exist_ok=True)
+-            path.unlink(missing_ok=True)
+-            path.write_bytes(bytes(line["digits"] * CARDS * line["n"]))
+-
+-
+-def write_kv(plan, name, slot, change=None):
+-    """Stack name from the witness: the k and v rows of the session at slot, 0 everywhere else (R2)."""
+-    weights = plan / "0/weights"
+-    for (tag, role), (x, buf) in sorted(s1.written(plan).items()):
+-        layer = tag.split("/")[0]
+-        x = np.array(x, dtype=object).reshape(CARDS, SLOTS, C, -1)
+-        mask = np.zeros_like(x, dtype=bool)
+-        mask[slot[0], slot[1], :REAL] = True
+-        x = np.where(mask, x, 0).reshape(CARDS, -1)
+-        if change:
+-            x = change(f"{layer}/{role}", x)
+-        y, digits = x.copy(), []
+-        for _ in range(buf["digits"]):
+-            digits.append((y & 255).astype(np.uint8))
+-            y = (y + 128) >> 8
+-        assert not np.any(y), "a value doesn't fit two digits"
+-        path = weights / f"{name}/{layer}/{role}"
+-        path.parent.mkdir(parents=True, exist_ok=True)
+-        path.unlink(missing_ok=True)
+-        np.stack(digits, 0).astype(np.uint8).tofile(path)
+-
+-
+-def bring(out, plan, p, names):
+-    """The rows (the prover's) and heads of earlier stacks, from the batches that exported them."""
+-    keep = s1.keep_of(plan)
+-    for name in names:
+-        source = out / p["stacks"][name]["home"] / "plan"
+-        shutil.copytree(source / f"0/weights/{name}", plan / f"0/weights/{name}", dirs_exist_ok=True)
+-        for path, own in zip(s1.kv_files(source, name), s1.kv_files(plan, name)):
+-            own.parent.mkdir(parents=True, exist_ok=True)
+-            shutil.copy(path, own)
+-
+-
+-def batch(out, b, turns, tamper=None, pasts=None, before_prove=None):
+-    """The provider proves batch b: turns is [(S, t)]. pasts (a tamper) maps S to the names its slot reads instead of
+-    its own; before_prove(plan) may change the rows of read stacks. Returns the plan."""
+-    out = Path(out).resolve()
+-    p = provider(out)
+-    turns = sorted(turns, key=lambda x: number(SLOT_OF[x[0]]))
+-    taken = {number(SLOT_OF[S]): (S, t) for S, t in turns}
+-    # A slot before the last session's that no session takes gets a plain request (no session, no stack).
+-    requests = [prompt(*taken[i]) if i in taken else prompt("Z", 1 + i) for i in range(max(taken) + 1)]
+-    records, names = [], {}
+-    for S, t in turns:
+-        r = record(out, p, S, t, next_description(out, S), (pasts or {}).get(S))
+-        r["export"] = names[S] = f"kv{p['next']}"
+-        p["next"] += 1
+-        records.append(r)
+-        for name, *_ in r["past"]:  # R4: the provider's read counter per stack copy
+-            p["reads"][name] = p["reads"].get(name, 0) + 1
+-            if p["reads"][name] > s1.MOST_READS:
+-                sys.exit(f"{name} has been read {s1.MOST_READS} times, which its copy allows")
+-    home = out / (f"b{b}" + (f".{tamper}" if tamper else ""))
+-    kv = {"sessions": records}
+-    plan = plan_batch(home, requests, kv)
+-    s1.commit_model(plan, out)
+-    bring(out, plan, p, [name for r in records for name, *_ in r["past"]])
+-    if before_prove:
+-        before_prove(plan)
+-    exports = list(names.values())
+-    zeros(plan, exports)
+-    for name in exports:
+-        s1.commit_kv(plan, name, check=False)
+-    witness = s1.witness_pass(plan)
+-    tie_seconds, ties = 0, {}
+-    for S, _ in turns:
+-        write_kv(plan, names[S], SLOT_OF[S])
+-        ties[S], seconds = s1.commit_kv(plan, names[S])
+-        tie_seconds += seconds
+-    done, seconds = s1.prove_batch(plan, witness=True, check=not tamper)
+-    proof = plan / "0/batch.cpu.proof"
+-    if not tamper:
+-        for S, t in turns:
+-            p["sessions"].setdefault(S, []).append(names[S])
+-            p["stacks"][names[S]] = {"session": S, "turn": t, "home": home.name, "description": records[[x for x, _ in turns].index(S)]["description"]}
+-        save_provider(out, p)
+-        note(out, what="batch", b=b, turns=[f"{S}{t}" for S, t in turns], witness=round(witness, 1), commit_kv=round(tie_seconds, 1),
+-             prove=round(seconds, 1), proof=proof.stat().st_size, ties=[ties[S].stat().st_size for S, _ in turns],
+-             past_stacks=sum(len(r["past"]) for r in records))
+-    log(f"batch {b} ({' '.join(f'{S}{t}' for S, t in turns)}{', ' + tamper if tamper else ''}): witness {witness:.0f} s, "
+-        f"{len(exports)} stacks committed and tied in {tie_seconds:.0f} s, proved in {seconds:.0f} s "
+-        f"({'ok' if done.returncode == 0 else 'prover stopped'}), {proof.stat().st_size} bytes")
+-    return plan
+-
+-
+-# A client's check
+-
+-
+-def verify(out, b, S, plan=None, heads=None, accept=True):
+-    """Session S's client checks batch b. Of the batch's record it needs its own slot's part: that its slot reads
+-    exactly the stacks that it accepted, in order, under their frames (nonce and chain), and exports one stack under
+-    the description that it sent. Then the tie of that stack, and the batch: with its own stored heads for its own
+-    stacks; the other sessions' stacks it takes from the provider (they are gated to other slots, so they don't bear
+-    on its own slot's outputs). On a yes it keeps the new stack's head, frame and root."""
+-    out = Path(out).resolve()
+-    plan, c = plan or out / f"b{b}/plan", client(out, S)
+-    home, keep = plan / "0", s1.keep_of(plan)
+-    program = members.own(plan, home, "proof")
+-    header = first_visit.header_of(program)
+-    kv = header.get("config", {}).get("session") or {}
+-    mine = [x for x in kv.get("sessions", []) if x["rows"] == [list(c["slot"])]]
+-    if len(mine) != 1:
+-        return False, "no turn of this session in the batch"
+-    mine, t = mine[0], len(c["stacks"]) + 1
+-    expected = next_description(out, S)
+-    if (mine["offset"], mine["position"], mine["real"]) != (C * (t - 1), REAL * (t - 1), REAL):
+-        return False, "its turn's place in the session isn't the expected one"
+-    accepted = [(x["name"], x["description"]) for x in c["stacks"]]
+-    if [(name, desc) for name, _, desc, *_ in mine["past"]] != accepted:
+-        return False, "its slot reads stacks that aren't its session's chain: " + ", ".join(name for name, *_ in mine["past"])
+-    for x in c["stacks"]:  # each under the frame that it accepted (its layout too)
+-        if header.get(x["name"]) != x["frame"]:
+-            return False, f"the batch reads {x['name']} under another frame"
+-    name = mine["export"]
+-    if mine["description"] != expected or not header.get(name, "").startswith(expected + ", laid as "):
+-        return False, f"{name}'s description isn't the one it sent"
+-    tie_program, tie = home / f"{name}.jsonl", home / f"{name}.cpu.proof"
+-    if not first_visit.header_of(tie_program).get(name) == header[name]:
+-        return False, f"{name}'s tie is of another frame"
+-    good, said, _ = s1.judge(tie_program, tie, *["--tapes", home / "tapes"] * (home / "tapes").exists())
+-    if not good:
+-        return False, f"the tie of {name}: {said}"
+-    files = []
+-    for f in ("receipts", "openings", "layout"):
+-        if (home / f"{f}.cpu").exists():
+-            files += [f"--{f}", home / f"{f}.cpu"]
+-    own = {x["name"]: (client_dir(out, S) / f"{x['name']}.proof", client_dir(out, S) / f"{x['name']}.names") for x in c["stacks"]}
+-    for stack, (head, names) in (stack_heads(out, plan) | own | (heads or {})).items():
+-        files += ["--head", f"{stack}={head}", "--names", f"{stack}={names}"]
+-    ok = row.check(plan, "0", keep, home / "batch.cpu.proof", *files)
+-    if ok and accept:
+-        shutil.copy(tie, client_dir(out, S) / f"{name}.proof")
+-        shutil.copy(keep / f"public/{name}.names", client_dir(out, S) / f"{name}.names")
+-        c["stacks"].append({"name": name, "description": expected, "frame": header[name],
+-                            "root": (keep / f"public/{name}.names").read_bytes()[4:].hex(), "batch": b})
+-        save_client(out, S, c)
+-    return ok, "YES" if ok else "NO (the batch's proof, see above)"
+-
+-
+-def timed_verify(out, b, S):
+-    start = time.time()
+-    ok, said = verify(out, b, S)
+-    seconds = time.time() - start
+-    note(Path(out).resolve(), what="verify", b=b, session=S, seconds=round(seconds, 1), ok=ok)
+-    log(f"batch {b}: client {S} {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
+-    return ok
+-
+-
+-# Plain FlashProve 2, and bit-equality
+-
+-
+-def plain(out, S, t):
+-    out = Path(out).resolve()
+-    home = out / f"plain-{S}{t}"
+-    tokens = [x for j in range(1, t) for x in text(S, j)] + prompt(S, t)
+-    plan = plan_batch(home, [tokens], None)
+-    s1.commit_model(plan, out)
+-    done, seconds = s1.prove_batch(plan, witness=True)
+-    files = []
+-    for f in ("receipts", "openings", "layout"):
+-        if (plan / f"0/{f}.cpu").exists():
+-            files += [f"--{f}", plan / f"0/{f}.cpu"]
+-    start = time.time()
+-    ok = row.check(plan, "0", s1.keep_of(plan), plan / "0/batch.cpu.proof", *files)
+-    proof = plan / "0/batch.cpu.proof"
+-    note(out, what="plain", session=S, t=t, prove=round(seconds, 1), verify=round(time.time() - start, 1), ok=ok, proof=proof.stat().st_size)
+-    log(f"plain {S}{t}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes, verified {'YES' if ok else 'NO'}")
+-    return ok
+-
+-
+-def compare(out, b, S):
+-    """Each per-token tensor that both programs' calls write: S's turn at its slot in batch b, against the last 64
+-    positions of its plain run (slot (0, 0))."""
+-    out = Path(out).resolve()
+-    t = provider(out)["stacks"][next(n for n, x in provider(out)["stacks"].items() if x["session"] == S and x["home"] == f"b{b}")]["turn"]
+-    names = ("ints_project", "ints_attend", "ints_output", "ints_norm", "ints_neurons", "ends_logits")
+-    roles = ("q", "k", "v", "o", "mix", "out", "x", "features", "logits")
+-    ours, theirs = (s1.written(out / h / "plan", names, roles) for h in (f"b{b}", f"plain-{S}{t}"))
+-    card, slot = SLOT_OF[S]
+-    report, equal = [], True
+-    for key in sorted(ours.keys() & theirs.keys()):
+-        (a, _), (x, _) = ours[key], theirs[key]
+-        try:
+-            a = np.asarray(a, dtype=object).reshape(CARDS, SLOTS, C, -1)[card, slot]
+-            x = np.asarray(x, dtype=object).reshape(CARDS, SLOTS, C * t, -1)[0, 0, REAL * (t - 1):][:C]
+-        except ValueError:
+-            report.append(f"{key[0]} {key[1]}: not per token, skipped")
+-            continue
+-        same = a.shape == x.shape and bool((a == x).all())
+-        if key[0].startswith("head/safeguard"):
+-            report.append(f"{key[0]} {key[1]}: {'equal' if same else 'differs'} {a.shape} [request-level, not counted]")
+-            continue
+-        equal &= same
+-        report.append(f"{key[0]} {key[1]}: {'EQUAL' if same else 'DIFFERENT'} {a.shape}")
+-    count = sum(x.endswith(")") and "not counted" not in x for x in report)
+-    equal &= count > 0
+-    report.append(f"session {S} turn {t} in batch {b} at slot {card}.{slot} vs plain: compared {count} tensors: "
+-                  f"{'ALL BIT-EQUAL' if equal else 'NOT EQUAL'}")
+-    (out / f"compare-b{b}-{S}.txt").write_text("\n".join(report) + "\n")
+-    log(report[-1])
+-    return equal
+-
+-
+-# Tampers
+-
+-
+-def tamper(out, kind):
+-    """Each must end in a NO from the client named. Returns whether it did."""
+-    out = Path(out).resolve()
+-    p = provider(out)
+-    if kind == "foreign-read":  # A's slot reads B's first stack in place of A's own (the record gates it to A's slot)
+-        theirs = p["sessions"]["B"][0]
+-        # (A alone, with a plain request in slot 0: a stack is read by one session of a batch at most)
+-        plan = batch(out, 9, [("A", 2)], kind, pasts={"A": [theirs]})
+-        ok, said = verify(out, 9, "A", plan, accept=False)
+-        raw = verify_raw(out, plan)
+-        log(f"  (the proof itself, with the provider's heads: {'YES' if raw else 'NO'}; so it is the chain binding that rejects)")
+-    elif kind == "relabel":  # A's first stack replaced by B's rows moved into A's slot, set up and tied anew under A's frame
+-        mine, theirs = p["sessions"]["A"][0], p["sessions"]["B"][0]
+-
+-        def swap(plan):
+-            weights = plan / "0/weights"
+-            source = out / p["stacks"][theirs]["home"] / "plan/0/weights" / theirs
+-            for path in source.rglob("*"):
+-                if path.is_file():
+-                    target = weights / mine / path.relative_to(source)
+-                    rows = np.fromfile(path, np.uint8).reshape(2, CARDS, SLOTS, C, -1)  # digit, card, slot, position, K
+-                    moved = np.zeros_like(rows)
+-                    moved[:, SLOT_OF["A"][0], SLOT_OF["A"][1]] = rows[:, SLOT_OF["B"][0], SLOT_OF["B"][1]]
+-                    target.unlink(missing_ok=True)
+-                    moved.tofile(target)
+-            s1.commit_kv(plan, mine)
+-
+-        plan = batch(out, 8, [("A", 2), ("B", len(p["sessions"]["B"]) + 1)], kind, before_prove=swap)
+-        ok, said = verify(out, 8, "A", plan, accept=False)
+-        own = {mine: (plan / f"0/{mine}.cpu.proof", s1.keep_of(plan) / f"public/{mine}.names")}
+-        log(f"  (the same proof with the swapped stack's head as A's: {'YES' if verify(out, 8, 'A', plan, heads=own, accept=False)[0] else 'NO'})")
+-    elif kind.startswith("byte-"):  # byte-B-S: one flipped byte of batch B's proof, as S's client sees it
+-        _, b, S = kind.split("-")
+-        original = out / f"b{b}/plan/0/batch.cpu.proof"
+-        saved = original.read_bytes()
+-        try:
+-            original.write_bytes(s1.flipped_copy(original).read_bytes())
+-            client_state = client(out, S)
+-            client_state["stacks"] = [x for x in client_state["stacks"] if x["batch"] < int(b)]  # as before batch b
+-            path = client_dir(out, S) / "state.json"
+-            kept = path.read_text()
+-            path.write_text(json.dumps(client_state))
+-            try:
+-                ok, said = verify(out, int(b), S, accept=False)
+-            finally:
+-                path.write_text(kept)
+-        finally:
+-            original.write_bytes(saved)
+-    else:
+-        sys.exit(f"no tamper {kind}")
+-    log(f"tamper {kind}: client says {'YES (NOT REJECTED!)' if ok else 'NO, as expected'} ({said})")
+-    note(out, what="tamper", kind=kind, rejected=not ok, said=said[:300])
+-    return not ok
+-
+-
+-def stack_heads(out, plan):
+-    """The provider's heads (tie proofs) and names of every stack that the batch reads or exports."""
+-    home, keep = plan / "0", s1.keep_of(plan)
+-    kv = first_visit.header_of(members.own(plan, home, "proof"))["config"]["session"]
+-    found = {}
+-    for x in kv["sessions"]:
+-        for stack in [y[0] for y in x["past"]] + [x["export"]]:
+-            head = home / f"{stack}.cpu.proof"
+-            if not head.exists():  # a past stack: its tie is in the batch that exported it
+-                head = out / provider(out)["stacks"][stack]["home"] / f"plan/0/{stack}.cpu.proof"
+-            found[stack] = (head, keep / f"public/{stack}.names")
+-    return found
+-
+-
+-def verify_raw(out, plan):
+-    """The batch's proof alone, with the provider's heads of every stack (no client's checks)."""
+-    home, keep = plan / "0", s1.keep_of(plan)
+-    files = []
+-    for f in ("receipts", "openings", "layout"):
+-        if (home / f"{f}.cpu").exists():
+-            files += [f"--{f}", home / f"{f}.cpu"]
+-    for stack, (head, names) in stack_heads(out, plan).items():
+-        files += ["--head", f"{stack}={head}", "--names", f"{stack}={names}"]
+-    return row.check(plan, "0", keep, home / "batch.cpu.proof", *files)
+-
+-
+-def table(out):
+-    out = Path(out).resolve()
+-    rows = [json.loads(x) for x in open(out / "times.jsonl")]
+-    lines = ["| batch | turns | past stacks | witness s | kv commit+tie s | prove s | proof B | ties B | verify s (per client) |", "|-|-|-|-|-|-|-|-|-|"]
+-    for r in rows:
+-        if r["what"] == "batch":
+-            v = [f"{x['session']} {x['seconds']}" for x in rows if x["what"] == "verify" and x.get("b") == r["b"] and x["ok"]]
+-            lines.append(f"| {r['b']} | {' '.join(r['turns'])} | {r['past_stacks']} | {r['witness']} | {r['commit_kv']} | {r['prove']} | "
+-                         f"{r['proof']:,} | {' + '.join(f'{x:,}' for x in r['ties'])} | {', '.join(v)} |")
+-    lines += ["", "| plain | prove s | proof B | verify s |", "|-|-|-|-|"]
+-    lines += [f"| {r['session']}{r['t']} | {r['prove']} | {r['proof']:,} | {r['verify']} |" for r in rows if r["what"] == "plain"]
+-    text = "\n".join(lines) + "\n"
+-    (out / "table.md").write_text(text)
+-    print(text)
+-
+-
+-if __name__ == "__main__":
+-    task, out, *rest = sys.argv[1:]
+-    Path(out).mkdir(parents=True, exist_ok=True)
+-    if task == "batch":
+-        b, turns = int(rest[0]), [(x.split(":")[0], int(x.split(":")[1])) for x in rest[1:]]
+-        batch(out, b, turns)
+-        sys.exit(not all([timed_verify(out, b, S) for S, _ in turns]))
+-    if task == "verify":
+-        sys.exit(not timed_verify(out, int(rest[0]), rest[1]))
+-    if task == "plain":
+-        sys.exit(not plain(out, rest[0], int(rest[1])))
+-    if task == "compare":
+-        sys.exit(not compare(out, int(rest[0]), rest[1]))
+-    if task == "table":
+-        sys.exit(table(out))
+-    if task == "tamper":
+-        sys.exit(not all([tamper(out, kind) for kind in rest]))
+-    sys.exit(__doc__)
+diff --git a/spike/session.py b/spike/session.py
+index 5cc7eddc5d5d7d9498aefe33721d88281e811c32..9d35c4e6f9c820ae3b49060a167bd381fdd0013a 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -34,8 +34,10 @@ from plan import common, first_visit, master, members  # noqa: E402
+ from run import examples  # noqa: E402
+ from statement import derive, specified  # noqa: E402
+ 
+-KIND, CARDS, C, REPLY = "ten", 2, 64, 4  # a turn takes 64 rows (two spans of 32) of a slot
+-REAL = 61  # of which 61 are its text, 57 of prompt and 4 of reply; the safeguard's 3-token question takes the rest
++KIND, CARDS, REPLY = "ten", 2, 4
++C = int(os.environ.get("SPIKE_C", 64))  # a turn takes C rows of a slot, a multiple of 32 (64 unless SPIKE_C says)
++REAL = C - 3  # of which C - 3 are its text, ending in a reply of 4; the safeguard's 3-token question takes the rest
++NICE = ["nice", "-n", "10"]  # other agents prove on this host too
+ PROVER, OPTIONS = ROOT / "cpu/prove", ["--test-keys"]
+ MOST_READS = 64  # R4: the declared most batches that may read one copy of a stack (a toy's counter)
+ SESSION_ROWS = [[0, 0]]  # (card, slot) of the session's requests; batches.py puts the one request there
+@@ -47,6 +49,7 @@ def log(*words):
+ 
+ def run(*words, env=None, out=None, check=True):
+     start = time.time()
++    words = [*NICE, *words] if str(words[0]).endswith("prove") else words
+     done = subprocess.run(list(map(str, words)), cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+     if out:
+         Path(out).write_text(done.stdout)
+@@ -55,6 +58,14 @@ def run(*words, env=None, out=None, check=True):
+     return done, time.time() - start
+ 
+ 
++def others():
++    """Other provers on this host now, and the load: whether a timing overlapped another job."""
++    mine = str(ROOT)
++    found = subprocess.run(["ps", "-eo", "pid,user,args"], stdout=subprocess.PIPE, text=True).stdout.splitlines()
++    theirs = [x.split(None, 2) for x in found if ("/prove " in x or x.endswith("/prove")) and mine not in x and "ps -eo" not in x]
++    return {"other_provers": [f"{user}:{args[:80]}" for _, user, args in theirs], "load": os.getloadavg()[0]}
++
++
+ def note(out, **record):
+     with open(out / "times.jsonl", "a") as f:
+         f.write(json.dumps(record) + "\n")
+@@ -230,7 +241,7 @@ def witness_pass(plan):
+         path.unlink(missing_ok=True)
+     model = ["--model", f"functions/{row.TOYS[KIND][2]}/model.py", "--replay", home / "replay"]
+     start = time.time()
+-    with subprocess.Popen(list(map(str, [PROVER, *batch_words(plan), *OPTIONS, *model])), cwd=ROOT,
++    with subprocess.Popen(list(map(str, [*NICE, PROVER, *batch_words(plan), *OPTIONS, *model])), cwd=ROOT,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as prover:
+         while not all(path.exists() for path in wanted) and prover.poll() is None:
+             time.sleep(0.5)
+@@ -345,13 +356,15 @@ def turn(out, t, tamper=None, change=None, past=None):
+     witness = witness_pass(plan)
+     write_kv(plan, t, change)
+     tie, tie_seconds = commit_kv(plan, f"kv{t}", check=not change)
++    before = others()
+     done, seconds = prove_batch(plan, witness=True, check=not (change or past))
++    after = others()
+     proof = plan / "0/batch.cpu.proof"
+     if tamper:
+         log(f"turn {t} ({tamper}): the prover {'finished' if done.returncode == 0 else 'stopped: ' + done.stdout.strip().splitlines()[-1][:200]}")
+         return plan
+-    note(out, what="turn", t=t, witness=round(witness, 1), commit_kv=round(tie_seconds, 1), prove=round(seconds, 1),
+-         proof=proof.stat().st_size, tie=tie.stat().st_size)
++    note(out, what="turn", t=t, c=REAL, witness=round(witness, 1), commit_kv=round(tie_seconds, 1), prove=round(seconds, 1),
++         proof=proof.stat().st_size, tie=tie.stat().st_size, before=before, after=after)
+     log(f"turn {t}: witness {witness:.0f} s, kv{t} committed and tied in {tie_seconds:.0f} s, batch proved in {seconds:.0f} s, {proof.stat().st_size} bytes")
+     return plan
+ 
+@@ -399,6 +412,7 @@ def tamper(out, kind):
+         log(f"  (the same proof with kv1' as the client's kv1: {'YES' if own[0] else 'NO'}; so it is the binding to kv1 that rejects)")
+     elif kind == "other-chain":  # a stack tied under another session's description is offered as kv1
+         theirs = out.parent / (out.name + ".other")
++        theirs.mkdir(exist_ok=True)
+         if not (theirs / "t1/plan/0/kv1.cpu.proof").exists():
+             turn(theirs, 1)
+         ok, said, _ = judge(out / "t1/plan/0/kv1.jsonl", theirs / "t1/plan/0/kv1.cpu.proof")
+@@ -492,7 +506,9 @@ def plain(out, t):
+     tokens = [x for j in range(1, t) for x in text(j)] + prompt(t)
+     plan = plan_batch(home, tokens, C * t, None)
+     commit_model(plan, out)
++    before = others()
+     done, seconds = prove_batch(plan, witness=True)
++    after = others()
+     files = []
+     for name in ("receipts", "openings", "layout"):
+         if (plan / f"0/{name}.cpu").exists():
+@@ -501,7 +517,8 @@ def plain(out, t):
+     ok = row.check(plan, "0", keep_of(plan), plan / "0/batch.cpu.proof", *files)
+     verify_seconds = time.time() - start
+     proof = plan / "0/batch.cpu.proof"
+-    note(out, what="plain", t=t, prove=round(seconds, 1), verify=round(verify_seconds, 1), ok=ok, proof=proof.stat().st_size)
++    note(out, what="plain", t=t, c=REAL, prove=round(seconds, 1), verify=round(verify_seconds, 1), ok=ok, proof=proof.stat().st_size,
++         before=before, after=after)
+     log(f"plain {t}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes, verified {'YES' if ok else 'NO'} in {verify_seconds:.1f} s")
+     return ok
+ 

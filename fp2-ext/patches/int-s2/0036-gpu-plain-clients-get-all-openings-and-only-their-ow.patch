@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 18:24:27 +0100
+Subject: [PATCH 36/42] gpu/plain: clients get all openings and only their own
+ receipt; client plans in a fresh process; check task
+
+The verifier needs one opening per number of the batch with --openings (verifier/src/batch.rs reveal, "each number
+needs one opening"); openings hold bits, no text, so each client gets them whole and only its own receipt (which
+holds its prompt). The client's plan path is registered with own.new without being made (session.py's
+plan_programs wipes and makes it). `check OUT T K [wrong]` re-runs the clients' checks of the CPU's batch.
+
+CPU k=2 t=1 batch, real keys (x86 host, flock + nice): prove 212.9 s, proof 1976738 bytes; s0 and s1 ACCEPT their
+own slots; each REJECTS its slot under the other session's joined text ("request N does not lead to the batch's
+root").
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit e07cc415fb9930fc48d869b26a76f011cd0a0c4c)
+---
+ spike/b2/gpu_plain.py      | 39 +++++++++++++++++++++++++-------------
+ spike/b2/test_gpu_plain.py |  4 ++--
+ 2 files changed, 28 insertions(+), 15 deletions(-)
+
+diff --git a/spike/b2/gpu_plain.py b/spike/b2/gpu_plain.py
+index 41a0553daa4c5abdedea332f80195f2d16d7ebcc..d3c309e7d4350ee1dfea8ba69e2b4aa3ae9fa653 100644
+--- a/spike/b2/gpu_plain.py
++++ b/spike/b2/gpu_plain.py
+@@ -8,9 +8,9 @@ of many requests per batch, laid by its batches.py (tests/row.py lay), proved by
+ (spike/b2/gpu_session.py GpuProvider: --evidence, the model's keys the GPU keep's own, no --test-keys, no --replay).
+ 
+ Each client checks only its own slot, as FlashProve 2's run/call.py `hand` lays a line for another verifier
+-(guide/client.md, "What others learn of you"): it gets the batch's public files with the receipt and the opening of
+-its own request number alone, and passes its own request line (its joined text, reply, seed, temperature) by
+---requests. The verifier then takes what was asked from the client's line, not from the provider's receipt
++(guide/client.md, "What others learn of you"): it gets the batch's public files with the receipt of its own request
++number alone (a receipt holds its prompt; the openings of all numbers, which hold bits and no text, as the verifier
++needs one per number), and passes its own request line (its joined text, reply, seed, temperature) by --requests. The verifier then takes what was asked from the client's line, not from the provider's receipt
+ (verifier/src/requests.rs Request::new, main.rs read_requests), so a receipt for another prompt in its slot fails.
+ Its programs are its own, planned from public texts (spike/session.py Client.programs: key length 64 t, no record).
+ 
+@@ -20,6 +20,7 @@ Its programs are its own, planned from public texts (spike/session.py Client.pro
+     python3 spike/b2/gpu_plain.py plain OUT T K               the batch on the GPU, then each client's check
+     python3 spike/b2/gpu_plain.py cpu OUT T K [wrong]         the same batch on the CPU prover (spike/prove.sh, real
+                                                               keys); with "wrong", also the negative control
++    python3 spike/b2/gpu_plain.py check OUT T K [wrong]       the clients' checks of the CPU's batch again
+     python3 spike/b2/gpu_plain.py dry OUT T K                 no prover runs: prints the GPU prover calls of plain
+     python3 spike/b2/gpu_plain.py layout OUT KS TS            planner only: checks the laid batch for each k in KS, t in TS
+ 
+@@ -172,13 +173,14 @@ def provider_plan(out, t, k):
+ 
+ 
+ def hand_slot(inbox, number):
+-    """A client's inbox: the batch's public files (spike/session.py hand_over's set), with only its own receipt and
+-    opening lines (run/call.py hand: "no other line")."""
+-    for name in ("receipts", "openings"):
+-        path = inbox / name
+-        if path.exists():
+-            lines = [x for x in path.read_text().splitlines() if x.strip() and json.loads(x).get("number") == number]
+-            path.write_text("".join(x + "\n" for x in lines))
++    """A client's inbox: the batch's public files (spike/session.py hand_over's set), with only its own receipt line
++    (run/call.py hand: "no other line"; a receipt holds its request's prompt). The openings stay whole: with --openings
++    the verifier needs one for every number of the batch (verifier/src/batch.rs reveal, "each number needs one
++    opening"); they hold each place's bits and no text (guide/client.md: "the bits of all places, without texts")."""
++    path = inbox / "receipts"
++    if path.exists():
++        lines = [x for x in path.read_text().splitlines() if x.strip() and json.loads(x).get("number") == number]
++        path.write_text("".join(x + "\n" for x in lines))
+     return inbox
+ 
+ 
+@@ -189,7 +191,10 @@ def client_plan(client, t):
+     """The client's own programs (key length 64 t, no record), from public texts only."""
+     plan = client.home / "programs" / f"plain{t}" / "plan"
+     if not (plan / "setup.jsonl").exists():
+-        fresh(plan)  # spike/session.py plan_programs then plans into it (its wipe keeps the path registered)
++        if plan.exists() and not own.within(plan):
++            sys.exit(f"{plan} is left from an unfinished plan, outside own.py's scratch folders: remove it by hand, or "
++                     "keep OUT under the tree's out/ or $JOB_FOLDER")
++        own.new(plan)  # not made here: spike/session.py plan_programs makes it, in a path now new to own.py
+     return client.programs(f"plain{t}", C * t, None)
+ 
+ 
+@@ -291,6 +296,14 @@ def cpu(out, t, k, wrong=False):
+     proof = plan / "0/batch.cpu.proof"
+     S.note(out, what="cpu batch plain", t=t, k=k, prove=round(seconds, 1), proof=proof.stat().st_size, keys=S.keys_mode())
+     S.log(f"cpu batch plain t{t} k{k}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes ({S.keys_mode()} keys)")
++    return check(out, t, k, wrong)
++
++
++def check(out, t, k, wrong=False):
++    """The clients' checks of the CPU's batch (made by cpu), again; with wrong, the negative control."""
++    out = Path(out).resolve()
++    plan, found = provider_plan(out, t, k)
++    provider = S.Provider(out)
+     good = clients_check(out, plan, found, t, k, provider, "cpu batch plain")
+     if not wrong:
+         return good
+@@ -385,8 +398,8 @@ if __name__ == "__main__":
+     elif task in ("preplain", "plain") and len(rest) == 3:
+         result = {"preplain": preplain, "plain": plain}[task](rest[0], int(rest[1]), int(rest[2]))
+         sys.exit(0 if result else 1)
+-    elif task == "cpu" and len(rest) in (3, 4):
+-        sys.exit(0 if cpu(rest[0], int(rest[1]), int(rest[2]), wrong=rest[3:] == ["wrong"]) else 1)
++    elif task in ("cpu", "check") and len(rest) in (3, 4):
++        sys.exit(0 if {"cpu": cpu, "check": check}[task](rest[0], int(rest[1]), int(rest[2]), wrong=rest[3:] == ["wrong"]) else 1)
+     elif task == "dry" and len(rest) == 3:
+         sys.exit(1 if dry(rest[0], int(rest[1]), int(rest[2])) else 0)
+     elif task == "layout" and len(rest) == 3:
+diff --git a/spike/b2/test_gpu_plain.py b/spike/b2/test_gpu_plain.py
+index f6ace8a8663ca7776a270313715ff1b9e3e13295..b94140c401b874e946c01883b07214363c2859cb 100644
+--- a/spike/b2/test_gpu_plain.py
++++ b/spike/b2/test_gpu_plain.py
+@@ -2,7 +2,7 @@
+ # spike/b2/gpu_plain.py without a planner or a prover (seconds, any host with numpy):
+ #     python3 spike/b2/test_gpu_plain.py
+ # The sessions by request number, the joined texts (multi.py's per-session prompts), a client's inbox holding only its
+-# own receipt and opening, and the GPU batch call of a plain batch: --evidence, the laid batch by --requests, no
++# own receipt (all openings), and the GPU batch call of a plain batch: --evidence, the laid batch by --requests, no
+ # --session-keys, no --test-keys, no CPU-only options. spike/b2/gpu_plain.py dry and layout check the same on planned
+ # programs; spike/b2/gpu_plain.py cpu runs the batch and the clients' checks (with "wrong", the negative control).
+ import json
+@@ -46,7 +46,7 @@ def main():
+         (inbox / "openings").write_text("".join(json.dumps({"number": i, "opening": f"o{i}"}) + "\n" for i in range(4)))
+         P.hand_slot(inbox, 2)
+         assert [json.loads(x)["number"] for x in (inbox / "receipts").read_text().splitlines()] == [2]
+-        assert [json.loads(x)["number"] for x in (inbox / "openings").read_text().splitlines()] == [2]
++        assert [json.loads(x)["number"] for x in (inbox / "openings").read_text().splitlines()] == [0, 1, 2, 3]
+ 
+         plan = out / "plan"
+         (plan / "0/batches").mkdir(parents=True)

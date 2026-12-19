@@ -1,0 +1,6 @@
+upstream=c0b901329435f3060a9b98720529ef1d5575ae69
+upstream_repo=anthropics/FlashProve
+source_branch=int/s2
+source_commit=36531e7a5b114d725d6967bf933be526ffedd7dd
+tree=4aff639a7dfd13e0226fc04792d8dc15adfd9bc8
+patches=42

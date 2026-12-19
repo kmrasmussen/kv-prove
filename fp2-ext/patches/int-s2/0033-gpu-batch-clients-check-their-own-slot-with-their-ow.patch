@@ -1,0 +1,218 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 18:05:43 +0100
+Subject: [PATCH 33/42] gpu/batch: clients check their own slot with their own
+ request line (--requests); wrong-prompt control
+
+Security gap: multi.batch_turn's check passed no --requests, so the verifier took each prompt from the provider's
+receipt (verifier main.rs read_requests) and a wrong prompt in a client's slot was accepted. Fixed in gpu_multi's
+client path, multi.py unchanged: each client's inbox keeps only its own receipt and opening lines (run/call.py hand,
+as gpu_plain.py), and OwnRequest(Client).check refuses any other receipt set and passes the client's own request line
+(multi.prompt, laid as plan_batch lays it) by --requests on the batch's verifier call. gpu_batch.py batch goes through
+the same checks. test_gpu_multi.py: + clients and inboxes in the turn test; + wrong-prompt control against a stand-in
+for read_requests (accepted without --requests, rejected with it; an extra receipt line rejected): ALL PASS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_batch.py      | 13 ++++----
+ spike/b2/gpu_multi.py      | 58 +++++++++++++++++++++++++++++++---
+ spike/b2/test_gpu_multi.py | 65 +++++++++++++++++++++++++++++++++++++-
+ 3 files changed, 124 insertions(+), 12 deletions(-)
+
+diff --git a/spike/b2/gpu_batch.py b/spike/b2/gpu_batch.py
+index bf95a8d4d2d9a8bd1fc76ec5d8dbb93dada5013e..1d01f91f02d48146f6b64dde724f171db5b8ecdf 100644
+--- a/spike/b2/gpu_batch.py
++++ b/spike/b2/gpu_batch.py
+@@ -263,18 +263,17 @@ class GpuBatch(multi.Batch):
+ 
+ 
+ def batch(out, b, entries):
++    """Batch b of the given clients' turns on the GPU, then each client's check of its own slot with its own request
++    line (spike/b2/gpu_multi.py checks: --requests, its receipt and opening lines alone)."""
++    import gpu_multi
++
+     job = GpuBatch(out, b, entries)
+     plan, kv, info, done = job.prove()
+     if done.returncode != 0:
+         log(f"gpu batch {b}: the prover stopped (exit {done.returncode}); no client check")
+         return False
+-    good = True
+-    for name, (nonce, slot, t, export, _) in info.items():
+-        inbox = job.hand_over(plan, kv, name, nonce, t, export, slot)
+-        ok, said, seconds = multi.batch_turn(job.clients[name], b, t, inbox)
+-        log(f"gpu batch {b}: {name} {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
+-        good &= ok
+-    return good
++    t = max(x[2] for x in info.values())
++    return gpu_multi.checks(Path(out).resolve(), b, plan, {"kv": kv, "info": info}, job, t, len(info))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/spike/b2/gpu_multi.py b/spike/b2/gpu_multi.py
+index b0c2a5f2e9aad6f81ab6924f502bbabed85806bb..72a1db3b9f5683f4b7370a9a89699bcb193427cd 100644
+--- a/spike/b2/gpu_multi.py
++++ b/spike/b2/gpu_multi.py
+@@ -64,12 +64,62 @@ def job(out, t, k):
+     return GB.GpuBatch(out, t, [(name, t) for name in names(k)])
+ 
+ 
++def hand_slot(inbox, number):
++    """A client's inbox keeps only its own receipt and opening lines (FlashProve 2's run/call.py hand: "no other line";
++    as spike/b2/gpu_plain.py hand_slot)."""
++    for name in ("receipts", "openings"):
++        path = inbox / name
++        if path.exists():
++            lines = [x for x in path.read_text().splitlines() if x.strip() and json.loads(x).get("number") == number]
++            path.write_text("".join(x + "\n" for x in lines))
++    return inbox
++
++
++class OwnRequest(S.Client):
++    """A session's client whose batch check passes its own request line by --requests, so the verifier takes what was
++    asked from the client, not from the provider's receipt (verifier/src/requests.rs Request::new, main.rs
++    read_requests); without it a receipt for another prompt in its slot would be accepted. Its inbox must hold exactly
++    one receipt line, its own request number's. spike/multi.py batch_turn runs it unchanged (it calls client.check)."""
++
++    def __init__(self, out, name, number, line):
++        super().__init__(out, name)
++        self.number, self.line = number, line
++
++    def check(self, plan, inbox, heads):
++        receipts = [json.loads(x) for x in (inbox / "receipts").read_text().splitlines() if x.strip()] if (inbox / "receipts").exists() else []
++        if [x.get("number") for x in receipts] != [self.number]:
++            return False, [f"NO: the receipts aren't one line for request {self.number}"]
++        own = self.home / "requests" / f"{inbox.name}.jsonl"
++        own.parent.mkdir(parents=True, exist_ok=True)
++        own.write_text(self.line + "\n")
++        batch, real = str(inbox / "batch.proof"), S.verifier
++
++        def verifier(*words):  # the batch's verifier call (and only it) takes the client's own line
++            words = list(words)
++            if len(words) > 1 and str(words[1]) == batch:
++                words += ["--requests", own]
++            return real(*words)
++
++        S.verifier = verifier
++        try:
++            return super().check(plan, inbox, heads)
++        finally:
++            S.verifier = real
++
++
++def own_line(nonce, t):
++    """Session nonce's turn-t request line, as the provider lays it (multi.py Batch.requests, plan_batch)."""
++    return json.dumps(S.request(multi.prompt(nonce, t)))
++
++
+ def checks(out, b, plan, ctx, j, t, k):
+-    """Each client's check of batch b on the GPU's public files; the records of series.py's interface."""
++    """Each client's check of batch b on the GPU's public files, its own slot alone, with its own request line;
++    the records of series.py's interface."""
+     total, good, each = 0.0, True, {}
+-    for name, (nonce, slot, _, export, _) in ctx["info"].items():
+-        inbox = j.hand_over(plan, ctx["kv"], name, nonce, t, export, slot)
+-        ok, said, seconds = multi.batch_turn(j.clients[name], b, t, inbox)
++    for name, (nonce, slot, own_t, export, _) in ctx["info"].items():
++        inbox = hand_slot(j.hand_over(plan, ctx["kv"], name, nonce, own_t, export, slot), multi.number(slot))
++        client = OwnRequest(out, name, multi.number(slot), own_line(nonce, own_t))
++        ok, said, seconds = multi.batch_turn(client, b, own_t, inbox)
+         log(f"gpu batch {b}: {name} {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
+         G.note(out, what="gpu batch verify client", b=b, t=t, k=k, client=name, seconds=round(seconds, 1), ok=ok, said=said)
+         total, good, each[name] = total + seconds, good and ok, ok
+diff --git a/spike/b2/test_gpu_multi.py b/spike/b2/test_gpu_multi.py
+index 55c92cea3715a30fe9beac0edc6edc350f6a7b39..d1f538285780ed834994f50f2d017f5ab73bce4b 100644
+--- a/spike/b2/test_gpu_multi.py
++++ b/spike/b2/test_gpu_multi.py
+@@ -29,6 +29,7 @@ import gpu_multi as M  # noqa: E402
+ GB, G, S, multi = M.GB, M.G, M.S, M.multi
+ ORIGINAL_GPU_KV = G.GpuProvider.gpu_kv
+ ORIGINAL_COMMIT_KV = S.Provider.commit_kv
++ORIGINAL_GPU_PROVE = G.GpuProvider.gpu_prove
+ TAMPER = {}  # export -> True: the GPU's root of that stack differs (a different key, say)
+ 
+ 
+@@ -86,11 +87,24 @@ def stub():
+     def batch_turn(client, b, t, inbox, accept=True, run=None):
+         calls["checks"].append((client.home.name, b, t, sorted(p.name for p in inbox.iterdir())))
+         c = client.state()
++        slot = tuple(c["params"]["slot"])
++        assert isinstance(client, M.OwnRequest) and client.number == multi.number(slot), client
++        assert client.line == json.dumps(S.request(multi.prompt(c["nonce"], t))), "not the session's own request line"
++        for name in ("receipts", "openings"):
++            assert [json.loads(x)["number"] for x in (inbox / name).read_text().splitlines()] == [client.number], name
++        c = client.state()
+         name = json.loads((inbox / "turn.json").read_text())["stack"]
+         c["stacks"][str(t)] = {"name": name, "root": (inbox / f"public/{name}.names").read_bytes()[4:].hex()}
+         client.save(c)
+         return True, "YES", 0.5
+ 
++    def gpu_prove(self, plan, entries):
++        done = ORIGINAL_GPU_PROVE(self, plan, entries)
++        for name in ("receipts", "openings"):  # the GPU's files: a line for every request number of the batch
++            (plan / "0" / f"{name}.{G.BY}").write_text("".join(json.dumps({"number": n, "of": name}) + "\n" for n in range(4)))
++        return done
++
++    G.GpuProvider.gpu_prove = gpu_prove
+     GB.GpuBatch.plan = plan
+     S.Provider.commit_kv = commit_kv
+     S.Provider.commit_model = lambda self, plan: None
+@@ -317,8 +331,57 @@ def test_spawn_lines(out, k=4):
+     print(f"client planners: {k} fresh interpreters (-I), one folder each: PASS")
+ 
+ 
++def test_own_request(out):
++    """The wrong-prompt negative control of the clients' check, against a stand-in for the verifier's reading of what was
++    asked (verifier main.rs read_requests: the --requests line if given, else the receipt's prompt; the proof binds the
++    prompt that was laid). A provider lays another prompt in the client's slot and writes a receipt that claims it: the
++    upstream-style check without --requests ACCEPTS it (the gap), the OwnRequest check REJECTS it; an honest batch is
++    accepted; a second receipt line is refused."""
++    stub()
++    M.init(out, 2)
++    c = S.Client(out, "client2").state()
++    number, t = multi.number(tuple(c["params"]["slot"])), 3
++    honest = multi.prompt(c["nonce"], t)
++    wrong = [5, *([7] * (len(honest) - 1))]
++    plan = out / "plan"
++    (plan / "0").mkdir(parents=True)
++    (plan / "index.jsonl").touch()
++    (plan / "proof.jsonl").touch()
++    G.row.one_time = lambda plan, own: {}
++
++    def verifier_model(laid):
++        def verifier(*words):
++            words = [str(w) for w in words]
++            if not words[1].endswith("batch.proof"):
++                return True, "YES"
++            receipt = json.loads(Path(words[words.index("--receipts") + 1]).read_text().splitlines()[0])
++            asked = json.loads(Path(words[words.index("--requests") + 1]).read_text())["prompt"] if "--requests" in words else receipt["prompt"]
++            return (True, "YES") if asked == laid else (False, "NO: the request differs")
++        return verifier
++
++    def run(laid, client, extra=False):
++        inbox = out / "inbox" / f"case{len(list((out / 'inbox').glob('*'))) if (out / 'inbox').exists() else 0}"
++        inbox.mkdir(parents=True)
++        (inbox / "index.seal").touch()
++        (inbox / "batch.proof").touch()
++        lines = [{"number": number, "prompt": laid}] + ([{"number": number + 1, "prompt": laid}] if extra else [])
++        (inbox / "receipts").write_text("".join(json.dumps(x) + "\n" for x in lines))
++        real, S.verifier = S.verifier, verifier_model(laid)
++        try:
++            return client.check(plan, inbox, {})[0]
++        finally:
++            S.verifier = real
++
++    own = M.OwnRequest(out, "client2", number, M.own_line(c["nonce"], t))
++    assert run(honest, own), "an honest batch is rejected"
++    assert run(wrong, S.Client(out, "client2")), "the stand-in verifier does not show the gap"
++    assert not run(wrong, own), "a wrong prompt in the client's slot is accepted"
++    assert not run(honest, own, extra=True), "a second receipt line is accepted"
++    print("own request line: honest ACCEPTS; wrong prompt ACCEPTED without --requests, REJECTED with it; extra receipt REJECTED: PASS")
++
++
+ def main():
+-    for test in (test_turn, test_pre, test_fallback, test_prepare_concurrent, test_spawn_lines):
++    for test in (test_turn, test_pre, test_fallback, test_prepare_concurrent, test_spawn_lines, test_own_request):
+         with tempfile.TemporaryDirectory() as tmp:
+             test(Path(tmp))
+     print("test_gpu_multi: ALL PASS")

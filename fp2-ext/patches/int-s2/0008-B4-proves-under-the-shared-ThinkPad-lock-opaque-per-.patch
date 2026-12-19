@@ -1,0 +1,621 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 15:08:31 +0100
+Subject: [PATCH 08/42] B4: proves under the shared ThinkPad lock; opaque
+ per-session stack names (PRF labels from secret, nonce, turn) and frames;
+ client view and cross-session scan
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/locked-prove |   3 +
+ spike/multi.py     | 590 +++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 593 insertions(+)
+ create mode 100755 spike/locked-prove
+ create mode 100644 spike/multi.py
+
+diff --git a/spike/locked-prove b/spike/locked-prove
+new file mode 100755
+index 0000000000000000000000000000000000000000..79c1095827f95a8159f617474c8857596d6e7717
+--- /dev/null
++++ b/spike/locked-prove
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++# Lane B4: the CPU prover under the ThinkPad's shared lock (one prove at a time across all agents), niced.
++exec flock /tmp/kvprove-prove.lock nice -n 10 "$(cd "$(dirname "$0")/.." && pwd)/cpu/prove" "$@"
+diff --git a/spike/multi.py b/spike/multi.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..80ee14a655b78ab1f9fd96e6bd18028edddefb0f
+--- /dev/null
++++ b/spike/multi.py
+@@ -0,0 +1,590 @@
++#!/usr/bin/env python3
++# Lane B4 (KV layer on FlashProve 2): turns of several sessions in one batch. docs/B4-results.md.
++"""Toy sessions that share batches. Each batch proves one turn of each of k sessions, each in a slot of its own
++(sticky across its turns: a stack is laid by (card, slot)). Each session's turn reads its own earlier stacks, gated to
++its slot, and exports one new stack; the stacks are named kv<N> by a counter of the provider's.
++
++    python3 spike/multi.py batch OUT B S:T [S:T ...]    the provider plans, commits and proves batch B with turn T of each
++                                                         session S; then each session's client checks it
++    python3 spike/multi.py verify OUT B S                session S's client checks batch B
++    python3 spike/multi.py plain OUT S T                 plain FlashProve 2 on session S's joined text of turns 1..T
++    python3 spike/multi.py compare OUT B S               S's turn in batch B against its plain run, bit for bit
++    python3 spike/multi.py tamper OUT KIND ...           the tamper tests (see tamper())
++
++Sessions are letters. OUT/provider.json is the provider's state (counter, stacks, slots, read counters);
++OUT/client-S/ is session S's client (state.json: secret, nonce, slot, accepted stacks; their heads).
++"""
++
++import hashlib
++import importlib.util
++import json
++import os
++import shutil
++import sys
++import time
++from pathlib import Path
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parent.parent
++_spec = importlib.util.spec_from_file_location("s1", ROOT / "spike/session.py")
++s1 = importlib.util.module_from_spec(_spec)
++_spec.loader.exec_module(s1)  # spike S1's driver: its helpers (commit, prove, witness, verify calls)
++
++import kit  # noqa: E402
++import row  # noqa: E402
++from plan import first_visit, members  # noqa: E402
++from run import examples  # noqa: E402
++from statement import derive, specified  # noqa: E402
++
++# The ThinkPad's rule: every prove under one lock across all agents, niced (spike/locked-prove).
++LOCKED = ROOT / "spike/locked-prove"
++s1.PROVER = LOCKED
++_commit = row.commit
++row.commit = lambda *words, prover=None, **more: _commit(*words, prover="spike/locked-prove", **more)
++
++
++def witness_pass(plan):
++    """As spike S1's, but the prover runs in a process group of its own, which is killed whole (the lock's holder
++    and the prover under it), so that no prover outlives the pass or holds the lock."""
++    import signal
++    import subprocess
++
++    lines, home = s1.program_lines(plan), plan / "0"
++    wanted, seen = [], set()
++    for at, line in enumerate(lines, 1):
++        if line.get("op") == "call" and line["name"] == "ints_project":
++            for role in ("k", "v"):
++                if role in line.get("writes", ()) and (line["tag"], role) not in seen:
++                    seen.add((line["tag"], role))
++                    wanted.append(home / "replay" / f"{at}.{role}")
++    (home / "replay").mkdir(exist_ok=True)
++    for path in wanted:
++        path.unlink(missing_ok=True)
++    model = ["--model", f"functions/{row.TOYS[KIND][2]}/model.py", "--replay", home / "replay"]
++    start = time.time()
++    with subprocess.Popen(list(map(str, [LOCKED, *s1.batch_words(plan), *s1.OPTIONS, *model])), cwd=ROOT,
++                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) as prover:
++        while not all(path.exists() for path in wanted) and prover.poll() is None:
++            time.sleep(0.5)
++        time.sleep(2)
++        try:
++            os.killpg(prover.pid, signal.SIGKILL)
++        except ProcessLookupError:
++            pass
++    if not all(path.exists() for path in wanted):
++        sys.exit("the witness pass ended before all k and v were written")
++    return time.time() - start
++
++
++s1.witness_pass = witness_pass
++KIND, CARDS, SLOTS, C, REAL, REPLY = s1.KIND, s1.CARDS, 2, s1.C, s1.REAL, s1.REPLY
++SLOT_OF = {"B": (0, 0), "A": (1, 0), "C": (0, 1), "D": (1, 1)}  # request number = slot * CARDS + card
++log, run, note = s1.log, s1.run, s1.note
++
++
++def number(slot):
++    card, at = slot
++    return at * CARDS + card
++
++
++def H(*parts):
++    return hashlib.blake2b("\x00".join(parts).encode(), digest_size=32).hexdigest()
++
++
++# The texts: session S's turn t
++
++
++def prompt(S, t):
++    rng = np.random.default_rng(1000 * (ord(S) - 64) + t)
++    return [5, *map(int, rng.integers(10, 1000, REAL - REPLY - 1))]
++
++
++def text(S, t):
++    return prompt(S, t) + [0] * REPLY
++
++
++# The clients
++
++
++def client_dir(out, S):
++    return out / f"client-{S}"
++
++
++def client(out, S):
++    path = client_dir(out, S) / "state.json"
++    if not path.exists():
++        path.parent.mkdir(parents=True, exist_ok=True)
++        secret = os.urandom(32).hex()  # kept by the client; the nonce and chain hashes in a batch's header hide it
++        path.write_text(json.dumps({"secret": secret, "nonce": H("nonce", secret)[:32], "slot": SLOT_OF[S], "stacks": []}))
++    return json.loads(path.read_text())
++
++
++def save_client(out, S, c):
++    (client_dir(out, S) / "state.json").write_text(json.dumps(c, indent=1))
++
++
++def private_description(out, S):
++    """The full description of the stack that the session's next turn exports: nonce, slot, turn, P, c and the chain
++    hash over the previous stack's full description and root and this turn's prompt. The client keeps it."""
++    c = client(out, S)
++    t = len(c["stacks"]) + 1
++    if t == 1:
++        chain = H("start", c["secret"])
++    else:
++        before = c["stacks"][-1]
++        chain = H("chain", c["secret"], before["full"], before["root"], json.dumps(prompt(S, t)))
++    card, slot = c["slot"]
++    return f"kv session {c['nonce']}, slot {card}.{slot}, turn {t}, P {REAL * (t - 1)}, c {REAL}, chain {chain}"
++
++
++def next_stack(out, S):
++    """What the client sends with its turn: the next stack's name and public description. Both are opaque to anyone
++    without the client's secret (other users of a batch see them in its header):
++    - the name is kv and 15 digits of H(secret, nonce, turn), so the stack's PRF labels (named_label(name), for its
++      tails and salts) are the session's and the turn's (audit row 15), and no counter links stacks across sessions;
++    - the description is H(secret, full description): binding (the client recomputes it), hiding the nonce, P, c and
++      the chain from other sessions (audit row 17)."""
++    c = client(out, S)
++    t, full = len(c["stacks"]) + 1, private_description(out, S)
++    name = "kv" + str(int(H("stack", c["secret"], c["nonce"], str(t)), 16) % 10**15).zfill(15)
++    return name, "kv frame " + H("frame", c["secret"], full)[:48], full
++
++
++# The provider
++
++
++def provider(out):
++    path = out / "provider.json"
++    if not path.exists():
++        path.write_text(json.dumps({"next": 1, "sessions": {}, "stacks": {}, "reads": {}}))
++    return json.loads(path.read_text())
++
++
++def save_provider(out, p):
++    (out / "provider.json").write_text(json.dumps(p, indent=1))
++
++
++def record(out, p, S, t, description, past=None):  # description: the public one
++    """Session S's part of the batch record. past (a tamper) replaces the list of stacks that it reads."""
++    own = p["sessions"].get(S, [])
++    if len(own) != t - 1:
++        sys.exit(f"session {S} has {len(own)} stacks, so its next turn is {len(own) + 1}, not {t}")
++    past = past if past is not None else own
++    return {"rows": [list(SLOT_OF[S])], "offset": C * (t - 1), "position": REAL * (t - 1), "real": REAL,
++            "past": [[name, C // 32, p["stacks"][name]["description"]] for name in past],
++            "export": None, "description": description}
++
++
++def plan_batch(home, requests, kv):
++    """As spike S1's plan_batch, with several requests (one line each, in order of their slot's number)."""
++    plan, weights = home / "plan", home / "weights"
++    if (plan / "0/batches/0").exists():
++        return plan
++    shutil.rmtree(plan, ignore_errors=True)
++    shutil.rmtree(weights, ignore_errors=True)
++    shutil.copytree(s1.base(home.parent), weights, copy_function=os.link)
++    (path := weights / "requests").unlink(missing_ok=True)
++    path.write_text("".join(json.dumps(s1.request(tokens)) + "\n" for tokens in requests))
++    model_file, rules_file, par_file = examples.files_of("toy")
++    par = par_file.read_text()
++    positions = C * max(1, len(requests[0]) // C + (len(requests[0]) % C > 0)) if kv is None else C
++    home.mkdir(parents=True, exist_ok=True)
++    (own_par := home / "toy.par").write_text(par.replace("Key(length = 64,", f"Key(length = {positions},"))
++    model = derive.recorded(*specified.given(model_file, rules_file, own_par), examples.laid()) | {"positions": positions}
++    model = {"settings": weights} | kit.laid(model, plan) | {"cards": CARDS}
++    more = row.TOYS[KIND][1]
++    env = {key: x for key, x in os.environ.items() if key != "FP2_KV"} | ({"FP2_KV": json.dumps(kv)} if kv else {})
++    start, old = time.time(), dict(os.environ)
++    os.environ.clear(), os.environ.update(env)
++    try:
++        kit.plan(model, plan, lambda name, out: row.planner(model, name, out, more, True))
++        row.lay(plan, weights, path)
++    finally:
++        os.environ.clear(), os.environ.update(old)
++    note(home.parent, what="plan", home=home.name, seconds=round(time.time() - start, 1))
++    return plan
++
++
++def zeros(plan, names):
++    for line in s1.program_lines(plan):
++        if line.get("op") == "buf" and line["name"].split("/")[0] in names:
++            path = plan / "0/weights" / line["name"].rsplit(".", 1)[0]
++            path.parent.mkdir(parents=True, exist_ok=True)
++            path.unlink(missing_ok=True)
++            path.write_bytes(bytes(line["digits"] * CARDS * line["n"]))
++
++
++def write_kv(plan, name, slot, change=None):
++    """Stack name from the witness: the k and v rows of the session at slot, 0 everywhere else (R2)."""
++    weights = plan / "0/weights"
++    for (tag, role), (x, buf) in sorted(s1.written(plan).items()):
++        layer = tag.split("/")[0]
++        x = np.array(x, dtype=object).reshape(CARDS, SLOTS, C, -1)
++        mask = np.zeros_like(x, dtype=bool)
++        mask[slot[0], slot[1], :REAL] = True
++        x = np.where(mask, x, 0).reshape(CARDS, -1)
++        if change:
++            x = change(f"{layer}/{role}", x)
++        y, digits = x.copy(), []
++        for _ in range(buf["digits"]):
++            digits.append((y & 255).astype(np.uint8))
++            y = (y + 128) >> 8
++        assert not np.any(y), "a value doesn't fit two digits"
++        path = weights / f"{name}/{layer}/{role}"
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.unlink(missing_ok=True)
++        np.stack(digits, 0).astype(np.uint8).tofile(path)
++
++
++def bring(out, plan, p, names):
++    """The rows (the prover's) and heads of earlier stacks, from the batches that exported them."""
++    keep = s1.keep_of(plan)
++    for name in names:
++        source = out / p["stacks"][name]["home"] / "plan"
++        shutil.copytree(source / f"0/weights/{name}", plan / f"0/weights/{name}", dirs_exist_ok=True)
++        for path, own in zip(s1.kv_files(source, name), s1.kv_files(plan, name)):
++            own.parent.mkdir(parents=True, exist_ok=True)
++            shutil.copy(path, own)
++
++
++def batch(out, b, turns, tamper=None, pasts=None, before_prove=None):
++    """The provider proves batch b: turns is [(S, t)]. pasts (a tamper) maps S to the names its slot reads instead of
++    its own; before_prove(plan) may change the rows of read stacks. Returns the plan."""
++    out = Path(out).resolve()
++    p = provider(out)
++    turns = sorted(turns, key=lambda x: number(SLOT_OF[x[0]]))
++    taken = {number(SLOT_OF[S]): (S, t) for S, t in turns}
++    # A slot before the last session's that no session takes gets a plain request (no session, no stack).
++    requests = [prompt(*taken[i]) if i in taken else prompt("Z", 1 + i) for i in range(max(taken) + 1)]
++    records, names = [], {}
++    for S, t in turns:
++        name, description, _ = next_stack(out, S)  # the client's request: its prompt, and the next stack's name and frame
++        if name in p["stacks"]:
++            sys.exit(f"{name} is taken: the client must choose another")
++        r = record(out, p, S, t, description, (pasts or {}).get(S))
++        r["export"] = names[S] = name
++        records.append(r)
++        for name, *_ in r["past"]:  # R4: the provider's read counter per stack copy
++            p["reads"][name] = p["reads"].get(name, 0) + 1
++            if p["reads"][name] > s1.MOST_READS:
++                sys.exit(f"{name} has been read {s1.MOST_READS} times, which its copy allows")
++    home = out / (f"b{b}" + (f".{tamper}" if tamper else ""))
++    kv = {"sessions": records}
++    plan = plan_batch(home, requests, kv)
++    s1.commit_model(plan, out)
++    bring(out, plan, p, [name for r in records for name, *_ in r["past"]])
++    if before_prove:
++        before_prove(plan)
++    exports = list(names.values())
++    zeros(plan, exports)
++    for name in exports:
++        s1.commit_kv(plan, name, check=False)
++    witness = s1.witness_pass(plan)
++    tie_seconds, ties = 0, {}
++    for S, _ in turns:
++        write_kv(plan, names[S], SLOT_OF[S])
++        ties[S], seconds = s1.commit_kv(plan, names[S])
++        tie_seconds += seconds
++    done, seconds = s1.prove_batch(plan, witness=True, check=not tamper)
++    proof = plan / "0/batch.cpu.proof"
++    if not tamper:
++        for S, t in turns:
++            p["sessions"].setdefault(S, []).append(names[S])
++            p["stacks"][names[S]] = {"session": S, "turn": t, "home": home.name, "description": records[[x for x, _ in turns].index(S)]["description"]}
++        save_provider(out, p)
++        note(out, what="batch", b=b, turns=[f"{S}{t}" for S, t in turns], witness=round(witness, 1), commit_kv=round(tie_seconds, 1),
++             prove=round(seconds, 1), proof=proof.stat().st_size, ties=[ties[S].stat().st_size for S, _ in turns],
++             past_stacks=sum(len(r["past"]) for r in records))
++    log(f"batch {b} ({' '.join(f'{S}{t}' for S, t in turns)}{', ' + tamper if tamper else ''}): witness {witness:.0f} s, "
++        f"{len(exports)} stacks committed and tied in {tie_seconds:.0f} s, proved in {seconds:.0f} s "
++        f"({'ok' if done.returncode == 0 else 'prover stopped'}), {proof.stat().st_size} bytes")
++    return plan
++
++
++# A client's check
++
++
++def verify(out, b, S, plan=None, heads=None, accept=True):
++    """Session S's client checks batch b. Of the batch's record it needs its own slot's part: that its slot reads
++    exactly the stacks that it accepted, in order, under their frames (nonce and chain), and exports one stack under
++    the description that it sent. Then the tie of that stack, and the batch: with its own stored heads for its own
++    stacks; the other sessions' stacks it takes from the provider (they are gated to other slots, so they don't bear
++    on its own slot's outputs). On a yes it keeps the new stack's head, frame and root."""
++    out = Path(out).resolve()
++    plan, c = plan or out / f"b{b}/plan", client(out, S)
++    home, keep = plan / "0", s1.keep_of(plan)
++    program = members.own(plan, home, "proof")
++    header = first_visit.header_of(program)
++    kv = header.get("config", {}).get("session") or {}
++    mine = [x for x in kv.get("sessions", []) if x["rows"] == [list(c["slot"])]]
++    if len(mine) != 1:
++        return False, "no turn of this session in the batch"
++    mine, t = mine[0], len(c["stacks"]) + 1
++    _, expected, full = next_stack(out, S)
++    if (mine["offset"], mine["position"], mine["real"]) != (C * (t - 1), REAL * (t - 1), REAL):
++        return False, "its turn's place in the session isn't the expected one"
++    accepted = [(x["name"], x["description"]) for x in c["stacks"]]
++    if [(name, desc) for name, _, desc, *_ in mine["past"]] != accepted:
++        return False, "its slot reads stacks that aren't its session's chain: " + ", ".join(name for name, *_ in mine["past"])
++    for x in c["stacks"]:  # each under the frame that it accepted (its layout too)
++        if header.get(x["name"]) != x["frame"]:
++            return False, f"the batch reads {x['name']} under another frame"
++    name = mine["export"]
++    if mine["description"] != expected or not header.get(name, "").startswith(expected + ", laid as "):
++        return False, f"{name}'s description isn't the one it sent"
++    tie_program, tie = home / f"{name}.jsonl", home / f"{name}.cpu.proof"
++    if not first_visit.header_of(tie_program).get(name) == header[name]:
++        return False, f"{name}'s tie is of another frame"
++    good, said, _ = s1.judge(tie_program, tie, *["--tapes", home / "tapes"] * (home / "tapes").exists())
++    if not good:
++        return False, f"the tie of {name}: {said}"
++    files = []
++    for f in ("receipts", "openings", "layout"):
++        if (home / f"{f}.cpu").exists():
++            files += [f"--{f}", home / f"{f}.cpu"]
++    own = {x["name"]: (client_dir(out, S) / f"{x['name']}.proof", client_dir(out, S) / f"{x['name']}.names") for x in c["stacks"]}
++    for stack, (head, names) in (stack_heads(out, plan) | own | (heads or {})).items():
++        files += ["--head", f"{stack}={head}", "--names", f"{stack}={names}"]
++    ok = row.check(plan, "0", keep, home / "batch.cpu.proof", *files)
++    if ok and accept:
++        shutil.copy(tie, client_dir(out, S) / f"{name}.proof")
++        shutil.copy(keep / f"public/{name}.names", client_dir(out, S) / f"{name}.names")
++        c["stacks"].append({"name": name, "description": expected, "full": full, "frame": header[name],
++                            "root": (keep / f"public/{name}.names").read_bytes()[4:].hex(), "batch": b})
++        save_client(out, S, c)
++    return ok, "YES" if ok else "NO (the batch's proof, see above)"
++
++
++def view(out, b, S, plan=None):
++    """What session S's client reads to check batch b, and what of it is about other sessions (audit row 17).
++    Then a scan of those bytes for each other session's private data (secret, nonce, full descriptions, chain
++    hashes, prompts). Returns the findings; an empty list is a pass."""
++    out = Path(out).resolve()
++    plan = plan or out / f"b{b}/plan"
++    home, keep = plan / "0", s1.keep_of(plan)
++    program = members.own(plan, home, "proof")
++    header = first_visit.header_of(program)
++    kv = header["config"]["session"]
++    c = client(out, S)
++    mine = {x["name"] for x in c["stacks"]}
++    files = [program, *[x for x in [Path(f"{program}.thin")] if x.exists()], home / "batch.cpu.proof",
++             *[home / f"{f}.cpu" for f in ("receipts", "openings", "layout") if (home / f"{f}.cpu").exists()]]
++    others = []
++    for x in kv["sessions"]:
++        if x["rows"] == [list(c["slot"])]:
++            files += [home / f"{x['export']}.jsonl", home / f"{x['export']}.cpu.proof"]
++            continue
++        stacks = [y[0] for y in x["past"]] + [x["export"]]
++        heads = stack_heads(out, plan)
++        files += [path for stack in stacks if stack not in mine for path in heads[stack]]
++        others.append({"slot": x["rows"][0], "offset": x["offset"], "P": x["position"], "c": x["real"],
++                       "reads": [[y[0], y[1], y[2]] for y in x["past"]], "exports": [x["export"], x["description"]]})
++    blob = b"".join(Path(f).read_bytes() for f in files)
++    secrets = {}
++    for T, at in SLOT_OF.items():
++        path = client_dir(out, T) / "state.json"
++        if T == S or not path.exists():
++            continue
++        o = json.loads(path.read_text())
++        secrets[f"{T} secret"], secrets[f"{T} nonce"] = o["secret"], o["nonce"]
++        for x in o["stacks"]:
++            secrets[f"{T} full description of {x['name']}"] = x["full"]
++            secrets[f"{T} chain hash of {x['name']}"] = x["full"].rsplit("chain ", 1)[1]
++        for t in range(1, len(o["stacks"]) + 2):
++            tokens = np.array(prompt(T, t)[1:12], "<i4").tobytes()  # 11 of its prompt's tokens, as int32 bytes
++            secrets[f"{T} prompt {t} (int32)"] = tokens
++            secrets[f"{T} prompt {t} (json)"] = json.dumps(prompt(T, t)[1:12])[1:-1]
++    found = [what for what, x in secrets.items() if (x if isinstance(x, bytes) else x.encode()) in blob]
++    report = {"batch": b, "client": S, "files read": [str(Path(f).relative_to(out)) for f in files],
++              "about other sessions (public in the batch)": others, "private items searched": len(secrets), "found": found}
++    (out / f"view-b{b}-{S}.json").write_text(json.dumps(report, indent=1))
++    log(f"batch {b}, client {S}: reads {len(files)} files, {len(others)} other session(s) visible as slot geometry and "
++        f"opaque stack IDs; {len(secrets)} private items of other sessions searched, found: {found or 'none'}")
++    return found
++
++
++def timed_verify(out, b, S):
++    start = time.time()
++    ok, said = verify(out, b, S)
++    seconds = time.time() - start
++    note(Path(out).resolve(), what="verify", b=b, session=S, seconds=round(seconds, 1), ok=ok)
++    log(f"batch {b}: client {S} {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
++    return ok
++
++
++# Plain FlashProve 2, and bit-equality
++
++
++def plain(out, S, t):
++    out = Path(out).resolve()
++    home = out / f"plain-{S}{t}"
++    tokens = [x for j in range(1, t) for x in text(S, j)] + prompt(S, t)
++    plan = plan_batch(home, [tokens], None)
++    s1.commit_model(plan, out)
++    done, seconds = s1.prove_batch(plan, witness=True)
++    files = []
++    for f in ("receipts", "openings", "layout"):
++        if (plan / f"0/{f}.cpu").exists():
++            files += [f"--{f}", plan / f"0/{f}.cpu"]
++    start = time.time()
++    ok = row.check(plan, "0", s1.keep_of(plan), plan / "0/batch.cpu.proof", *files)
++    proof = plan / "0/batch.cpu.proof"
++    note(out, what="plain", session=S, t=t, prove=round(seconds, 1), verify=round(time.time() - start, 1), ok=ok, proof=proof.stat().st_size)
++    log(f"plain {S}{t}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes, verified {'YES' if ok else 'NO'}")
++    return ok
++
++
++def compare(out, b, S):
++    """Each per-token tensor that both programs' calls write: S's turn at its slot in batch b, against the last 64
++    positions of its plain run (slot (0, 0))."""
++    out = Path(out).resolve()
++    t = provider(out)["stacks"][next(n for n, x in provider(out)["stacks"].items() if x["session"] == S and x["home"] == f"b{b}")]["turn"]
++    names = ("ints_project", "ints_attend", "ints_output", "ints_norm", "ints_neurons", "ends_logits")
++    roles = ("q", "k", "v", "o", "mix", "out", "x", "features", "logits")
++    ours, theirs = (s1.written(out / h / "plan", names, roles) for h in (f"b{b}", f"plain-{S}{t}"))
++    card, slot = SLOT_OF[S]
++    report, equal = [], True
++    for key in sorted(ours.keys() & theirs.keys()):
++        (a, _), (x, _) = ours[key], theirs[key]
++        try:
++            a = np.asarray(a, dtype=object).reshape(CARDS, SLOTS, C, -1)[card, slot]
++            x = np.asarray(x, dtype=object).reshape(CARDS, SLOTS, C * t, -1)[0, 0, REAL * (t - 1):][:C]
++        except ValueError:
++            report.append(f"{key[0]} {key[1]}: not per token, skipped")
++            continue
++        same = a.shape == x.shape and bool((a == x).all())
++        if key[0].startswith("head/safeguard"):
++            report.append(f"{key[0]} {key[1]}: {'equal' if same else 'differs'} {a.shape} [request-level, not counted]")
++            continue
++        equal &= same
++        report.append(f"{key[0]} {key[1]}: {'EQUAL' if same else 'DIFFERENT'} {a.shape}")
++    count = sum(x.endswith(")") and "not counted" not in x for x in report)
++    equal &= count > 0
++    report.append(f"session {S} turn {t} in batch {b} at slot {card}.{slot} vs plain: compared {count} tensors: "
++                  f"{'ALL BIT-EQUAL' if equal else 'NOT EQUAL'}")
++    (out / f"compare-b{b}-{S}.txt").write_text("\n".join(report) + "\n")
++    log(report[-1])
++    return equal
++
++
++# Tampers
++
++
++def tamper(out, kind):
++    """Each must end in a NO from the client named. Returns whether it did."""
++    out = Path(out).resolve()
++    p = provider(out)
++    if kind == "foreign-read":  # A's slot reads B's first stack in place of A's own (the record gates it to A's slot)
++        theirs = p["sessions"]["B"][0]
++        # (A alone, with a plain request in slot 0: a stack is read by one session of a batch at most)
++        plan = batch(out, 9, [("A", 2)], kind, pasts={"A": [theirs]})
++        ok, said = verify(out, 9, "A", plan, accept=False)
++        raw = verify_raw(out, plan)
++        log(f"  (the proof itself, with the provider's heads: {'YES' if raw else 'NO'}; so it is the chain binding that rejects)")
++    elif kind == "relabel":  # A's first stack replaced by B's rows moved into A's slot, set up and tied anew under A's frame
++        mine, theirs = p["sessions"]["A"][0], p["sessions"]["B"][0]
++
++        def swap(plan):
++            weights = plan / "0/weights"
++            source = out / p["stacks"][theirs]["home"] / "plan/0/weights" / theirs
++            for path in source.rglob("*"):
++                if path.is_file():
++                    target = weights / mine / path.relative_to(source)
++                    rows = np.fromfile(path, np.uint8).reshape(2, CARDS, SLOTS, C, -1)  # digit, card, slot, position, K
++                    moved = np.zeros_like(rows)
++                    moved[:, SLOT_OF["A"][0], SLOT_OF["A"][1]] = rows[:, SLOT_OF["B"][0], SLOT_OF["B"][1]]
++                    target.unlink(missing_ok=True)
++                    moved.tofile(target)
++            s1.commit_kv(plan, mine)
++
++        plan = batch(out, 8, [("A", 2), ("B", len(p["sessions"]["B"]) + 1)], kind, before_prove=swap)
++        ok, said = verify(out, 8, "A", plan, accept=False)
++        own = {mine: (plan / f"0/{mine}.cpu.proof", s1.keep_of(plan) / f"public/{mine}.names")}
++        log(f"  (the same proof with the swapped stack's head as A's: {'YES' if verify(out, 8, 'A', plan, heads=own, accept=False)[0] else 'NO'})")
++    elif kind.startswith("byte-"):  # byte-B-S: one flipped byte of batch B's proof, as S's client sees it
++        _, b, S = kind.split("-")
++        original = out / f"b{b}/plan/0/batch.cpu.proof"
++        saved = original.read_bytes()
++        try:
++            original.write_bytes(s1.flipped_copy(original).read_bytes())
++            client_state = client(out, S)
++            client_state["stacks"] = [x for x in client_state["stacks"] if x["batch"] < int(b)]  # as before batch b
++            path = client_dir(out, S) / "state.json"
++            kept = path.read_text()
++            path.write_text(json.dumps(client_state))
++            try:
++                ok, said = verify(out, int(b), S, accept=False)
++            finally:
++                path.write_text(kept)
++        finally:
++            original.write_bytes(saved)
++    else:
++        sys.exit(f"no tamper {kind}")
++    log(f"tamper {kind}: client says {'YES (NOT REJECTED!)' if ok else 'NO, as expected'} ({said})")
++    note(out, what="tamper", kind=kind, rejected=not ok, said=said[:300])
++    return not ok
++
++
++def stack_heads(out, plan):
++    """The provider's heads (tie proofs) and names of every stack that the batch reads or exports."""
++    home, keep = plan / "0", s1.keep_of(plan)
++    kv = first_visit.header_of(members.own(plan, home, "proof"))["config"]["session"]
++    found = {}
++    for x in kv["sessions"]:
++        for stack in [y[0] for y in x["past"]] + [x["export"]]:
++            head = home / f"{stack}.cpu.proof"
++            if not head.exists():  # a past stack: its tie is in the batch that exported it
++                head = out / provider(out)["stacks"][stack]["home"] / f"plan/0/{stack}.cpu.proof"
++            found[stack] = (head, keep / f"public/{stack}.names")
++    return found
++
++
++def verify_raw(out, plan):
++    """The batch's proof alone, with the provider's heads of every stack (no client's checks)."""
++    home, keep = plan / "0", s1.keep_of(plan)
++    files = []
++    for f in ("receipts", "openings", "layout"):
++        if (home / f"{f}.cpu").exists():
++            files += [f"--{f}", home / f"{f}.cpu"]
++    for stack, (head, names) in stack_heads(out, plan).items():
++        files += ["--head", f"{stack}={head}", "--names", f"{stack}={names}"]
++    return row.check(plan, "0", keep, home / "batch.cpu.proof", *files)
++
++
++def table(out):
++    out = Path(out).resolve()
++    rows = [json.loads(x) for x in open(out / "times.jsonl")]
++    lines = ["| batch | turns | past stacks | witness s | kv commit+tie s | prove s | proof B | ties B | verify s (per client) |", "|-|-|-|-|-|-|-|-|-|"]
++    for r in rows:
++        if r["what"] == "batch":
++            v = [f"{x['session']} {x['seconds']}" for x in rows if x["what"] == "verify" and x.get("b") == r["b"] and x["ok"]]
++            lines.append(f"| {r['b']} | {' '.join(r['turns'])} | {r['past_stacks']} | {r['witness']} | {r['commit_kv']} | {r['prove']} | "
++                         f"{r['proof']:,} | {' + '.join(f'{x:,}' for x in r['ties'])} | {', '.join(v)} |")
++    lines += ["", "| plain | prove s | proof B | verify s |", "|-|-|-|-|"]
++    lines += [f"| {r['session']}{r['t']} | {r['prove']} | {r['proof']:,} | {r['verify']} |" for r in rows if r["what"] == "plain"]
++    text = "\n".join(lines) + "\n"
++    (out / "table.md").write_text(text)
++    print(text)
++
++
++if __name__ == "__main__":
++    task, out, *rest = sys.argv[1:]
++    Path(out).mkdir(parents=True, exist_ok=True)
++    if task == "batch":
++        b, turns = int(rest[0]), [(x.split(":")[0], int(x.split(":")[1])) for x in rest[1:]]
++        batch(out, b, turns)
++        sys.exit(not all([timed_verify(out, b, S) for S, _ in turns]))
++    if task == "verify":
++        sys.exit(not timed_verify(out, int(rest[0]), rest[1]))
++    if task == "plain":
++        sys.exit(not plain(out, rest[0], int(rest[1])))
++    if task == "compare":
++        sys.exit(not compare(out, int(rest[0]), rest[1]))
++    if task == "view":
++        sys.exit(bool(view(out, int(rest[0]), rest[1])))
++    if task == "table":
++        sys.exit(table(out))
++    if task == "tamper":
++        sys.exit(not all([tamper(out, kind) for kind in rest]))
++    sys.exit(__doc__)

@@ -1,0 +1,858 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 14:47:45 +0100
+Subject: [PATCH 05/42] =?UTF-8?q?B4:=20turns=20of=20several=20sessions=20i?=
+ =?UTF-8?q?n=20one=20batch=20=E2=80=94=20per-slot=20RoPE/first=20token,=20?=
+ =?UTF-8?q?gated=20past=20reads,=20per-session=20exports,=20multi-session?=
+ =?UTF-8?q?=20driver?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ functions/ints/model.py   |  37 ++-
+ functions/ints/rules.py   |  62 +++--
+ functions/ints/session.py | 110 ++++++---
+ spike/multi.py            | 485 ++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 634 insertions(+), 60 deletions(-)
+ create mode 100644 spike/multi.py
+
+diff --git a/functions/ints/model.py b/functions/ints/model.py
+index 5adbfce85b62f1264733ccd503aae77f13309091..6634dd07c5529c9e678e635fb596d6145e28337c 100644
+--- a/functions/ints/model.py
++++ b/functions/ints/model.py
+@@ -208,16 +208,24 @@ class Call:
+             for name in "qkv"
+         }
+         position = np.arange(positions) - self.starts()
+-        at_zero = not self.config.get("session", {}).get("offset")  # spike S1: the session's position 0 alone
+-        for name in "kv" * at_zero:
+-            sums[name][position.ravel() == 0] = self.bufs[f"first_{name}"] << finer[name]
++        kv = self.config.get("session")
++        if kv:  # Spike S1, lane B4: each slot's position 0 is its session's; RoPE counts from its session's P.
++            cards = self.config["cards"]
++            slots = self.tokens // positions // cards
++            zero = np.repeat(session.at_zero(kv, cards, slots).ravel(), positions) & (position.ravel() == 0)
++            position = position + session.by_slot(kv, cards, slots, "position", 0).reshape(-1, 1)
++        else:
++            zero = position.ravel() == 0
++        for name in "kv":
++            sums[name][zero] = self.bufs[f"first_{name}"] << finer[name]
++        longest = kv["longest"] if kv else self.config["longest"]  # lane B4: the config's table is from position 0
+         for name in "qk":
+             y = self.normed(name, sums[name]).reshape(self.tokens // positions, positions, -1, 2, HEAD // 2)
+             if a["rotary"]:
+                 cos, sin = (
+                     np.reshape(
+-                        self.bufs.get(f, np.resize(self.config[f], self.config["longest"] * HEAD // 2)),
+-                        (self.config["longest"], -1, 1, HEAD // 2),
++                        self.bufs.get(f, np.resize(self.config[f], longest * HEAD // 2)),
++                        (longest, -1, 1, HEAD // 2),
+                     ).take(range(y.shape[2]), 1, mode="wrap")[position]
+                     for f in ("cos", "sin")
+                 )
+@@ -237,18 +245,29 @@ class Call:
+             self.bufs.get(role, self.bufs["k"]).reshape(self.tokens // n, n, -1, heads, HEAD).transpose(0, 2, 3, 1, 4)
+             for role in "qkv"
+         )
+-        past = self.config.get("session", {}).get("past", [])  # spike S1: earlier turns' keys come first
++        kv = self.config.get("session") or {"past": []}
++        past = kv["past"]  # spike S1: earlier turns' keys come first
+         m = 32 * sum(x[1] for x in past)
++        cards = self.config["cards"]
++        slots = self.tokens // n // cards
++        gates = session.gates(kv, cards, slots) if past else []
+ 
+-        def earlier(role, j):
++        def earlier(role, j):  # lane B4: a stack is read at its owner's slot alone
+             x = self.bufs.get(f"past_{role}{j}", self.bufs.get(f"past_k{j}"))
++            x = x.reshape(self.tokens // n, 32 * past[j][1], -1) * gates[j].reshape(-1, 1, 1)
+             return x.reshape(self.tokens // n, 32 * past[j][1], -1, heads, HEAD).transpose(0, 2, 3, 1, 4)
+ 
+         k, v = (np.concatenate([*(earlier(role, j) for j in range(len(past))), x], 3) for role, x in (("k", k), ("v", v)))
+         scores, later = self.scores(times(q, k)), np.triu(np.ones((n, n), np.int64), 1)
+         hidden = later + ends.unseen(self.starts(), self.bufs.get("last"))[:, None, None]
+-        real = self.config.get("session", {}).get("real", n)  # rows of earlier turns past their text are hidden
+-        gaps = np.concatenate([np.arange(32 * x[1]) >= real for x in past] or [np.zeros(0, bool)])
++        # Rows of earlier turns past their text are hidden, and at each slot all rows of other sessions' stacks.
++        gaps = np.ones((cards * slots, m), bool)
++        if past:
++            owner = session.owners(kv, cards, slots).ravel()
++            for j, x in enumerate(past):
++                at = sum(32 * y[1] for y in past[:j])
++                gaps[owner == x[3], at : at + 32 * x[1]] = np.arange(32 * x[1]) >= x[4]
++        gaps = gaps.reshape(cards * slots, *[1] * (hidden.ndim - 2), m)
+         hidden = np.concatenate([np.broadcast_to(gaps, (*hidden.shape[:-1], m)).astype(hidden.dtype), hidden], -1)
+         top = np.where(hidden, -a["bound"], scores).max(-1, keepdims=True)
+         gap = np.where(hidden, a["ceiling"], top) - scores
+diff --git a/functions/ints/rules.py b/functions/ints/rules.py
+index 74af31c9401351d195c5019b19f5e15da99d91a6..826dac1bb6fa4bdb7c8038ff8dac26f545f9abe0 100644
+--- a/functions/ints/rules.py
++++ b/functions/ints/rules.py
+@@ -212,11 +212,17 @@ class Llama:
+                 raise ValueError("just the layers that see several segments join them, and these have one size, a power of two")
+         self.settings, self.shape, self.sum = settings, settings["shape"], settings["sum"]
+         self.kv = None if options.get("once") else session.checked(options.pop("kv", None) or session.from_env(), positions)  # spike S1
+-        offset = self.kv["position"] if self.kv else 0  # A turn's positions count from the session's text's start.
+         if self.kv and ("chunk" in settings or self.LONG):
+             raise ValueError("a session's turns are for models without chunks")
+         self.rotary = np.array(rotary_table(settings["rotary"], settings.get("chunk", most)), "<i8")
+-        self.cos, self.sin = self.rotary.take(range(offset, offset + positions), 1, mode="wrap")
++        # A turn's positions count from its session's text's start: with sessions, the config has the table from
++        # position 0, and each slot takes its rows from its session's P (lane B4: P differs by slot).
++        self.cos, self.sin = self.rotary.take(range(self.kv["longest"] if self.kv else positions), 1, mode="wrap")
++        if self.kv:
++            starts = session.by_slot(self.kv, cards, slots, "position", 0)
++            self.slot_cos, self.slot_sin = (
++                np.array([[x[p : p + positions] for p in row] for row in starts]) for x in (self.cos, self.sin)
++            )
+         self.turned, self.most_keys = turns, TURNS if turns > 1024 else turns  # Bounds and widths hold for so many, if it is set.
+         config = self.shape | {
+             "cards": cards,
+@@ -356,10 +362,15 @@ class Llama:
+         self.owner, self.E = F.another_card("owner"), split("expert", shape["experts"] // F.card.size, 4)
+ 
+         position = self.span, self.pos
+-        at_zero = not (self.kv and self.kv["offset"])  # The first token is that at the session's position 0 alone.
+-        self.first = F.public(position, [at_zero] + [0] * (32 * spans - 1))
+-        self.not_first = F.public(position, [1 - at_zero] + [1] * (32 * spans - 1))
+-        self.turn = [F.public((self.own_span, self.pos, self.C), x) for x in (self.cos, self.sin)]
++        if self.kv:  # Lane B4: the first token is that at a session's position 0 alone, and RoPE is by slot.
++            zero = session.at_zero(self.kv, F.card.size, slots)[..., None] * (np.arange(32 * spans) == 0)
++            self.first = F.public((F.card, self.slot, position), 1 * zero)
++            self.not_first = F.public((F.card, self.slot, position), 1 - zero)
++            self.turn = [F.public((F.card, self.slot, self.own_span, self.pos, self.C), x) for x in (self.slot_cos, self.slot_sin)]
++        else:
++            self.first = F.public(position, [1] + [0] * (32 * spans - 1))
++            self.not_first = F.public(position, [0] + [1] * (32 * spans - 1))
++            self.turn = [F.public((self.own_span, self.pos, self.C), x) for x in (self.cos, self.sin)]
+         self.swap = F.public((self.pair, self.other), [[0, -1], [1, 0]])
+         self.triangle = F.map(self.tile, (self.span, self.keyspan), rows * spans + columns)
+         self.tile_row = F.map(self.tile, self.span, rows)
+@@ -372,12 +383,12 @@ class Llama:
+     def session_axes(self, slots, spans, rows, columns):
+         """Spike S1. The tile axis gets the past's tiles after the own ones; each triangle is a mask on tiles times a map.
+         The stacks: the one this turn exports, and those of earlier turns that its attention reads."""
+-        F, kv, self.past, self.exported = self.F, self.kv, [], None
++        F, kv, self.past, self.exported = self.F, self.kv, [], []
+         if not kv:
+             return
+-        F.session_frames = {name: desc for name, _, desc in kv["past"]} | (
+-            {kv["export"]: kv["description"]} if kv["export"] else {}
+-        )
++        F.session_frames = {name: desc for name, _, desc, *_ in kv["past"]} | {
++            x["export"]: x["description"] for x in kv["sessions"] if x["export"]
++        }
+         if self.packing or len(rows) != spans * (spans + 1) // 2:
+             raise ValueError("a session's turn is one request a slot, whose keys see all earlier ones")
+         own, extra = len(rows), session.past_tiles(spans, kv["past"])
+@@ -389,10 +400,14 @@ class Llama:
+         self.later = F.public(self.tile, np.array([*(1 * (rows == columns)), *[0] * len(extra)])) * F.public(
+             (self.pos, self.key), np.triu(np.ones((32, 32), int), 1)
+         )
+-        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2).
+-            hidden = session.past_hidden(spans, kv["past"], kv["real"])
+-            self.later = self.later + F.public((self.tile, self.key), np.concatenate([np.zeros((own, 32), int), hidden]))
+-        for j, (name, n, _) in enumerate(kv["past"]):
++        cards = F.card.size
++        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2); and at each slot, all
++            # rows of stacks of other sessions (lane B4).
++            hidden = session.past_hidden(kv, cards, slots, spans)
++            hidden = np.concatenate([np.zeros((cards, slots, own, 32), int), hidden], 2)
++            self.later = self.later + F.public((F.card, self.slot, self.tile, self.key), hidden)
++        gates = session.gates(kv, cards, slots)
++        for j, (name, n, *_) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+             on = [1 * (k == j) for _, k, _ in extra]
+             target = [s * n + r if k == j else 0 for s, k, r in extra]
+@@ -402,12 +417,13 @@ class Llama:
+                     axis=axis,
+                     triangle=mask([0] * own + on) * F.map(self.tile, (self.span, axis), [*[0] * own, *target]),
+                     w=self.session_weights(name, (F.card, self.slot, axis, self.key)),
++                    gate=F.public((F.card, self.slot), gates[j]),  # lane B4: read at its owner's slot alone
+                 )
+             )
+-        if kv["export"]:
+-            self.exported = self.session_weights(kv["export"], self.T)
+-            cards, positions = F.card.size, 32 * spans
+-            self.export_mask = F.public(self.T, session.export_mask(cards, slots, positions, kv["rows"], kv["real"]))
++        for x in kv["sessions"]:  # Lane B4: each session's turn exports a stack of its own, 0 off its own text rows.
++            if x["export"]:
++                self.exported.append(self.session_weights(x["export"], self.T))
++                self.exported[-1].mask = F.public(self.T, session.export_mask(cards, slots, 32 * spans, x))
+ 
+     def session_weights(self, name, rows):
+         """A stack of k and v rows for each layer, laid like the tokens: (card, slot, position) by K."""
+@@ -416,11 +432,11 @@ class Llama:
+         )
+ 
+     def session_tensors(self):
+-        return [w for c in [*(x.w for x in self.past), *[self.exported] * bool(self.exported)] for w in c.values()]
++        return [w for c in [*(x.w for x in self.past), *self.exported] for w in c.values()]
+ 
+     def session_layer(self, i):
+         """Layer i's tensors in the session's stacks."""
+-        return [c[f"{c.name}/layer{i}/{key}"] for c in [*(x.w for x in self.past), *[self.exported] * bool(self.exported)] for key in "kv"]
++        return [c[f"{c.name}/layer{i}/{key}"] for c in [*(x.w for x in self.past), *self.exported] for key in "kv"]
+ 
+     def cut_spans(self):
+         """Their axis may be several."""
+@@ -903,9 +919,9 @@ class Llama:
+         keys.rule(sums["v"] + (1 << v["shift"] + finer - 1) - (keys.low + (1 << v["shift"] + finer) * whole))
+         assert half <= holds(2)
+         writes["v"] = self.stored("v", keys.code - half, self.K, 2)
+-        if getattr(self, "exported", None):  # Spike S1: every row of the turn's stack is its k and v, or 0 if vacant.
++        for c in getattr(self, "exported", ()):  # Spike S1: every row of a turn's stack is its k and v, or 0 off its text.
+             for name in "kv":
+-                self.F.rule(self.exported[f"{self.exported.name}/{self.name}/{name}"] - self.export_mask * writes[name])
++                self.F.rule(c[f"{c.name}/{self.name}/{name}"] - c.mask * writes[name])
+         reads = {"features": stream.features, "first_k": w["first_k"], "first_v": w["first_v"]} | {
+             f"w{name}": w[name] for name in "qkv"
+         }
+@@ -991,7 +1007,7 @@ class Llama:
+         F, span, pos, key, tile = self.F, self.span, self.pos, self.key, self.tile
+         H, scale, n = (self.query, *self.H), layer["o"]["scale"], size((self.own_span, pos))
+         k, v = (a.at({span: self.keyspan, pos: key}) for a in (heads.k, heads.v))
+-        past = [(x, x.w[f"{x.name}/{self.name}/k"], x.w[f"{x.name}/{self.name}/v"]) for x in getattr(self, "past", ())]
++        past = [(x, x.gate * x.w[f"{x.name}/{self.name}/k"], x.gate * x.w[f"{x.name}/{self.name}/v"]) for x in getattr(self, "past", ())]
+         n += sum(32 * x.axis.size for x, _, _ in past)  # Spike S1: the keys of earlier turns count too.
+ 
+         if bound >> SCORE_BITS:
+diff --git a/functions/ints/session.py b/functions/ints/session.py
+index 585dab0bcb6191ff8154c6ad2c2a5e057110f46f..f892cc91e55ab3cc1d9d1036148ce99379514124 100644
+--- a/functions/ints/session.py
++++ b/functions/ints/session.py
+@@ -1,20 +1,25 @@
+-# Spike S1 (KV layer on FlashProve 2): one turn of a multi-turn session.
+-"""A turn of a session, as the planner and the CPU model both see it.
++# Spike S1 (KV layer on FlashProve 2): one turn of a multi-turn session. Lane B4: turns of several sessions in one batch.
++"""The turns of sessions in one batch, as the planner and the CPU model both see them.
+ 
+-A turn is one batch. Its own tokens sit at absolute positions offset .. offset + positions - 1 of the session's text.
+-It exports the k and v rows of all its tokens into a new committed stack (export), and its attention reads the
+-rows of earlier turns from their stacks (past), by openings like any weights. Without a session nothing changes.
++A batch proves one turn of each of several sessions, each in its own request slot (card, slot). A session's turn has
++its own tokens at absolute positions P .. P + c - 1 of its session's text. It exports the k and v rows of its tokens
++into a new committed stack of its own (export), and its attention reads the rows of its session's earlier turns from
++their stacks (past), by openings like any weights. Without a session nothing changes.
+ 
+-The planner gets it from the variable FP2_KV, a JSON record:
++The planner gets the batch's record from the variable FP2_KV, as JSON:
+ 
+-    {"offset": R, "position": P, "real": c, "past": [["kv1", spans, description], ...], "export": "kv2",
+-     "rows": [[card, slot], ...], "description": "..."}
++    {"sessions": [{"rows": [[card, slot]], "offset": R, "position": P, "real": c,
++                   "past": [["kv1", spans, description], ...], "export": "kv2", "description": "..."}, ...]}
+ 
+-A turn's rows start at R, a multiple of 32; its text starts at position P of the session's text (RoPE counts that).
+-Of each turn's rows the first c are its text; the rest (the safeguard's question, padding) are exported as 0 and no
+-later turn sees them. "rows" names the (card, slot) of the session's requests; vacant slots are exported as 0.
+-"description" is the text that goes into the stack's ID (session nonce, chain hash, P and c).
+-The planner writes it into the program's config as "session", from which the model's calls read it.
++or, for one session (spike S1), that session's record alone. Per session: its rows start at R, a multiple of 32; its
++text starts at position P (RoPE counts that, per slot). Of its rows the first c are its text; the rest (the safeguard's
++question, padding) are exported as 0 and no later turn sees them. "rows" is the session's one (card, slot), which it
++keeps for all its turns (a stack is laid by (card, slot)). "description" goes into the exported stack's ID.
++
++The stacks of all sessions form one list, the batch's past, each with its owner. Each is read through a public gate on
++(card, slot) that is 1 at its owner's slot alone, and its tiles are hidden at every other slot, so a slot's attention
++sees no row of another session's stack, whatever that stack holds (lane B4).
++The planner writes the normalized record into the program's config as "session", from which the model's calls read it.
+ """
+ 
+ import json
+@@ -30,37 +35,86 @@ def from_env():
+     return json.loads(text) if text else None
+ 
+ 
+-def checked(kv, positions):
+-    if not kv:
+-        return None
++def one(kv, positions):
++    """One session's turn, checked and filled in."""
+     kv = {"offset": 0, "past": [], "export": None, "rows": [[0, 0]], "description": "", "real": positions} | kv
+     kv.setdefault("position", kv["offset"])
+     if kv["offset"] % 32 or positions % 32:
+         raise ValueError("turns are aligned to 32 positions")
+     if kv["offset"] + positions > 8191:
+         raise ValueError("a session has at most 8,191 positions")
+-    kv["past"] = [[name, spans, (more or [""])[0]] for name, spans, *more in kv["past"]]
+-    if sum(32 * spans for _, spans, _ in kv["past"]) != kv["offset"]:
++    if len(kv["rows"]) != 1:
++        raise ValueError("a session's turn is one request")
++    # a past stack: name, spans, description and its own rows of text (by default the turn's)
++    kv["past"] = [[name, spans, (more or [""])[0], more[1] if len(more) > 1 else kv["real"]] for name, spans, *more in kv["past"]]
++    if sum(32 * spans for _, spans, _, _ in kv["past"]) != kv["offset"]:
+         raise ValueError("the past stacks must hold exactly the prefix")
+-    for name in [kv["export"]] * bool(kv["export"]) + [name for name, _, _ in kv["past"]]:
+-        if not name.startswith(KV):
+-            raise ValueError(f"a session's stack is named {KV}...")
++    for name in [kv["export"]] * bool(kv["export"]) + [name for name, *_ in kv["past"]]:
++        if not name.startswith(KV) or not name[2:].isdigit():
++            raise ValueError(f"a session's stack is named {KV} and digits")
+     return kv
+ 
+ 
++def checked(kv, positions):
++    if not kv:
++        return None
++    sessions = [one(x, positions) for x in (kv["sessions"] if "sessions" in kv else [kv])]
++    slots = [tuple(x["rows"][0]) for x in sessions]
++    if len(set(slots)) != len(slots):
++        raise ValueError("two sessions in one slot")
++    names = [name for x in sessions for name in [x["export"]] * bool(x["export"]) + [y[0] for y in x["past"]]]
++    if len(set(names)) != len(names):
++        raise ValueError("a stack is named twice in a batch (each belongs to one session)")
++    past = [[name, spans, desc, owner, real] for owner, x in enumerate(sessions) for name, spans, desc, real in x["past"]]
++    return {"sessions": sessions, "past": past, "longest": max(x["position"] for x in sessions) + positions}
++
++
++def owners(kv, cards, slots):
++    """By (card, slot), the index of the session there, or -1 at a vacant slot."""
++    at = np.full((cards, slots), -1, int)
++    for i, x in enumerate(kv["sessions"]):
++        card, slot = x["rows"][0]
++        at[card, slot] = i
++    return at
++
++
++def by_slot(kv, cards, slots, key, vacant):
++    """A session's number by (card, slot), vacant at vacant slots."""
++    at = owners(kv, cards, slots)
++    return np.array([[kv["sessions"][i][key] if i >= 0 else vacant for i in row] for row in at])
++
++
++def at_zero(kv, cards, slots):
++    """By (card, slot), whether the turn's first row is its session's position 0 (then k, v there are weights)."""
++    return by_slot(kv, cards, slots, "offset", 0) == 0
++
++
+ def past_tiles(spans, past):
+     """After the own tiles, those of the past: for each past stack j, each own span s of queries, each span r of keys."""
+     return [(s, j, r) for j, (_, n, *_) in enumerate(past) for s in range(spans) for r in range(n)]
+ 
+ 
+-def export_mask(cards, slots, positions, rows, real):
+-    """1 at the rows that the stack holds, by (card, slot, position): the session's text. All others hold 0."""
++def gates(kv, cards, slots):
++    """By past stack, (card, slot) -> 1 at its owner's slot alone."""
++    at = owners(kv, cards, slots)
++    return [1 * (at == x[3]) for x in kv["past"]]
++
++
++def export_mask(cards, slots, positions, x):
++    """1 at the rows that session x's stack holds, by (card, slot, position): its text. All others hold 0."""
+     mask = np.zeros((cards, slots, positions), int)
+-    for card, slot in rows:
+-        mask[card, slot, :real] = 1
++    for card, slot in x["rows"]:
++        mask[card, slot, : x["real"]] = 1
+     return mask
+ 
+ 
+-def past_hidden(spans, past, real):
+-    """By past tile and key, 1 at keys that aren't text (the rows past c of their turn)."""
+-    return np.array([[1 * (32 * r + key >= real) for key in range(32)] for _, _, r in past_tiles(spans, past)], int).reshape(-1, 32)
++def past_hidden(kv, cards, slots, spans):
++    """By (card, slot, past tile, key), 1 at keys that the slot doesn't see: those of another session's (or of no
++    session's) stack, and those of its own stacks' rows that aren't text (past c of their turn)."""
++    at, past = owners(kv, cards, slots), kv["past"]
++    tiles = past_tiles(spans, past)
++    hidden = np.ones((cards, slots, len(tiles), 32), int)
++    for i, (_, j, r) in enumerate(tiles):
++        _, _, _, owner, real = past[j]
++        hidden[at == owner, i] = 1 * (32 * r + np.arange(32) >= real)
++    return hidden
+diff --git a/spike/multi.py b/spike/multi.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5f4c79af6757ceb1777c0ae0b241bd2bf7f887c
+--- /dev/null
++++ b/spike/multi.py
+@@ -0,0 +1,485 @@
++#!/usr/bin/env python3
++# Lane B4 (KV layer on FlashProve 2): turns of several sessions in one batch. docs/B4-results.md.
++"""Toy sessions that share batches. Each batch proves one turn of each of k sessions, each in a slot of its own
++(sticky across its turns: a stack is laid by (card, slot)). Each session's turn reads its own earlier stacks, gated to
++its slot, and exports one new stack; the stacks are named kv<N> by a counter of the provider's.
++
++    python3 spike/multi.py batch OUT B S:T [S:T ...]    the provider plans, commits and proves batch B with turn T of each
++                                                         session S; then each session's client checks it
++    python3 spike/multi.py verify OUT B S                session S's client checks batch B
++    python3 spike/multi.py plain OUT S T                 plain FlashProve 2 on session S's joined text of turns 1..T
++    python3 spike/multi.py compare OUT B S               S's turn in batch B against its plain run, bit for bit
++    python3 spike/multi.py tamper OUT KIND ...           the tamper tests (see tamper())
++
++Sessions are letters. OUT/provider.json is the provider's state (counter, stacks, slots, read counters);
++OUT/client-S/ is session S's client (state.json: secret, nonce, slot, accepted stacks; their heads).
++"""
++
++import hashlib
++import importlib.util
++import json
++import os
++import shutil
++import sys
++import time
++from pathlib import Path
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parent.parent
++_spec = importlib.util.spec_from_file_location("s1", ROOT / "spike/session.py")
++s1 = importlib.util.module_from_spec(_spec)
++_spec.loader.exec_module(s1)  # spike S1's driver: its helpers (commit, prove, witness, verify calls)
++
++import kit  # noqa: E402
++import row  # noqa: E402
++from plan import first_visit, members  # noqa: E402
++from run import examples  # noqa: E402
++from statement import derive, specified  # noqa: E402
++
++KIND, CARDS, SLOTS, C, REAL, REPLY = s1.KIND, s1.CARDS, 2, s1.C, s1.REAL, s1.REPLY
++SLOT_OF = {"B": (0, 0), "A": (1, 0), "C": (0, 1), "D": (1, 1)}  # request number = slot * CARDS + card
++log, run, note = s1.log, s1.run, s1.note
++
++
++def number(slot):
++    card, at = slot
++    return at * CARDS + card
++
++
++def H(*parts):
++    return hashlib.blake2b("\x00".join(parts).encode(), digest_size=32).hexdigest()
++
++
++# The texts: session S's turn t
++
++
++def prompt(S, t):
++    rng = np.random.default_rng(1000 * (ord(S) - 64) + t)
++    return [5, *map(int, rng.integers(10, 1000, REAL - REPLY - 1))]
++
++
++def text(S, t):
++    return prompt(S, t) + [0] * REPLY
++
++
++# The clients
++
++
++def client_dir(out, S):
++    return out / f"client-{S}"
++
++
++def client(out, S):
++    path = client_dir(out, S) / "state.json"
++    if not path.exists():
++        path.parent.mkdir(parents=True, exist_ok=True)
++        secret = os.urandom(32).hex()  # kept by the client; the nonce and chain hashes in a batch's header hide it
++        path.write_text(json.dumps({"secret": secret, "nonce": H("nonce", secret)[:32], "slot": SLOT_OF[S], "stacks": []}))
++    return json.loads(path.read_text())
++
++
++def save_client(out, S, c):
++    (client_dir(out, S) / "state.json").write_text(json.dumps(c, indent=1))
++
++
++def next_description(out, S):
++    """What the client sends with its turn: the description of the stack that the turn will export. Its chain hash is
++    salted with the client's secret, so other users of the batch (who see it in the header) can't test a guessed
++    prompt against it."""
++    c = client(out, S)
++    t = len(c["stacks"]) + 1
++    if t == 1:
++        chain = H("start", c["secret"])
++    else:
++        before = c["stacks"][-1]
++        chain = H("chain", c["secret"], before["description"], before["root"], json.dumps(prompt(S, t)))
++    card, slot = c["slot"]
++    return f"kv session {c['nonce']}, slot {card}.{slot}, turn {t}, P {REAL * (t - 1)}, c {REAL}, chain {chain}"
++
++
++# The provider
++
++
++def provider(out):
++    path = out / "provider.json"
++    if not path.exists():
++        path.write_text(json.dumps({"next": 1, "sessions": {}, "stacks": {}, "reads": {}}))
++    return json.loads(path.read_text())
++
++
++def save_provider(out, p):
++    (out / "provider.json").write_text(json.dumps(p, indent=1))
++
++
++def record(out, p, S, t, description, past=None):
++    """Session S's part of the batch record. past (a tamper) replaces the list of stacks that it reads."""
++    own = p["sessions"].get(S, [])
++    if len(own) != t - 1:
++        sys.exit(f"session {S} has {len(own)} stacks, so its next turn is {len(own) + 1}, not {t}")
++    past = past if past is not None else own
++    return {"rows": [list(SLOT_OF[S])], "offset": C * (t - 1), "position": REAL * (t - 1), "real": REAL,
++            "past": [[name, C // 32, p["stacks"][name]["description"]] for name in past],
++            "export": None, "description": description}
++
++
++def plan_batch(home, requests, kv):
++    """As spike S1's plan_batch, with several requests (one line each, in order of their slot's number)."""
++    plan, weights = home / "plan", home / "weights"
++    if (plan / "0/batches/0").exists():
++        return plan
++    shutil.rmtree(plan, ignore_errors=True)
++    shutil.rmtree(weights, ignore_errors=True)
++    shutil.copytree(s1.base(home.parent), weights, copy_function=os.link)
++    (path := weights / "requests").unlink(missing_ok=True)
++    path.write_text("".join(json.dumps(s1.request(tokens)) + "\n" for tokens in requests))
++    model_file, rules_file, par_file = examples.files_of("toy")
++    par = par_file.read_text()
++    positions = C * max(1, len(requests[0]) // C + (len(requests[0]) % C > 0)) if kv is None else C
++    home.mkdir(parents=True, exist_ok=True)
++    (own_par := home / "toy.par").write_text(par.replace("Key(length = 64,", f"Key(length = {positions},"))
++    model = derive.recorded(*specified.given(model_file, rules_file, own_par), examples.laid()) | {"positions": positions}
++    model = {"settings": weights} | kit.laid(model, plan) | {"cards": CARDS}
++    more = row.TOYS[KIND][1]
++    env = {key: x for key, x in os.environ.items() if key != "FP2_KV"} | ({"FP2_KV": json.dumps(kv)} if kv else {})
++    start, old = time.time(), dict(os.environ)
++    os.environ.clear(), os.environ.update(env)
++    try:
++        kit.plan(model, plan, lambda name, out: row.planner(model, name, out, more, True))
++        row.lay(plan, weights, path)
++    finally:
++        os.environ.clear(), os.environ.update(old)
++    note(home.parent, what="plan", home=home.name, seconds=round(time.time() - start, 1))
++    return plan
++
++
++def zeros(plan, names):
++    for line in s1.program_lines(plan):
++        if line.get("op") == "buf" and line["name"].split("/")[0] in names:
++            path = plan / "0/weights" / line["name"].rsplit(".", 1)[0]
++            path.parent.mkdir(parents=True, exist_ok=True)
++            path.unlink(missing_ok=True)
++            path.write_bytes(bytes(line["digits"] * CARDS * line["n"]))
++
++
++def write_kv(plan, name, slot, change=None):
++    """Stack name from the witness: the k and v rows of the session at slot, 0 everywhere else (R2)."""
++    weights = plan / "0/weights"
++    for (tag, role), (x, buf) in sorted(s1.written(plan).items()):
++        layer = tag.split("/")[0]
++        x = np.array(x, dtype=object).reshape(CARDS, SLOTS, C, -1)
++        mask = np.zeros_like(x, dtype=bool)
++        mask[slot[0], slot[1], :REAL] = True
++        x = np.where(mask, x, 0).reshape(CARDS, -1)
++        if change:
++            x = change(f"{layer}/{role}", x)
++        y, digits = x.copy(), []
++        for _ in range(buf["digits"]):
++            digits.append((y & 255).astype(np.uint8))
++            y = (y + 128) >> 8
++        assert not np.any(y), "a value doesn't fit two digits"
++        path = weights / f"{name}/{layer}/{role}"
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.unlink(missing_ok=True)
++        np.stack(digits, 0).astype(np.uint8).tofile(path)
++
++
++def bring(out, plan, p, names):
++    """The rows (the prover's) and heads of earlier stacks, from the batches that exported them."""
++    keep = s1.keep_of(plan)
++    for name in names:
++        source = out / p["stacks"][name]["home"] / "plan"
++        shutil.copytree(source / f"0/weights/{name}", plan / f"0/weights/{name}", dirs_exist_ok=True)
++        for path, own in zip(s1.kv_files(source, name), s1.kv_files(plan, name)):
++            own.parent.mkdir(parents=True, exist_ok=True)
++            shutil.copy(path, own)
++
++
++def batch(out, b, turns, tamper=None, pasts=None, before_prove=None):
++    """The provider proves batch b: turns is [(S, t)]. pasts (a tamper) maps S to the names its slot reads instead of
++    its own; before_prove(plan) may change the rows of read stacks. Returns the plan."""
++    out = Path(out).resolve()
++    p = provider(out)
++    turns = sorted(turns, key=lambda x: number(SLOT_OF[x[0]]))
++    taken = {number(SLOT_OF[S]): (S, t) for S, t in turns}
++    # A slot before the last session's that no session takes gets a plain request (no session, no stack).
++    requests = [prompt(*taken[i]) if i in taken else prompt("Z", 1 + i) for i in range(max(taken) + 1)]
++    records, names = [], {}
++    for S, t in turns:
++        r = record(out, p, S, t, next_description(out, S), (pasts or {}).get(S))
++        r["export"] = names[S] = f"kv{p['next']}"
++        p["next"] += 1
++        records.append(r)
++        for name, *_ in r["past"]:  # R4: the provider's read counter per stack copy
++            p["reads"][name] = p["reads"].get(name, 0) + 1
++            if p["reads"][name] > s1.MOST_READS:
++                sys.exit(f"{name} has been read {s1.MOST_READS} times, which its copy allows")
++    home = out / (f"b{b}" + (f".{tamper}" if tamper else ""))
++    kv = {"sessions": records}
++    plan = plan_batch(home, requests, kv)
++    s1.commit_model(plan, out)
++    bring(out, plan, p, [name for r in records for name, *_ in r["past"]])
++    if before_prove:
++        before_prove(plan)
++    exports = list(names.values())
++    zeros(plan, exports)
++    for name in exports:
++        s1.commit_kv(plan, name, check=False)
++    witness = s1.witness_pass(plan)
++    tie_seconds, ties = 0, {}
++    for S, _ in turns:
++        write_kv(plan, names[S], SLOT_OF[S])
++        ties[S], seconds = s1.commit_kv(plan, names[S])
++        tie_seconds += seconds
++    done, seconds = s1.prove_batch(plan, witness=True, check=not tamper)
++    proof = plan / "0/batch.cpu.proof"
++    if not tamper:
++        for S, t in turns:
++            p["sessions"].setdefault(S, []).append(names[S])
++            p["stacks"][names[S]] = {"session": S, "turn": t, "home": home.name, "description": records[[x for x, _ in turns].index(S)]["description"]}
++        save_provider(out, p)
++        note(out, what="batch", b=b, turns=[f"{S}{t}" for S, t in turns], witness=round(witness, 1), commit_kv=round(tie_seconds, 1),
++             prove=round(seconds, 1), proof=proof.stat().st_size, ties=[ties[S].stat().st_size for S, _ in turns],
++             past_stacks=sum(len(r["past"]) for r in records))
++    log(f"batch {b} ({' '.join(f'{S}{t}' for S, t in turns)}{', ' + tamper if tamper else ''}): witness {witness:.0f} s, "
++        f"{len(exports)} stacks committed and tied in {tie_seconds:.0f} s, proved in {seconds:.0f} s "
++        f"({'ok' if done.returncode == 0 else 'prover stopped'}), {proof.stat().st_size} bytes")
++    return plan
++
++
++# A client's check
++
++
++def verify(out, b, S, plan=None, heads=None, accept=True):
++    """Session S's client checks batch b. Of the batch's record it needs its own slot's part: that its slot reads
++    exactly the stacks that it accepted, in order, under their frames (nonce and chain), and exports one stack under
++    the description that it sent. Then the tie of that stack, and the batch: with its own stored heads for its own
++    stacks; the other sessions' stacks it takes from the provider (they are gated to other slots, so they don't bear
++    on its own slot's outputs). On a yes it keeps the new stack's head, frame and root."""
++    out = Path(out).resolve()
++    plan, c = plan or out / f"b{b}/plan", client(out, S)
++    home, keep = plan / "0", s1.keep_of(plan)
++    program = members.own(plan, home, "proof")
++    header = first_visit.header_of(program)
++    kv = header.get("config", {}).get("session") or {}
++    mine = [x for x in kv.get("sessions", []) if x["rows"] == [list(c["slot"])]]
++    if len(mine) != 1:
++        return False, "no turn of this session in the batch"
++    mine, t = mine[0], len(c["stacks"]) + 1
++    expected = next_description(out, S)
++    if (mine["offset"], mine["position"], mine["real"]) != (C * (t - 1), REAL * (t - 1), REAL):
++        return False, "its turn's place in the session isn't the expected one"
++    accepted = [(x["name"], x["description"]) for x in c["stacks"]]
++    if [(name, desc) for name, _, desc, *_ in mine["past"]] != accepted:
++        return False, "its slot reads stacks that aren't its session's chain: " + ", ".join(name for name, *_ in mine["past"])
++    for x in c["stacks"]:  # each under the frame that it accepted (its layout too)
++        if header.get(x["name"]) != x["frame"]:
++            return False, f"the batch reads {x['name']} under another frame"
++    name = mine["export"]
++    if mine["description"] != expected or not header.get(name, "").startswith(expected + ", laid as "):
++        return False, f"{name}'s description isn't the one it sent"
++    tie_program, tie = home / f"{name}.jsonl", home / f"{name}.cpu.proof"
++    if not first_visit.header_of(tie_program).get(name) == header[name]:
++        return False, f"{name}'s tie is of another frame"
++    good, said, _ = s1.judge(tie_program, tie, *["--tapes", home / "tapes"] * (home / "tapes").exists())
++    if not good:
++        return False, f"the tie of {name}: {said}"
++    files = []
++    for f in ("receipts", "openings", "layout"):
++        if (home / f"{f}.cpu").exists():
++            files += [f"--{f}", home / f"{f}.cpu"]
++    own = {x["name"]: (client_dir(out, S) / f"{x['name']}.proof", client_dir(out, S) / f"{x['name']}.names") for x in c["stacks"]}
++    for stack, (head, names) in (stack_heads(out, plan) | own | (heads or {})).items():
++        files += ["--head", f"{stack}={head}", "--names", f"{stack}={names}"]
++    ok = row.check(plan, "0", keep, home / "batch.cpu.proof", *files)
++    if ok and accept:
++        shutil.copy(tie, client_dir(out, S) / f"{name}.proof")
++        shutil.copy(keep / f"public/{name}.names", client_dir(out, S) / f"{name}.names")
++        c["stacks"].append({"name": name, "description": expected, "frame": header[name],
++                            "root": (keep / f"public/{name}.names").read_bytes()[4:].hex(), "batch": b})
++        save_client(out, S, c)
++    return ok, "YES" if ok else "NO (the batch's proof, see above)"
++
++
++def timed_verify(out, b, S):
++    start = time.time()
++    ok, said = verify(out, b, S)
++    seconds = time.time() - start
++    note(Path(out).resolve(), what="verify", b=b, session=S, seconds=round(seconds, 1), ok=ok)
++    log(f"batch {b}: client {S} {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
++    return ok
++
++
++# Plain FlashProve 2, and bit-equality
++
++
++def plain(out, S, t):
++    out = Path(out).resolve()
++    home = out / f"plain-{S}{t}"
++    tokens = [x for j in range(1, t) for x in text(S, j)] + prompt(S, t)
++    plan = plan_batch(home, [tokens], None)
++    s1.commit_model(plan, out)
++    done, seconds = s1.prove_batch(plan, witness=True)
++    files = []
++    for f in ("receipts", "openings", "layout"):
++        if (plan / f"0/{f}.cpu").exists():
++            files += [f"--{f}", plan / f"0/{f}.cpu"]
++    start = time.time()
++    ok = row.check(plan, "0", s1.keep_of(plan), plan / "0/batch.cpu.proof", *files)
++    proof = plan / "0/batch.cpu.proof"
++    note(out, what="plain", session=S, t=t, prove=round(seconds, 1), verify=round(time.time() - start, 1), ok=ok, proof=proof.stat().st_size)
++    log(f"plain {S}{t}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes, verified {'YES' if ok else 'NO'}")
++    return ok
++
++
++def compare(out, b, S):
++    """Each per-token tensor that both programs' calls write: S's turn at its slot in batch b, against the last 64
++    positions of its plain run (slot (0, 0))."""
++    out = Path(out).resolve()
++    t = provider(out)["stacks"][next(n for n, x in provider(out)["stacks"].items() if x["session"] == S and x["home"] == f"b{b}")]["turn"]
++    names = ("ints_project", "ints_attend", "ints_output", "ints_norm", "ints_neurons", "ends_logits")
++    roles = ("q", "k", "v", "o", "mix", "out", "x", "features", "logits")
++    ours, theirs = (s1.written(out / h / "plan", names, roles) for h in (f"b{b}", f"plain-{S}{t}"))
++    card, slot = SLOT_OF[S]
++    report, equal = [], True
++    for key in sorted(ours.keys() & theirs.keys()):
++        (a, _), (x, _) = ours[key], theirs[key]
++        try:
++            a = np.asarray(a, dtype=object).reshape(CARDS, SLOTS, C, -1)[card, slot]
++            x = np.asarray(x, dtype=object).reshape(CARDS, SLOTS, C * t, -1)[0, 0, REAL * (t - 1):][:C]
++        except ValueError:
++            report.append(f"{key[0]} {key[1]}: not per token, skipped")
++            continue
++        same = a.shape == x.shape and bool((a == x).all())
++        if key[0].startswith("head/safeguard"):
++            report.append(f"{key[0]} {key[1]}: {'equal' if same else 'differs'} {a.shape} [request-level, not counted]")
++            continue
++        equal &= same
++        report.append(f"{key[0]} {key[1]}: {'EQUAL' if same else 'DIFFERENT'} {a.shape}")
++    count = sum(x.endswith(")") and "not counted" not in x for x in report)
++    equal &= count > 0
++    report.append(f"session {S} turn {t} in batch {b} at slot {card}.{slot} vs plain: compared {count} tensors: "
++                  f"{'ALL BIT-EQUAL' if equal else 'NOT EQUAL'}")
++    (out / f"compare-b{b}-{S}.txt").write_text("\n".join(report) + "\n")
++    log(report[-1])
++    return equal
++
++
++# Tampers
++
++
++def tamper(out, kind):
++    """Each must end in a NO from the client named. Returns whether it did."""
++    out = Path(out).resolve()
++    p = provider(out)
++    if kind == "foreign-read":  # A's slot reads B's first stack in place of A's own (the record gates it to A's slot)
++        theirs = p["sessions"]["B"][0]
++        # (A alone, with a plain request in slot 0: a stack is read by one session of a batch at most)
++        plan = batch(out, 9, [("A", 2)], kind, pasts={"A": [theirs]})
++        ok, said = verify(out, 9, "A", plan, accept=False)
++        raw = verify_raw(out, plan)
++        log(f"  (the proof itself, with the provider's heads: {'YES' if raw else 'NO'}; so it is the chain binding that rejects)")
++    elif kind == "relabel":  # A's first stack replaced by B's rows moved into A's slot, set up and tied anew under A's frame
++        mine, theirs = p["sessions"]["A"][0], p["sessions"]["B"][0]
++
++        def swap(plan):
++            weights = plan / "0/weights"
++            source = out / p["stacks"][theirs]["home"] / "plan/0/weights" / theirs
++            for path in source.rglob("*"):
++                if path.is_file():
++                    target = weights / mine / path.relative_to(source)
++                    rows = np.fromfile(path, np.uint8).reshape(2, CARDS, SLOTS, C, -1)  # digit, card, slot, position, K
++                    moved = np.zeros_like(rows)
++                    moved[:, SLOT_OF["A"][0], SLOT_OF["A"][1]] = rows[:, SLOT_OF["B"][0], SLOT_OF["B"][1]]
++                    target.unlink(missing_ok=True)
++                    moved.tofile(target)
++            s1.commit_kv(plan, mine)
++
++        plan = batch(out, 8, [("A", 2), ("B", len(p["sessions"]["B"]) + 1)], kind, before_prove=swap)
++        ok, said = verify(out, 8, "A", plan, accept=False)
++        own = {mine: (plan / f"0/{mine}.cpu.proof", s1.keep_of(plan) / f"public/{mine}.names")}
++        log(f"  (the same proof with the swapped stack's head as A's: {'YES' if verify(out, 8, 'A', plan, heads=own, accept=False)[0] else 'NO'})")
++    elif kind.startswith("byte-"):  # byte-B-S: one flipped byte of batch B's proof, as S's client sees it
++        _, b, S = kind.split("-")
++        original = out / f"b{b}/plan/0/batch.cpu.proof"
++        saved = original.read_bytes()
++        try:
++            original.write_bytes(s1.flipped_copy(original).read_bytes())
++            client_state = client(out, S)
++            client_state["stacks"] = [x for x in client_state["stacks"] if x["batch"] < int(b)]  # as before batch b
++            path = client_dir(out, S) / "state.json"
++            kept = path.read_text()
++            path.write_text(json.dumps(client_state))
++            try:
++                ok, said = verify(out, int(b), S, accept=False)
++            finally:
++                path.write_text(kept)
++        finally:
++            original.write_bytes(saved)
++    else:
++        sys.exit(f"no tamper {kind}")
++    log(f"tamper {kind}: client says {'YES (NOT REJECTED!)' if ok else 'NO, as expected'} ({said})")
++    note(out, what="tamper", kind=kind, rejected=not ok, said=said[:300])
++    return not ok
++
++
++def stack_heads(out, plan):
++    """The provider's heads (tie proofs) and names of every stack that the batch reads or exports."""
++    home, keep = plan / "0", s1.keep_of(plan)
++    kv = first_visit.header_of(members.own(plan, home, "proof"))["config"]["session"]
++    found = {}
++    for x in kv["sessions"]:
++        for stack in [y[0] for y in x["past"]] + [x["export"]]:
++            head = home / f"{stack}.cpu.proof"
++            if not head.exists():  # a past stack: its tie is in the batch that exported it
++                head = out / provider(out)["stacks"][stack]["home"] / f"plan/0/{stack}.cpu.proof"
++            found[stack] = (head, keep / f"public/{stack}.names")
++    return found
++
++
++def verify_raw(out, plan):
++    """The batch's proof alone, with the provider's heads of every stack (no client's checks)."""
++    home, keep = plan / "0", s1.keep_of(plan)
++    files = []
++    for f in ("receipts", "openings", "layout"):
++        if (home / f"{f}.cpu").exists():
++            files += [f"--{f}", home / f"{f}.cpu"]
++    for stack, (head, names) in stack_heads(out, plan).items():
++        files += ["--head", f"{stack}={head}", "--names", f"{stack}={names}"]
++    return row.check(plan, "0", keep, home / "batch.cpu.proof", *files)
++
++
++def table(out):
++    out = Path(out).resolve()
++    rows = [json.loads(x) for x in open(out / "times.jsonl")]
++    lines = ["| batch | turns | past stacks | witness s | kv commit+tie s | prove s | proof B | ties B | verify s (per client) |", "|-|-|-|-|-|-|-|-|-|"]
++    for r in rows:
++        if r["what"] == "batch":
++            v = [f"{x['session']} {x['seconds']}" for x in rows if x["what"] == "verify" and x.get("b") == r["b"] and x["ok"]]
++            lines.append(f"| {r['b']} | {' '.join(r['turns'])} | {r['past_stacks']} | {r['witness']} | {r['commit_kv']} | {r['prove']} | "
++                         f"{r['proof']:,} | {' + '.join(f'{x:,}' for x in r['ties'])} | {', '.join(v)} |")
++    lines += ["", "| plain | prove s | proof B | verify s |", "|-|-|-|-|"]
++    lines += [f"| {r['session']}{r['t']} | {r['prove']} | {r['proof']:,} | {r['verify']} |" for r in rows if r["what"] == "plain"]
++    text = "\n".join(lines) + "\n"
++    (out / "table.md").write_text(text)
++    print(text)
++
++
++if __name__ == "__main__":
++    task, out, *rest = sys.argv[1:]
++    Path(out).mkdir(parents=True, exist_ok=True)
++    if task == "batch":
++        b, turns = int(rest[0]), [(x.split(":")[0], int(x.split(":")[1])) for x in rest[1:]]
++        batch(out, b, turns)
++        sys.exit(not all([timed_verify(out, b, S) for S, _ in turns]))
++    if task == "verify":
++        sys.exit(not timed_verify(out, int(rest[0]), rest[1]))
++    if task == "plain":
++        sys.exit(not plain(out, rest[0], int(rest[1])))
++    if task == "compare":
++        sys.exit(not compare(out, int(rest[0]), rest[1]))
++    if task == "table":
++        sys.exit(table(out))
++    if task == "tamper":
++        sys.exit(not all([tamper(out, kind) for kind in rest]))
++    sys.exit(__doc__)
