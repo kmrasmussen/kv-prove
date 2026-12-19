@@ -7360,6 +7360,215 @@
   },
   {
    "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.architecture",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU architecture",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 12",
+    "file": "ledger/raw/h100-s1/lanes/provenance/nvidia-smi-q.txt"
+   },
+   "unit": "",
+   "value": "Hopper"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.compute_capability",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU compute capability",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 2, column 'compute_cap'",
+    "file": "ledger/raw/h100-s1/lanes/provenance/gpu.csv"
+   },
+   "unit": "",
+   "value": "9.0"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.count",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPUs attached to the pod",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 8",
+    "file": "ledger/raw/h100-s1/lanes/provenance/nvidia-smi-q.txt"
+   },
+   "unit": "GPUs",
+   "value": 1
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.cuda_version",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CUDA version reported by the driver",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 3",
+    "file": "ledger/raw/h100-s1/lanes/provenance/nvidia-smi.txt"
+   },
+   "unit": "",
+   "value": "13.2"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.driver_version",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "NVIDIA driver version",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 2, column 'driver_version'",
+    "file": "ledger/raw/h100-s1/lanes/provenance/gpu.csv"
+   },
+   "unit": "",
+   "value": "595.112.07"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.max_sm_clock_mhz",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU maximum SM clock",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 2, column 'clocks.max.sm [MHz]'",
+    "file": "ledger/raw/h100-s1/lanes/provenance/gpu.csv"
+   },
+   "unit": "MHz",
+   "value": 1980
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.memory_total_mib",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU memory, total",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 2, column 'memory.total [MiB]'",
+    "file": "ledger/raw/h100-s1/lanes/provenance/gpu.csv"
+   },
+   "unit": "MiB",
+   "value": 81559
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.mig_mode",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU MIG mode (current)",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 19",
+    "file": "ledger/raw/h100-s1/lanes/provenance/nvidia-smi-q.txt"
+   },
+   "unit": "",
+   "value": "Disabled"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.name",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU model",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 2, column 'name'",
+    "file": "ledger/raw/h100-s1/lanes/provenance/gpu.csv"
+   },
+   "unit": "",
+   "value": "NVIDIA H100 80GB HBM3"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.persistence_mode",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU persistence mode",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 16",
+    "file": "ledger/raw/h100-s1/lanes/provenance/nvidia-smi-q.txt"
+   },
+   "unit": "",
+   "value": "Enabled"
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
+   "contended": null,
+   "host": "H100 pod",
+   "id": "hw.gpu.power_limit_w",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "GPU power limit",
+   "regime": null,
+   "scope": "per_run",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 2, column 'power.limit [W]'",
+    "file": "ledger/raw/h100-s1/lanes/provenance/gpu.csv"
+   },
+   "unit": "W",
+   "value": 700.0
+  },
+  {
+   "build": "CI run 50523787693 (series int-s1-batch5, source fix/row0 2ff4746a8587, kv-prove d29869d15186; prover sha256 f808daa4da21019f)",
    "contended": true,
    "host": "H100 pod",
    "id": "kern.kernel-log.gI1.batch_proof.b1.bytes",

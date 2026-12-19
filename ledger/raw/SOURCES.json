@@ -267,6 +267,37 @@
    "source": "pod-pull-2026-12-19"
   },
   {
+   "bytes": 1689,
+   "copy": "h100-s1/lanes/provenance/nvidia-smi.txt",
+   "copy_sha256": "8883da55ff34671087fe72cd407a4ce95658ef53cee52b582b7a82beb199b848",
+   "origin_sha256": "8883da55ff34671087fe72cd407a4ce95658ef53cee52b582b7a82beb199b848",
+   "path": "lanes/provenance/nvidia-smi.txt",
+   "scrubs": [],
+   "source": "pod-pull-2026-12-19"
+  },
+  {
+   "bytes": 14374,
+   "copy": "h100-s1/lanes/provenance/nvidia-smi-q.txt",
+   "copy_sha256": "b622ee3b7e7e79b0dcd26baf01dae2c405186ff3e9585cdb0bf325d5d7e977f2",
+   "origin_sha256": "2af645c9b52a140d36d7db7b89f43bb4cb5cea11b68dc28873fab8ce8806451a",
+   "path": "lanes/provenance/nvidia-smi-q.txt",
+   "scrubs": [
+    {
+     "count": 1,
+     "rule": "GPU serial number -> <scrubbed>"
+    },
+    {
+     "count": 1,
+     "rule": "GPU UUID -> GPU-<scrubbed>"
+    },
+    {
+     "count": 1,
+     "rule": "GPU PDI -> <scrubbed>"
+    }
+   ],
+   "source": "pod-pull-2026-12-19"
+  },
+  {
    "bytes": 11858,
    "copy": "h100-s1/batch_logs/all_gpu_kernel_logs.txt",
    "copy_sha256": "7c52efe4cee8534e7ccb15045df77d1acb70d2a56823d5f0b9d4a53e093edbc5",
@@ -868,7 +899,17 @@
    "file": "lanes/provenance/gpu.csv",
    "identical": null,
    "mirror": null
+  },
+  {
+   "file": "lanes/provenance/nvidia-smi.txt",
+   "identical": true,
+   "mirror": "h100_fp2_s1/out/provenance/nvidia-smi.txt"
+  },
+  {
+   "file": "lanes/provenance/nvidia-smi-q.txt",
+   "identical": true,
+   "mirror": "h100_fp2_s1/out/provenance/nvidia-smi-q.txt"
   }
  ],
- "total_bytes": 553417
+ "total_bytes": 569480
 }

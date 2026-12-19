@@ -621,6 +621,44 @@ def cpu():
     return out
 
 
+# ---------------------------------------------------------------------- hardware
+def hardware(hctx):
+    """GPU facts from the pod's provenance files, taken at session start (19:02 UTC)."""
+    ctx = dict(hctx, contended=None)
+    P = H + "lanes/provenance/"
+    lines = text(P + "gpu.csv").strip().split("\n")
+    assert len(lines) == 2, lines  # one GPU
+    cols = [c.strip() for c in lines[1].split(",")]
+    name, mem, drv, cc, clk, pw = cols
+    s_csv = lambda k: src(P + "gpu.csv", f"line 2, column '{k}'")
+    common = dict(regime=None, scope="per_run", kind="measured", n=1, ctx=ctx)
+    rec("hw.gpu.name", "GPU model", name, "", source=s_csv("name"), **common)
+    rec("hw.gpu.memory_total_mib", "GPU memory, total", int(mem.split()[0]), "MiB", source=s_csv("memory.total [MiB]"), **common)
+    rec("hw.gpu.driver_version", "NVIDIA driver version", drv, "", source=s_csv("driver_version"), **common)
+    rec("hw.gpu.compute_capability", "GPU compute capability", cc, "", source=s_csv("compute_cap"), **common)
+    rec("hw.gpu.max_sm_clock_mhz", "GPU maximum SM clock", int(clk.split()[0]), "MHz", source=s_csv("clocks.max.sm [MHz]"), **common)
+    rec("hw.gpu.power_limit_w", "GPU power limit", float(pw.split()[0]), "W", source=s_csv("power.limit [W]"), **common)
+    l, m = grep_line(P + "nvidia-smi.txt", r"Driver Version: (\S+)\s+CUDA Version: (\S+)")
+    assert m.group(1) == drv, (m.group(1), drv)
+    rec("hw.gpu.cuda_version", "CUDA version reported by the driver", m.group(2), "", source=src(P + "nvidia-smi.txt", f"line {l}"), **common)
+    q = P + "nvidia-smi-q.txt"
+    l, m = grep_line(q, r"^Attached GPUs\s*:\s*(\d+)")
+    rec("hw.gpu.count", "GPUs attached to the pod", int(m.group(1)), "GPUs", source=src(q, f"line {l}"), **common)
+    l, m = grep_line(q, r"Product Name\s*:\s*(.+)$")
+    assert m.group(1).strip() == name, (m.group(1), name)
+    l, m = grep_line(q, r"Product Architecture\s*:\s*(\S+)")
+    rec("hw.gpu.architecture", "GPU architecture", m.group(1), "", source=src(q, f"line {l}"), **common)
+    l, m = grep_line(q, r"^    FB Memory Usage")
+    lines_q = text(q).split("\n")
+    mt = re.match(r"\s*Total\s*:\s*(\d+) MiB", lines_q[l])  # the line right after the heading
+    assert mt and int(mt.group(1)) == int(mem.split()[0]), lines_q[l]
+    l, m = grep_line(q, r"^    Persistence Mode\s*:\s*(\S+)")
+    rec("hw.gpu.persistence_mode", "GPU persistence mode", m.group(1), "", source=src(q, f"line {l}"), **common)
+    i = lines_q.index("    MIG Mode")
+    mt = re.match(r"\s*Current\s*:\s*(\S+)", lines_q[i + 1])
+    rec("hw.gpu.mig_mode", "GPU MIG mode (current)", mt.group(1), "", source=src(q, f"line {i + 2}"), **common)
+
+
 # ------------------------------------------------------------- GPU kernel lines
 UNMAPPED = []  # (file:line, reason) for lines that cannot be mapped unambiguously
 KDUP = []      # repeated kernel-log blocks found byte-identical to their first copy
@@ -893,6 +931,8 @@ def fmt(id_):
     v, u = m["value"], m["unit"]
     if v is None:
         return "none"
+    if isinstance(v, str):
+        return v + (f" {u}" if u else "")
     if u == "bytes" and v < 1000:
         return f"{v} B"
     if u == "bytes":
@@ -1085,6 +1125,7 @@ def render(h, c, cl):
     w("- Three regimes, always by name: **post-hoc single-shot** (prove the whole session once, at the end), **naive re-proving** (each turn re-proves the whole history; FlashProve 2 today), **incremental** (KV-Prove). Never numbered.")
     w("- Every record says per turn or cumulative, and measured, planning-proxy, model, projection or **diagnosis** (a post-run attribution of a measured time or verdict to its causes; not an on-pod timer, not a measured fix). Only *measured* numbers may be headlines.")
     w("- **All H100 numbers are n = 1 per point, toy spec, real keys, about 12-bit toy security, UNCERTIFIED, and contended**: other lanes shared the pod's CPUs (" + M("h100.nproc") + ", 1-min load " + fmt("h100.load.min") + " to " + fmt("h100.load.max") + "). GPU calls themselves never overlapped (at most " + M("h100.gpu.max_concurrent_calls") + " in flight). One build for every H100 row: `" + METRICS["h100.naive.k1.t1.prove_s"]["build"] + "`.")
+    w(f"- **H100 hardware** (pod provenance files at session start): {N('hw.gpu.count')} × {M('hw.gpu.name')}, architecture {M('hw.gpu.architecture')}, compute capability {M('hw.gpu.compute_capability')}, {M('hw.gpu.memory_total_mib')}, driver {M('hw.gpu.driver_version')}, CUDA {M('hw.gpu.cuda_version')}, max SM clock {M('hw.gpu.max_sm_clock_mhz')}, power limit {M('hw.gpu.power_limit_w')}, persistence mode {M('hw.gpu.persistence_mode')}, MIG {M('hw.gpu.mig_mode')}. Per-device identifiers (serial number, UUID, PDI) are scrubbed.")
     w("- All CPU (x86 host) timings were taken under lock contention and are void as timings; they are listed for completeness, not for comparison.")
     w("")
     w("## The honest comparisons (H100 session 1)")
@@ -1237,6 +1278,7 @@ def main():
     h = h100()
     diagnoses(h["ctx"])
     kernels(h["ctx"])
+    hardware(h["ctx"])
     xs, ys, ids = [], [], []
     for t in sorted(h["gna"]):
         k = f"kern.kernel-log.gNa.batch_proof.plain{t}.cpu_lost_ms"

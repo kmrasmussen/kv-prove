@@ -104,6 +104,10 @@ def main():
         (re.escape(host), "<h100-pod>", "pod container hostname -> <h100-pod>"),
         (r"/home/[^/\s]+", "~", "home path -> ~"),
         (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<ip>", "IPv4 address -> <ip>"),
+        # per-device GPU identifiers (nvidia-smi -q): identify the physical card, not the model
+        (r"(?m)^(\s*Serial Number\s*:\s*)(?!N/A)\S+", r"\g<1><scrubbed>", "GPU serial number -> <scrubbed>"),
+        (r"GPU-[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}", "GPU-<scrubbed>", "GPU UUID -> GPU-<scrubbed>"),
+        (r"(?m)^(\s*GPU PDI\s*:\s*)0x[0-9a-fA-F]+", r"\g<1><scrubbed>", "GPU PDI -> <scrubbed>"),
     ]
     # Host names are not written in the repo: they come from a local file
     # (one "regex<TAB>replacement" per line), kept outside the repository.
@@ -128,6 +132,7 @@ def main():
         "lane-incremental-clean.log", "lane-naive-3.log",
         "lane-gNa.log", "lane-gNa-fixed.log", "lane-naive-2.log",
         "provenance/binaries.sha256", "provenance/gpu.csv",
+        "provenance/nvidia-smi.txt", "provenance/nvidia-smi-q.txt",
     ]
     mirror_check = []
     for rel in h100 + ["lanes/" + l for l in lanes]:
