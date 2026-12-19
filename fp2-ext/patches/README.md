@@ -22,6 +22,7 @@ Current series:
 |---|---|---|
 | `gpu-B2b` | `gpu/B2b` @ 149a8b47 in `~/zk-inference/fp2-gpu-B2b` | S0–S1 spike (CPU/planner, real keys), B4, B5 baseline, B2 wip, B2b GPU attention over past KV |
 | `int-s1` | `int/s1` @ c11a0549 in `~/zk-inference/fp2-int-s1` | gpu/B2b 149a8b47; then `git cherry-pick -x 76a2cecd..rk/real-keys` (ed88681c: S1 pause snapshot, RK-1, RK-2 C++ key files/ledger, RK-1 negative control, EQ hand-in); then `git cherry-pick -x 149a8b47..gpu/rk11` (3a1b8dc4: RK-11 GPU session keys `--session-keys`/`--evidence`, sm_90a build script, equivalence test, evidence). No conflicts: the three lanes touch disjoint files; each step's tree equals `git merge-tree` of its inputs. **Known gap:** `spike/b2/gpu_session.py` (B2b's driver) still calls the pre-real-keys `spike/session.py` API (`begin`, `plan(name, …)`, `bring_past(plan, t)`, `witness(plan, t)`, `write_kv(plan, t)`, …) and passes no `--session-keys`/`--evidence`; it needs a port before a real-key GPU session can run through it |
+| `int-s1-drv` | `int/s1-drv` @ 5a5b2493 in `~/zk-inference/fp2-gpudrv` | int-s1 (c11a0549) + one commit: `spike/b2/gpu_session.py` ported to the real-keys session API (opaque names, per-stack `--session-keys` maps with the first-table rule, `--evidence` on every GPU call, witness-only CPU keys), `dry OUT T` call comparison against the CPU driver, `spike/b2/test_gpu_session.py`. Closes int-s1's known gap |
 
 ## Regenerate
 

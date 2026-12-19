@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:13:17 +0100
+Subject: [PATCH 23/24] RK-11: README line references
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 3a1b8dc42f1f05285f6078b462e4990e00fd21c4)
+---
+ docs/rk11-evidence/README.md | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/docs/rk11-evidence/README.md b/docs/rk11-evidence/README.md
+index 403eeaadb5b8ac4dea97a4db1e98a9800a6d425e..2c8d7dfefcda61df3b102267460a4883907d8ce6 100644
+--- a/docs/rk11-evidence/README.md
++++ b/docs/rk11-evidence/README.md
+@@ -44,9 +44,9 @@ No kernel changed: kernels draw through `Secrets` (`prover/hash.h`), which takes
+ | 15 | I-K1, I-K4, I-K5 (key bytes in one file; a key file holds its own stack's entries only; counts only grow) | audit: `spike/keys_audit.py`, `spike/ledger.py` (RK-3, RK-9) | Not the prover's to check. The GPU writes the same file format (test, part 4), books only the stack's own two entries (I-K4 by construction, row 9-10), and only adds (row 12) |
+ 
+ **Differences that remain (all deliberate, none weakens an invariant):**
+-- The GPU books 0 at the seal (`kept.cu:183`, `spend(c, j, 0)`, upstream's order), so a kv stack's entry and root are in its ledger from the commit on; the CPU writes them at `save`. After `save` both files are equal; the GPU refuses another root under the name slightly earlier.
++- The GPU books 0 at the seal (`kept.cu:185`, `spend(c, j, 0)`, upstream's order), so a kv stack's entry and root are in its ledger from the commit on; the CPU writes them at `save`. After `save` both files are equal; the GPU refuses another root under the name slightly earlier.
+ - The GPU's `--batches -` trial lines book no opening (`!order().trial`, upstream feature). The CPU has no trial batches.
+-- Upstream's GPU check "a stack is committed here already" (`kept.cu:173`) is not applied to kv stacks, because the CPU has none: RK-3's control "same name, same key, same rows → exit 0, count + 2" must behave alike.
++- Upstream's GPU check "a stack is committed here already" (`kept.cu:173-174`) is not applied to kv stacks, because the CPU has none: RK-3's control "same name, same key, same rows → exit 0, count + 2" must behave alike.
+ - The GPU reads a session key from its file each time it is wanted, so no copy lasts on the host; the CPU reads it once at the start. The bytes are the same (test, part 1).
+ - After the program is loaded, an off-toy run shows a message's variable part only with `--verbose` (upstream's policy). Messages that begin "a " are always shown. Toys and everything before loading show all.
+ 

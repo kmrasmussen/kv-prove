@@ -1,0 +1,848 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 16:11:29 +0100
+Subject: [PATCH 13/24] B2b: evidence logs (harness, mutants, compile, link)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/b2b-evidence/b2b-compile-all-1.log   | 347 ++++++++++++++++++++++
+ docs/b2b-evidence/b2b-compile-all.log     | 188 ++++++++++++
+ docs/b2b-evidence/b2b-compile-touched.log | 212 +++++++++++++
+ docs/b2b-evidence/b2b-ref-mutants.log     |  35 +++
+ docs/b2b-evidence/b2b-ref.log             |  16 +
+ 5 files changed, 798 insertions(+)
+ create mode 100644 docs/b2b-evidence/b2b-compile-all-1.log
+ create mode 100644 docs/b2b-evidence/b2b-compile-all.log
+ create mode 100644 docs/b2b-evidence/b2b-compile-touched.log
+ create mode 100644 docs/b2b-evidence/b2b-ref-mutants.log
+ create mode 100644 docs/b2b-evidence/b2b-ref.log
+
+diff --git a/docs/b2b-evidence/b2b-compile-all-1.log b/docs/b2b-evidence/b2b-compile-all-1.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..d54d1d674fe9dd7144eb50fe68f9ad4df20f7762
+--- /dev/null
++++ b/docs/b2b-evidence/b2b-compile-all-1.log
+@@ -0,0 +1,347 @@
++Cuda compilation tools, release 13.4, V13.4.92
++Build cuda_13.4.r13.4/compiler.38855100_0
++g++ (GCC) 13.5.0
++[1/178] build-b2b/prover/addresses.cu.o 15:41:13
++[2/178] build-b2b/prover/advice.cu.o 15:41:15
++[3/178] build-b2b/prover/arrays.cu.o 15:41:18
++[4/178] build-b2b/prover/bitcommit.cu.o 15:41:23
++[5/178] build-b2b/prover/bitfold.cu.o 15:41:35
++[6/178] build-b2b/prover/bitopen.cu.o 15:41:43
++[7/178] build-b2b/prover/bitproduct.cu.o 15:41:50
++[8/178] build-b2b/prover/blocks.cu.o 15:42:10
++[9/178] build-b2b/prover/bundle.cu.o 15:42:13
++[10/178] build-b2b/prover/cards.cu.o 15:42:17
++[11/178] build-b2b/prover/checks.cu.o 15:42:21
++[12/178] build-b2b/prover/clear.cu.o 15:42:25
++[13/178] build-b2b/prover/columns.cu.o 15:42:27
++[14/178] build-b2b/prover/commit.cu.o 15:42:33
++[15/178] build-b2b/prover/cosets.cu.o 15:42:51
++[16/178] build-b2b/prover/fetch.cu.o 15:42:54
++[17/178] build-b2b/prover/foldrows.cu.o 15:43:01
++[18/178] build-b2b/prover/fuse.cu.o 15:43:06
++[19/178] build-b2b/prover/gram.cu.o 15:43:12
++[20/178] build-b2b/prover/grams.cu.o 15:43:30
++[21/178] build-b2b/prover/handover.cu.o 15:44:24
++[22/178] build-b2b/prover/health.cu.o 15:44:28
++[23/178] build-b2b/prover/index.cu.o 15:44:32
++[24/178] build-b2b/prover/inner.cu.o 15:44:36
++[25/178] build-b2b/prover/kept.cu.o 15:45:01
++[26/178] build-b2b/prover/lanes.cu.o 15:45:02
++[27/178] build-b2b/prover/limbrows.cu.o 15:45:15
++[28/178] build-b2b/prover/limbs.cu.o 15:46:00
++[29/178] build-b2b/prover/matrix.cu.o 15:46:05
++[30/178] build-b2b/prover/ntt.cu.o 15:46:16
++[31/178] build-b2b/prover/once.cu.o 15:46:20
++[32/178] build-b2b/prover/outer.cu.o 15:46:24
++[33/178] build-b2b/prover/packed.cu.o 15:46:31
++[34/178] build-b2b/prover/padding.cu.o 15:46:32
++[35/178] build-b2b/prover/parities.cu.o 15:46:38
++[36/178] build-b2b/prover/planes.cu.o 15:46:40
++[37/178] build-b2b/prover/powers.cu.o 15:46:48
++[38/178] build-b2b/prover/prime.cu.o 15:46:53
++[39/178] build-b2b/prover/product.cu.o 15:46:56
++[40/178] build-b2b/prover/rounds.cu.o 15:47:47
++[41/178] build-b2b/prover/strided.cu.o 15:47:52
++prover/strided.cu: In member function ‘Step Blocks::evaluate(Card&, const std::vector<Gathered>&, u32, const Fe*, Fe*) const’:
++prover/strided.cu:132:207: warning: narrowing conversion of ‘(u32)l.std::vector<_GLOBAL__N__32113ea3_10_strided_cu_0dd8c1f2::Level>::operator[](0)._GLOBAL__N__32113ea3_10_strided_cu_0dd8c1f2::Level::count’ from ‘u32’ {aka ‘unsigned int’} to ‘int’ [-Wnarrowing]
++  132 |       products.emplace_back((&b - &large[0]) % Sides::SLOW, ints::Contraction<Evaluation>::prepare(
++prover/strided.cu:132:219: warning: narrowing conversion of ‘(16 * t)’ from ‘u32’ {aka ‘unsigned int’} to ‘int’ [-Wnarrowing]
++  132 |       products.emplace_back((&b - &large[0]) % Sides::SLOW, ints::Contraction<Evaluation>::prepare(
++      |                                                                                                                                                                                                                           ^  
++prover/strided.cu:132:227: warning: narrowing conversion of ‘(u32)b.Gathered::len’ from ‘u32’ {aka ‘unsigned int’} to ‘int’ [-Wnarrowing]
++  132 |       products.emplace_back((&b - &large[0]) % Sides::SLOW, ints::Contraction<Evaluation>::prepare(
++      |                                                                                                                                                                                                                                   ^  
++prover/strided.cu:132:246: warning: narrowing conversion of ‘(u32)l.std::vector<_GLOBAL__N__32113ea3_10_strided_cu_0dd8c1f2::Level>::operator[](1)._GLOBAL__N__32113ea3_10_strided_cu_0dd8c1f2::Level::count’ from ‘u32’ {aka ‘unsigned int’} to ‘int’ [-Wnarrowing]
++  132 |       products.emplace_back((&b - &large[0]) % Sides::SLOW, ints::Contraction<Evaluation>::prepare(
++prover/strided.cu:132:258: warning: narrowing conversion of ‘(u32)l.std::vector<_GLOBAL__N__32113ea3_10_strided_cu_0dd8c1f2::Level>::operator[](2)._GLOBAL__N__32113ea3_10_strided_cu_0dd8c1f2::Level::count’ from ‘u32’ {aka ‘unsigned int’} to ‘int’ [-Wnarrowing]
++  132 |       products.emplace_back((&b - &large[0]) % Sides::SLOW, ints::Contraction<Evaluation>::prepare(
++[42/178] build-b2b/prover/subsets.cu.o 15:48:14
++[43/178] build-b2b/prover/sumcheck.cu.o 15:48:19
++[44/178] build-b2b/prover/sum.cu.o 15:48:35
++[45/178] build-b2b/prover/sums.cu.o 15:48:43
++[46/178] build-b2b/prover/testing.cu.o 15:48:49
++[47/178] build-b2b/prover/transcript.cu.o 15:48:54
++[48/178] build-b2b/prover/varying.cu.o 15:48:59
++[49/178] build-b2b/prover/words.cu.o 15:49:03
++[50/178] build-b2b/prover/arena.cpp.o 15:49:06
++[51/178] build-b2b/prover/cpus.cpp.o 15:49:06
++[52/178] build-b2b/prover/folds.cpp.o 15:49:08
++prover/folds.cpp: In function ‘Step skipPadding(Card&, Sum&)’:
++prover/folds.cpp:148:63: warning: comparison of integer expressions of different signedness: ‘const size_t’ {aka ‘const long unsigned int’} and ‘long int’ [-Wsign-compare]
++  148 |     if (x.b->bf16.is && c.slot<Live>(x.b).known && x.b->bytes < 2 * x.b->n) REQUIRE(2 * reach(c, s.dims, x, x.b->n).second < x.b->bytes);  // absent experts
++      |                                                    ~~~~~~~~~~~^~~~~~~~~~~~
++In file included from prover/forms.h:8,
++                 from prover/sum.h:5,
++                 from prover/folds.h:8,
++                 from prover/folds.cpp:4:
++prover/folds.cpp:148:124: warning: comparison of integer expressions of different signedness: ‘long int’ and ‘const size_t’ {aka ‘const long unsigned int’} [-Wsign-compare]
++  148 |     if (x.b->bf16.is && c.slot<Live>(x.b).known && x.b->bytes < 2 * x.b->n) REQUIRE(2 * reach(c, s.dims, x, x.b->n).second < x.b->bytes);  // absent experts
++      |                                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
++prover/machine.h:35:22: note: in definition of macro ‘REQUIRE’
++   35 | #define REQUIRE(x) ((x) ? (void)0 : fail("%s:%d: this prover needs %s, which doesn't hold here", __FILE__, __LINE__, #x))
++      |                      ^
++[53/178] build-b2b/prover/hash.cpp.o 15:49:11
++[54/178] build-b2b/prover/hollow.cpp.o 15:49:11
++[55/178] build-b2b/prover/json.cpp.o 15:49:13
++[56/178] build-b2b/prover/ledger.cpp.o 15:49:14
++[57/178] build-b2b/prover/main.cpp.o 15:49:17
++prover/main.cpp: In function ‘void checkOptions()’:
++prover/main.cpp:818:121: warning: suggest parentheses around ‘&&’ within ‘||’ [-Wparentheses]
++  818 |   if (!(given("index") || given("dry") || given("memory") || isToy()) && (reads("index") || program.header.has("index") && program.header["link"].flag())) failCode = WRONG_CALL, fail("this program takes --index");
++      |                                                                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++[58/178] build-b2b/prover/pinners.cpp.o 15:49:22
++[59/178] build-b2b/prover/postpone.cpp.o 15:49:23
++[60/178] build-b2b/prover/profile.cpp.o 15:49:26
++[61/178] build-b2b/prover/program.cpp.o 15:49:31
++prover/program.cpp: In member function ‘const void* Card::constantBytes(const void*, size_t)’:
++prover/program.cpp:1098:22: warning: unused variable ‘once’ [-Wunused-variable]
++ 1098 |     static const int once = atexit([] { for (auto &[op, n] : byOp) printf("%.3f GB of constants for %s\n", n / 1e9, op.c_str()); });
++      |                      ^~~~
++[62/178] build-b2b/prover/requests.cpp.o 15:49:42
++[63/178] build-b2b/prover/rest.cpp.o 15:49:45
++[64/178] build-b2b/prover/rooms.cpp.o 15:49:46
++[65/178] build-b2b/prover/secrets.cpp.o 15:49:48
++In function ‘void operator delete(void*)’,
++    inlined from ‘void operator delete(void*, size_t)’ at prover/secrets.cpp:387:65,
++    inlined from ‘void std::__new_allocator<_Tp>::deallocate(_Tp*, size_type) [with _Tp = char]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/new_allocator.h:172:26,
++    inlined from ‘constexpr void std::allocator< <template-parameter-1-1> >::deallocate(_Tp*, std::size_t) [with _Tp = char]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/allocator.h:210:35,
++    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::deallocate(allocator_type&, pointer, size_type) [with _Tp = char]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/alloc_traits.h:517:23,
++    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:390:19,
++    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::~_Vector_base() [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:369:15,
++    inlined from ‘constexpr std::vector<_Tp, _Alloc>::~vector() [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:738:7,
++    inlined from ‘{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()>’ at prover/secrets.cpp:233:7,
++    inlined from ‘constexpr _Res std::__invoke_impl(__invoke_other, _Fn&&, _Args&& ...) [with _Res = void; _Fn = {anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()>; _Args = {}]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/invoke.h:61:36,
++    inlined from ‘constexpr typename std::__invoke_result<_Functor, _ArgTypes>::type std::__invoke(_Callable&&, _Args&& ...) [with _Callable = {anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()>; _Args = {}]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/invoke.h:96:40,
++    inlined from ‘typename std::thread::_Invoker<_Tuple>::__result<_Tuple>::type std::thread::_Invoker<_Tuple>::_M_invoke(std::_Index_tuple<_Ind ...>) [with long unsigned int ..._Ind = {0}; _Tuple = std::tuple<{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()> >]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/std_thread.h:292:26,
++    inlined from ‘typename std::thread::_Invoker<_Tuple>::__result<_Tuple>::type std::thread::_Invoker<_Tuple>::operator()() [with _Tuple = std::tuple<{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()> >]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/std_thread.h:299:20,
++    inlined from ‘void std::thread::_State_impl<_Callable>::_M_run() [with _Callable = std::thread::_Invoker<std::tuple<{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()> > >]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/std_thread.h:244:20:
++prover/secrets.cpp:385:7: warning: ‘void free(void*)’ called on pointer returned from a mismatched allocation function [-Wmismatched-new-delete]
++  385 |   free(p);
++      |   ~~~~^~~
++In file included from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/x86_64-unknown-linux-gnu/bits/c++allocator.h:33,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/allocator.h:46,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/string:43,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/locale_classes.h:40,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/ios_base.h:41,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/ios:44,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/istream:40,
++                 from /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/fstream:40,
++                 from prover/secrets.cpp:14:
++In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = char]’,
++    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = char]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/allocator.h:198:40,
++    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = char]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/alloc_traits.h:482:28,
++    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:381:33,
++    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_create_storage(std::size_t) [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:398:44,
++    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::_Vector_base(std::size_t, const allocator_type&) [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:335:26,
++    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(size_type, const allocator_type&) [with _Tp = char; _Alloc = std::allocator<char>]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/stl_vector.h:557:47,
++    inlined from ‘{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()>’ at prover/secrets.cpp:225:38,
++    inlined from ‘constexpr _Res std::__invoke_impl(__invoke_other, _Fn&&, _Args&& ...) [with _Res = void; _Fn = {anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()>; _Args = {}]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/invoke.h:61:36,
++    inlined from ‘constexpr typename std::__invoke_result<_Functor, _ArgTypes>::type std::__invoke(_Callable&&, _Args&& ...) [with _Callable = {anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()>; _Args = {}]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/invoke.h:96:40,
++    inlined from ‘typename std::thread::_Invoker<_Tuple>::__result<_Tuple>::type std::thread::_Invoker<_Tuple>::_M_invoke(std::_Index_tuple<_Ind ...>) [with long unsigned int ..._Ind = {0}; _Tuple = std::tuple<{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()> >]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/std_thread.h:292:26,
++    inlined from ‘typename std::thread::_Invoker<_Tuple>::__result<_Tuple>::type std::thread::_Invoker<_Tuple>::operator()() [with _Tuple = std::tuple<{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()> >]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/std_thread.h:299:20,
++    inlined from ‘void std::thread::_State_impl<_Callable>::_M_run() [with _Callable = std::thread::_Invoker<std::tuple<{anonymous}::checkLasting(Card&, const Drawn&, const std::string&)::<lambda()>::<lambda()> > >]’ at /nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/std_thread.h:244:20:
++/nix/store/sfnqj1jhrgqw4rgwn7k4bcyxyqj4fbgz-gcc-13.5.0/include/c++/13.5.0/bits/new_allocator.h:151:55: note: returned from ‘void* operator new(std::size_t)’
++  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
++      |                                                       ^
++[66/178] build-b2b/prover/spare.cpp.o 15:49:52
++[67/178] build-b2b/prover/thin.cpp.o 15:49:53
++[68/178] build-b2b/prover/views.cpp.o 15:49:55
++[69/178] build-b2b/prover/chain/crossing.cu.o 15:49:56
++[70/178] build-b2b/prover/chain/folded.cu.o 15:49:58
++[71/178] build-b2b/prover/chain/g127_sumcheck.cu.o 15:50:10
++prover/chain/g127_sumcheck.cu(321): warning #68-D: integer conversion resulted in a change of sign
++        on.number.push_back(weighs ? -1 : kept++);
++                                     ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++prover/chain/g127_sumcheck.cu(321): warning #68-D: integer conversion resulted in a change of sign
++        on.number.push_back(weighs ? -1 : kept++);
++                                     ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++[72/178] build-b2b/prover/chain/net.cu.o 15:50:19
++[73/178] build-b2b/prover/chain/power.cu.o 15:50:28
++[74/178] build-b2b/prover/chain/scatter.cu.o 15:50:33
++[75/178] build-b2b/prover/chain/search.cu.o 15:50:35
++[76/178] build-b2b/prover/chain/switch.cu.o 15:50:39
++[77/178] build-b2b/prover/chain/units.cu.o 15:50:43
++[78/178] build-b2b/prover/long/packed.cu.o 15:50:49
++[79/178] build-b2b/prover/long/park.cu.o 15:50:55
++[80/178] build-b2b/prover/long/needs.cpp.o 15:51:01
++[81/178] build-b2b/prover/long/passes.cpp.o 15:51:03
++[82/178] build-b2b/functions/ends/head.cu.o 15:51:06
++[83/178] build-b2b/functions/ends/logits.cu.o 15:51:12
++[84/178] build-b2b/functions/ends/safeguard.cu.o 15:51:36
++[85/178] build-b2b/functions/ends/tokens.cu.o 15:51:39
++[86/178] build-b2b/functions/exact/attend.cu.o 15:51:41
++[87/178] build-b2b/functions/exact/blocks.cu.o 15:51:48
++[88/178] build-b2b/functions/exact/codes.cu.o 15:51:57
++[89/178] build-b2b/functions/exact/copies.cu.o 15:52:03
++[90/178] build-b2b/functions/exact/fold.cu.o 15:52:07
++[91/178] build-b2b/functions/exact/head.cu.o 15:52:12
++[92/178] build-b2b/functions/exact/lay.cu.o 15:52:17
++[93/178] build-b2b/functions/exact/levels.cu.o 15:52:21
++[94/178] build-b2b/functions/exact/linear.cu.o 15:52:24
++[95/178] build-b2b/functions/exact/norm.cu.o 15:52:32
++[96/178] build-b2b/functions/exact/parts.cu.o 15:52:34
++[97/178] build-b2b/functions/exact/partsums.cu.o 15:52:37
++[98/178] build-b2b/functions/exact/product.cu.o 15:52:44
++[99/178] build-b2b/functions/exact/rounds.cu.o 15:52:48
++[100/178] build-b2b/functions/exact/turn.cu.o 15:53:16
++[101/178] build-b2b/functions/far/attend.cu.o 15:53:19
++[102/178] build-b2b/functions/far/cells.cu.o 15:54:39
++functions/far/cells.cu(178): warning #68-D: integer conversion resulted in a change of sign
++          for (int i = 0; i < 16; i++) sums[e].add(curveAt(gaps[i], high), *(const uint4 *)((const char *)s.table.at[i] + (min(gaps[i], MOST_PIECES + 1 << CELL) >> 3 & -32 | t % 2 * 16)));
++                                                                                                                                                                        ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++functions/far/cells.cu(178): warning #68-D: integer conversion resulted in a change of sign
++          for (int i = 0; i < 16; i++) sums[e].add(curveAt(gaps[i], high), *(const uint4 *)((const char *)s.table.at[i] + (min(gaps[i], MOST_PIECES + 1 << CELL) >> 3 & -32 | t % 2 * 16)));
++                                                                                                                                                                        ^
++          detected during:
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<int, cute::tuple<cute::tuple<cute::C<2>, cute::C<4>, cute::C<8>>, int>, int, int>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<5, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::C<128>, cute::tuple<cute::tuple<cute::C<2>, cute::C<4>, cute::C<8>>, cute::C<4>>, cute::C<32>>, far::CutProduct::Kept, cute::tuple<int64_t, cute::C<1>, cute::C<0>>, far::CutProduct::Passing, cute::tuple<cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, i64>, cute::_1, cute::_0>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x16_F32BF16BF16_SS<cute::SM90::GMMA::Major::K, cute::SM90::GMMA::Major::K, cute::SM90::GMMA::ScaleIn::One, cute::SM90::GMMA::ScaleIn::One>>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<2, 4, 3>, cute::smem_ptr_flag_bits<16>, cute::Layout<cute::tuple<cute::C<8>, cute::C<32>>, cute::tuple<cute::_32, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<2, 4, 3>, cute::smem_ptr_flag_bits<16>, cute::Layout<cute::tuple<cute::C<8>, cute::C<32>>, cute::tuple<cute::_32, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=far::Squares<far::<unnamed>::SumsOfLimbs<true>>::Epilogue, TileSchedulerTag_=far::Squares<far::<unnamed>::SumsOfLimbs<true>>::Order]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<int, cute::tuple<cute::tuple<cute::C<2>, cute::C<4>, cute::C<8>>, int>, int, int>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<5, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::C<128>, cute::tuple<cute::tuple<cute::C<2>, cute::C<4>, cute::C<8>>, cute::C<4>>, cute::C<32>>, far::CutProduct::Kept, cute::tuple<int64_t, cute::C<1>, cute::C<0>>, far::CutProduct::Passing, cute::tuple<cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, i64>, cute::_1, cute::_0>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x16_F32BF16BF16_SS<cute::SM90::GMMA::Major::K, cute::SM90::GMMA::Major::K, cute::SM90::GMMA::ScaleIn::One, cute::SM90::GMMA::ScaleIn::One>>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<2, 4, 3>, cute::smem_ptr_flag_bits<16>, cute::Layout<cute::tuple<cute::C<8>, cute::C<32>>, cute::tuple<cute::_32, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<2, 4, 3>, cute::smem_ptr_flag_bits<16>, cute::Layout<cute::tuple<cute::C<8>, cute::C<32>>, cute::tuple<cute::_32, cute::_1>>>, void, cute::identity>, far::Squares<far::<unnamed>::SumsOfLimbs<true>>::Epilogue, far::Squares<far::<unnamed>::SumsOfLimbs<true>>::Order, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<int, cute::tuple<cute::tuple<cute::C<2>, cute::C<4>, cute::C<8>>, int>, int, int>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<5, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::C<128>, cute::tuple<cute::tuple<cute::C<2>, cute::C<4>, cute::C<8>>, cute::C<4>>, cute::C<32>>, far::CutProduct::Kept, cute::tuple<int64_t, cute::C<1>, cute::C<0>>, far::CutProduct::Passing, cute::tuple<cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, i64>, cute::_1, cute::_0>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x16_F32BF16BF16_SS<cute::SM90::GMMA::Major::K, cute::SM90::GMMA::Major::K, cute::SM90::GMMA::ScaleIn::One, cute::SM90::GMMA::ScaleIn::One>>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<2, 4, 3>, cute::smem_ptr_flag_bits<16>, cute::Layout<cute::tuple<cute::C<8>, cute::C<32>>, cute::tuple<cute::_32, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<2, 4, 3>, cute::smem_ptr_flag_bits<16>, cute::Layout<cute::tuple<cute::C<8>, cute::C<32>>, cute::tuple<cute::_32, cute::_1>>>, void, cute::identity>, far::Squares<far::<unnamed>::SumsOfLimbs<true>>::Epilogue, far::Squares<far::<unnamed>::SumsOfLimbs<true>>::Order, void>]" at line 202 of functions/far/squares.cuh
++            instantiation of "void far::Squares<End>::run(const auto &, const End &, int, const far::Squares<End>::Kept *, int, const far::Squares<End>::Passing *, int, i64, i64) [with End=far::<unnamed>::SumsOfLimbs<true>, <auto-1>=Card]" at line 557
++            instantiation of "void far::<unnamed>::Work::multiply(const End &, const far::Unit &) const [with End=far::<unnamed>::SumsOfLimbs<true>]" at line 578
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++[103/178] build-b2b/functions/far/codes.cu.o 15:55:18
++[104/178] build-b2b/functions/far/heads.cu.o 15:55:22
++[105/178] build-b2b/functions/far/link.cu.o 15:55:24
++[106/178] build-b2b/functions/far/look.cu.o 15:55:48
++[107/178] build-b2b/functions/far/rounds.cu.o 15:55:56
++functions/far/rounds.cu(440): warning #68-D: integer conversion resulted in a change of sign
++      const u32 a = slotOf(staged[threadIdx.x / (DEPTH / 8)], threadIdx.x % (DEPTH / 8) * 8 + k, false, FINE_BY), b = a & 0x7f80 ? a + 128 * (COARSE_BY - FINE_BY) : a;
++                                                                                                                                       ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++functions/far/rounds.cu(440): warning #68-D: integer conversion resulted in a change of sign
++      const u32 a = slotOf(staged[threadIdx.x / (DEPTH / 8)], threadIdx.x % (DEPTH / 8) * 8 + k, false, FINE_BY), b = a & 0x7f80 ? a + 128 * (COARSE_BY - FINE_BY) : a;
++                                                                                                                                       ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++[108/178] build-b2b/functions/far/score.cu.o 15:56:31
++[109/178] build-b2b/functions/far/sums.cu.o 15:56:33
++[110/178] build-b2b/functions/far/total.cu.o 15:56:41
++[111/178] build-b2b/functions/gained/attend.cu.o 15:56:44
++[112/178] build-b2b/functions/gained/heads.cu.o 15:57:20
++[113/178] build-b2b/functions/gained/logits.cu.o 15:57:23
++[114/178] build-b2b/functions/gained/neurons.cu.o 15:57:25
++[115/178] build-b2b/functions/gained/stream.cu.o 15:57:49
++[116/178] build-b2b/functions/hybrid/experts.cu.o 15:57:54
++[117/178] build-b2b/functions/hybrid/rank.cu.o 15:58:03
++[118/178] build-b2b/functions/hybrid/scan.cu.o 15:58:07
++[119/178] build-b2b/functions/hybrid/scan_folds.cu.o 15:58:12
++[120/178] build-b2b/functions/hybrid/scan_linear.cu.o 15:58:15
++[121/178] build-b2b/functions/hybrid/scan_steps.cu.o 15:58:22
++[122/178] build-b2b/functions/ints/attend.cu.o 15:58:27
++[123/178] build-b2b/functions/ints/neurons.cu.o 15:58:27
++[124/178] build-b2b/functions/ints/norm.cu.o 15:59:00
++[125/178] build-b2b/functions/ints/output.cu.o 15:59:06
++[126/178] build-b2b/functions/ints/project.cu.o 15:59:09
++[127/178] build-b2b/functions/ints/ranges.cu.o 15:59:09
++[128/178] build-b2b/functions/ints/update.cu.o 15:59:12
++[129/178] build-b2b/functions/ints/wide.cu.o 15:59:35
++[130/178] build-b2b/functions/menu/far.cu.o 15:59:41
++[131/178] build-b2b/functions/menu/far_project.cu.o 15:59:41
++[132/178] build-b2b/functions/menu/far_super.cu.o 16:00:04
++[133/178] build-b2b/functions/menu/gather.cu.o 16:00:38
++[134/178] build-b2b/functions/menu/same.cu.o 16:00:41
++[135/178] build-b2b/functions/menu/turn.cu.o 16:00:43
++[136/178] build-b2b/functions/planes/cross.cu.o 16:00:45
++[137/178] build-b2b/functions/planes/project.cu.o 16:01:07
++[138/178] build-b2b/functions/planes/whole.cu.o 16:01:36
++[139/178] build-b2b/functions/shared/odd_product.cu.o 16:01:36
++[140/178] build-b2b/functions/shared/product.cu.o 16:02:10
++[141/178] build-b2b/functions/shared/routing.cu.o 16:02:39
++[142/178] build-b2b/functions/super/attend.cu.o 16:02:42
++[143/178] build-b2b/functions/super/linear.cu.o 16:03:17
++[144/178] build-b2b/functions/super/mamba.cu.o 16:03:51
++[145/178] build-b2b/functions/super/neurons.cu.o 16:04:18
++[146/178] build-b2b/functions/super/one_hot.cu.o 16:04:51
++[147/178] build-b2b/functions/super/project.cu.o 16:04:53
++[148/178] build-b2b/functions/super/route.cu.o 16:04:56
++[149/178] build-b2b/functions/super/scan.cu.o 16:04:59
++[150/178] build-b2b/functions/super/scan_folds.cu.o 16:05:46
++functions/super/scan_folds.cu(180): warning #68-D: integer conversion resulted in a change of sign
++        for (int k = 0; k < 4; k++) words[k] = -GROUP * bits(ZERO);
++                                               ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++functions/super/scan_folds.cu(180): warning #68-D: integer conversion resulted in a change of sign
++        for (int k = 0; k < 4; k++) words[k] = -GROUP * bits(ZERO);
++                                               ^
++          detected during instantiation of "Step super::states<FINE>(Card &, const Json &) [with FINE=4]" at line 398
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++[151/178] build-b2b/functions/super/steps.cu.o 16:05:54
++[152/178] build-b2b/functions/super/stream.cu.o 16:06:05
++[153/178] build-b2b/functions/super/tally.cu.o 16:06:10
++[154/178] build-b2b/hybrid/functions/exact/attend.cu.o 16:06:13
++[155/178] build-b2b/hybrid/functions/exact/blocks.cu.o 16:06:21
++[156/178] build-b2b/hybrid/functions/exact/codes.cu.o 16:06:30
++[157/178] build-b2b/hybrid/functions/exact/copies.cu.o 16:06:37
++[158/178] build-b2b/hybrid/functions/exact/fold.cu.o 16:06:42
++[159/178] build-b2b/hybrid/functions/exact/head.cu.o 16:06:49
++[160/178] build-b2b/hybrid/functions/exact/lay.cu.o 16:06:53
++[161/178] build-b2b/hybrid/functions/exact/linear.cu.o 16:06:58
++[162/178] build-b2b/hybrid/functions/exact/parts.cu.o 16:07:05
++[163/178] build-b2b/hybrid/functions/exact/partsums.cu.o 16:07:09
++functions/exact/partsums.cu(89): warning #177-D: member "hybrid::<unnamed>::Scores<N>::POINT [with N=4]" was declared but never referenced
++    static constexpr int V = N, POINT = 63;
++                                ^
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++functions/exact/partsums.cu(89): warning #177-D: member "hybrid::<unnamed>::Scores<N>::POINT [with N=16]" was declared but never referenced
++    static constexpr int V = N, POINT = 63;
++                                ^
++
++[164/178] build-b2b/hybrid/functions/exact/product.cu.o 16:07:17
++[165/178] build-b2b/hybrid/functions/exact/rounds.cu.o 16:07:23
++[166/178] build-b2b/hybrid/functions/exact/turn.cu.o 16:07:53
++[167/178] build-b2b/modq/arrays.cu.o 16:07:56
++[168/178] build-b2b/modq/bundle.cu.o 16:08:03
++[169/178] build-b2b/modq/folds.cpp.o 16:08:07
++prover/folds.cpp: In function ‘Step skipPadding(Card&, Sum&)’:
++prover/folds.cpp:148:63: warning: comparison of integer expressions of different signedness: ‘const size_t’ {aka ‘const long unsigned int’} and ‘long int’ [-Wsign-compare]
++  148 |     if (x.b->bf16.is && c.slot<Live>(x.b).known && x.b->bytes < 2 * x.b->n) REQUIRE(2 * reach(c, s.dims, x, x.b->n).second < x.b->bytes);  // absent experts
++      |                                                    ~~~~~~~~~~~^~~~~~~~~~~~
++In file included from prover/forms.h:8,
++                 from prover/sum.h:5,
++                 from prover/folds.h:8,
++                 from prover/folds.cpp:4:
++prover/folds.cpp:148:124: warning: comparison of integer expressions of different signedness: ‘long int’ and ‘const size_t’ {aka ‘const long unsigned int’} [-Wsign-compare]
++  148 |     if (x.b->bf16.is && c.slot<Live>(x.b).known && x.b->bytes < 2 * x.b->n) REQUIRE(2 * reach(c, s.dims, x, x.b->n).second < x.b->bytes);  // absent experts
++      |                                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
++prover/machine.h:35:22: note: in definition of macro ‘REQUIRE’
++   35 | #define REQUIRE(x) ((x) ? (void)0 : fail("%s:%d: this prover needs %s, which doesn't hold here", __FILE__, __LINE__, #x))
++      |                      ^
++[170/178] build-b2b/modq/inner.cu.o 16:08:10
++[171/178] build-b2b/modq/outer.cu.o 16:08:37
++[172/178] build-b2b/modq/rounds.cu.o 16:08:44
++[173/178] build-b2b/modq/sum.cu.o 16:08:49
++[174/178] build-b2b/modq/sumcheck.cu.o 16:08:58
++[175/178] build-b2b/modg/arrays.cu.o 16:09:18
++[176/178] build-b2b/modg/bundle.cu.o 16:09:24
++[177/178] build-b2b/modg/rounds.cu.o 16:09:29
++[178/178] build-b2b/modg/sum.cu.o 16:09:34
++link 16:09:42
++/home/coordinator/fp2-gpu-B2/out/b2-cuda/bin/crt/link.stub:26:10: fatal error: crt/host_defines.h: No such file or directory
++   26 | #include "crt/host_defines.h"
++      |          ^~~~~~~~~~~~~~~~~~~~
++compilation terminated.
++make: *** [Makefile:45: build-b2b/prove] Error 1
++
++real	0m0,352s
++user	0m0,172s
++sys	0m0,110s
+diff --git a/docs/b2b-evidence/b2b-compile-all.log b/docs/b2b-evidence/b2b-compile-all.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d28d7c0eb7a356884938efa92b86f88db02d4ad
+--- /dev/null
++++ b/docs/b2b-evidence/b2b-compile-all.log
+@@ -0,0 +1,188 @@
++Cuda compilation tools, release 13.4, V13.4.92
++Build cuda_13.4.r13.4/compiler.38855100_0
++g++ (GCC) 13.5.0
++[1/178] build-b2b/prover/addresses.cu.o 16:10:29
++[2/178] build-b2b/prover/advice.cu.o 16:10:29
++[3/178] build-b2b/prover/arrays.cu.o 16:10:29
++[4/178] build-b2b/prover/bitcommit.cu.o 16:10:29
++[5/178] build-b2b/prover/bitfold.cu.o 16:10:30
++[6/178] build-b2b/prover/bitopen.cu.o 16:10:30
++[7/178] build-b2b/prover/bitproduct.cu.o 16:10:30
++[8/178] build-b2b/prover/blocks.cu.o 16:10:30
++[9/178] build-b2b/prover/bundle.cu.o 16:10:30
++[10/178] build-b2b/prover/cards.cu.o 16:10:30
++[11/178] build-b2b/prover/checks.cu.o 16:10:30
++[12/178] build-b2b/prover/clear.cu.o 16:10:30
++[13/178] build-b2b/prover/columns.cu.o 16:10:30
++[14/178] build-b2b/prover/commit.cu.o 16:10:30
++[15/178] build-b2b/prover/cosets.cu.o 16:10:30
++[16/178] build-b2b/prover/fetch.cu.o 16:10:30
++[17/178] build-b2b/prover/foldrows.cu.o 16:10:31
++[18/178] build-b2b/prover/fuse.cu.o 16:10:31
++[19/178] build-b2b/prover/gram.cu.o 16:10:31
++[20/178] build-b2b/prover/grams.cu.o 16:10:31
++[21/178] build-b2b/prover/handover.cu.o 16:10:31
++[22/178] build-b2b/prover/health.cu.o 16:10:31
++[23/178] build-b2b/prover/index.cu.o 16:10:31
++[24/178] build-b2b/prover/inner.cu.o 16:10:31
++[25/178] build-b2b/prover/kept.cu.o 16:10:31
++[26/178] build-b2b/prover/lanes.cu.o 16:10:31
++[27/178] build-b2b/prover/limbrows.cu.o 16:10:31
++[28/178] build-b2b/prover/limbs.cu.o 16:10:32
++[29/178] build-b2b/prover/matrix.cu.o 16:10:32
++[30/178] build-b2b/prover/ntt.cu.o 16:10:32
++[31/178] build-b2b/prover/once.cu.o 16:10:32
++[32/178] build-b2b/prover/outer.cu.o 16:10:32
++[33/178] build-b2b/prover/packed.cu.o 16:10:32
++[34/178] build-b2b/prover/padding.cu.o 16:10:32
++[35/178] build-b2b/prover/parities.cu.o 16:10:32
++[36/178] build-b2b/prover/planes.cu.o 16:10:32
++[37/178] build-b2b/prover/powers.cu.o 16:10:32
++[38/178] build-b2b/prover/prime.cu.o 16:10:32
++[39/178] build-b2b/prover/product.cu.o 16:10:32
++[40/178] build-b2b/prover/rounds.cu.o 16:10:33
++[41/178] build-b2b/prover/strided.cu.o 16:10:33
++[42/178] build-b2b/prover/subsets.cu.o 16:10:33
++[43/178] build-b2b/prover/sumcheck.cu.o 16:10:33
++[44/178] build-b2b/prover/sum.cu.o 16:10:33
++[45/178] build-b2b/prover/sums.cu.o 16:10:33
++[46/178] build-b2b/prover/testing.cu.o 16:10:33
++[47/178] build-b2b/prover/transcript.cu.o 16:10:33
++[48/178] build-b2b/prover/varying.cu.o 16:10:33
++[49/178] build-b2b/prover/words.cu.o 16:10:33
++[50/178] build-b2b/prover/arena.cpp.o 16:10:33
++[51/178] build-b2b/prover/cpus.cpp.o 16:10:33
++[52/178] build-b2b/prover/folds.cpp.o 16:10:34
++[53/178] build-b2b/prover/hash.cpp.o 16:10:34
++[54/178] build-b2b/prover/hollow.cpp.o 16:10:34
++[55/178] build-b2b/prover/json.cpp.o 16:10:34
++[56/178] build-b2b/prover/ledger.cpp.o 16:10:34
++[57/178] build-b2b/prover/main.cpp.o 16:10:34
++[58/178] build-b2b/prover/pinners.cpp.o 16:10:34
++[59/178] build-b2b/prover/postpone.cpp.o 16:10:34
++[60/178] build-b2b/prover/profile.cpp.o 16:10:34
++[61/178] build-b2b/prover/program.cpp.o 16:10:34
++[62/178] build-b2b/prover/requests.cpp.o 16:10:34
++[63/178] build-b2b/prover/rest.cpp.o 16:10:34
++[64/178] build-b2b/prover/rooms.cpp.o 16:10:34
++[65/178] build-b2b/prover/secrets.cpp.o 16:10:35
++[66/178] build-b2b/prover/spare.cpp.o 16:10:35
++[67/178] build-b2b/prover/thin.cpp.o 16:10:35
++[68/178] build-b2b/prover/views.cpp.o 16:10:35
++[69/178] build-b2b/prover/chain/crossing.cu.o 16:10:35
++[70/178] build-b2b/prover/chain/folded.cu.o 16:10:35
++[71/178] build-b2b/prover/chain/g127_sumcheck.cu.o 16:10:35
++[72/178] build-b2b/prover/chain/net.cu.o 16:10:35
++[73/178] build-b2b/prover/chain/power.cu.o 16:10:35
++[74/178] build-b2b/prover/chain/scatter.cu.o 16:10:35
++[75/178] build-b2b/prover/chain/search.cu.o 16:10:35
++[76/178] build-b2b/prover/chain/switch.cu.o 16:10:35
++[77/178] build-b2b/prover/chain/units.cu.o 16:10:35
++[78/178] build-b2b/prover/long/packed.cu.o 16:10:36
++[79/178] build-b2b/prover/long/park.cu.o 16:10:36
++[80/178] build-b2b/prover/long/needs.cpp.o 16:10:36
++[81/178] build-b2b/prover/long/passes.cpp.o 16:10:36
++[82/178] build-b2b/functions/ends/head.cu.o 16:10:36
++[83/178] build-b2b/functions/ends/logits.cu.o 16:10:36
++[84/178] build-b2b/functions/ends/safeguard.cu.o 16:10:36
++[85/178] build-b2b/functions/ends/tokens.cu.o 16:10:36
++[86/178] build-b2b/functions/exact/attend.cu.o 16:10:36
++[87/178] build-b2b/functions/exact/blocks.cu.o 16:10:36
++[88/178] build-b2b/functions/exact/codes.cu.o 16:10:36
++[89/178] build-b2b/functions/exact/copies.cu.o 16:10:37
++[90/178] build-b2b/functions/exact/fold.cu.o 16:10:37
++[91/178] build-b2b/functions/exact/head.cu.o 16:10:37
++[92/178] build-b2b/functions/exact/lay.cu.o 16:10:37
++[93/178] build-b2b/functions/exact/levels.cu.o 16:10:37
++[94/178] build-b2b/functions/exact/linear.cu.o 16:10:37
++[95/178] build-b2b/functions/exact/norm.cu.o 16:10:37
++[96/178] build-b2b/functions/exact/parts.cu.o 16:10:37
++[97/178] build-b2b/functions/exact/partsums.cu.o 16:10:37
++[98/178] build-b2b/functions/exact/product.cu.o 16:10:37
++[99/178] build-b2b/functions/exact/rounds.cu.o 16:10:37
++[100/178] build-b2b/functions/exact/turn.cu.o 16:10:37
++[101/178] build-b2b/functions/far/attend.cu.o 16:10:38
++[102/178] build-b2b/functions/far/cells.cu.o 16:10:38
++[103/178] build-b2b/functions/far/codes.cu.o 16:10:38
++[104/178] build-b2b/functions/far/heads.cu.o 16:10:38
++[105/178] build-b2b/functions/far/link.cu.o 16:10:38
++[106/178] build-b2b/functions/far/look.cu.o 16:10:38
++[107/178] build-b2b/functions/far/rounds.cu.o 16:10:38
++[108/178] build-b2b/functions/far/score.cu.o 16:10:38
++[109/178] build-b2b/functions/far/sums.cu.o 16:10:38
++[110/178] build-b2b/functions/far/total.cu.o 16:10:38
++[111/178] build-b2b/functions/gained/attend.cu.o 16:10:39
++[112/178] build-b2b/functions/gained/heads.cu.o 16:10:39
++[113/178] build-b2b/functions/gained/logits.cu.o 16:10:39
++[114/178] build-b2b/functions/gained/neurons.cu.o 16:10:39
++[115/178] build-b2b/functions/gained/stream.cu.o 16:10:39
++[116/178] build-b2b/functions/hybrid/experts.cu.o 16:10:39
++[117/178] build-b2b/functions/hybrid/rank.cu.o 16:10:39
++[118/178] build-b2b/functions/hybrid/scan.cu.o 16:10:39
++[119/178] build-b2b/functions/hybrid/scan_folds.cu.o 16:10:39
++[120/178] build-b2b/functions/hybrid/scan_linear.cu.o 16:10:39
++[121/178] build-b2b/functions/hybrid/scan_steps.cu.o 16:10:39
++[122/178] build-b2b/functions/ints/attend.cu.o 16:10:40
++[123/178] build-b2b/functions/ints/neurons.cu.o 16:10:40
++[124/178] build-b2b/functions/ints/norm.cu.o 16:10:40
++[125/178] build-b2b/functions/ints/output.cu.o 16:10:40
++[126/178] build-b2b/functions/ints/project.cu.o 16:10:40
++[127/178] build-b2b/functions/ints/ranges.cu.o 16:10:40
++[128/178] build-b2b/functions/ints/update.cu.o 16:10:40
++[129/178] build-b2b/functions/ints/wide.cu.o 16:10:40
++[130/178] build-b2b/functions/menu/far.cu.o 16:10:40
++[131/178] build-b2b/functions/menu/far_project.cu.o 16:10:41
++[132/178] build-b2b/functions/menu/far_super.cu.o 16:10:41
++[133/178] build-b2b/functions/menu/gather.cu.o 16:10:41
++[134/178] build-b2b/functions/menu/same.cu.o 16:10:41
++[135/178] build-b2b/functions/menu/turn.cu.o 16:10:41
++[136/178] build-b2b/functions/planes/cross.cu.o 16:10:41
++[137/178] build-b2b/functions/planes/project.cu.o 16:10:41
++[138/178] build-b2b/functions/planes/whole.cu.o 16:10:41
++[139/178] build-b2b/functions/shared/odd_product.cu.o 16:10:41
++[140/178] build-b2b/functions/shared/product.cu.o 16:10:42
++[141/178] build-b2b/functions/shared/routing.cu.o 16:10:42
++[142/178] build-b2b/functions/super/attend.cu.o 16:10:42
++[143/178] build-b2b/functions/super/linear.cu.o 16:10:42
++[144/178] build-b2b/functions/super/mamba.cu.o 16:10:42
++[145/178] build-b2b/functions/super/neurons.cu.o 16:10:42
++[146/178] build-b2b/functions/super/one_hot.cu.o 16:10:42
++[147/178] build-b2b/functions/super/project.cu.o 16:10:42
++[148/178] build-b2b/functions/super/route.cu.o 16:10:42
++[149/178] build-b2b/functions/super/scan.cu.o 16:10:43
++[150/178] build-b2b/functions/super/scan_folds.cu.o 16:10:43
++[151/178] build-b2b/functions/super/steps.cu.o 16:10:43
++[152/178] build-b2b/functions/super/stream.cu.o 16:10:43
++[153/178] build-b2b/functions/super/tally.cu.o 16:10:43
++[154/178] build-b2b/hybrid/functions/exact/attend.cu.o 16:10:43
++[155/178] build-b2b/hybrid/functions/exact/blocks.cu.o 16:10:43
++[156/178] build-b2b/hybrid/functions/exact/codes.cu.o 16:10:43
++[157/178] build-b2b/hybrid/functions/exact/copies.cu.o 16:10:43
++[158/178] build-b2b/hybrid/functions/exact/fold.cu.o 16:10:43
++[159/178] build-b2b/hybrid/functions/exact/head.cu.o 16:10:43
++[160/178] build-b2b/hybrid/functions/exact/lay.cu.o 16:10:44
++[161/178] build-b2b/hybrid/functions/exact/linear.cu.o 16:10:44
++[162/178] build-b2b/hybrid/functions/exact/parts.cu.o 16:10:44
++[163/178] build-b2b/hybrid/functions/exact/partsums.cu.o 16:10:44
++[164/178] build-b2b/hybrid/functions/exact/product.cu.o 16:10:44
++[165/178] build-b2b/hybrid/functions/exact/rounds.cu.o 16:10:44
++[166/178] build-b2b/hybrid/functions/exact/turn.cu.o 16:10:44
++[167/178] build-b2b/modq/arrays.cu.o 16:10:44
++[168/178] build-b2b/modq/bundle.cu.o 16:10:44
++[169/178] build-b2b/modq/folds.cpp.o 16:10:44
++[170/178] build-b2b/modq/inner.cu.o 16:10:44
++[171/178] build-b2b/modq/outer.cu.o 16:10:44
++[172/178] build-b2b/modq/rounds.cu.o 16:10:45
++[173/178] build-b2b/modq/sum.cu.o 16:10:45
++[174/178] build-b2b/modq/sumcheck.cu.o 16:10:45
++[175/178] build-b2b/modg/arrays.cu.o 16:10:45
++[176/178] build-b2b/modg/bundle.cu.o 16:10:45
++[177/178] build-b2b/modg/rounds.cu.o 16:10:45
++[178/178] build-b2b/modg/sum.cu.o 16:10:45
++link 16:10:45
++
++real	0m0,593s
++user	0m0,332s
++sys	0m0,221s
++-rwxr-xr-x 1 coordinator users 177032272 19 dec 16:10 build-b2b/prove
++compile-b2b: done 16:10:46
+diff --git a/docs/b2b-evidence/b2b-compile-touched.log b/docs/b2b-evidence/b2b-compile-touched.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..924c54838d427610100f44395ce9e8060671ee74
+--- /dev/null
++++ b/docs/b2b-evidence/b2b-compile-touched.log
+@@ -0,0 +1,212 @@
++Cuda compilation tools, release 13.4, V13.4.92
++Build cuda_13.4.r13.4/compiler.38855100_0
++g++ (GCC) 13.5.0
++[1/5] build-b2b/functions/ints/attend.cu.o 15:36:35
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=true, LIFTED=true, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<true, true, true>]" at line 454
++
++Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=true, LIFTED=true, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, true, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<true, true, true>]" at line 454
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=true, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u64>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u64, Use=ints::<unnamed>::LayScores<true, false, true>]" at line 452
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=true, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u64>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<true, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u64, Use=ints::<unnamed>::LayScores<true, false, true>]" at line 452
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=true, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<true, false, true>]" at line 454
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=true, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<true, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<true, false, true>]" at line 454
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=false, LIFTED=true, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<false, true, true>]" at line 454
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=false, LIFTED=true, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, true, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<false, true, true>]" at line 454
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=false, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u64>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u64, Use=ints::<unnamed>::LayScores<false, false, true>]" at line 452
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=false, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u64>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u64, ints::<unnamed>::LayScores<false, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u64, Use=ints::<unnamed>::LayScores<false, false, true>]" at line 452
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=false, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<false, false, true>]" at line 454
++
++functions/ints/attend.cu(198): warning #179-D: right operand of "%" is zero
++        const int span = run.row / 32 % folded;
++                                        ^
++          detected during:
++            instantiation of "void ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::operator()(const ints::<unnamed>::Run &, u32, ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::Shared &, auto) const [with CELLS=false, LIFTED=false, PLAIN=true, <auto-1>=lambda [](int)->std::pair<u64, u32>]" at line 857 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp
++            instantiation of "void cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::operator()(const cutlass::gemm::kernel::GemmUniversal<ProblemShape_, CollectiveMainloop_, CollectiveEpilogue_, TileSchedulerTag_, std::enable_if_t<std::is_base_of_v<cutlass::gemm::KernelTmaWarpSpecializedCooperative, CollectiveMainloop_::DispatchPolicy::Schedule>, void>>::Params &, char *) [with ProblemShape_=cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, CollectiveMainloop_=cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, CollectiveEpilogue_=ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>>>>, TileSchedulerTag_=ints::ListedTiles]" at line 123 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/device_kernel.h
++            instantiation of "void cutlass::device_kernel<Operator>(Operator::Params) [with Operator=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 347 of /home/coordinator/fp2-gpu-B2/out/cutlass/include/cutlass/gemm/device/gemm_universal_adapter.h
++            instantiation of "cutlass::Status cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::initialize(const cutlass::gemm::device::GemmUniversalAdapter<GemmKernel_, std::enable_if_t<cutlass::gemm::detail::IsCutlass3GemmKernel<cutlass::GetUnderlyingKernel_t<GemmKernel_>, void>::value, void>>::Arguments &, void *, cudaStream_t, cutlass::CudaHostAdapter *) [with GemmKernel_=cutlass::gemm::kernel::GemmUniversal<cute::tuple<cute::tuple<int32_t, int32_t, int32_t>, cute::tuple<int32_t, int32_t, int32_t>, int, cute::tuple<cute::tuple<int32_t, int32_t>, int>>, cutlass::gemm::collective::CollectiveMma<cutlass::gemm::MainloopSm90TmaGmmaWarpSpecialized<2, cute::tuple<cute::_2, cute::_1, cute::_1>, cutlass::gemm::KernelTmaWarpSpecializedCooperative>, cute::tuple<cute::tuple<cute::_8, cute::_2, cute::_8>, cute::tuple<cute::_2, cute::_4, cute::_32>, cute::_128>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<int64_t, int64_t>, i64>>, i8, cute::tuple<cute::tuple<int64_t, int64_t, int64_t>, cute::_1, cute::tuple<cute::tuple<i64, cute::_0>, i64>>, cute::TiledMMA<cute::MMA_Atom<cute::SM90::GMMA::MMA_64x256x32_S32S8S8_SS_TN>, cute::Layout<cute::tuple<cute::_2, cute::_1, cute::_1>, cute::tuple<cute::_1, cute::_0, cute::_0>>, cute::tuple<cute::Underscore, cute::Underscore, cute::Underscore>>, cute::SM90_TMA_LOAD, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity, cute::SM90_TMA_LOAD_MULTICAST, cute::ComposedLayout<cute::Swizzle<3, 4, 3>, cute::smem_ptr_flag_bits<8>, cute::Layout<cute::tuple<cute::_8, cute::_128>, cute::tuple<cute::_128, cute::_1>>>, void, cute::identity>, ints::Epilogue<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>>>>, ints::ListedTiles, void>]" at line 184 of functions/ints/contract.cuh
++            instantiation of "Step ints::Contraction<Kind, A>::prepare(Card &, const Kind &, Kind::Shape, const A *, Kind::StrideA, const i8 *, Kind::StrideB, cutlass::gemm::kernel::GemmUniversal<Kind::Shape, ints::Contraction<Kind, A>::Loop, ints::Epilogue<Kind, cutlass::epilogue::collective::detail::Sm90TmaWarpSpecializedAdapter<ints::TileEnd<Kind>>>, Kind::Order, void>::TileSchedulerArguments) [with Kind=ints::<unnamed>::Scores<u32, ints::<unnamed>::LayScores<false, false, true>>, A=i8]" at line 138
++            instantiation of "Step ints::<unnamed>::Scores<Gap, Use>::prepare(Card &, const ints::Digits &, const ints::Digits &, int, int, int) [with Gap=u32, Use=ints::<unnamed>::LayScores<false, false, true>]" at line 454
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=false, LIFTED=false, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=false, LIFTED=false, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=false, LIFTED=true, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=false, LIFTED=true, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=false, LIFTED=true, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=false, LIFTED=true, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=false, LIFTED=false, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=false, LIFTED=false, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=true, LIFTED=false, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=true, LIFTED=false, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=true, LIFTED=true, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=true, LIFTED=true, PLAIN=true]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=true, LIFTED=true, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=true, LIFTED=true, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_LIFTED [with CELLS=true, LIFTED=false, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                          ^
++
++functions/ints/attend.cu(175): warning #177-D: member "ints::<unnamed>::LayScores<CELLS, LIFTED, PLAIN>::IS_PLAIN [with CELLS=true, LIFTED=false, PLAIN=false]" was declared but never referenced
++    static constexpr bool IS_LIFTED = LIFTED, IS_PLAIN = PLAIN;
++                                              ^
++
++[2/5] build-b2b/functions/ints/project.cu.o 15:37:31
++[3/5] build-b2b/prover/kept.cu.o 15:37:57
++[4/5] build-b2b/functions/planes/whole.cu.o 15:38:06
++[5/5] build-b2b/functions/menu/far.cu.o 15:38:46
++-rw-r--r-- 1 coordinator users 6103816 19 dec 15:37 build-b2b/functions/ints/attend.cu.o
++-rw-r--r-- 1 coordinator users  991296 19 dec 15:37 build-b2b/functions/ints/project.cu.o
++-rw-r--r-- 1 coordinator users 3694752 19 dec 15:39 build-b2b/functions/menu/far.cu.o
++-rw-r--r-- 1 coordinator users 2517696 19 dec 15:38 build-b2b/functions/planes/whole.cu.o
++-rw-r--r-- 1 coordinator users  314312 19 dec 15:38 build-b2b/prover/kept.cu.o
++compile-b2b: done 15:39:31
+diff --git a/docs/b2b-evidence/b2b-ref-mutants.log b/docs/b2b-evidence/b2b-ref-mutants.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..40a553bdffb68b0ab7efa1e4439a89fa1bb5867d
+--- /dev/null
++++ b/docs/b2b-evidence/b2b-ref-mutants.log
+@@ -0,0 +1,35 @@
++s2 t3 line 288: past spans [2, 2], positions 64, real 61: BROKEN kernel (old-mask) vs model.py Call.attend, must DIFFER: DIFFER
++    card 0: tops differ in 67 of 512
++    card 0: totals differ in 512 of 512
++    card 0: ties differ in 13 of 512
++    card 0: mix differ in 32690 of 65536
++    card 0 slot 0 head 0 tile 0 row 1: laid row differs
++    card 0 slot 0 head 0 tile 0 row 2: laid row differs
++    card 0 slot 0 head 0 tile 0 row 3: laid row differs
++    card 0 slot 0 head 0 tile 0 row 4: laid row differs
++    card 0 slot 0 head 0 tile 0 row 7: laid row differs
++    card 0 slot 0 head 0 tile 0 row 10: laid row differs
++s2 t3 line 288: past spans [2, 2], positions 64, real 61: BROKEN kernel (swap) vs model.py Call.attend, must DIFFER: DIFFER
++    card 0 slot 0 head 0 tile 3 row 0: laid row differs
++    card 0 slot 0 head 0 tile 3 row 1: laid row differs
++    card 0 slot 0 head 0 tile 3 row 2: laid row differs
++    card 0 slot 0 head 0 tile 3 row 3: laid row differs
++    card 0 slot 0 head 0 tile 3 row 4: laid row differs
++    card 0 slot 0 head 0 tile 3 row 5: laid row differs
++    card 0 slot 0 head 0 tile 3 row 6: laid row differs
++    card 0 slot 0 head 0 tile 3 row 7: laid row differs
++    card 0 slot 0 head 0 tile 3 row 8: laid row differs
++    card 0 slot 0 head 0 tile 3 row 9: laid row differs
++s2 t3 line 288: past spans [2, 2], positions 64, real 61: BROKEN kernel (offset) vs model.py Call.attend, must DIFFER: DIFFER
++    card 0: tops differ in 291 of 512
++    card 0: totals differ in 512 of 512
++    card 0: ties differ in 260 of 512
++    card 0: mix differ in 65520 of 65536
++    card 0 slot 0 head 0 tile 0 row 0: laid row differs
++    card 0 slot 0 head 0 tile 0 row 1: laid row differs
++    card 0 slot 0 head 0 tile 0 row 2: laid row differs
++    card 0 slot 0 head 0 tile 0 row 3: laid row differs
++    card 0 slot 0 head 0 tile 0 row 4: laid row differs
++    card 0 slot 0 head 0 tile 0 row 5: laid row differs
++ALL MUTANTS CAUGHT
++exit 0
+diff --git a/docs/b2b-evidence/b2b-ref.log b/docs/b2b-evidence/b2b-ref.log
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff512c151b38af86019dc1adbbd2f5c66f996dd2
+--- /dev/null
++++ b/docs/b2b-evidence/b2b-ref.log
+@@ -0,0 +1,16 @@
++s2 t2 line 266: past spans [2], positions 64, real 61: emulated kernel vs model.py Call.attend: EQUAL
++s2 t2 line 266: past spans [2], positions 64, real 61: emulated kernel vs the CPU run's replay files (old rule): EQUAL
++s2 t3 line 288: past spans [2, 2], positions 64, real 61: emulated kernel vs model.py Call.attend: EQUAL
++s2 t3 line 288: past spans [2, 2], positions 64, real 61: emulated kernel vs the CPU run's replay files (old rule): EQUAL
++s2 t3 line 1172: past spans [2, 2], positions 64, real 61: emulated kernel vs model.py Call.attend: EQUAL
++s2 t3 line 1172: past spans [2, 2], positions 64, real 61: emulated kernel vs the CPU run's replay files (old rule): EQUAL
++synthetic 1: past spans [], positions 64, real 64: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 2: past spans [2], positions 64, real 61: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 3: past spans [2, 2, 2], positions 64, real 61: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 4: past spans [1, 2, 1], positions 64, real 40: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 5: past spans [4], positions 128, real 125: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 6: past spans [4, 4, 4], positions 128, real 100: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 7: past spans [8, 2], positions 256, real 250: emulated kernel vs model.py Call.attend: EQUAL
++synthetic 8: past spans [8, 8, 8], positions 256, real 200: emulated kernel vs model.py Call.attend: EQUAL
++ALL EQUAL
++exit 0
