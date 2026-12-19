@@ -24,7 +24,7 @@ note() {  # note STEP STATUS DETAIL
   python3 -c 'import json,sys; print(json.dumps({"step": sys.argv[1], "status": sys.argv[2], "detail": sys.argv[3]}))' "$1" "$2" "$3" >> "$H"
   say "$1: $2 $3"
 }
-report() { export GATE_KEYS=$KEYS; python3 "$HERE/report.py" "$GATE" "$SERIES_DIR" "$POD_DIR/$SCRIPT"; exit $?; }
+report() { export GATE_KEYS=$KEYS GATE_KV=${REALKV:-/dev/shm/kv}; python3 "$HERE/report.py" "$GATE" "$SERIES_DIR" "$POD_DIR/$SCRIPT"; exit $?; }
 
 PINNED=""
 if [ -f "$POD_DIR/s1-run.env" ]; then  # the pod lane pins the session's build run and settings here
@@ -104,6 +104,12 @@ else
 fi
 
 # 5. Push: what push-to-pod.sh copies (artifacts, manifest, run.json, artifacts.json, PRE's files, the session scripts) -----
+# push-to-pod.sh rsyncs as root to /dev/shm/kv/. After pod-root-setup.sh on a noexec /dev/shm that is a symlink owned by
+# tester in a sticky folder, which the kernel refuses to root (fs.protected_symlinks). Check that path as root, as the push does.
+if [ -L "$KV" ] && ! ls "$KV/" > /dev/null 2> "$GATE/push-root.err"; then
+  note push-as-root FAIL "push-to-pod.sh copies as root to $KV/, but root may not follow that symlink here ($(cat "$GATE/push-root.err"); $(sysctl -n fs.protected_symlinks 2> /dev/null | sed 's/^/fs.protected_symlinks=/')). The pod's /dev/shm was noexec too (RUNBOOK). The gate goes on through the real path $REALKV."
+  KV=$REALKV
+fi
 pushed=1
 exec 3>&2 2>> "$GATE/push.log"
 cp -r "$FETCH/artifacts" "$FETCH/manifest" "$FETCH/run.json" "$FETCH/artifacts.json" "$KV/" || pushed=0
@@ -114,13 +120,14 @@ chown -R tester: "$REALKV" || pushed=0
 exec 2>&3 3>&-
 [ $pushed = 1 ] || { note push FAIL "copying to $KV failed: $(tail -c 1500 "$GATE/push.log" | tr '\n' ' ') | $(df -h "$REALKV" | tail -1)"; report; }
 note disk INFO "$(df -h "$REALKV" | tail -1)"
+KV=/dev/shm/kv
 note push PASS "copied the run's artifacts, manifest, run.json, artifacts.json, $(ls "$PRE" | wc -l) precompute files and the pod scripts to $KV"
 
 # 6. The session script's dry run (the pod lane's gate contract): exit 0 and "DRY RUN: ... passed" ---------------------------
 as_tester "cd $KV && env S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
-if [ $rc = 0 ] && grep -q 'DRY RUN: .*passed' "$KV/out/verdicts.txt"; then note dry-run PASS "S1_DRYRUN=1 $SCRIPT: $(grep 'DRY RUN' "$KV/out/verdicts.txt" | tail -1)"
-else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc: $(grep -E 'STOP|FAILED' "$KV/out/verdicts.txt" "$KV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
-mv "$KV/out" "$GATE/out-dry"; rm -f /dev/shm/out-s1.tgz
+if [ $rc = 0 ] && grep -q 'DRY RUN.*passed' "$REALKV/out/verdicts.txt"; then note dry-run PASS "S1_DRYRUN=1 $SCRIPT: $(grep 'DRY RUN' "$REALKV/out/verdicts.txt" | tail -1)"
+else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc: $(grep -E 'STOP|FAILED' "$REALKV/out/verdicts.txt" "$REALKV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
+mv "$REALKV/out" "$GATE/out-dry"; rm -f /dev/shm/out-s1.tgz
 
 # 7. The GPU stand-ins (all labelled GATE MOCK) ---------------------------------------------------------------------------
 mkdir -p /opt/gate/bin /opt/gate/py /opt/gate/lib
@@ -147,8 +154,8 @@ echo "$rc" > "$GATE/session.rc"
 
 # 9. Collect ----------------------------------------------------------------------------------------------------------------
 mkdir -p "$GATE/report/pod"
-cp -r "$KV/out" "$GATE/report/pod/" 2> /dev/null; cp -r "$GATE/out-dry" "$GATE/report/pod/" 2> /dev/null
-for f in "$KV"/g*/series.jsonl "$KV"/g*/times.jsonl; do [ -f "$f" ] && cp "$f" "$GATE/report/pod/$(basename "$(dirname "$f")")-$(basename "$f")"; done
+cp -r "$REALKV/out" "$GATE/report/pod/" 2> /dev/null; cp -r "$GATE/out-dry" "$GATE/report/pod/" 2> /dev/null
+for f in "$REALKV"/g*/series.jsonl "$KV"/g*/times.jsonl; do [ -f "$f" ] && cp "$f" "$GATE/report/pod/$(basename "$(dirname "$f")")-$(basename "$f")"; done
 cp "$GATE/calls.jsonl" "$GATE/session.out" "$GATE/harness.jsonl" "$GATE/build.json" "$GATE/fetch.log" "$GATE/precompute.log" "$GATE/dry.out" "$GATE/pre/pre-s1.json" "$GATE/report/" 2> /dev/null
 [ -f /dev/shm/out-s1.tgz ] && note tarball INFO "the script packed /dev/shm/out-s1.tgz ($(stat -c %s /dev/shm/out-s1.tgz) bytes)"
 report

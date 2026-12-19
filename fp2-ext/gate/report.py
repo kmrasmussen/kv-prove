@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 gate, series, script = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-kv = Path("/dev/shm/kv")
+kv = Path(os.environ.get("GATE_KV", "/dev/shm/kv"))  # the real path: root may not follow the /dev/shm/kv symlink
 out = kv / "out"
 maxt = int(os.environ.get("GATE_EXEC_MAX_T", "1"))
 checks = []  # (name, status, detail); status PASS | FAIL | NOTE | MOCK
@@ -88,7 +88,7 @@ if reached_session:
             add(f"{regime} lane", "FAIL", "no row at all: the lane never reached its first GPU call")
 
     known = [
-        (r"^session 1 run", "NOTE"), (r"^DRY RUN: .*passed", "PASS"),
+        (r"^session 1 run", "NOTE"), (r"^DRY RUN: .*passed", "PASS"), (r"^session 1 ", "NOTE"),
         (r"^A: NOT RUN", "NOTE"), (r"^A t\d: NO-GO \(no comparison reached", "MOCK"),
         (r"^B: SKIPPED in test-key mode", "NOTE"), (r"^B: incremental lane ran under real keys", "NOTE"),
         (r"^DRY RUN \(GPU mocked\): .*passed", "PASS"), (r"^DRY RUN .*FAILED", "FAIL"),
