@@ -34,9 +34,9 @@ Scope and limits of the claim:
 
 ## Depends on
 
-- **Real keys (RULES.md rule 1).** Rule 1 says: "No run counts unless it uses real keys, i.e. no `--test-keys`." It has no exemption for equality runs, so **EQ evidence must be produced under real keys.** Every evidence run of EQ-0, EQ-3, EQ-5, EQ-6 and EQ-9c therefore depends on **RK-SESSION**: the Real Keys sub-milestone that delivers a proved, client-accepted session of at least 3 turns with no `--test-keys` anywhere (the former HT-4). `1-real-keys.md` has no IDs yet; the lead replaces "RK-SESSION" with the RK ID once it exists.
-  - **Development dry runs under test keys are allowed** before RK-SESSION lands. They must be labelled `keys=test` in `times.jsonl` and in every report, and `spike/eq.py compare` must refuse to label them as evidence (§I-5). The model's tensors don't depend on the PRF keys, so a test-key dry run predicts the real-key result. EQ-0 checks that prediction explicitly: the same turn under both key kinds must compare ALL BIT-EQUAL.
-  - At 5adf39da, `spike/session.py` has no test-key path (`Provider.options`, session.py:247-252, always passes `--weights-key`/`--master-key`). EQ-0 adds a switch (§EQ-0 b) only if RK-SESSION isn't there yet.
+- **Real keys (RULES.md rule 1).** Rule 1 says: "No run counts unless it uses real keys, i.e. no `--test-keys`." It has no exemption for equality runs, so **EQ evidence must be produced under real keys.** Every evidence run of EQ-0, EQ-3, EQ-5, EQ-6 and EQ-9c therefore depends on **RK-7**: the Real Keys sub-milestone that delivers a proved, client-accepted session of at least 3 turns with no `--test-keys` anywhere (the former HT-4). `1-real-keys.md` has no IDs yet; the lead replaces "RK-7" with the RK ID once it exists.
+  - **Development dry runs under test keys are allowed** before RK-7 lands. They must be labelled `keys=test` in `times.jsonl` and in every report, and `spike/eq.py compare` must refuse to label them as evidence (§I-5). The model's tensors don't depend on the PRF keys, so a test-key dry run predicts the real-key result. EQ-0 checks that prediction explicitly: the same turn under both key kinds must compare ALL BIT-EQUAL.
+  - At 5adf39da, `spike/session.py` has no test-key path (`Provider.options`, session.py:247-252, always passes `--weights-key`/`--master-key`). EQ-0 adds a switch (§EQ-0 b) only if RK-7 isn't there yet.
 - **File ownership with RK (runs in parallel).** RK owns key handling in `spike/session.py` (`Provider.__init__`, `stack_keys`, `scratch_keys`, `key_map`, `options`, `commit_kv`) and `cpu/*`. EQ owns `spike/eq.py` (new) and `spike/turns/` (new). In `spike/session.py`, EQ owns only `prompt`, `text`, `request`, `description`, `session_record`, `Provider.plan` (its `positions` argument), `Provider.turn` (row counts, `--fault`, `--replay-only`), `Provider.plain`, `Client.turn`/`Client.plain` (`positions` only), `write_kv`, `compare` and the `__main__` argument parsing. EQ also owns `functions/ints/session.py`, and the session-masking lines of `functions/ints/model.py` and `functions/ints/rules.py` listed in EQ-3 and EQ-5. A change outside these is a stop-and-report.
 - **EQ-7** depends on Flat Tax merging (merge code exists from B5 but has never run). **EQ-8** depends on its own feasibility step EQ-8a and on an owner decision (Q2). **EQ-10** depends on Big Iron BI-3/BI-4.
 
@@ -54,7 +54,7 @@ Scope and limits of the claim:
 
 - **Host.** Every run is on **the x86 proving host** (address only in the owner's local machine notes). `$SPIKE` is the spike working copy there; `spike/evidence.sh` at 5adf39da uses `~/fp2-s1`. `$ENV` is the nix shell, `~/spike-env/shell.nix` (S1-results.md:3,10). All commands below run as `cd $SPIKE && nix-shell $ENV --run "…"`. That prefix is omitted below for brevity.
 - **Lock.** Every prover call goes through `spike/prove.sh`, which runs `flock /tmp/kvprove-prove.lock … nice -n 10 cpu/prove` (prove.sh:5). Never wrap `spike/session.py` itself in `flock`: its child `prove.sh` would wait forever for the lock its own parent holds. Drivers run under `nice -n 10`. Builds take the lock directly: `flock /tmp/kvprove-prove.lock nice -n 10 make -C cpu prove` (cpu/Makefile:8 target `prove`) and `flock /tmp/kvprove-prove.lock nice -n 10 ./build.sh verifier` (build.sh:5-6 usage).
-- **Branch.** Local branch `eq/EQ-n` off `spike/S1` at the commit the lead names (default: the RK-SESSION head, else 5adf39da). Never pushed (CONTEXT §5). Every evidence file records `git -C $SPIKE rev-parse HEAD` and `git status --porcelain`; a dirty tree voids the evidence.
+- **Branch.** Local branch `eq/EQ-n` off `spike/S1` at the commit the lead names (default: the RK-7 head, else 5adf39da). Never pushed (CONTEXT §5). Every evidence file records `git -C $SPIKE rev-parse HEAD` and `git status --porcelain`; a dirty tree voids the evidence.
 - **Evidence.** `$SPIKE/docs/spike/evidence/EQ-n/`. Each has a `RUN.md` with: each exact command, start/end time, `uptime` before and after, exit code, the commit and the host-and-files block of `spike/evidence.sh`. Raw logs sit beside it. No timing claims are made in EQ, so RULES rule 3's n ≥ 3 doesn't apply, but the lock does.
 - **Notation** (one session, toy question length q = 3, `examples/toy.constraints:5`; start token 5, `:3`):
   - c_t is turn t's text tokens: its prompt text plus its reply. n_t = 1 + c_t is the request's tokens; token 0 of the request is the start token at row 0 (R3).
@@ -220,7 +220,7 @@ Priority order: **EQ-0 → EQ-1 → EQ-2 → EQ-3 → EQ-4 → EQ-5 → EQ-6** a
 - At 5adf39da the head is the toy's random one (`Provider.weights`, session.py:254-260, via `row.toy_weights`; S1-results.md:27). At 902c03fa it was zeroed (902c03fa:spike/session.py:125-126).
 
 **(b) Required change.**
-- None to semantics. If RK-SESSION hasn't landed, add a dev switch in `Provider.options` (session.py:247-252): with `SPIKE_TEST_KEYS=1`, return `["--test-keys"]` and pass no `--session-keys`, and record `"keys": "test"` in every `note()` row (:65-67, :412, :425). Whether `cpu/prove` at 5adf39da accepts `--test-keys` with kv stacks is **UNKNOWN**; find out by running it. If it doesn't, stop and report (don't patch `cpu/`, RK owns it).
+- None to semantics. If RK-7 hasn't landed, add a dev switch in `Provider.options` (session.py:247-252): with `SPIKE_TEST_KEYS=1`, return `["--test-keys"]` and pass no `--session-keys`, and record `"keys": "test"` in every `note()` row (:65-67, :412, :425). Whether `cpu/prove` at 5adf39da accepts `--test-keys` with kv stacks is **UNKNOWN**; find out by running it. If it doesn't, stop and report (don't patch `cpu/`, RK owns it).
 - Build and record the binaries' sha256.
 
 **(c) Commands** (x86 proving host):
@@ -234,7 +234,7 @@ python3 spike/session.py compare out/eq0 3; echo exit=$?
 ```
 - Expected: each `turn` prints `turn T: client ACCEPTS (YES) …` and exits 0 (session.py:565, :785). Each `plain` prints `plain T: client ACCEPTS …`. Each `compare` prints `… ALL BIT-EQUAL` and exits 0.
 - **This is an expectation, not a known fact.** A NOT EQUAL is a finding: stop, save the report, and report it. Don't fix it in EQ-0.
-- If RK-SESSION is present, run the same under real keys as evidence. Also rerun turn 2 under `SPIKE_TEST_KEYS=1` into `out/eq0-test`, and compare its replay to the real-key turn 2 with the old `written()` keys (a 20-line ad hoc script saved in the evidence). Expected: identical. That proves the dev path predicts the real one.
+- If RK-7 is present, run the same under real keys as evidence. Also rerun turn 2 under `SPIKE_TEST_KEYS=1` into `out/eq0-test`, and compare its replay to the real-key turn 2 with the old `written()` keys (a 20-line ad hoc script saved in the evidence). Expected: identical. That proves the dev path predicts the real one.
 - **Negative control:** `python3 spike/session.py compare out/eq0 4` (no turn 4 or plain4 exists) must exit ≠ 0 and must not print ALL BIT-EQUAL. This shows compare doesn't pass on missing data.
 
 **(d) Evidence** in `EQ-0/`:
@@ -246,7 +246,7 @@ python3 spike/session.py compare out/eq0 3; echo exit=$?
 - `inventory.txt`: the compared names, the count, and whether `layer3 … norm #1` (final norm) is in the list;
 - if present, the `head/safeguard` lines with their differing rows (input to EQ-9a).
 
-**(e) Dependencies:** none for the dev run; RK-SESSION for the evidence run. **Stop:** the build fails; `--test-keys` is unusable; any compare is NOT EQUAL (report, don't debug). **Effort:** about 0.5 agent-day; host about 1.5 h (3 turns at about 340 s each plus 2 plains at about 200 s each, from S1-results §2.1; real keys **UNKNOWN**).
+**(e) Dependencies:** none for the dev run; RK-7 for the evidence run. **Stop:** the build fails; `--test-keys` is unusable; any compare is NOT EQUAL (report, don't debug). **Effort:** about 0.5 agent-day; host about 1.5 h (3 turns at about 340 s each plus 2 plains at about 200 s each, from S1-results §2.1; real keys **UNKNOWN**).
 
 ---
 
@@ -306,7 +306,7 @@ python3 spike/eq.py weights out/eq0/provider/base/weights | diff - a.txt && echo
 - Mandatory keys must be in both programs.
 - Row 0 and the question rows are compared.
 
-**(c) Commands** (on EQ-0's `out/eq0` or, if RK-SESSION is present, a real-key 3-turn legacy session `out/eq2`):
+**(c) Commands** (on EQ-0's `out/eq0` or, if RK-7 is present, a real-key 3-turn legacy session `out/eq2`):
 ```
 python3 spike/eq.py list out/eq2/provider/<sid>/t3/plan > list-t3.tsv
 python3 spike/eq.py list out/eq2/provider/<sid>/plain3/plan > list-plain3.tsv
@@ -517,7 +517,7 @@ done
 
 **(d) Evidence** in `EQ-6/U/`, `EQ-6/S/`, `EQ-6/L/`: `RUN.md`, `times.jsonl`, `eq/t<t>/report.{json,txt}` and `eq/final-t<t>/report.txt` for every t, `control/report.txt`, `determinism/report.txt` (L), and `client-session.json`.
 
-**(e)** Depends on EQ-3, EQ-4 (Option A) and EQ-5, and RK-SESSION for evidence.
+**(e)** Depends on EQ-3, EQ-4 (Option A) and EQ-5, and RK-7 for evidence.
 - **Unknown:** prove and plain times at 128 to 448 rows and 11 past stacks. Basis: S1 turn ≈ witness 165–176 s + prove 160–172 s at 64 rows, ≤ 1 past stack, test keys; plain2 196.8 s.
 - Estimate (projection): U about 2 h, S about 1.5 h, L about 4–6 h of host time.
 - **Effort:** about 0.5 agent-day plus host time, run in the background, one prover at a time under the lock.
@@ -739,7 +739,7 @@ All paths are under `$SPIKE/docs/spike/evidence/`.
 
 ## Done when
 
-- **EQ-0 to EQ-6 are accepted, with real-key evidence** (RK-SESSION):
+- **EQ-0 to EQ-6 are accepted, with real-key evidence** (RK-7):
   - sessions U, S and L are ALL BIT-EQUAL at every turn on the mandatory set;
   - every negative control behaves as specified;
   - dev (test-key) reports exist only as supporting material.
@@ -747,3 +747,14 @@ All paths are under `$SPIKE/docs/spike/evidence/`.
 - **EQ-9a** is delivered. EQ-9b/9c are accepted or explicitly deferred by the owner.
 - EQ-7, EQ-8 and EQ-10 are each accepted, or listed as open in row 14 with their blocking milestone.
 - The paper and any public text claim only what row 14 says is verified.
+
+## Owner review (Q&A, 2026-12-19)
+
+- **Q1 Start token:** option A, keep position 0 in every turn, as FlashProve 2's nested chats do. The start-token rule already holds, with no verifier change, at a cost of one row per turn. The owner left this to the lead because it is not consequential for the claims.
+- **Q2 Chunk crossing:** option A, a small-chunk toy (chunk 512) on the CPU now (EQ-8), and the true 8,192 crossing on the H100 in Big Iron.
+- **Q3 Carried safeguard state:** deferred to EQ-9a, as planned.
+- **Q4 Naive re-proving baselines:** option A, fully prove and verify every plain run.
+- **Q5 Attention weight tables:** option A, not compared directly; equal attention outputs carry the claim.
+- **Q6 Minimum turn:** if FlashProve 2 refuses a 1-token turn, a 2-token turn is the accepted stand-in.
+- **EQ dependency on RK:** "RK-7" means **RK-7**, the real-key session of at least 10 turns.
+- **File ownership in `spike/session.py`:** RK and EQ both edit it. Before parallel dispatch, the lead assigns functions to each lane and records the split here and in `1-real-keys.md`.
