@@ -275,7 +275,7 @@ private theorem popcount_zero : popcount 0 = 0 := by
 private theorem popcount_step {t : Nat} (ht : t ≠ 0) :
     popcount t = t % 2 + popcount (t / 2) := by
   conv => lhs; unfold popcount
-  rw [dif_neg ht]
+  rw [dite_eq_right ht]
 
 private theorem popcount_one : popcount 1 = 1 := by
   rw [popcount_step (by omega)]
@@ -353,7 +353,7 @@ theorem popcount_succ_add_merges (t : Nat) :
     by_cases hodd : t % 2 = 1
     · have hmerges : lsmMergeCountAtTurn t = 1 + lsmMergeCountAtTurn (t / 2) := by
         conv => lhs; unfold lsmMergeCountAtTurn
-        rw [dif_pos hodd]
+        rw [dite_eq_left hodd]
       rw [popcount_step hsucc, popcount_step h0, hmerges]
       have hmod1 : (t + 1) % 2 = 0 := by omega
       have hdiv1 : (t + 1) / 2 = t / 2 + 1 := by omega
@@ -362,7 +362,7 @@ theorem popcount_succ_add_merges (t : Nat) :
       omega
     · have hmerges : lsmMergeCountAtTurn t = 0 := by
         conv => lhs; unfold lsmMergeCountAtTurn
-        rw [dif_neg hodd]
+        rw [dite_eq_right hodd]
       rw [popcount_step hsucc, popcount_step h0, hmerges]
       have hmod0 : t % 2 = 0 := by omega
       have hmod1 : (t + 1) % 2 = 1 := by omega

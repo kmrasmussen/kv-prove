@@ -145,8 +145,8 @@ private theorem log2_mono {a b : Nat} (h : a ≤ b) : Nat.log2 a ≤ Nat.log2 b 
   else
     have ha2 : 2 ≤ a := by omega
     have hb2 : 2 ≤ b := by omega
-    rw [Nat.log2_def, if_pos ha2]
-    conv => rhs; rw [Nat.log2_def, if_pos hb2]
+    rw [Nat.log2_def, ite_eq_left ha2]
+    conv => rhs; rw [Nat.log2_def, ite_eq_left hb2]
     have hdiv : a / 2 ≤ b / 2 := Nat.div_le_div_right h
     have ih : Nat.log2 (a / 2) ≤ Nat.log2 (b / 2) := log2_mono hdiv
     omega

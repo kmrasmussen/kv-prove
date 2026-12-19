@@ -259,11 +259,11 @@ private theorem toNat_subF' (a b : UInt64) :
   have hy := toNat_normF b
   unfold subF
   by_cases h : normF a < normF b
-  · simp only [if_pos h]
+  · simp only [ite_eq_left h]
     rw [UInt64.lt_iff_toNat_lt] at h
     rw [UInt64.toNat_add, UInt64.toNat_sub, toNat_pW']
     omega
-  · simp only [if_neg h]
+  · simp only [ite_eq_right h]
     rw [UInt64.lt_iff_toNat_lt] at h
     rw [UInt64.toNat_sub]
     omega
@@ -347,10 +347,10 @@ private theorem subMend_spec' (a b : UInt64) (hb : b.toNat < 4294967296) :
   have ha := a.toNat_lt
   unfold subMend
   by_cases h : a < b
-  · rw [if_pos h, UInt64.toNat_sub, UInt64.toNat_sub, toNat_epsW']
+  · rw [ite_eq_left h, UInt64.toNat_sub, UInt64.toNat_sub, toNat_epsW']
     rw [UInt64.lt_iff_toNat_lt] at h
     omega
-  · rw [if_neg h, UInt64.toNat_sub]
+  · rw [ite_eq_right h, UInt64.toNat_sub]
     rw [UInt64.lt_iff_toNat_lt] at h
     omega
 
@@ -359,10 +359,10 @@ private theorem addMend_spec' (a b : UInt64) (hb : b.toNat ≤ 18446744065119617
   have ha := a.toNat_lt
   unfold addMend
   by_cases h : a + b < b
-  · rw [if_pos h, UInt64.toNat_add, UInt64.toNat_add, toNat_epsW']
+  · rw [ite_eq_left h, UInt64.toNat_add, UInt64.toNat_add, toNat_epsW']
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at h
     omega
-  · rw [if_neg h, UInt64.toNat_add]
+  · rw [ite_eq_right h, UInt64.toNat_add]
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at h
     omega
 
@@ -962,7 +962,7 @@ private theorem proveCrossLayerRec_spec (v : Nat) (tr : Transcript) (rho alpha :
     · simpa [layers', List.map_map, Function.comp_def, foldLayerWitness, evalMLEList, r, rc, poly] using hfBs
     · simpa [evalMLEList, m'] using hfM
     · unfold verifySumcheckLoop
-      rw [hSum, beq_self_eq_true, if_pos rfl]
+      rw [hSum, beq_self_eq_true, ite_eq_left rfl]
       change verifySumcheckLoop tr1 (poly.eval r) restPolys (rsAcc.push r) =
         some (rsAcc ++ (r :: restRs).toArray,
               addE (combineWeightedPairs alpha oneE (zipEList fAs fBs)) (mulE rho fM), trFinal)

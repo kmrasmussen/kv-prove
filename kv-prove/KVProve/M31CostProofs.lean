@@ -327,7 +327,7 @@ theorem fLeafFoldedKVOpening_bytes_le_m31Spec
       | ind t ih =>
         have htne : t ≠ 0 := by omega
         conv => rhs; unfold popcount
-        rw [dif_neg htne]
+        rw [dite_eq_right htne]
         by_cases hodd : t % 2 = 1
         · omega
         · have hge2 : 1 ≤ t / 2 := by omega

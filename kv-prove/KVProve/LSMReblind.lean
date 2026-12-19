@@ -1129,11 +1129,7 @@ theorem lsmReblindMerge_complete
     have hCwMSize : ∀ a b, (buildMergedBlockMaskedCodeword mergedTable a b gamma alpha).size =
         mergedCommit.encoding.codewordWidth := by
       intro a b; unfold buildMergedBlockMaskedCodeword; dsimp only; rw [Array.size_ofFn]; rfl
-    have hRootL : (leftBlk.block.commitment.merkleRoot != leftBlk.block.commitment.merkleRoot) = false := by
-      cases leftBlk.block.commitment.merkleRoot with | mk d => change (!(d == d)) = false; simp
-    have hRootR : (rightBlk.block.commitment.merkleRoot != rightBlk.block.commitment.merkleRoot) = false := by
-      cases rightBlk.block.commitment.merkleRoot with | mk d => change (!(d == d)) = false; simp
-    simp [lvl, hSameLvl, hRootL, hRootR, hNotLt, hMergedReal, hLeftReal, hRightReal, hMergedMsgW,
+    simp [lvl, hSameLvl, hNotLt, hMergedReal, hLeftReal, hRightReal, hMergedMsgW,
       hCwLSize, hCwRSize, hCwMSize, hLeftCwNe, hRightCwNe, hMergedCwNe]
   -- Payload identity
   have hPayloadEq :
@@ -1240,7 +1236,7 @@ theorem lsmReblindMerge_complete
     intro i hi
     have hiLt : i < (sortDedupNat qLeft.toList).toArray.size := List.mem_range.mp hi
     have hColIdxEq : (sortDedupNat qLeft.toList).toArray.getD i 0 =
-        (sortDedupNat qLeft.toList).toArray[i]'hiLt := by rw [Array.getD, dif_pos hiLt]; rfl
+        (sortDedupNat qLeft.toList).toArray[i]'hiLt := by rw [Array.getD, dite_eq_left hiLt]; rfl
     have hColIdxLt : (sortDedupNat qLeft.toList).toArray[i]'hiLt <
         leftBlk.block.commitment.encoding.codewordWidth := by
       have hmem : (sortDedupNat qLeft.toList).toArray[i]'hiLt ∈ sortDedupNat qLeft.toList := by
@@ -1254,14 +1250,14 @@ theorem lsmReblindMerge_complete
     have hLeafEq : (leftBlk.zkrsTable.openCols qLeft).codewordColLeaves.getD i #[] =
         leftBlk.zkrsTable.codewordCols.getD ((sortDedupNat qLeft.toList).toArray[i]'hiLt) #[] := by
       unfold ProverZKRSTable.openCols MerkleTree.openMulti
-      rw [Array.getD, dif_pos (by simpa using hiLt)]
+      rw [Array.getD, dite_eq_left (by simpa using hiLt)]
       simp
     dsimp only
     rw [hColIdxEq, hLeafEq]
     unfold buildSingleBlockMaskedCodeword
     dsimp only
     rw [hLeftCommitEq]
-    rw [Array.getD, dif_pos (by rw [Array.size_ofFn]; exact hColIdxLt)]
+    rw [Array.getD, dite_eq_left (by rw [Array.size_ofFn]; exact hColIdxLt)]
     simp
   have hRightFoldOk :
       ((List.range (sortDedupNat qRight.toList).toArray.size).all fun i =>
@@ -1276,7 +1272,7 @@ theorem lsmReblindMerge_complete
     intro i hi
     have hiLt : i < (sortDedupNat qRight.toList).toArray.size := List.mem_range.mp hi
     have hColIdxEq : (sortDedupNat qRight.toList).toArray.getD i 0 =
-        (sortDedupNat qRight.toList).toArray[i]'hiLt := by rw [Array.getD, dif_pos hiLt]; rfl
+        (sortDedupNat qRight.toList).toArray[i]'hiLt := by rw [Array.getD, dite_eq_left hiLt]; rfl
     have hColIdxLt : (sortDedupNat qRight.toList).toArray[i]'hiLt <
         rightBlk.block.commitment.encoding.codewordWidth := by
       have hmem : (sortDedupNat qRight.toList).toArray[i]'hiLt ∈ sortDedupNat qRight.toList := by
@@ -1290,14 +1286,14 @@ theorem lsmReblindMerge_complete
     have hLeafEq : (rightBlk.zkrsTable.openCols qRight).codewordColLeaves.getD i #[] =
         rightBlk.zkrsTable.codewordCols.getD ((sortDedupNat qRight.toList).toArray[i]'hiLt) #[] := by
       unfold ProverZKRSTable.openCols MerkleTree.openMulti
-      rw [Array.getD, dif_pos (by simpa using hiLt)]
+      rw [Array.getD, dite_eq_left (by simpa using hiLt)]
       simp
     dsimp only
     rw [hColIdxEq, hLeafEq]
     unfold buildSingleBlockMaskedCodeword
     dsimp only
     rw [hRightCommitEq]
-    rw [Array.getD, dif_pos (by rw [Array.size_ofFn]; exact hColIdxLt)]
+    rw [Array.getD, dite_eq_left (by rw [Array.size_ofFn]; exact hColIdxLt)]
     simp
   have hMergedFoldOk :
       ((List.range (sortDedupNat qMerged.toList).toArray.size).all fun i =>
@@ -1316,7 +1312,7 @@ theorem lsmReblindMerge_complete
     intro i hi
     have hiLt : i < (sortDedupNat qMerged.toList).toArray.size := List.mem_range.mp hi
     have hColIdxEq : (sortDedupNat qMerged.toList).toArray.getD i 0 =
-        (sortDedupNat qMerged.toList).toArray[i]'hiLt := by rw [Array.getD, dif_pos hiLt]; rfl
+        (sortDedupNat qMerged.toList).toArray[i]'hiLt := by rw [Array.getD, dite_eq_left hiLt]; rfl
     have hColIdxLt : (sortDedupNat qMerged.toList).toArray[i]'hiLt <
         mergedCommit.encoding.codewordWidth := by
       have hmem : (sortDedupNat qMerged.toList).toArray[i]'hiLt ∈ sortDedupNat qMerged.toList := by
@@ -1330,7 +1326,7 @@ theorem lsmReblindMerge_complete
     have hLeafEq : (mergedTable.openCols qMerged).codewordColLeaves.getD i #[] =
         mergedTable.codewordCols.getD ((sortDedupNat qMerged.toList).toArray[i]'hiLt) #[] := by
       unfold ProverZKRSTable.openCols MerkleTree.openMulti
-      rw [Array.getD, dif_pos (by simpa using hiLt)]
+      rw [Array.getD, dite_eq_left (by simpa using hiLt)]
       simp
     dsimp only
     rw [hColIdxEq, hLeafEq]
@@ -1338,7 +1334,7 @@ theorem lsmReblindMerge_complete
     dsimp only
     have hMCommitEq : mergedTable.commitment = mergedCommit := rfl
     rw [hMCommitEq]
-    rw [Array.getD, dif_pos (by rw [Array.size_ofFn]; exact hColIdxLt)]
+    rw [Array.getD, dite_eq_left (by rw [Array.size_ofFn]; exact hColIdxLt)]
     simp
   -- Combine all branches cleanly
   have hPayloadNe :
@@ -1522,12 +1518,12 @@ private theorem reblindedLSMRep_length {n rem k q : Nat} {bs : List ReblindedLSM
   | zero _ _ _ _ => unfold popcount; simp
   | even n _ _ _ _ hne heven _ _ ih =>
     conv => rhs; unfold popcount
-    rw [dif_neg hne, heven, Nat.zero_add]
+    rw [dite_eq_right hne, heven, Nat.zero_add]
     exact ih
   | odd n _ _ _ _ _ hodd _ _ _ _ _ _ _ _ ih =>
     have hne : n ≠ 0 := by omega
     conv => rhs; unfold popcount
-    rw [dif_neg hne, hodd, List.length_cons, ih]
+    rw [dite_eq_right hne, hodd, List.length_cons, ih]
     omega
 
 /-- Incrementing `usedQueries` by `q` on all blocks advances `rem ↦ rem + 1` whenever
