@@ -582,3 +582,12 @@ RK-1 … RK-9 each have their evidence directory complete as listed in §8, ever
 - **Q3 Default row length for RK-7 and RK-8.** `"second"` (narrow, as "start narrow" suggests), or `"weights"` (the spike's measured status quo)?
 - **Q4 Name length.** 18 digits instead of 12 (§6.2), for collision-free shared batch headers?
 - **Q5 Client verdict in RK.** Is the existing client's YES on RK-7's turns required for RK to close, or recorded only, with CC owning acceptance? This file assumes: recorded, and a NO stops RK for a report.
+
+## Lead decisions on §12 questions (2026-12-19; the owner may override)
+
+Per the owner's principles (match FlashProve 2; technical choices are the lead's):
+- **Q1 Renewal:** follow FlashProve 2. Renew with the same name, a new copy key and a link proof (option A), and use an equality proof (twin or merge) only where merging needs one, i.e. A for read budget and B for merges. Not implemented in RK: by RK-9's formula a production KV copy lasts about 19,000 turns and a toy KV stack never needs renewal.
+- **Q2 Toy meaning of the row lengths:** use FlashProve 2's own two layouts, the modes `"second"` (narrow, as the safeguard stack) and `"weights"` (option A). Literal 2^23 and 2^28 values are measured at production scale in Extendable and Big Iron.
+- **Q3 Default for RK-7 and RK-8:** `"second"` (narrow).
+- **Q4 Name length:** yes, 18 digits.
+- **Q5 Client verdict:** recorded, not required. A NO stops RK for a report. Acceptance belongs to Clean Client.

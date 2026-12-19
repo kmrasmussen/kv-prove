@@ -22,9 +22,9 @@
 ## Milestone specifications
 
 The detailed, sub-milestone-level contracts live in one file per milestone:
-- `milestones/1-honest-toy.md` (HT-*)
-- `milestones/2-flat-tax.md` (FT-*)
-- `milestones/3-big-iron.md` (BI-*)
-- `milestones/4-ship-it.md` (SI-*)
+- `milestones/1-real-keys.md` (RK-*), `2-clean-client.md` (CC-*), `3-exact-equality.md` (EQ-*), `4-attack-proof.md` (AP-*), `5-extendable.md` (EX-*)
+- `milestones/6-flat-tax.md` (FT-*)
+- `milestones/7-big-iron.md` (BI-*)
+- `milestones/8-ship-it.md` (SI-*)
 
 An agent is dispatched to exactly one sub-milestone ID. The global rules above apply to every one of them.
