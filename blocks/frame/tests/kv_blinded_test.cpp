@@ -48,6 +48,526 @@ static std::vector<u8> read_all_bytes(const std::string &path) {
   return buf;
 }
 
+// ============================================================================
+// C0: forgery and leak tests for the cleartext mask evaluations (review M3, N1, m12)
+// ============================================================================
+//
+// Every blinded opening in KVPRV002 (LSM merge, prefix evaluation, kv_out binding) sends a mask
+// evaluation mu in the clear next to the masked evaluation p_hat = p + mu. No verifier ties mu to
+// the block's mask_row_commit. Two consequences follow, and the tests below exhibit each:
+//
+//   * Soundness: mu is a free variable for the prover. Every verifier identity that involves mu
+//     can be satisfied for an arbitrary payload p by solving for mu. Fiat-Shamir does not help:
+//     mu is absorbed only after the evaluation challenges (gamma, delta, alpha, tokW, gcW) are
+//     squeezed, and only feeds the column-query challenges, which an honest commitment answers
+//     for any query set.
+//   * Zero knowledge: p = p_hat - mu is printed in the proof. And all folds of one block share a
+//     single message-row mask, so two decoded masked codewords differ by an unmasked linear
+//     combination of real rows; three prefix queries on a level-0 block recover its K rows.
+//
+// Each test asserts the property the protocol needs. Today each property is false, so each test
+// is marked EXPECTED_FAIL_UNTIL_C1: it prints the demonstration and the suite stays green. The
+// marker is strict: when a property starts to hold (node C1 lands), the test reports XPASS and
+// fails, so the marker must be removed in the same change.
+
+static int c0_expected_failures = 0;
+
+static void c0_expect_fail_until_c1(const char *name, bool property_holds, const char *property) {
+  if (property_holds) {
+    std::fprintf(stderr,
+                 "XPASS %s: property now holds (\"%s\"). The bug is fixed: remove the "
+                 "EXPECTED_FAIL_UNTIL_C1 marker and make this a plain check.\n",
+                 name, property);
+    std::exit(1);
+  }
+  c0_expected_failures++;
+  std::printf("EXPECTED_FAIL_UNTIL_C1 %s: property violated: \"%s\"\n", name, property);
+}
+
+static void c0_print_E(const char *label, const E &e) {
+  std::printf("    %-34s = (%016llx, %016llx, %016llx)\n", label, (unsigned long long)e.c[0].v,
+              (unsigned long long)e.c[1].v, (unsigned long long)e.c[2].v);
+}
+
+static long long c0_signed(F x) { return x.v > P / 2 ? (long long)x.v - (long long)P : (long long)x.v; }
+
+// One turn's K, V slab [L][nt][dkv], values inside the 12-bit range so clamping is the identity.
+static void c0_slab(u32 turn, u32 L, u32 dkv, u32 nt, std::vector<int16_t> &K, std::vector<int16_t> &V) {
+  K.assign((size_t)L * nt * dkv, 0);
+  V.assign((size_t)L * nt * dkv, 0);
+  for (u32 l = 0; l < L; l++)
+    for (u32 t = 0; t < nt; t++)
+      for (u32 c = 0; c < dkv; c++) {
+        const size_t i = ((size_t)l * nt + t) * dkv + c;
+        K[i] = (int16_t)((int)(((turn + 1) * 137 + l * 311 + t * 53 + c * 19) % 4000) - 2000);
+        V[i] = (int16_t)((int)(((turn + 1) * 173 + l * 227 + t * 71 + c * 29) % 4000) - 2000);
+      }
+}
+
+static void c0_seed(u8 tag, u8 out[32]) {
+  for (int i = 0; i < 32; i++) out[i] = (u8)(tag * 31 + i * 7 + 1);
+}
+
+// Adversarial merge prover. Mirrors kv_lsm_prove_reblind_merge line by line, except that the
+// merged block `Mb` is supplied by the caller (honestly committed, but with any rows at all) and,
+// if solve_mu, the merged mask evaluation is replaced by the value that makes the verifier's
+// identity hold:  mu_M' := p_hat_M - (p_hat_L - mu_L) - alpha (p_hat_R - mu_R).
+// Fiat-Shamir order: gamma, delta, alpha are squeezed from the roots and mask commits alone. mu_M'
+// is computed after alpha and absorbed before the column challenges, exactly where the honest
+// prover absorbs mu_M, so the verifier replays the same transcript.
+static KvLsmMergeProof c0_adversarial_merge(KvTranscript &tr, KvBlindedProverBlock &Lb, KvBlindedProverBlock &Rb,
+                                            KvBlindedProverBlock &Mb, bool solve_mu, E *true_mu_M, E *sent_mu_M) {
+  const u32 lvl = Lb.desc.level, q = Lb.desc.queries_per_turn, dkv = Lb.desc.message_width;
+  tr.absorb_u64("lsm.rb.lvl", lvl);
+  tr.absorb_digest("lsm.rb.left", Lb.desc.merkle_root);
+  tr.absorb_digest("lsm.rb.right", Rb.desc.merkle_root);
+  tr.absorb_digest("lsm.rb.merged", Mb.desc.merkle_root);
+  tr.absorb_digest("lsm.rb.mL", Lb.desc.mask_row_commit);
+  tr.absorb_digest("lsm.rb.mR", Rb.desc.mask_row_commit);
+  tr.absorb_digest("lsm.rb.mM", Mb.desc.mask_row_commit);
+  const E gamma = tr.challenge_E("lsm.rb.gamma");
+  const E delta = tr.challenge_E("lsm.rb.delta");
+  const E alpha = tr.challenge_E("lsm.rb.alpha");
+
+  const size_t lr = Lb.desc.num_real_rows, rr = Rb.desc.num_real_rows;
+  const E muL = kv_lsm_row_eval_E(delta, Lb.mask_row_msg, dkv);
+  const E muR = kv_lsm_row_eval_E(delta, Rb.mask_row_msg, dkv);
+  const E muM = kv_lsm_row_eval_E(delta, Mb.mask_row_msg, dkv);
+  const E pL = kv_lsm_rows_slice_eval_E(gamma, delta, Lb.real_rows, dkv, 0, lr);
+  const E pR = kv_lsm_rows_slice_eval_E(gamma, delta, Rb.real_rows, dkv, 0, rr);
+  const E pM = kv_lsm_rows_slice_eval_E(gamma, delta, Mb.real_rows, dkv, 0, lr) +
+               kv_lsm_rows_slice_eval_E(gamma, delta, Mb.real_rows, dkv, lr, rr) * alpha;
+  const E hatL = pL + muL, hatR = pR + muR, hatM = pM + muM; // all honest w.r.t. the commitments
+  const E muM_sent = solve_mu ? hatM - (hatL - muL) - alpha * (hatR - muR) : muM;
+  if (true_mu_M) *true_mu_M = muM;
+  if (sent_mu_M) *sent_mu_M = muM_sent;
+
+  const size_t cwL = Lb.desc.codeword_width(), cwR = Rb.desc.codeword_width(), cwM = Mb.desc.codeword_width();
+  std::vector<E> cL(cwL), cR(cwR), cM(cwM);
+  for (size_t x = 0; x < cwL; x++) cL[x] = E::from(Lb.cols[x][0]) + kv_lsm_col_slice_fold_E(gamma, Lb.cols[x], 0, lr);
+  for (size_t x = 0; x < cwR; x++) cR[x] = E::from(Rb.cols[x][0]) + kv_lsm_col_slice_fold_E(gamma, Rb.cols[x], 0, rr);
+  for (size_t x = 0; x < cwM; x++)
+    cM[x] = E::from(Mb.cols[x][0]) + kv_lsm_col_slice_fold_E(gamma, Mb.cols[x], 0, lr) +
+            kv_lsm_col_slice_fold_E(gamma, Mb.cols[x], lr, rr) * alpha;
+
+  tr.absorb_E("lsm.rb.eL", hatL);
+  tr.absorb_E("lsm.rb.eR", hatR);
+  tr.absorb_E("lsm.rb.eM", hatM);
+  tr.absorb_E("lsm.rb.meL", muL);
+  tr.absorb_E("lsm.rb.meR", muR);
+  tr.absorb_E("lsm.rb.meM", muM_sent);
+  tr.absorb_E_vec("lsm.rb.cwL", cL);
+  tr.absorb_E_vec("lsm.rb.cwR", cR);
+  tr.absorb_E_vec("lsm.rb.cwM", cM);
+  const std::vector<u64> qL = tr.challenge_cols("lsm.rb.qL", (u64)cwL, q);
+  const std::vector<u64> qR = tr.challenge_cols("lsm.rb.qR", (u64)cwR, q);
+  const std::vector<u64> qM = tr.challenge_cols("lsm.rb.qM", (u64)cwM, q);
+
+  KvLsmMergeProof pf;
+  pf.level = lvl;
+  pf.left_block = Lb.desc;
+  pf.right_block = Rb.desc;
+  pf.merged_block = Mb.desc;
+  pf.left_mask_row_commit = Lb.desc.mask_row_commit;
+  pf.right_mask_row_commit = Rb.desc.mask_row_commit;
+  pf.merged_mask_row_commit = Mb.desc.mask_row_commit;
+  pf.left_mask_eval = muL;
+  pf.right_mask_eval = muR;
+  pf.merged_mask_eval = muM_sent;
+  pf.masked_eval_left = hatL;
+  pf.masked_eval_right = hatR;
+  pf.masked_eval_merged = hatM;
+  pf.masked_codeword_left = std::move(cL);
+  pf.masked_codeword_right = std::move(cR);
+  pf.masked_codeword_merged = std::move(cM);
+  pf.left_opening = Lb.open_cols(qL);
+  pf.right_opening = Rb.open_cols(qR);
+  pf.merged_opening = Mb.open_cols(qM);
+  return pf;
+}
+
+// Adversarial prefix-evaluation prover. Mirrors kv_blinded_prove_pref_eval, except that block 0's
+// mask evaluation is sent as mu - shift (masked_eval and the codeword stay honest), and the claimed
+// evaluation becomes truth + shift. mu is absorbed before the column challenges, so the openings are
+// made at the columns the verifier will derive. shift = 0 reproduces the honest proof.
+static KvBlindedPrefEvalProof c0_adversarial_pref_eval(std::vector<KvBlindedProverBlock> &blocks, u32 layer, bool is_v,
+                                                       const std::vector<E> &tokW, const std::vector<E> &gcW,
+                                                       const E &shift) {
+  KvBlindedPrefEvalProof out;
+  out.layer = layer;
+  out.is_v = is_v;
+  KvTranscript tr("kv-prove-pref-eval-v2");
+  tr.absorb_u64("layer", layer);
+  tr.absorb_u64("is_v", is_v ? 1u : 0u);
+  tr.absorb_E_vec("tokW", tokW);
+  tr.absorb_E_vec("gcW", gcW);
+  E claimed = E::zero();
+  for (size_t bi = 0; bi < blocks.size(); bi++) {
+    KvBlindedProverBlock &pb = blocks[bi];
+    const u32 q = pb.desc.queries_per_turn, dkv = pb.desc.message_width;
+    const u32 nt = pb.desc.num_tokens, sp = pb.desc.start_pos;
+    const u32 nl = pb.desc.num_real_rows / (2u * nt);
+    const size_t n = pb.desc.codeword_width();
+    E mu = E::zero();
+    for (u32 c = 0; c < dkv; c++) mu += gcW[c] * pb.mask_row_msg[c];
+    E payload = E::zero();
+    for (u32 t = 0; t < nt; t++) {
+      const size_t r = kv_block_row_index(layer, t, nl, is_v);
+      E dot = E::zero();
+      for (u32 c = 0; c < dkv; c++) dot += gcW[c] * pb.real_rows[r][c];
+      payload += tokW[(size_t)sp + t] * dot;
+    }
+    const E s = bi == 0 ? shift : E::zero();
+    KvBlindedBlockEvalProof bp;
+    bp.merkle_root = pb.desc.merkle_root;
+    bp.mask_eval = mu - s;
+    bp.masked_eval = payload + mu;
+    bp.masked_codeword.resize(n);
+    for (size_t x = 0; x < n; x++) {
+      E v = E::from(pb.cols[x][0]);
+      for (u32 t = 0; t < nt; t++) v += tokW[(size_t)sp + t] * pb.cols[x][1 + kv_block_row_index(layer, t, nl, is_v)];
+      bp.masked_codeword[x] = v;
+    }
+    tr.absorb_digest("blk.root", pb.desc.merkle_root);
+    tr.absorb_digest("blk.mask_c", pb.desc.mask_row_commit);
+    tr.absorb_E("blk.me", bp.mask_eval);
+    tr.absorb_E("blk.mxe", bp.masked_eval);
+    tr.absorb_E_vec("blk.cw", bp.masked_codeword);
+    bp.opening = pb.open_cols(tr.challenge_cols("blk.q", (u64)n, q));
+    pb.desc.used_queries += q;
+    claimed += payload + s;
+    out.block_proofs.push_back(std::move(bp));
+  }
+  out.claimed_eval = claimed;
+  return out;
+}
+
+// Adversarial kv_out binding prover. Mirrors kv_prove_out_algebraic_binding, except that it claims
+// trace_eval_K + shift for the trace and sends mask_eval - shift; masked_eval and the codeword stay
+// honest. The verifier's identity masked_eval == eval_K + alpha eval_V + mask_eval still holds.
+static KvOutAlgebraicProof c0_adversarial_out_binding(const u8 H_kv_in[32], KvBlindedProverBlock &nb, u32 L, u32 dkv,
+                                                      u32 nt, const int16_t *K, const int16_t *V, const E &shift) {
+  const u32 q = nb.desc.queries_per_turn;
+  KvTranscript tr("kv-prove-out-bind-v2");
+  tr.absorb_bytes("h_kv_in", H_kv_in, 32);
+  tr.absorb_digest("new.root", nb.desc.merkle_root);
+  tr.absorb_digest("new.mask_c", nb.desc.mask_row_commit);
+  tr.absorb_u64("L", L);
+  tr.absorb_u64("dkv", dkv);
+  tr.absorb_u64("nt", nt);
+  const E gamma_L = tr.challenge_E("gamma_L");
+  const E alpha_kv = tr.challenge_E("alpha_kv");
+  std::vector<E> tokW(nt), gcW(dkv);
+  for (u32 t = 0; t < nt; t++) tokW[t] = tr.challenge_E("tokW");
+  for (u32 c = 0; c < dkv; c++) gcW[c] = tr.challenge_E("gcW");
+  const E eK = kv_eval_batched_slab(L, dkv, nt, K, gamma_L, tokW, gcW);
+  const E eV = kv_eval_batched_slab(L, dkv, nt, V, gamma_L, tokW, gcW);
+  E mu = E::zero();
+  for (u32 c = 0; c < dkv; c++) mu += gcW[c] * nb.mask_row_msg[c];
+  const size_t n = nb.desc.codeword_width();
+  std::vector<E> w(nb.desc.num_real_rows, E::zero());
+  E g = E::one();
+  for (u32 l = 0; l < L; l++) {
+    for (u32 t = 0; t < nt; t++) {
+      w[kv_block_row_index(l, t, L, false)] = g * tokW[t];
+      w[kv_block_row_index(l, t, L, true)] = alpha_kv * g * tokW[t];
+    }
+    g *= gamma_L;
+  }
+  KvOutAlgebraicProof pf;
+  pf.L = L;
+  pf.dkv = dkv;
+  pf.num_tokens = nt;
+  pf.new_block = nb.desc;
+  pf.trace_eval_K = eK + shift;
+  pf.trace_eval_V = eV;
+  pf.mask_eval = mu - shift;
+  pf.masked_eval = eK + alpha_kv * eV + mu;
+  pf.masked_codeword.resize(n);
+  for (size_t x = 0; x < n; x++) {
+    E v = E::from(nb.cols[x][0]);
+    for (size_t r = 0; r < w.size(); r++) v += w[r] * nb.cols[x][1 + r];
+    pf.masked_codeword[x] = v;
+  }
+  tr.absorb_E("eval_K", pf.trace_eval_K);
+  tr.absorb_E("eval_V", pf.trace_eval_V);
+  tr.absorb_E("mask_eval", pf.mask_eval);
+  tr.absorb_E("masked_eval", pf.masked_eval);
+  tr.absorb_E_vec("masked_cw", pf.masked_codeword);
+  pf.opening = nb.open_cols(tr.challenge_cols("q_out", (u64)n, q));
+  nb.desc.used_queries += q;
+  return pf;
+}
+
+static void c0_tests() {
+  const u32 L = 2, dkv = 16, nt = 2, q = 4;
+  std::printf("C0: cleartext mask-evaluation forgery and leak tests (L=%u, dkv=%u, tokens/turn=%u, q=%u)\n", L, dkv,
+              nt, q);
+
+  // Two honest level-0 blocks: turn 0 (positions 0..nt-1) and turn 1 (positions nt..2nt-1).
+  std::vector<int16_t> K0, V0, K1, V1;
+  c0_slab(0, L, dkv, nt, K0, V0);
+  c0_slab(1, L, dkv, nt, K1, V1);
+  u8 s0[32], s1[32], sM[32], sF[32];
+  c0_seed(1, s0);
+  c0_seed(2, s1);
+  c0_seed(3, sM);
+  c0_seed(4, sF);
+  const KvBlindedProverBlock blkA = kv_blinded_commit_turn_slab(L, dkv, nt, K0.data(), V0.data(), 0, 0, q, s0);
+  const KvBlindedProverBlock blkB = kv_blinded_commit_turn_slab(L, dkv, nt, K1.data(), V1.data(), 1, nt, q, s1);
+
+  // --------------------------------------------------------------------------
+  // C0.1  Merge forgery: merged rows != left || right, accepted by solving for mu_M.
+  // --------------------------------------------------------------------------
+  {
+    std::printf("C0.1 merge forgery (kv_lsm_verify_reblind_merge)\n");
+    // Sanity: the honest merge is accepted.
+    KvBlindedProverBlock hL = blkA, hR = blkB, hM;
+    KvLsmMergeProof honest;
+    std::string err;
+    KvTranscript ptr("c0-merge");
+    check(kv_lsm_prove_reblind_merge(ptr, hL, hR, sM, hM, honest, err), "C0.1 honest merge proves");
+    KvTranscript vtr("c0-merge");
+    check(kv_lsm_verify_reblind_merge(vtr, blkA.desc, blkB.desc, 0, honest, err), "C0.1 honest merge verifies");
+
+    // The forged merged block: left || right with one token of K replaced by attacker-chosen values,
+    // committed honestly (fresh masks, valid RS codeword, valid Merkle tree, correct metadata).
+    std::vector<std::vector<F>> rows;
+    for (const auto &r : blkA.real_rows) rows.push_back(r);
+    for (const auto &r : blkB.real_rows) rows.push_back(r);
+    const size_t victim = kv_block_row_index(0, 0, L, false); // layer 0, token 0, K
+    for (u32 c = 0; c < dkv; c++) rows[victim][c] = from_i64(1000 + (i64)c);
+    KvBlindedProverBlock forged =
+        kv_blinded_commit_rows(rows, 1, blkA.desc.start_turn, blkA.desc.start_pos, 2 * nt, dkv, q, sF);
+    check(forged.desc.merkle_root != hM.desc.merkle_root, "C0.1 forged merged root differs from honest");
+    check(forged.real_rows[victim] != blkA.real_rows[victim], "C0.1 forged merged rows != left || right");
+    std::printf("    forged merged row %zu (layer 0, token 0, K): ", victim);
+    for (u32 c = 0; c < 4; c++) std::printf("%lld ", c0_signed(forged.real_rows[victim][c]));
+    std::printf("...  (true left row: ");
+    for (u32 c = 0; c < 4; c++) std::printf("%lld ", c0_signed(blkA.real_rows[victim][c]));
+    std::printf("...)\n");
+
+    // Control: with the true mu_M the identity catches the forgery.
+    {
+      KvBlindedProverBlock aL = blkA, aR = blkB, aM = forged;
+      KvTranscript t("c0-merge");
+      const KvLsmMergeProof pf = c0_adversarial_merge(t, aL, aR, aM, /*solve_mu=*/false, nullptr, nullptr);
+      KvTranscript v("c0-merge");
+      std::string e;
+      const bool ok = kv_lsm_verify_reblind_merge(v, blkA.desc, blkB.desc, 0, pf, e);
+      check(!ok && e == "kv-lsm-merge-payload-identity-failed",
+            "C0.1 control: forged rows with the TRUE mu_M are rejected by the payload identity");
+      std::printf("    control (true mu_M):   verifier rejects: %s\n", e.c_str());
+    }
+    // Attack: solve for mu_M after alpha is known.
+    {
+      KvBlindedProverBlock aL = blkA, aR = blkB, aM = forged;
+      KvTranscript t("c0-merge");
+      E true_mu = E::zero(), sent_mu = E::zero();
+      const KvLsmMergeProof pf = c0_adversarial_merge(t, aL, aR, aM, /*solve_mu=*/true, &true_mu, &sent_mu);
+      c0_print_E("mu_M (true, from mask row)", true_mu);
+      c0_print_E("mu_M (sent, solved)", sent_mu);
+      KvTranscript v("c0-merge");
+      std::string e;
+      const bool accepted = kv_lsm_verify_reblind_merge(v, blkA.desc, blkB.desc, 0, pf, e);
+      std::printf("    attack (solved mu_M):  verifier %s%s\n", accepted ? "ACCEPTS the forged merge" : "rejects: ",
+                  accepted ? "" : e.c_str());
+      c0_expect_fail_until_c1("C0.1 merge-forgery", !accepted,
+                              "verifier rejects a merge whose merged rows != left || right");
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // C0.2  Merge leak: p_X = p_hat_X - mu_X is in the proof for X in {L, R, M}.
+  // --------------------------------------------------------------------------
+  {
+    std::printf("C0.2 merge leak (KvLsmMergeProof carries de-masking pairs)\n");
+    KvBlindedProverBlock hL = blkA, hR = blkB, hM;
+    KvLsmMergeProof pf;
+    std::string err;
+    KvTranscript ptr("c0-merge");
+    check(kv_lsm_prove_reblind_merge(ptr, hL, hR, sM, hM, pf, err), "C0.2 honest merge proves");
+    // The verifier's own replay of the public transcript gives gamma, delta, alpha.
+    KvTranscript v("c0-merge");
+    v.absorb_u64("lsm.rb.lvl", 0);
+    v.absorb_digest("lsm.rb.left", blkA.desc.merkle_root);
+    v.absorb_digest("lsm.rb.right", blkB.desc.merkle_root);
+    v.absorb_digest("lsm.rb.merged", pf.merged_block.merkle_root);
+    v.absorb_digest("lsm.rb.mL", pf.left_mask_row_commit);
+    v.absorb_digest("lsm.rb.mR", pf.right_mask_row_commit);
+    v.absorb_digest("lsm.rb.mM", pf.merged_mask_row_commit);
+    const E gamma = v.challenge_E("lsm.rb.gamma");
+    const E delta = v.challenge_E("lsm.rb.delta");
+    const E alpha = v.challenge_E("lsm.rb.alpha");
+    const size_t lr = blkA.desc.num_real_rows, rr = blkB.desc.num_real_rows;
+    // Ground truth from the prover's secret rows (the test harness may look; the verifier may not).
+    const E truthL = kv_lsm_rows_slice_eval_E(gamma, delta, blkA.real_rows, dkv, 0, lr);
+    const E truthR = kv_lsm_rows_slice_eval_E(gamma, delta, blkB.real_rows, dkv, 0, rr);
+    const E truthM = kv_lsm_rows_slice_eval_E(gamma, delta, hM.real_rows, dkv, 0, lr) +
+                     kv_lsm_rows_slice_eval_E(gamma, delta, hM.real_rows, dkv, lr, rr) * alpha;
+    const E recL = pf.masked_eval_left - pf.left_mask_eval;
+    const E recR = pf.masked_eval_right - pf.right_mask_eval;
+    const E recM = pf.masked_eval_merged - pf.merged_mask_eval;
+    c0_print_E("p_L recovered from proof", recL);
+    c0_print_E("p_L true (secret rows)", truthL);
+    const bool leakL = recL == truthL, leakR = recR == truthR, leakM = recM == truthM;
+    std::printf("    p_L leaked: %s, p_R leaked: %s, p_M leaked: %s\n", leakL ? "yes" : "no", leakR ? "yes" : "no",
+                leakM ? "yes" : "no");
+    c0_expect_fail_until_c1("C0.2 merge-leak", !(leakL || leakR || leakM), "proof reveals no de-masking pair");
+  }
+
+  // Public query weights for the prefix tests, derived as the attention verifier would (any values work).
+  std::vector<KvBlindedBlockDesc> pub = {blkA.desc, blkB.desc};
+  KvTranscript qtr("c0-query");
+  std::vector<E> tokW(2 * nt), gcW(dkv);
+  for (auto &w : tokW) w = qtr.challenge_E("tokW");
+  for (auto &w : gcW) w = qtr.challenge_E("gcW");
+
+  // --------------------------------------------------------------------------
+  // C0.3  Prefix-evaluation forgery: the verifier outputs truth + shift.
+  // --------------------------------------------------------------------------
+  {
+    std::printf("C0.3 prefEval forgery (kv_blinded_verify_pref_eval, consumed by vf_attention_check.h prefEval)\n");
+    std::vector<KvBlindedProverBlock> hb = {blkA, blkB};
+    KvBlindedPrefEvalProof honest;
+    std::string err;
+    check(kv_blinded_prove_pref_eval(hb, 0, false, tokW, gcW, honest, err), "C0.3 honest prefEval proves");
+    std::vector<KvBlindedBlockDesc> p0 = pub;
+    E truth = E::zero();
+    check(kv_blinded_verify_pref_eval(p0, 0, false, tokW, gcW, honest, truth, err), "C0.3 honest prefEval verifies");
+    // Sanity: the adversarial prover with shift 0 is the honest prover.
+    {
+      std::vector<KvBlindedProverBlock> ab = {blkA, blkB};
+      const KvBlindedPrefEvalProof z = c0_adversarial_pref_eval(ab, 0, false, tokW, gcW, E::zero());
+      check(z.claimed_eval == honest.claimed_eval && z.block_proofs[0].mask_eval == honest.block_proofs[0].mask_eval &&
+                z.block_proofs[0].opening.col_indices == honest.block_proofs[0].opening.col_indices,
+            "C0.3 adversarial prover with shift 0 reproduces the honest proof");
+    }
+    const E shift = E::from(F{0xC0FFEEull}, F{7}, F{0});
+    std::vector<KvBlindedProverBlock> ab = {blkA, blkB};
+    const KvBlindedPrefEvalProof pf = c0_adversarial_pref_eval(ab, 0, false, tokW, gcW, shift);
+    std::vector<KvBlindedBlockDesc> p1 = pub;
+    E out = E::zero();
+    const bool accepted = kv_blinded_verify_pref_eval(p1, 0, false, tokW, gcW, pf, out, err);
+    c0_print_E("true prefix evaluation", truth);
+    c0_print_E("verifier output", out);
+    std::printf("    verifier %s; output == truth + shift: %s\n",
+                accepted ? "ACCEPTS the shifted opening" : ("rejects: " + err).c_str(),
+                (accepted && out == truth + shift) ? "yes" : "no");
+    c0_expect_fail_until_c1("C0.3 prefEval-forgery", !(accepted && out != truth),
+                            "verifier never outputs a prefix evaluation other than the committed one");
+  }
+
+  // --------------------------------------------------------------------------
+  // C0.4  Prefix-evaluation leak: per-block payload = masked_eval - mask_eval.
+  // --------------------------------------------------------------------------
+  {
+    std::printf("C0.4 prefEval leak (KvBlindedBlockEvalProof carries de-masking pairs)\n");
+    std::vector<KvBlindedProverBlock> hb = {blkA, blkB};
+    KvBlindedPrefEvalProof pf;
+    std::string err;
+    check(kv_blinded_prove_pref_eval(hb, 0, false, tokW, gcW, pf, err), "C0.4 honest prefEval proves");
+    bool any_leak = false;
+    const KvBlindedProverBlock *src[2] = {&blkA, &blkB};
+    for (size_t bi = 0; bi < 2; bi++) {
+      const KvBlindedProverBlock &b = *src[bi];
+      E truth = E::zero();
+      for (u32 t = 0; t < nt; t++) {
+        E dot = E::zero();
+        for (u32 c = 0; c < dkv; c++) dot += gcW[c] * b.real_rows[kv_block_row_index(0, t, L, false)][c];
+        truth += tokW[b.desc.start_pos + t] * dot;
+      }
+      const E rec = pf.block_proofs[bi].masked_eval - pf.block_proofs[bi].mask_eval;
+      std::printf("    block %zu: payload recovered == secret per-block evaluation: %s\n", bi,
+                  rec == truth ? "yes" : "no");
+      any_leak = any_leak || rec == truth;
+    }
+    c0_expect_fail_until_c1("C0.4 prefEval-leak", !any_leak, "proof reveals no de-masking pair");
+  }
+
+  // --------------------------------------------------------------------------
+  // C0.5  Shared mask row: three honest prefix openings of one level-0 block (its full budget,
+  //       (2^0 + 2) q = 3q) recover its K rows in the clear from the masked codewords alone.
+  // --------------------------------------------------------------------------
+  {
+    std::printf("C0.5 shared-mask-row leak (decoded masked codewords of one block differ by unmasked rows)\n");
+    std::vector<KvBlindedProverBlock> pb = {blkA};
+    std::vector<KvBlindedBlockDesc> pubA = {blkA.desc};
+    const Code code = blkA.desc.code();
+    Encoder enc(code);
+    std::vector<std::vector<E>> msg(3, std::vector<E>(dkv));
+    std::vector<std::vector<E>> tw(3);
+    for (int i = 0; i < 3; i++) {
+      KvTranscript t("c0-query-shared");
+      t.absorb_u64("i", (u64)i);
+      tw[i].resize(nt);
+      std::vector<E> g(dkv);
+      for (auto &w : tw[i]) w = t.challenge_E("tokW");
+      for (auto &w : g) w = t.challenge_E("gcW");
+      KvBlindedPrefEvalProof pf;
+      std::string err;
+      check(kv_blinded_prove_pref_eval(pb, 0, false, tw[i], g, pf, err), "C0.5 honest prefEval proves");
+      E out = E::zero();
+      check(kv_blinded_verify_pref_eval(pubA, 0, false, tw[i], g, pf, out, err), "C0.5 honest prefEval verifies");
+      std::vector<E> tail((size_t)blkA.desc.mask_budget);
+      check(enc.decode(pf.block_proofs[0].masked_codeword.data(), msg[i].data(), tail.data()),
+            "C0.5 masked codeword decodes");
+    }
+    check(pubA[0].used_queries == pubA[0].mask_budget, "C0.5 three openings use exactly the level-0 budget");
+    // msg_i = mask_row + tw_i[0] K_0 + tw_i[1] K_1. Differences cancel the mask row:
+    //   msg_0 - msg_1 = a K_0 + b K_1,  msg_0 - msg_2 = c K_0 + d K_1.  Solve the 2x2 system.
+    const E a = tw[0][0] - tw[1][0], b = tw[0][1] - tw[1][1];
+    const E c = tw[0][0] - tw[2][0], d = tw[0][1] - tw[2][1];
+    const E inv_det = inv(a * d - b * c);
+    bool recovered = true;
+    std::vector<E> rec0(dkv), rec1(dkv);
+    for (u32 col = 0; col < dkv; col++) {
+      const E D1 = msg[0][col] - msg[1][col], D2 = msg[0][col] - msg[2][col];
+      rec0[col] = (d * D1 - b * D2) * inv_det;
+      rec1[col] = (a * D2 - c * D1) * inv_det;
+      recovered = recovered && rec0[col] == E::from(from_i64(K0[0 * nt * dkv + 0 * dkv + col])) &&
+                  rec1[col] == E::from(from_i64(K0[0 * nt * dkv + 1 * dkv + col]));
+    }
+    std::printf("    recovered K[layer 0][token 0][0..7]: ");
+    for (u32 col = 0; col < 8; col++) std::printf("%lld ", c0_signed(rec0[col].c[0]));
+    std::printf("\n    secret    K[layer 0][token 0][0..7]: ");
+    for (u32 col = 0; col < 8; col++) std::printf("%d ", (int)K0[col]);
+    std::printf("\n    all %u x 2 K values of layer 0 recovered exactly: %s\n", dkv, recovered ? "yes" : "no");
+    c0_expect_fail_until_c1("C0.5 shared-mask-row-leak", !recovered,
+                            "openings within a block's mask budget reveal no linear combination of real rows");
+  }
+
+  // --------------------------------------------------------------------------
+  // C0.6  kv_out binding forgery: trace_eval_K shifted, mask_eval shifted back.
+  // --------------------------------------------------------------------------
+  {
+    std::printf("C0.6 kv_out binding forgery (kv_verify_out_algebraic_binding)\n");
+    u8 h_in[32];
+    c0_seed(9, h_in);
+    KvBlindedProverBlock nb = blkA;
+    KvOutAlgebraicProof honest;
+    std::string err;
+    check(kv_prove_out_algebraic_binding(h_in, nb, L, dkv, nt, K0.data(), V0.data(), honest, err),
+          "C0.6 honest kv_out proves");
+    const E shift = E::from(F{424242ull});
+    KvBlindedProverBlock ab = blkA;
+    const KvOutAlgebraicProof pf = c0_adversarial_out_binding(h_in, ab, L, dkv, nt, K0.data(), V0.data(), shift);
+    const E forged_K = honest.trace_eval_K + shift; // the evaluation of some other K trace
+    KvBlindedBlockDesc d = blkA.desc;
+    const bool accepted = kv_verify_out_algebraic_binding(h_in, d, pf, &forged_K, &honest.trace_eval_V, err);
+    std::printf("    verifier %s a trace_eval_K that differs from the committed block's by a chosen shift\n",
+                accepted ? "ACCEPTS" : ("rejects (" + err + ")").c_str());
+    std::printf("    (note: cp_verify.cpp passes nullptr for both expected trace evaluations, so in the\n"
+                "     production verifier trace_eval_K/V are not compared to the trace at all)\n");
+    c0_expect_fail_until_c1("C0.6 kv_out-forgery", !accepted,
+                            "verifier binds the new block only to the trace evaluation it commits");
+  }
+
+  check(c0_expected_failures == 6, "C0: all six expected failures observed");
+  std::printf("C0: %d/6 EXPECTED_FAIL_UNTIL_C1 (bugs demonstrated; suite stays green until C1)\n",
+              c0_expected_failures);
+}
+
 int main() {
   const u32 L = 2;
   const u32 dkv = 16;
@@ -379,6 +899,10 @@ int main() {
   std::remove(tmp_proof.c_str());
 
   check(tamper_rejected == 5, "all 5/5 adversarial tamper tests rejected");
+
+  // C0: forgery and leak tests (expected to fail until node C1 lands).
+  c0_tests();
+
   std::printf("kv_blinded_test: OK (8-turn LSM L0->L3, %u merges, %zu B public ckpt = 0 B clear KV, %d/5 tamper rejections)\n",
               (unsigned)total_merges_verified, expected_ckpt_bytes, tamper_rejected);
   return 0;
