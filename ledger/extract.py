@@ -846,6 +846,80 @@ def key_reuse(hctx):
         notes="read-only code and log investigation; the key ledgers themselves were not read")
 
 
+def cc4_controls():
+    """CC-4 dishonest-provider controls, judged by the client's own programs and own index seals (lane/CC e84908ce)."""
+    ctx = {"keys": "real", "security": SEC_TOY, "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+           "host": "x86 host", "contended": None}
+    reg = "incremental"
+    p = "cpu/fp2-cc/CC-4/ownseal.txt"
+    lines = text(p).split("\n")
+    secs, cur = {}, None
+    for i, l in enumerate(lines, 1):
+        if l.startswith("== "):
+            cur = l
+            secs[cur] = []
+        elif cur:
+            secs[cur].append((i, l))
+    def sec(prefix):
+        ks = [k for k in secs if k.startswith(prefix)]
+        assert len(ks) == 1, (prefix, ks)
+        return secs[ks[0]]
+    def r(id_, nm, v, unit, loc, file_=p, notes=None):
+        rec(f"cpu.cc4x.{id_}", nm, v, unit, regime=reg, scope="count", kind="measured", n=1, ctx=ctx,
+            source=src(file_, loc), notes=notes)
+    for key, prefix, label in (("honest", "== honest", "honest turn 1"),
+                               ("swap_kv", "== control A", "export with k and v swapped (binding changed to the wrong tensor)"),
+                               ("binding_removed", "== control B", "export with its binding removed (stack bound to itself)")):
+        body = sec(prefix)
+        (lv, mv), = [(i, re.match(r"turn \d+: (ACCEPTS|REJECTS)(?:: the batch: NO: line (\d+) \((\w+)[^)]*\): (.*))?", l))
+                     for i, l in body if re.match(r"turn \d+: (ACCEPTS|REJECTS)", l)]
+        (le, me), = [(i, re.match(r"(?:client )?exit=(\d+)", l)) for i, l in body if re.match(r"(?:client )?exit=\d+$", l)]
+        (ls, ms), = [(i, l) for i, l in body if l.startswith("handed seals equal the client own:")]
+        r(f"{key}.client_accepts", f"CC-4 {label}: the client ACCEPTS (1) or REJECTS (0)", int(mv.group(1) == "ACCEPTS"), "bool", f"line {lv}")
+        r(f"{key}.client_exit", f"CC-4 {label}: client exit code", int(me.group(1)), "exit code", f"line {le}")
+        seals = re.findall(r"'([\w.]+)': (True|False)", ms)
+        r(f"{key}.handed_seals_equal_own", f"CC-4 {label}: handed index seals equal to the client's own", sum(1 for _, b in seals if b == "True"),
+          "seals", f"line {ls}", notes=f"of {len(seals)}: " + ", ".join(f"{n} {b}" for n, b in seals))
+        if mv.group(2):
+            r(f"{key}.reject_line", f"CC-4 {label}: verifier line of the rejection", int(mv.group(2)), "line", f"line {lv}",
+              notes=f"stage '{mv.group(3)}': {mv.group(4)}")
+            r(f"{key}.reject_at_pow", f"CC-4 {label}: rejection is the proof-of-work check (1 = yes)",
+              int("proof of work fails" in mv.group(4)), "bool", f"line {lv}")
+    hc = sec("== harness-only controls")
+    for key, tag in (("swap_kv", "-- control A:"), ("binding_removed", "-- control B:")):
+        k0 = [n for n, (i, l) in enumerate(hc) if l.startswith(tag)][0]
+        (iy, ly), (ie, le_) = hc[k0 + 1], hc[k0 + 2]
+        assert le_.startswith("exit="), le_
+        r(f"{key}.provider_program_exit", f"CC-4 {key}: the PROVIDER's own batch program and seal on the same proofs: verifier exit",
+          int(le_[5:]), "exit code", f"line {ie}", notes=ly.split(":")[0])
+    p2 = "cpu/fp2-cc/CC-4/prompt.txt"
+    lc, mc = grep_line(p2, r"^turn 2: (REJECTS|ACCEPTS): the batch: NO: line (\d+) \((\w+)[^)]*\), (.*)$")
+    pl = text(p2).split("\n")
+    le2 = next(i for i in range(lc + 1, len(pl) + 1) if re.match(r"^client exit=\d+$", pl[i - 1]))  # the verdict's own exit line
+    me2 = re.match(r"^client exit=(\d+)$", pl[le2 - 1])
+    ll, ml = grep_line(p2, r"^turn 2 \(5adf39da logic, no --requests\): (ACCEPTS|REJECTS)")
+    lle, mle = grep_line(p2, r"^legacy exit=(\d+)")
+    r("prompt.client_accepts", "CC-4 changed prompt (token 10 replaced): the client ACCEPTS (1) or REJECTS (0)", int(mc.group(1) == "ACCEPTS"),
+      "bool", f"line {lc}", p2)
+    r("prompt.client_exit", "CC-4 changed prompt: client exit code", int(me2.group(1)), "exit code", f"line {le2}", p2)
+    r("prompt.reject_line", "CC-4 changed prompt: verifier line of the rejection", int(mc.group(2)), "line", f"line {lc}", p2,
+      notes=f"stage '{mc.group(3)}': {mc.group(4)}")
+    r("prompt.reject_at_pow", "CC-4 changed prompt: rejection is the proof-of-work check (1 = yes)", int("proof of work" in mc.group(4)),
+      "bool", f"line {lc}", p2)
+    r("prompt.old_logic_accepts", "CC-4 changed prompt under the old client logic (5adf39da, no --requests): ACCEPTS (1)",
+      int(ml.group(1) == "ACCEPTS"), "bool", f"line {ll}", p2)
+    r("prompt.old_logic_exit", "CC-4 changed prompt under the old client logic: exit code", int(mle.group(1)), "exit code", f"line {lle}", p2)
+    p3 = "cpu/fp2-cc/CC-4/planner-refusals.txt"
+    l3, _ = grep_line(p3, r"Unread export .*REFUSED by the planner")
+    r("planner_refuses_unread_export", "CC-4: FlashProve 2's planner refuses an export no rule reads (1 = refused)", 1, "bool", f"line {l3}", p3)
+    for key, env in (("swap_kv", "SPIKE_NEG_SWAP_KV"), ("binding_removed", "SPIKE_NEG_NO_EXPORT")):
+        l4, _ = grep_line(p3, rf"^== {env}=1$")
+        nxt = text(p3).split("\n")[l4]  # the line after the heading
+        assert nxt.startswith("instructions:"), nxt
+        r(f"{key}.planner_plans_it", f"CC-4: the planner lays the dishonest program ({key}) without refusing (1 = yes)", 1, "bool",
+          f"lines {l4}-{l4 + 1}", p3, notes="so the client's own program, not the planner, is what catches it")
+
+
 def row0_fix():
     """Equality re-run after the row-0 fix (CPU, real keys), recomputed from the per-tensor rows."""
     base = "cpu/fp2-row0-rk/row0/"
@@ -1111,6 +1185,22 @@ def claims(h, c, r0):
           ["cpu.cc4.a.verifier_exit", "cpu.cc4.c.verifier_exit", "cpu.cc4.d.verifier_exit"],
           lambda: V("cpu.cc4.a.verifier_exit") == 0 and V("cpu.cc4.c.verifier_exit") == 1 and V("cpu.cc4.d.verifier_exit") == 0,
           "turn 1 only; the same verifier says YES when --requests is left out (case d), so the client must always pass it")
+    claim("C20", "The client's own program rejects dishonest exports and a changed prompt, while accepting the honest turn.",
+          "VERIFIED",
+          ["cpu.cc4x.honest.client_accepts", "cpu.cc4x.honest.handed_seals_equal_own",
+           "cpu.cc4x.swap_kv.client_exit", "cpu.cc4x.swap_kv.reject_line", "cpu.cc4x.swap_kv.reject_at_pow", "cpu.cc4x.swap_kv.provider_program_exit",
+           "cpu.cc4x.binding_removed.client_exit", "cpu.cc4x.binding_removed.reject_line", "cpu.cc4x.binding_removed.reject_at_pow",
+           "cpu.cc4x.binding_removed.provider_program_exit",
+           "cpu.cc4x.prompt.client_exit", "cpu.cc4x.prompt.reject_line", "cpu.cc4x.prompt.reject_at_pow", "cpu.cc4x.prompt.old_logic_exit",
+           "cpu.cc4x.swap_kv.planner_plans_it", "cpu.cc4x.binding_removed.planner_plans_it", "cpu.cc4x.planner_refuses_unread_export"],
+          lambda: V("cpu.cc4x.honest.client_accepts") == 1 and V("cpu.cc4x.honest.client_exit") == 0
+          and all(V(f"cpu.cc4x.{k}.client_accepts") == 0 and V(f"cpu.cc4x.{k}.client_exit") == 1 for k in ("swap_kv", "binding_removed", "prompt"))
+          and all(V(f"cpu.cc4x.{k}.provider_program_exit") == 0 and V(f"cpu.cc4x.{k}.reject_at_pow") == 1 for k in ("swap_kv", "binding_removed"))
+          and V("cpu.cc4x.prompt.reject_at_pow") == 0 and V("cpu.cc4x.prompt.old_logic_exit") == 0,
+          "one case each, toy, real keys, CPU (x86 host). Both dishonest exports are rejected at the toy proof-of-work line of the batch check, "
+          "and the provider's own program and seal say YES to the same proofs. The changed prompt is rejected at an input line "
+          "(the request does not lead to the batch's root), not at the proof-of-work line, and the old client logic without --requests accepts it. "
+          "The client uses its own index seals")
     claim("C10", "Wrong-history attacks are rejected through the separate client, each at the expected stage and reason.",
           "UNVERIFIED",
           ["cpu.ap.cases", "cpu.ap.rejected_as_expected", "cpu.ap.not_as_expected", "cpu.ap.verifier_panics",
@@ -1283,6 +1373,7 @@ def render(h, c, cl):
     w(f"- **Batching cost, MODEL from planned programs (not times):** at 4 sessions and turn 8, attention work is {M('model.fair.k4.t8.attend_x_own')} own-history work, and the whole program {M('model.fair.k4.t8.all_x_own')}.")
     w(f"- **Planner dry-check (planning proxies, not timings):** planned naive program sumcheck elements grow {M('cmp.plan.c64.plain.sumcheck_ratio_t8_t1')} from turn 1 to 8 at C = 64, and {M('cmp.plan.c1024.plain.sumcheck_ratio_t7_t1')} from turn 1 to 7 at C = 1,024.")
     w(f"- **Client boundary:** {N('cpu.cc1.tests_as_expected')} of {N('cpu.cc1.tests_total')} unit tests as expected. Real verifier on the client's own prompt: exit {M('cpu.cc4.a.verifier_exit')} (YES); one token changed: exit {M('cpu.cc4.c.verifier_exit')} (NO, does not lead to the batch's root); without `--requests`: exit {M('cpu.cc4.d.verifier_exit')} (YES; the caveat).")
+    w(f"- **Client's own program against a dishonest provider (CC-4, CPU, real keys, one case each):** honest turn accepted (exit {N('cpu.cc4x.honest.client_exit')}; handed seals equal the client's own: {N('cpu.cc4x.honest.handed_seals_equal_own')}). k↔v-swapped export: client REJECTS, exit {N('cpu.cc4x.swap_kv.client_exit')}, line {N('cpu.cc4x.swap_kv.reject_line')} (proof of work fails); the provider's own program says YES, exit {N('cpu.cc4x.swap_kv.provider_program_exit')}. Binding-removed export: client REJECTS, exit {N('cpu.cc4x.binding_removed.client_exit')}, line {N('cpu.cc4x.binding_removed.reject_line')}; provider's program YES, exit {N('cpu.cc4x.binding_removed.provider_program_exit')}. The planner lays both dishonest programs without refusing; it refuses only an export no rule reads. Changed prompt: client REJECTS, exit {N('cpu.cc4x.prompt.client_exit')}, at line {N('cpu.cc4x.prompt.reject_line')} (request 0 does not lead to the batch's root); the old client logic without `--requests` accepts it, exit {N('cpu.cc4x.prompt.old_logic_exit')}.")
     w(f"- **Attack suite (AP, real keys, x86 host):** {N('cpu.ap.cases')} committed cases: {N('cpu.ap.rejected_as_expected')} rejected as expected, {N('cpu.ap.not_as_expected')} not as expected, of which {N('cpu.ap.verifier_panics')} are verifier panics (no verdict). Accepted: {N('cpu.ap.accepted')}. Of all rejections, {N('cpu.ap.rejected_at_pow_line')} fire at the toy proof-of-work line rather than a binding check.")
     w(f"- **Lean (local build, lead host):** stated theorems, counted in the source files: {M('lean.stated_theorems_total')} in all, namely `KL/TurnEquiv.lean` {N('lean.KL.TurnEquiv.stated_theorems')}, `KL/TurnRun.lean` {N('lean.KL.TurnRun.stated_theorems')}, `Statements/TurnSpecs.lean` {N('lean.Statements.TurnSpecs.stated_theorems')}. A separate count, theorem constants in the `#print axioms` sweep, includes auto-generated constants: {N('lean.KL.TurnEquiv.theorem_constants')} + {N('lean.KL.TurnRun.theorem_constants')} + {N('lean.Statements.TurnSpecs.theorem_constants')}; it is not a theorem count. All use {M('lean.KL.TurnEquiv.axioms')} (propext, Classical.choice, Quot.sound). Files identical to PR #43's: {N('lean.pr43.files_identical')}. CI checks on PR #43: {N('lean.pr43.ci_checks')}.")
     w("")
@@ -1393,6 +1484,7 @@ def main():
     key_reuse(h["ctx"])
     c = cpu()
     r0 = row0_fix()
+    cc4_controls()
     drycheck()
     lean()
     projection()

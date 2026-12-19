@@ -1,0 +1,51 @@
+# CC-4: what FlashProve 2's planner (functions.ints.small) does with a dishonest provider's export. Real keys, this lane's
+# session cc4, x86 proving host; planning only, no proof.
+#
+# 1. Unread export (the export rule left out): REFUSED by the planner: ValueError "no rule reads [kv…/layer*/k, v]".
+#    The planner will not lay a committed stack that no rule reads. (Attempt 1 below.)
+#
+# 2. WITHDRAWN, this lane's own bug: "'Weight' object has no attribute 'max'" (attempt 2 below) and later
+#    "'Virtual' object has no attribute 'max'" (the first swap-kv attempt, cc4-swapkv attempt 1) were NOT planner refusals.
+#    The hook assigned a variable named `bound`, which project() uses itself a few lines later
+#    (functions/ints/rules.py:923 at 5adf39da, int(bound.max()) …). Fixed in spike/cc-neg-hooks.patch (variable `binding`).
+#    After the fix BOTH dishonest programs plan (outputs at the end of this file): the self-bound export
+#    (exported - mask*exported: only vacant rows 0, text rows unbound) and the k<->v-swapped export.
+#    So FlashProve 2 does NOT refuse an export whose binding to the computed k and v is removed, as long as some rule reads
+#    the stack. The client's own program is what catches it (see no-export.txt for the control that was run).
+
+
+## attempt 1 (cc4_session.sh, 20:15)
+
+## attempt 2 (cc4_noexport.sh, 20:17; spike/cc-neg-hooks.patch at 32-line form, see git log)
+(harness: OUT/client-x = a fresh copy of the client's home after turn 1; same nonce)
+(harness: removed the refused first attempt's plan folder t2.no-export)
+$ cd P && SPIKE_NEG_NO_EXPORT=1 python3 spike/cc_provider.py turn OUT 2 client --neg no-export --to client-x  [20:17:42, load 14.28]
+This step failed: python3 -m functions.ints.small OUT/provider/d6c4d48a855b900c/t2.no-export/plan OUT/provider/d6c4d48a855b900c/t2.no-export/plan --set {"moves": false, "laid": false, "listed": [4398046511103, 320], "query_work": 4, "states": {"model": "model, commitment 5f1a4de5f8292fa94268a6f1db0d381a5bba0a7bd5c7cc52eda1f49388a6539c, generator 1, states ee7a9a4eb4c791721c21bb042d84866967a0b95091
+AttributeError: 'Weight' object has no attribute 'max'
+prove exit=1
+$ cd Q && KVPROVE_KEEP_WORK=1 python3 -I spike/client.py OUT/client-x check 2  [20:18:12, load 12.99]
+turn 2: REJECTS: there is no inbox/t2
+client exit=1
+$ harness-only control: the provider's own batch program on the client's argv (cc4_control.py)  [20:18:16, load 13.47]
+Traceback (most recent call last):
+  File "Q/spike/tests/cc4_control.py", line 8, in <module>
+    argv = [c for c in r["calls"] if c["what"] == "batch"][0]["argv"]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+$ harness: the provider's batch program and the client's (sha256)  [20:18:21, load 13.84]
+sha256sum: OUT/provider/d6c4d48a855b900c/t2.no-export/plan/proof.jsonl.thin: No such file or directory
+sha256sum: OUT/client-x/programs/t2/plan/proof.jsonl.thin: No such file or directory
+CC4 NOEXPORT DONE 20:18:21
+
+## planning after the fix (21:0x CET; the refused planner step re-run alone with the turn's record, x86 host; no proof).
+## Last lines of each run (the AUDIT line is the known trailing-"2" audit bug, fixed on rk/real-keys 5afd6546; lead: ignore):
+== SPIKE_NEG_SWAP_KV=1
+instructions: 19607 for the prover, 16552 for the verifier
+index: slots []
+size: 895,024 bytes, and at most 906,914 but for a chance of 2^-128; within the limit
+AUDIT FAILS: AssertionError("line 38687 (open, finish/index/weights): the tails aren't random")
+== SPIKE_NEG_NO_EXPORT=1
+instructions: 19603 for the prover, 16546 for the verifier
+index: slots []
+size: 894,912 bytes, and at most 906,802 but for a chance of 2^-128; within the limit
+AUDIT FAILS: AssertionError("line 38691 (open, finish/index/weights): the tails aren't random")

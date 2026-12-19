@@ -200,9 +200,13 @@ def main():
             "docs/spike/evidence/EX-fairness/table.txt",
             "docs/spike/evidence/EX-fairness/README.md",
         ]),
-        ("fp2-cc", "0cca4d84", [  # lane/CC, pinned
+        ("fp2-cc", "e84908ce", [  # lane/CC, pinned (CC-1 and requests-format.txt unchanged since 0cca4d84)
             "docs/spike/evidence/CC-1/negative.txt",
             "docs/spike/evidence/CC-4/requests-format.txt",
+            "docs/spike/evidence/CC-4/ownseal.txt",
+            "docs/spike/evidence/CC-4/no-export.txt",
+            "docs/spike/evidence/CC-4/planner-refusals.txt",
+            "docs/spike/evidence/CC-4/prompt.txt",
         ]),
         ("fp2-ap", "ed6897cd", [  # lane/AP, pinned (5d501706 exists, not yet taken in)
                                "docs/spike/evidence/AP-4/findings.txt",

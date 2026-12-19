@@ -567,23 +567,63 @@
   },
   {
    "bytes": 1825,
-   "commit": "0cca4d841cd0ac1448719c0d10843e07cb74c429",
+   "commit": "e84908ce12fd0a67eee04d02782159d223a1ac65",
    "copy": "cpu/fp2-cc/CC-1/negative.txt",
    "copy_sha256": "04a8367a3d7499278e014949679d51ec3e2b82da08069ea1e2624ea38f63da33",
    "origin_sha256": "04a8367a3d7499278e014949679d51ec3e2b82da08069ea1e2624ea38f63da33",
    "path": "docs/spike/evidence/CC-1/negative.txt",
    "scrubs": [],
-   "source": "fp2-cc lane/CC @ 0cca4d84 (pinned)"
+   "source": "fp2-cc lane/CC @ e84908ce (pinned)"
   },
   {
    "bytes": 2026,
-   "commit": "0cca4d841cd0ac1448719c0d10843e07cb74c429",
+   "commit": "e84908ce12fd0a67eee04d02782159d223a1ac65",
    "copy": "cpu/fp2-cc/CC-4/requests-format.txt",
    "copy_sha256": "8d4e386c8e7b36cb003c70f025ccdcdebf7c234b4bd57f7ece1209cb507e10f4",
    "origin_sha256": "8d4e386c8e7b36cb003c70f025ccdcdebf7c234b4bd57f7ece1209cb507e10f4",
    "path": "docs/spike/evidence/CC-4/requests-format.txt",
    "scrubs": [],
-   "source": "fp2-cc lane/CC @ 0cca4d84 (pinned)"
+   "source": "fp2-cc lane/CC @ e84908ce (pinned)"
+  },
+  {
+   "bytes": 3646,
+   "commit": "e84908ce12fd0a67eee04d02782159d223a1ac65",
+   "copy": "cpu/fp2-cc/CC-4/ownseal.txt",
+   "copy_sha256": "8e52d6ab31b8df060b644ae508fbc1345575ddc353f34c69ddc4568d07a3f8b4",
+   "origin_sha256": "8e52d6ab31b8df060b644ae508fbc1345575ddc353f34c69ddc4568d07a3f8b4",
+   "path": "docs/spike/evidence/CC-4/ownseal.txt",
+   "scrubs": [],
+   "source": "fp2-cc lane/CC @ e84908ce (pinned)"
+  },
+  {
+   "bytes": 3400,
+   "commit": "e84908ce12fd0a67eee04d02782159d223a1ac65",
+   "copy": "cpu/fp2-cc/CC-4/no-export.txt",
+   "copy_sha256": "20b23396f2a11591594f269e03cb823acac415ed05b37bd9fb6c7ccb82c173d1",
+   "origin_sha256": "20b23396f2a11591594f269e03cb823acac415ed05b37bd9fb6c7ccb82c173d1",
+   "path": "docs/spike/evidence/CC-4/no-export.txt",
+   "scrubs": [],
+   "source": "fp2-cc lane/CC @ e84908ce (pinned)"
+  },
+  {
+   "bytes": 3824,
+   "commit": "e84908ce12fd0a67eee04d02782159d223a1ac65",
+   "copy": "cpu/fp2-cc/CC-4/planner-refusals.txt",
+   "copy_sha256": "d751417441bdad8973bebfdfc659770b66cb75b88a56eb32cc5314230b1aa055",
+   "origin_sha256": "d751417441bdad8973bebfdfc659770b66cb75b88a56eb32cc5314230b1aa055",
+   "path": "docs/spike/evidence/CC-4/planner-refusals.txt",
+   "scrubs": [],
+   "source": "fp2-cc lane/CC @ e84908ce (pinned)"
+  },
+  {
+   "bytes": 2583,
+   "commit": "e84908ce12fd0a67eee04d02782159d223a1ac65",
+   "copy": "cpu/fp2-cc/CC-4/prompt.txt",
+   "copy_sha256": "7a43fc53726df91b221210e4152b9e2555e3a292218e03d033dc6e57af312506",
+   "origin_sha256": "7a43fc53726df91b221210e4152b9e2555e3a292218e03d033dc6e57af312506",
+   "path": "docs/spike/evidence/CC-4/prompt.txt",
+   "scrubs": [],
+   "source": "fp2-cc lane/CC @ e84908ce (pinned)"
   },
   {
    "bytes": 5021,
@@ -1068,5 +1108,5 @@
    "mirror": "h100_fp2_s1/out/provenance/nvidia-smi-q.txt"
   }
  ],
- "total_bytes": 1140033
+ "total_bytes": 1153486
 }

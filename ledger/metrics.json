@@ -138,6 +138,31 @@
    "status": "VERIFIED"
   },
   {
+   "claim": "The client's own program rejects dishonest exports and a changed prompt, while accepting the honest turn.",
+   "evidence": [
+    "cpu.cc4x.honest.client_accepts",
+    "cpu.cc4x.honest.handed_seals_equal_own",
+    "cpu.cc4x.swap_kv.client_exit",
+    "cpu.cc4x.swap_kv.reject_line",
+    "cpu.cc4x.swap_kv.reject_at_pow",
+    "cpu.cc4x.swap_kv.provider_program_exit",
+    "cpu.cc4x.binding_removed.client_exit",
+    "cpu.cc4x.binding_removed.reject_line",
+    "cpu.cc4x.binding_removed.reject_at_pow",
+    "cpu.cc4x.binding_removed.provider_program_exit",
+    "cpu.cc4x.prompt.client_exit",
+    "cpu.cc4x.prompt.reject_line",
+    "cpu.cc4x.prompt.reject_at_pow",
+    "cpu.cc4x.prompt.old_logic_exit",
+    "cpu.cc4x.swap_kv.planner_plans_it",
+    "cpu.cc4x.binding_removed.planner_plans_it",
+    "cpu.cc4x.planner_refuses_unread_export"
+   ],
+   "id": "C20",
+   "limit": "one case each, toy, real keys, CPU (x86 host). Both dishonest exports are rejected at the toy proof-of-work line of the batch check, and the provider's own program and seal say YES to the same proofs. The changed prompt is rejected at an input line (the request does not lead to the batch's root), not at the proof-of-work line, and the old client logic without --requests accepts it. The client uses its own index seals",
+   "status": "VERIFIED"
+  },
+  {
    "claim": "Wrong-history attacks are rejected through the separate client, each at the expected stage and reason.",
    "evidence": [
     "cpu.ap.cases",
@@ -1507,6 +1532,472 @@
    },
    "unit": "exit code",
    "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.client_accepts",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with its binding removed (stack bound to itself): the client ACCEPTS (1) or REJECTS (0)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 36",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "bool",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.client_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with its binding removed (stack bound to itself): client exit code",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 37",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "exit code",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.handed_seals_equal_own",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with its binding removed (stack bound to itself): handed index seals equal to the client's own",
+   "notes": "of 3: index.seal False, guard.index.seal True, ranges.index.seal True",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 38",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "seals",
+   "value": 2
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.planner_plans_it",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4: the planner lays the dishonest program (binding_removed) without refusing (1 = yes)",
+   "notes": "so the client's own program, not the planner, is what catches it",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "lines 47-48",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/planner-refusals.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.provider_program_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 binding_removed: the PROVIDER's own batch program and seal on the same proofs: verifier exit",
+   "notes": "YES TOY UNCERTIFIED",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 53",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "exit code",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.reject_at_pow",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with its binding removed (stack bound to itself): rejection is the proof-of-work check (1 = yes)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 36",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.binding_removed.reject_line",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with its binding removed (stack bound to itself): verifier line of the rejection",
+   "notes": "stage 'work': the proof of work fails",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 36",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "line",
+   "value": 43
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.honest.client_accepts",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 honest turn 1: the client ACCEPTS (1) or REJECTS (0)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 10",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.honest.client_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 honest turn 1: client exit code",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 11",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "exit code",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.honest.handed_seals_equal_own",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 honest turn 1: handed index seals equal to the client's own",
+   "notes": "of 3: index.seal True, guard.index.seal True, ranges.index.seal True",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 12",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "seals",
+   "value": 3
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.planner_refuses_unread_export",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4: FlashProve 2's planner refuses an export no rule reads (1 = refused)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 4",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/planner-refusals.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.prompt.client_accepts",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 changed prompt (token 10 replaced): the client ACCEPTS (1) or REJECTS (0)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 31",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/prompt.txt"
+   },
+   "unit": "bool",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.prompt.client_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 changed prompt: client exit code",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 32",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/prompt.txt"
+   },
+   "unit": "exit code",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.prompt.old_logic_accepts",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 changed prompt under the old client logic (5adf39da, no --requests): ACCEPTS (1)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 34",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/prompt.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.prompt.old_logic_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 changed prompt under the old client logic: exit code",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 35",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/prompt.txt"
+   },
+   "unit": "exit code",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.prompt.reject_at_pow",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 changed prompt: rejection is the proof-of-work check (1 = yes)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 31",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/prompt.txt"
+   },
+   "unit": "bool",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.prompt.reject_line",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 changed prompt: verifier line of the rejection",
+   "notes": "stage 'input': request 0: request 0 does not lead to the batch's root",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 31",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/prompt.txt"
+   },
+   "unit": "line",
+   "value": 3489
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.client_accepts",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with k and v swapped (binding changed to the wrong tensor): the client ACCEPTS (1) or REJECTS (0)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 23",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "bool",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.client_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with k and v swapped (binding changed to the wrong tensor): client exit code",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 24",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "exit code",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.handed_seals_equal_own",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with k and v swapped (binding changed to the wrong tensor): handed index seals equal to the client's own",
+   "notes": "of 3: index.seal False, guard.index.seal True, ranges.index.seal True",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 25",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "seals",
+   "value": 2
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.planner_plans_it",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4: the planner lays the dishonest program (swap_kv) without refusing (1 = yes)",
+   "notes": "so the client's own program, not the planner, is what catches it",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "lines 42-43",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/planner-refusals.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.provider_program_exit",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 swap_kv: the PROVIDER's own batch program and seal on the same proofs: verifier exit",
+   "notes": "YES TOY UNCERTIFIED",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 50",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "exit code",
+   "value": 0
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.reject_at_pow",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with k and v swapped (binding changed to the wrong tensor): rejection is the proof-of-work check (1 = yes)",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 23",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "fp2-cc lane/CC e84908ce (client tree overlay eaccda36)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.cc4x.swap_kv.reject_line",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "CC-4 export with k and v swapped (binding changed to the wrong tensor): verifier line of the rejection",
+   "notes": "stage 'work': the proof of work fails",
+   "regime": "incremental",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "line 23",
+    "file": "ledger/raw/cpu/fp2-cc/CC-4/ownseal.txt"
+   },
+   "unit": "line",
+   "value": 43
   },
   {
    "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",

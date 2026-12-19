@@ -1,0 +1,37 @@
+# CC-4 (c) 2, the export controls. Real keys, this lane's session cc4 (turn 1 honest), x86 proving host, shared lock.
+
+## Control A: binding changed to the wrong tensor (lead's label; NOT "rule removed")
+# The dishonest program binds the stack's k to the computed v and v to k (SPIKE_NEG_SWAP_KV, spike/cc-neg-hooks.patch in
+# the provider's deployed tree only); its stack holds exactly that (spike/cc_provider.py swapped_rows). Tamper run t2.swap-kv.
+# command: bash spike/tests/cc4_swapkv.sh P Q OUT
+(harness: OUT/client-s = a copy of the client's home after turn 1; same nonce)
+$ cd P && SPIKE_NEG_SWAP_KV=1 python3 spike/cc_provider.py turn OUT 2 client --neg swap-kv --to client-s  [21:03:31, load 16.48]
+functions.ints.small: AUDIT FAILS: AssertionError("line 39797 (open, finish/weights): the tails aren't random")
+functions.ints.small: AUDIT FAILS: AssertionError("line 39797 (open, finish/weights): the tails aren't random")
+turn 2 (swap-kv): the prover finished
+turn 2 (swap-kv): handed over to OUT/client-s/inbox/t2
+prove exit=0
+$ cd Q && KVPROVE_KEEP_WORK=1 python3 -I spike/client.py OUT/client-s check 2  [21:38:49, load 11.17]
+turn 2: NO VERDICT: the index: exit 3: NO VERDICT: line 2 (once, ): panicked at src/stacks.rs:123:9: the index record does not fit its description
+client exit=3
+$ harness: the provider's batch program and the client's (sha256)  [21:40:17, load 14.05]
+0fa5e5c7b51b263c7ed2aab309b5d9300d3be6961efcaa09c5e5485aa4309c8b  OUT/provider/d6c4d48a855b900c/t2.swap-kv/plan/proof.jsonl.thin
+b1db57e0f3403e30c166c95e800aa0172999f93bb1aca05d152f49a41fd0a970  OUT/client-s/programs/t2/plan/proof.jsonl.thin
+CC4 SWAPKV DONE 21:40:17
+
+## harness-only control: the provider's OWN batch program and its own index seal, on the batch call the client would make
+# (spike/tests/cc4_control2.py; the client stopped at its index check, before its batch call, so cc4_control.py had no argv)
+$ P/verifier/target/release/verifier OUT/provider/d6c4d48a855b900c/t2.swap-kv/plan/proof.jsonl.thin HOME/work/t2.3640837/batch.proof --head weights=HOME/work/t2.3640837/weights.proof --names weights=HOME/work/t2.3640837/public/weights.names --head safeguard=HOME/work/t2.3640837/safeguard.proof --nam
+index ba570e831fdc1a2805e868490d20b66b3ebc43c4be520a2ec23f38a9dc6ccefa 761211622bcd6779914583c0b8a91a107e0550b1400cd371a7d8d038e3a66d60
+YES TOY UNCERTIFIED: 2020354 bytes, 4 checks, 4 requests, 0.2 s
+exit=0
+
+## reading: the client never accepts (NO VERDICT, exit 3, at its index check: the provider's index record is for another
+## program); the provider's own program says YES. The spec's form, 'REJECTS: the batch: NO', exit 1, is NOT met: the client stops
+## one check earlier, with the verifier's no-verdict class for a seal that does not fit the client's own index program.
+
+## UPDATE (lead's decisions, 2026-12-19 evening): the client now commits and uses its OWN index seals; a handed seal that does
+## not fit is REJECTS (exit 1). Re-judged that way (ownseal.txt), both export controls end in the batch check itself:
+##   control A (binding changed to the wrong tensor): REJECTS: the batch: NO: line 43 (work, ): the proof of work fails, exit 1
+##   control B (binding removed, stack bound to itself): REJECTS: the batch: NO: line 43 (work, ): the proof of work fails, exit 1
+## and the provider's own program and seal say YES to the same proofs. The NO VERDICT above is superseded.
