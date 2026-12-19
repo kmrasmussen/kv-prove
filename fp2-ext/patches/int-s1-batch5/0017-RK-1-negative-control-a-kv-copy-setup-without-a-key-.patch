@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 16:40:16 +0100
+Subject: [PATCH 17/37] RK-1: negative control: a kv copy setup without a key
+ map fails closed
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit a8c8de7327dbc22d1fa19c7223a5ae8bd572b2c9)
+---
+ docs/spike/evidence/RK-1/negative-control.txt | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+ create mode 100644 docs/spike/evidence/RK-1/negative-control.txt
+
+diff --git a/docs/spike/evidence/RK-1/negative-control.txt b/docs/spike/evidence/RK-1/negative-control.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d46a70c583c54341044a0bf21ed62e9c331ee6c2
+--- /dev/null
++++ b/docs/spike/evidence/RK-1/negative-control.txt
+@@ -0,0 +1,9 @@
++RK-1 negative control: the turn-1 kv copy setup with no --session-keys map, into an empty keep. Run on 5adf39da (cpu/prove sha256 9dd16af6…), x86 proving host, 2026-12-19T15:40:16Z (load average at the time: ~6, other lanes building; no timing is taken).
++The command waited for the shared lock behind other lanes' jobs before it ran.
++
++SID=<provider session id, withheld>  NAME=kv772852838400
++$ flock /tmp/kvprove-prove.lock nice -n 10 cpu/prove out/rk1/provider/<sid>/t1/plan/0/kv772852838400.setup.jsonl /tmp/rk1neg-3361414.unused --weights out/rk1/provider/<sid>/t1/plan/0/weights --keep /tmp/rk1neg-3361414 --weights-key out/rk1/provider/keys/model/weights.key
++line 54 random kv772852838400: no key for session:kv772852838400: --session-keys must name the stack
++exit=1
++
++Expected (spec RK-1): stderr contains 'no key for session:kv', exit=1. Matches.

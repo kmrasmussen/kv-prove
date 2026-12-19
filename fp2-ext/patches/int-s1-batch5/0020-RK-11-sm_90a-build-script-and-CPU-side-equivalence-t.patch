@@ -1,0 +1,614 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:12:58 +0100
+Subject: [PATCH 20/37] RK-11: sm_90a build script and CPU-side equivalence
+ test (spike/rk11)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 67ad2b3e083f9176d09539e394958d989ceaf85f)
+---
+ spike/rk11/compile-rk11.sh |  37 +++++
+ spike/rk11/equiv_cpu.cpp   |  51 ++++++
+ spike/rk11/equiv_gpu.cpp   |  39 +++++
+ spike/rk11/equiv_main.cpp  | 319 +++++++++++++++++++++++++++++++++++++
+ spike/rk11/run-equiv.sh    | 116 ++++++++++++++
+ 5 files changed, 562 insertions(+)
+ create mode 100755 spike/rk11/compile-rk11.sh
+ create mode 100644 spike/rk11/equiv_cpu.cpp
+ create mode 100644 spike/rk11/equiv_gpu.cpp
+ create mode 100644 spike/rk11/equiv_main.cpp
+ create mode 100755 spike/rk11/run-equiv.sh
+
+diff --git a/spike/rk11/compile-rk11.sh b/spike/rk11/compile-rk11.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..414c81abf0b25f2044f20f392785251dd4c1914b
+--- /dev/null
++++ b/spike/rk11/compile-rk11.sh
+@@ -0,0 +1,37 @@
++#!/usr/bin/env bash
++# RK-11 compile check: sm_90a objects and the link of BUILD/prove, with B2b's toolchain (spike/b2/cuda.nix: CUDA 13.4,
++# g++ 13; CUTLASS from the pinned flashinfer wheel) and its shims (spike/b2/compile-b2b.sh). No GPU is needed.
++#   spike/rk11/compile-rk11.sh            the objects that RK-11 changes or adds, then the link (into BUILD, default build-rk11)
++#   ALL=1 spike/rk11/compile-rk11.sh      every object, one at a time, then the link
++# Every object and the link are built under the shared lock on their own: flock /tmp/kvprove-prove.lock nice -n 10.
++# CUDA and CUTLASS: B2_OUT (default ./out) holds b2-cuda and cutlass, as spike/b2/compile.sh made them.
++set -euo pipefail
++cd "$(dirname "$0")/../.."
++OUT=${B2_OUT:-$PWD/out}
++BUILD=${BUILD:-build-rk11}
++CUDA=$OUT/b2-cuda
++CUTLASS=${CUTLASS:-$OUT/cutlass}
++[ -e "$CUDA/bin/nvcc" ] || { echo "no nvcc in $CUDA; run spike/b2/compile.sh or set B2_OUT"; exit 1; }
++export PATH="$CUDA/bin:$PATH"
++nvcc --version | tail -2; g++ --version | head -1
++GXX=$(command -v g++)
++mkdir -p out/rk11-gxx out/rk11-nvcc
++printf '#!/bin/sh\n[ "$1" = -dumpversion ] && echo 13 && exit 0\nexec %s "$@"\n' "$GXX" > out/rk11-gxx/g++ && chmod +x out/rk11-gxx/g++
++printf '#!/bin/sh\nexec %s -I%s "$@"\n' "$CUDA/bin/nvcc" "$CUDA/include" > out/rk11-nvcc/nvcc && chmod +x out/rk11-nvcc/nvcc
++export PATH="$PWD/out/rk11-nvcc:$PATH"
++MAKE_ARGS=(BUILD="$BUILD" CUDA="$CUDA" CUTLASS="$CUTLASS" CXX="$PWD/out/rk11-gxx/g++" FLAGS="-ccbin $GXX -I$CUDA/include")
++if [ "${ALL:-}" = 1 ]; then
++  printf 'print-%%:\n\t@echo $($*)\n' > out/rk11-print.mk
++  OBJECTS=$(make -s -f Makefile -f out/rk11-print.mk "${MAKE_ARGS[@]}" print-OBJECTS)
++else
++  OBJECTS="$BUILD/prover/sessionkeys.cpp.o $BUILD/prover/main.cpp.o $BUILD/prover/ledger.cpp.o $BUILD/prover/kept.cu.o $BUILD/prover/commit.cu.o"
++fi
++n=0; total=$(wc -w <<< "$OBJECTS")
++for o in $OBJECTS; do
++  n=$((n + 1)); echo "[$n/$total] $o $(date +%T)"
++  flock /tmp/kvprove-prove.lock nice -n 10 make -s "${MAKE_ARGS[@]}" "$o"
++done
++echo "link $(date +%T)"
++time flock /tmp/kvprove-prove.lock nice -n 10 make -s "${MAKE_ARGS[@]}" "$BUILD/prove"
++ls -l "$BUILD/prove"
++echo "compile-rk11: done $(date +%T)"
+diff --git a/spike/rk11/equiv_cpu.cpp b/spike/rk11/equiv_cpu.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a40619ecc62b68626aca0576b8c26828dcd7574c
+--- /dev/null
++++ b/spike/rk11/equiv_cpu.cpp
+@@ -0,0 +1,51 @@
++// RK-11 equivalence test, CPU side. Compiled against the spike's CPU prover tree (-I CPU_TREE/cpu): its own cpu/hash.h
++// gives secret_block, four_elements and H. The few lines that choose a stack's key are quoted from cpu/main.cpp and
++// cpu/commit.cpp (rk/real-keys); run-equiv.sh checks that those lines are still in the CPU tree, word for word.
++#include <fstream>
++#include <map>
++#include <stdexcept>
++
++#include "hash.h"
++
++[[noreturn]] void fail(const string& why, int code) { throw std::runtime_error(why + " (" + std::to_string(code) + ")"); }
++
++namespace cpuref {
++
++static string read32(const string& path) {  // cpu/main.cpp read_file(path, 0, 32)
++  string key(32, 0);
++  std::ifstream in(path, std::ios::binary);
++  if (!in.read(key.data(), 32)) fail("can't read " + path);
++  return key;
++}
++
++// cpu/main.cpp, --session-keys: secret_keys["session:" + stack] = read_file(copy, 0, 32), secret_keys["session-master:" + stack] = read_file(first, 0, 32);
++// cpu/commit.cpp session_key: if (options.count("--test-keys")) return string(32, name.starts_with("session-master") ? 5 : 4);
++string key(const std::map<string, std::pair<string, string>>& files, const string& name, bool test_keys) {
++  for (auto& [stack, paths] : files) {
++    if (name == "session:" + stack) return read32(paths.first);
++    if (name == "session-master:" + stack) return read32(paths.second);
++  }
++  if (test_keys) return string(32, name.starts_with("session-master") ? 5 : 4);
++  fail("no key for " + name + ": --session-keys must name the stack");
++}
++
++// cpu/commit.cpp salt(): session_key((of_master(op) ? "session-master:" : "session:") + own_stack(op["stack"].text))
++string key_name(const string& stack) {
++  const bool master = stack.starts_with("master/");
++  return (master ? "session-master:" : "session:") + (master ? stack.substr(7) : stack);
++}
++
++// cpu/commit.cpp salt(): secret_block(KEY, op.num("salt"), 0, i).substr(0, 32)
++string salt(const string& key, u64 label, u64 i) { return secret_block(key, label, 0, i).substr(0, 32); }
++// cpu/arithmetic.cpp "random", bytes: secret_block(key, label, card, i / 64)
++string block(const string& key, u64 label, u64 card, u64 i) { return secret_block(key, label, card, i); }
++// cpu/arithmetic.cpp "random", field: four_elements(key, label, card, j)[i % 4], j = i / 4
++string element(const string& key, u64 label, u64 card, u64 i) {
++  const auto x = four_elements(key, label, card, i / 4);
++  return string((const char*)&x[i % 4], 16);
++}
++// cpu/commit.cpp spend(): id = H(stack.substr(of_master(op) ? 7 : 0), NAME); a pad's: H("pad" + id, NAME)
++string entry(const string& own) { return H(own, NAME); }
++string pad_entry(const string& own) { return H("pad" + H(own, NAME), NAME); }
++
++}  // namespace cpuref
+diff --git a/spike/rk11/equiv_gpu.cpp b/spike/rk11/equiv_gpu.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..1690d30d2a331d5cfa6411352d715fac40dc3743
+--- /dev/null
++++ b/spike/rk11/equiv_gpu.cpp
+@@ -0,0 +1,39 @@
++// RK-11 equivalence test, GPU side: the GPU prover's own host code. prover/sessionkeys.cpp (map, key files, keys,
++// ledger) and prover/hash.cpp are linked as they are built into build/prove; prover/hash.h's Secrets is the stream that
++// the cards draw (its block() is the __host__ __device__ function that the kernels call). The composition of a key and
++// a label into a stream is Card::secrets (prover/main.cpp), which needs the runtime, so it is quoted here; run-equiv.sh
++// checks that the quoted lines are still in prover/, word for word.
++#include <stdexcept>
++#include <string>
++
++#include "sessionkeys.h"
++
++namespace gpuref {
++
++// prover/main.cpp Card::secrets: return {keyed(name) ? Secrets::behind(k) : Blake{...}, label, card, keyed(name)};
++// keyed() is true for a "session..." name (prover/main.cpp keyed: the last case, "true"), and Card::key gives
++// sessionKey(name, given("test-keys")) for it.
++static Secrets secrets(const std::string &name, u64 label, u64 card, bool testKeys) {
++  const Digest k = sessionKey(name, testKeys);
++  return {Secrets::behind(k), label, card, true};
++}
++
++std::string keyName(const std::string &stack) { return sessionKeyOf(stack); }  // commit.cu saltsOf, kept.cu commitKept
++std::string key(const std::string &name, bool testKeys) { return octets(sessionKey(name, testKeys)); }
++
++// commit.cu Ending: salts.stream.block(position).digest(); kept.cu commitKept: c.secrets(key, salt).block(n).digest()
++std::string salt(const std::string &stack, u64 label, u64 i, bool testKeys) {
++  return octets(secrets(sessionKeyOf(stack), label, 0, testKeys).block(i).digest());
++}
++// bitcommit.cu secretBlocks: out[i] = secrets.block(i) (the 64 bytes of the hash)
++std::string block(const std::string &name, u64 label, u64 card, u64 i, bool testKeys) {
++  const Blake b = secrets(name, label, card, testKeys).block(i);
++  return std::string((const char *)b.h, 64);
++}
++// arrays.cu randomKernel draws as Secrets::element does on the host: blocks j + attempt * 2^48 until all four fit
++std::string element(const std::string &name, u64 label, u64 card, u64 i, bool testKeys) { return octets(secrets(name, label, card, testKeys).element(i)); }
++// kept.cu nameOf: tagged(stack.substr(folderEnd(stack)), TAG_NAME); spendPad: tagged("pad" + nameOf(stack), TAG_NAME)
++std::string entry(const std::string &own) { return tagged(own, TAG_NAME); }
++std::string padEntry(const std::string &own) { return tagged("pad" + tagged(own, TAG_NAME), TAG_NAME); }
++
++}  // namespace gpuref
+diff --git a/spike/rk11/equiv_main.cpp b/spike/rk11/equiv_main.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..be2b6e4707e3171f18e19518005ec7f66c6d1a21
+--- /dev/null
++++ b/spike/rk11/equiv_main.cpp
+@@ -0,0 +1,319 @@
++// RK-11 equivalence test (spike/rk11/run-equiv.sh builds and runs it on the host, no GPU needed).
++//  1. Derivation: for a table of stacks, labels, cards and indices, the GPU prover's host code (equiv_gpu.cpp) and the
++//     CPU prover's (equiv_cpu.cpp) give the same key names, key bytes, salts, random bytes, random field elements and
++//     ledger entry names, byte for byte; under real key files and under test keys.
++//  2. Negative controls: a changed label, and the other key of the stack, must give other bytes in every row.
++//  3. Key files and MAP: the cases of RK-2 (c) 1 give the CPU's messages and exit codes.
++//  4. Ledger: the bytes of a key file after the bookings of a setup and a tie are those of the CPU's format (§6.3); a
++//     second root, exhaustion, a misplaced entry and a missing map line are refused with the CPU's messages; the lock
++//     file excludes another holder, and holding the key file itself (the lock of 5adf39da) does not (negative control).
++#include <fcntl.h>
++#include <sys/file.h>
++#include <sys/random.h>
++#include <sys/stat.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++#include <chrono>
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <functional>
++#include <map>
++#include <string>
++#include <vector>
++
++#include "sessionkeys.h"
++
++using Files = std::map<std::string, std::pair<std::string, std::string>>;
++namespace cpuref {
++std::string key(const Files &, const std::string &, bool);
++std::string key_name(const std::string &);
++std::string salt(const std::string &, uint64_t, uint64_t);
++std::string block(const std::string &, uint64_t, uint64_t, uint64_t);
++std::string element(const std::string &, uint64_t, uint64_t, uint64_t);
++std::string entry(const std::string &);
++std::string pad_entry(const std::string &);
++}  // namespace cpuref
++namespace gpuref {
++std::string keyName(const std::string &);
++std::string key(const std::string &, bool);
++std::string salt(const std::string &, u64, u64, bool);
++std::string block(const std::string &, u64, u64, u64, bool);
++std::string element(const std::string &, u64, u64, u64, bool);
++std::string entry(const std::string &);
++std::string padEntry(const std::string &);
++}  // namespace gpuref
++
++struct SessionError {
++  int code;
++  std::string message;
++};
++void sessionFail(int code, const char *fixed, const std::string &detail) { throw SessionError{code, fixed + detail}; }
++
++static int failures = 0, checks = 0;
++static void expect(bool ok, const std::string &what) {
++  checks++;
++  if (!ok) failures++;
++  printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str());
++}
++static std::string hexOf(const std::string &b) {
++  std::string s;
++  for (unsigned char x : b) s += "0123456789abcdef"[x / 16], s += "0123456789abcdef"[x % 16];
++  return s;
++}
++static std::string randomBytes(size_t n) {
++  std::string b(n, 0);
++  if (getrandom(b.data(), n, 0) != (ssize_t)n) throw std::runtime_error("getrandom");
++  return b;
++}
++static const std::string RECORD = std::string("keyed streams") + std::string(59, 0);
++static void writeNew(const std::string &path, const std::string &bytes, mode_t mode = 0600) {
++  const int f = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
++  if (f < 0 || write(f, bytes.data(), bytes.size()) != (ssize_t)bytes.size() || close(f)) throw std::runtime_error("can't write " + path);
++  chmod(path.c_str(), mode);
++}
++static std::string readAll(const std::string &path) {
++  std::ifstream in(path, std::ios::binary);
++  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
++}
++static std::string le8(uint64_t x) { return std::string((const char *)&x, 8); }
++
++// Runs f in a child, so that the map's state stays apart; returns its exit code and message.
++static std::pair<int, std::string> inChild(const std::function<void()> &f) {
++  int fds[2];
++  if (pipe(fds)) throw std::runtime_error("pipe");
++  if (const pid_t pid = fork(); !pid) {
++    close(fds[0]);
++    int code = 0;
++    std::string message;
++    try {
++      f();
++    } catch (const SessionError &e) {
++      code = e.code, message = e.message;
++    }
++    (void)!write(fds[1], message.data(), message.size());
++    _exit(code);
++  } else {
++    close(fds[1]);
++    std::string message;
++    char buf[512];
++    for (ssize_t n; (n = read(fds[0], buf, sizeof buf)) > 0;) message.append(buf, n);
++    close(fds[0]);
++    int status;
++    waitpid(pid, &status, 0);
++    return {WEXITSTATUS(status), message};
++  }
++}
++
++int main() {
++  char folderName[] = "/tmp/rk11-equiv-XXXXXX";
++  if (!mkdtemp(folderName)) return 2;
++  const std::string dir = folderName;
++  umask(077);
++
++  // ---- 1. Derivation
++  const std::vector<std::string> owns = {"kv1", "kv2", "kv12", "kv123456789012345678", "kv314159265358979323"};
++  Files files;
++  std::string map;
++  for (const auto &own : owns) {
++    const std::string copy = dir + "/" + own + ".copy.key", first = dir + "/" + own + ".first.key";
++    writeNew(copy, randomBytes(32) + RECORD), writeNew(first, randomBytes(32) + RECORD);
++    files[own] = {copy, first}, map += own + " " + copy + " " + first + "\n";
++  }
++  writeNew(dir + "/main.map", map);
++  loadSessionKeys(dir + "/main.map", false);
++
++  std::vector<std::string> stacks;
++  for (const auto &own : owns) stacks.push_back(own), stacks.push_back("master/" + own);
++  // 4591073140010306 is named_label("kv2") (NONREGRESSION row 15); the others are edges.
++  const std::vector<uint64_t> labels = {0, 1, 4591073140010306ull, (1ull << 52) + 0xabcdefull, ~0ull};
++  const std::vector<uint64_t> indices = {0, 1, 2, 3, 63, 64, 4095, 4096, 57344, 245760, (1ull << 32) + 5};
++  const std::vector<uint64_t> cards = {0, 1, 7};
++
++  int rows = 0, same = 0;
++  auto row = [&](bool equal, const std::string &what) {
++    rows++, same += equal;
++    if (!equal) printf("  MISMATCH %s\n", what.c_str());
++  };
++  // Names and keys.
++  for (const auto &stack : stacks) {
++    const std::string name = cpuref::key_name(stack);
++    row(name == gpuref::keyName(stack), "key name of " + stack);
++    row(cpuref::key(files, name, false) == gpuref::key(name, false), "key bytes of " + stack);
++  }
++  expect(same == rows, "key names and key bytes: " + std::to_string(same) + "/" + std::to_string(rows) + " rows equal (real key files)");
++  // Salts (commit.cu leaves; kept.cu seals), under the stack's own key.
++  rows = same = 0;
++  for (const auto &stack : stacks)
++    for (uint64_t label : labels)
++      for (uint64_t i : indices) {
++        const std::string k = cpuref::key(files, cpuref::key_name(stack), false);
++        row(cpuref::salt(k, label, i) == gpuref::salt(stack, label, i, false), "salt " + stack + " " + std::to_string(label) + " " + std::to_string(i));
++      }
++  expect(same == rows, "salts: " + std::to_string(same) + "/" + std::to_string(rows) + " rows equal (stack x label x index)");
++  // "random" bytes and field elements (tails, pads, signs), by key name, label, card and index.
++  int brows = 0, bsame = 0;
++  rows = same = 0;
++  for (const auto &stack : stacks)
++    for (uint64_t label : labels)
++      for (uint64_t card : cards)
++        for (uint64_t i : {0ull, 1ull, 5ull, 4097ull, (1ull << 33) + 3}) {
++          const std::string name = cpuref::key_name(stack), k = cpuref::key(files, name, false);
++          const bool eb = cpuref::block(k, label, card, i) == gpuref::block(name, label, card, i, false);
++          brows++, bsame += eb;
++          if (!eb) printf("  MISMATCH block %s %lu %lu %lu\n", name.c_str(), label, card, i);
++          row(cpuref::element(k, label, card, i) == gpuref::element(name, label, card, i, false), "element " + name + " " + std::to_string(label) + " " + std::to_string(i));
++        }
++  expect(bsame == brows, "random bytes (64-byte blocks): " + std::to_string(bsame) + "/" + std::to_string(brows) + " rows equal (key x label x card x index)");
++  expect(same == rows, "random field elements: " + std::to_string(same) + "/" + std::to_string(rows) + " rows equal (key x label x card x index)");
++  // Ledger entry names.
++  rows = same = 0;
++  for (const auto &own : owns) row(cpuref::entry(own) == gpuref::entry(own), "entry " + own), row(cpuref::pad_entry(own) == gpuref::padEntry(own), "pad entry " + own);
++  expect(same == rows, "ledger entry names H(name; 26) and pad entries: " + std::to_string(same) + "/" + std::to_string(rows) + " rows equal");
++  // Test keys: a stack that MAP doesn't name takes the constants (bytes 4, and 5 for session-master).
++  rows = same = 0;
++  for (const std::string stack : {"kv99", "master/kv99", "kv7", "master/kv7"})
++    for (uint64_t label : labels)
++      for (uint64_t i : indices) {
++        const std::string k = cpuref::key({}, cpuref::key_name(stack), true);
++        row(cpuref::salt(k, label, i) == gpuref::salt(stack, label, i, true), "test-key salt " + stack);
++      }
++  expect(same == rows, "salts under test keys (no map line): " + std::to_string(same) + "/" + std::to_string(rows) + " rows equal");
++  {
++    const auto [code, message] = inChild([] { gpuref::key("session:kv99", false); });
++    expect(code == 1 && message == "no key for session:kv99: --session-keys must name the stack", "real keys, no map line: exit " + std::to_string(code) + ", \"" + message + "\"");
++  }
++
++  // ---- 2. Negative controls: the comparison can tell
++  rows = same = 0;
++  for (const auto &stack : stacks)
++    for (uint64_t label : labels)
++      for (uint64_t i : indices) {
++        const std::string k = cpuref::key(files, cpuref::key_name(stack), false);
++        const bool equal = cpuref::salt(k, label, i) == gpuref::salt(stack, label + 1, i, false);
++        rows++, same += equal;
++      }
++  expect(same == 0, "NEGATIVE CONTROL label + 1 on the GPU side: " + std::to_string(rows - same) + "/" + std::to_string(rows) + " rows differ (all must)");
++  rows = same = 0;
++  for (const auto &stack : stacks)
++    for (uint64_t label : labels)
++      for (uint64_t i : indices) {
++        const std::string other = stack.starts_with("master/") ? stack.substr(7) : "master/" + stack;  // the stack's other key
++        const std::string k = cpuref::key(files, cpuref::key_name(stack), false);
++        rows++, same += cpuref::salt(k, label, i) == gpuref::salt(other, label, i, false);
++      }
++  expect(same == 0, "NEGATIVE CONTROL copy and first-table keys swapped: " + std::to_string(rows - same) + "/" + std::to_string(rows) + " rows differ (all must)");
++  {
++    const std::string k = cpuref::key(files, "session:kv2", false), was = gpuref::salt("kv2", 4591073140010306ull, 0, false);
++    std::string flipped = was;
++    flipped[0] ^= 1;
++    expect(cpuref::salt(k, 4591073140010306ull, 0) == was && cpuref::salt(k, 4591073140010306ull, 0) != flipped,
++           "NEGATIVE CONTROL one flipped bit of a salt is seen; kv2's salt 0 under its label is " + hexOf(was).substr(0, 16) + "...");
++  }
++
++  // ---- 3. Key files and MAP (RK-2 (c) 1), each in a child of its own
++  struct Case {
++    const char *name;
++    std::function<std::string(const std::string &)> make;  // makes KEY at the path, returns the map line's stack
++    int code;
++    const char *message;
++  };
++  const std::vector<Case> cases = {
++      {"good", [](const std::string &p) { return writeNew(p, randomBytes(32) + RECORD), std::string("kv5"); }, 0, ""},
++      {"mode", [](const std::string &p) { return writeNew(p, randomBytes(32) + RECORD, 0644), std::string("kv5"); }, 12, "a key file is in doubt: it must be a file with one name, for its owner alone"},
++      {"link", [](const std::string &p) { return writeNew(p, randomBytes(32) + RECORD), (void)!link(p.c_str(), (p + ".2").c_str()), std::string("kv5"); }, 12, "a key file is in doubt: it must be a file with one name, for its owner alone"},
++      {"unkeyed", [](const std::string &p) { return writeNew(p, randomBytes(32)), std::string("kv5"); }, 12, "a key file is in doubt: its length is wrong"},
++      {"record", [](const std::string &p) { return writeNew(p, randomBytes(32) + std::string(72, 0)), std::string("kv5"); }, 12, "a key file is in doubt: its streams aren't keyed"},
++      {"equal", [](const std::string &p) { return writeNew(p, std::string(32, 4) + RECORD), std::string("kv5"); }, 12, "a key file is in doubt: its bytes are all equal"},
++      {"name", [](const std::string &p) { return writeNew(p, randomBytes(32) + RECORD), std::string("kvfoo"); }, 1, "a session-keys line is malformed or twice"},
++  };
++  for (const Case &c : cases) {
++    const std::string key = dir + "/case-" + c.name + ".key", stack = c.make(key), mapPath = dir + "/case-" + c.name + ".map";
++    writeNew(mapPath, stack + " " + key + " " + key + "\n");
++    const auto [code, message] = inChild([&] { loadSessionKeys(mapPath, false); });
++    expect(code == c.code && message == c.message, std::string("key file case ") + c.name + ": exit " + std::to_string(code) + ", \"" + message + "\"");
++  }
++  {
++    const std::string good = dir + "/case-good.key";
++    for (const auto &[what, text] : std::vector<std::pair<std::string, std::string>>{
++             {"a stack twice", "kv5 " + good + " " + good + "\nkv5 " + good + " " + good + "\n"},
++             {"two spaces", "kv5  " + good + " " + good + "\n"},
++             {"two fields", "kv5 " + good + "\n"},
++             {"four fields", "kv5 " + good + " " + good + " " + good + "\n"},
++             {"an empty line", "\nkv5 " + good + " " + good + "\n"},
++             {"kv alone", "kv " + good + " " + good + "\n"}}) {
++      const std::string mapPath = dir + "/map-" + std::to_string(checks);
++      writeNew(mapPath, text);
++      const auto [code, message] = inChild([&] { loadSessionKeys(mapPath, false); });
++      expect(code == 1 && message == "a session-keys line is malformed or twice", "map with " + what + ": exit " + std::to_string(code) + ", \"" + message + "\"");
++    }
++    const std::string mapPath = dir + "/map-test-keys";
++    writeNew(mapPath, "kv5 " + good + " " + good + "\n");
++    const auto [code, message] = inChild([&] { loadSessionKeys(mapPath, true); });
++    expect(code == 1 && message == "--session-keys takes real keys", "--session-keys with --test-keys: exit " + std::to_string(code) + ", \"" + message + "\"");
++  }
++
++  // ---- 4. Ledger
++  {
++    const std::string own = "kv123456789012345678", copy = files[own].first, first = files[own].second;
++    const std::string root = randomBytes(32), keyBytes = readAll(copy).substr(0, 32), firstBefore = readAll(first);
++    const int64_t tails = 4096, most = tails - std::max<int64_t>(16, tails / 256);
++    // A setup's save and a tie each book 2 values and 2 pad points (cpu/commit.cpp save/tie: spend(op, 2, op.find("skip"))).
++    for (int k = 0; k < 2; k++) sessionBook(own, gpuref::entry(own), root, 2, most), sessionBook(own, gpuref::padEntry(own), root, 2, 16);
++    const std::string expected = keyBytes + RECORD + cpuref::entry(own) + root + le8(4) + cpuref::pad_entry(own) + root + le8(4);
++    expect(readAll(copy) == expected, "ledger bytes after save and tie = key ‖ record ‖ H(name;26) ‖ root ‖ 4 ‖ H(pad ‖ H(name;26);26) ‖ root ‖ 4 (" +
++                                          std::to_string(expected.size()) + " bytes, the CPU's format)");
++    expect(readAll(first) == firstBefore, "a copy's bookings leave the first table's file alone");
++    sessionBook("master/" + own, gpuref::entry(own), root, 2, most);
++    expect(readAll(first) == firstBefore + cpuref::entry(own) + root + le8(2), "master/" + own + " books in the first table's file (the map's third field)");
++    struct stat s;
++    expect(!stat(copy.c_str(), &s) && (s.st_mode & 0777) == 0600 && s.st_nlink == 1, "after the bookings the key file is mode 600 with one name");
++    expect(std::filesystem::exists(copy + ".lock"), "the lock file " + std::filesystem::path(copy).filename().string() + ".lock exists beside it");
++    bool writing = false;
++    for (const auto &e : std::filesystem::directory_iterator(dir)) writing |= e.path().filename().string().find(".writing.") != std::string::npos;
++    expect(!writing, "no *.writing.* file is left");
++    const std::string before = readAll(copy);
++    auto refused = [&](const std::string &what, const std::function<void()> &f, int code, const std::string &message, const std::string &path) {
++      const std::string was = readAll(path);
++      const auto [got, said] = inChild(f);
++      expect(got == code && said == message && readAll(path) == was, what + ": exit " + std::to_string(got) + ", \"" + said + "\", file unchanged");
++    };
++    refused("a second root under the name", [&] { sessionBook(own, gpuref::entry(own), randomBytes(32), 2, most); }, 1, "these tails already hide other weights", copy);
++    refused("exhaustion (4 booked, 2 more, at most 5)", [&] { sessionBook(own, gpuref::entry(own), root, 2, 5); }, 11, "the tails are used up", copy);
++    refused("a stack that MAP doesn't name", [&] { sessionBook("kv777", gpuref::entry("kv777"), root, 2, most); }, 1, "no key file for kv777", copy);
++    {
++      const std::string odd = dir + "/odd.key", oddMap = dir + "/odd.map", id = gpuref::entry("kv6");
++      writeNew(odd, randomBytes(32) + RECORD + "x" + id + std::string(71 - 32, 0));  // the name lies one byte off a record
++      writeNew(oddMap, "kv6 " + odd + " " + odd + "\n");
++      refused("an entry off its place", [&] { loadSessionKeys(oddMap, false), sessionBook("kv6", id, root, 2, most); }, 12, "a key file is in doubt", odd);
++    }
++    // The lock: another process holds LOCKED for 2 s; a booking must wait for it if LOCKED is the lock file, and must not
++    // if LOCKED is the key file itself (the lock of 5adf39da, which a rename leaves on the old inode).
++    auto timed = [&](const std::string &locked) {
++      int ready[2];
++      if (pipe(ready)) throw std::runtime_error("pipe");
++      const pid_t pid = fork();
++      if (!pid) {
++        const int f = open(locked.c_str(), O_RDWR | O_CREAT, 0600);
++        flock(f, LOCK_EX), (void)!write(ready[1], "h", 1), sleep(2), _exit(0);
++      }
++      char h;
++      (void)!read(ready[0], &h, 1);
++      const auto start = std::chrono::steady_clock::now();
++      sessionBook(own, gpuref::entry(own), root, 1, most);
++      const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
++      waitpid(pid, nullptr, 0), close(ready[0]), close(ready[1]);
++      return seconds;
++    };
++    const double waited = timed(copy + ".lock"), notWaited = timed(copy);
++    expect(waited >= 1.5, "another holder of the lock file makes the booking wait: " + std::to_string(waited) + " s (>= 1.5)");
++    expect(notWaited < 0.5, "NEGATIVE CONTROL a holder of the key file itself doesn't: " + std::to_string(notWaited) + " s (< 0.5), so the test can tell");
++    expect(readAll(copy) == before.substr(0, before.size() - 72 - 8) + le8(6) + before.substr(before.size() - 72), "both timed bookings are counted (4 + 1 + 1 = 6)");
++  }
++
++  std::filesystem::remove_all(dir);
++  printf("%s: %d checks, %d failed\n", failures ? "RK11 EQUIV FAILS" : "RK11 EQUIV: ALL PASS", checks, failures);
++  return failures ? 1 : 0;
++}
+diff --git a/spike/rk11/run-equiv.sh b/spike/rk11/run-equiv.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..90bb6d8ea11919770e3a6c8de97752a8986dee04
+--- /dev/null
++++ b/spike/rk11/run-equiv.sh
+@@ -0,0 +1,116 @@
++#!/usr/bin/env bash
++# RK-11 CPU-side equivalence check of the GPU prover's session keys (docs/rk11-evidence/README.md). On the x86 host:
++#   spike/rk11/run-equiv.sh
++# 1. Drift guard: the lines that equiv_cpu.cpp and equiv_gpu.cpp quote are still, word for word, in the CPU tree and in
++#    prover/. 2. Builds equiv (host code only) and runs it. 3. Real binaries: the GPU build's prove and the CPU prover
++#    get the same key files and maps, and must refuse them with the same message and exit code.
++# CPU_TREE: the spike's CPU prover tree at rk/real-keys (cpu/, third_party/blake2), built (cpu/prove); default out/cpu-ref.
++# GPU_PROVE: the GPU prover built from this tree (spike/rk11/compile-rk11.sh); default build-rk11/prove.
++# Every build and every prover call runs under flock /tmp/kvprove-prove.lock nice -n 10.
++set -uo pipefail
++cd "$(dirname "$0")/../.."
++CPU_TREE=${CPU_TREE:-$PWD/out/cpu-ref}
++GPU_PROVE=${GPU_PROVE:-$PWD/build-rk11/prove}
++GXX=${GXX:-$PWD/out/b2-cuda/bin/g++}
++LOCK=(flock /tmp/kvprove-prove.lock nice -n 10)
++# Off the x86 host (no shared lock there): NOLOCK=1. Other machines: ARCH="" (default: the Makefile's x86-64-v3, PCLMUL).
++# Without the built binaries: SKIP_BINARIES=1 skips part 3.
++[ "${NOLOCK:-}" = 1 ] && LOCK=()
++ARCH=${ARCH--march=x86-64-v3 -mpclmul}
++bad=0
++
++echo "== 1. drift guard: quoted lines, CPU tree $CPU_TREE ($(cat "$CPU_TREE/PROVENANCE" 2>/dev/null | cut -c1-60)) and prover/"
++check() { if grep -qF -- "$2" "$1"; then echo "found   ${1#$PWD/}: $2"; else echo "MISSING ${1#$PWD/}: $2"; bad=1; fi; }
++C=$CPU_TREE/cpu
++check $C/main.cpp 'secret_keys["session:" + stack] = read_file(copy, 0, 32), secret_keys["session-master:" + stack] = read_file(first, 0, 32);'
++check $C/main.cpp 'if (stack.size() < 3 || !stack.starts_with("kv") || stack.find_first_not_of("0123456789", 2) != string::npos || copy.empty() ||'
++check $C/main.cpp 'first.empty() || line != stack + " " + copy + " " + first || session_files.count(stack))'
++check $C/main.cpp 'if (options.count("--test-keys")) fail("--session-keys takes real keys");'
++check $C/main.cpp 'if (all.find_first_not_of(all[0]) >= 32) doubt("its bytes are all equal");'
++check $C/commit.cpp 'if (options.count("--test-keys")) return string(32, name.starts_with("session-master") ? 5 : 4);'
++check $C/commit.cpp 'fail("no key for " + name + ": --session-keys must name the stack");'
++check $C/commit.cpp 'return secret_block(session_key((of_master(op) ? "session-master:" : "session:") + own_stack(op["stack"].text)), op.num("salt"), 0, i).substr(0, 32);'
++check $C/commit.cpp 'string all = read_file(at), id = H(stack.substr(of_master(op) ? 7 : 0), NAME), root = root_of(stack);'
++check $C/commit.cpp 'if (pad) id = H("pad" + id, NAME);'
++check $C/commit.cpp 'const int lock = open((at + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);'
++check $C/commit.cpp 'const string fresh = at + ".writing." + std::to_string(getpid());'
++check $C/arithmetic.cpp 'const string key = op["key"].text.starts_with("session") ? session_key(op["key"].text) : secret_keys.at(op["key"].text);'
++check $C/arithmetic.cpp 'secret_block(key, label, card, i / 64).copy(out.b->on<char>(card) + i, out.b->size() - i);'
++check $C/arithmetic.cpp 'const auto x = four_elements(key, label, card, j);'
++check prover/main.cpp 'return {keyed(name) ? Secrets::behind(k) : Blake{{k.w[0], k.w[1], k.w[2], k.w[3]}}, label, card, keyed(name)};'
++check prover/main.cpp 'return name.starts_with("weights") ? own : name.starts_with("master") ? master : true;'
++check prover/main.cpp 'if (name.starts_with("session")) return sessionKey(name, given("test-keys"));'
++check prover/main.cpp 'if (given("session-keys")) loadSessionKeys(options["session-keys"], given("test-keys"));'
++check prover/commit.cu 'if (isSessionStack(j["stack"].str())) return {c.secrets(sessionKeyOf(j["stack"].str()), j["salt"].num()), 1u + copy};'
++check prover/commit.cu 'salt = salts.stream.block(position).digest()'
++check prover/kept.cu 'const std::string key = isSession(stack) ? sessionKeyOf(stack) : stack == "safeguard" ? "weights2" : "weights";'
++check prover/kept.cu 'c.secrets(key, j["salt"].num()).block(j["n"].num()).digest()'
++check prover/kept.cu 'Octets nameOf(const std::string &stack) { return tagged(stack.substr(folderEnd(stack)), TAG_NAME); }'
++check prover/kept.cu 'sessionBook(stack, nameOf(stack), rootOf(c, stack), t, tails - std::max<i64>(16, tails / 256));'
++check prover/kept.cu 'sessionBook(stack, tagged("pad" + nameOf(stack), TAG_NAME), rootOf(c, stack), 2, SAMPLES);'
++check prover/arrays.cu 'randomKernel<<<ceilDiv(n, 4 * BLOCK), BLOCK, 0, c.stream>>>(c.secrets(key, label, card), to, n);'
++check prover/bitcommit.cu 'if (i64 i = blockIdx.x * blockDim.x + threadIdx.x; i < n) out[i] = secrets.block(i);'
++check prover/ledger.cpp 'if (name.starts_with("session")) return given("test-keys") ? "" : sessionKeyPath(name);'
++[ $bad = 0 ] || { echo "DRIFT GUARD FAILS"; exit 1; }
++
++echo "== 2. build and run equiv (host code: prover/sessionkeys.cpp, prover/hash.cpp, prover/hash.h; $C/hash.h)"
++B=out/rk11-equiv
++mkdir -p $B
++F="-std=c++20 -O2 $ARCH -fno-strict-aliasing -Wall -Wno-sign-compare -Wno-unknown-pragmas"
++"$GXX" --version | head -1
++"${LOCK[@]}" sh -ec "
++  $GXX $F -Iprover -c prover/sessionkeys.cpp -o $B/sessionkeys.o
++  $GXX $F -Iprover -c prover/hash.cpp -o $B/hash.o
++  $GXX $F -Iprover -c spike/rk11/equiv_gpu.cpp -o $B/equiv_gpu.o
++  $GXX $F -I$C -c spike/rk11/equiv_cpu.cpp -o $B/equiv_cpu.o
++  $GXX $F -Iprover -c spike/rk11/equiv_main.cpp -o $B/equiv_main.o
++  $GXX -o $B/equiv $B/equiv_main.o $B/equiv_gpu.o $B/equiv_cpu.o $B/sessionkeys.o $B/hash.o" || { echo "BUILD FAILS"; exit 1; }
++$B/equiv || bad=1
++
++if [ "${SKIP_BINARIES:-}" = 1 ]; then echo "== 3. real binaries: SKIPPED (SKIP_BINARIES=1)"; [ $bad = 0 ] && echo "RK11 RUN-EQUIV (parts 1-2): ALL PASS" || echo "RK11 RUN-EQUIV FAILS"; exit $bad; fi
++echo "== 3. real binaries: GPU $GPU_PROVE and CPU $C/prove refuse the same key files and maps alike"
++T=$(mktemp -d /tmp/rk11-bin-XXXXXX)
++key() {  # key PATH MODE BYTES...
++  python3 - "$@" <<'EOF'
++import os, sys
++path, mode, kind = sys.argv[1], int(sys.argv[2], 8), sys.argv[3]
++record = b"keyed streams".ljust(72, b"\0")
++data = {"good": os.urandom(32) + record, "unkeyed": os.urandom(32), "record": os.urandom(32) + bytes(72), "equal": bytes([4]) * 32 + record}[kind]
++f = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(f, data); os.close(f); os.chmod(path, mode)
++EOF
++}
++run_case() {  # run_case NAME STACK KIND MODE LINK OPTION WANT: LINK "link" or "", OPTION one more option for both or "", WANT the message
++  local name=$1 stack=$2 kind=$3 mode=$4 linkit=${5:-} k=$T/$1.key want=${7:-}
++  local more=(); [ -n "${6:-}" ] && more=("$6")
++  key "$k" "$mode" "$kind"
++  [ "$linkit" = link ] && ln "$k" "$k.2"
++  printf '%s %s %s\n' "$stack" "$k" "$k" > "$T/$name.map"
++  local g c ge ce
++  g=$("${LOCK[@]}" "$GPU_PROVE" "$T/none.jsonl" "$T/$name.gpu.proof" --session-keys "$T/$name.map" "${more[@]}" 2>&1 </dev/null); ge=$?
++  c=$("${LOCK[@]}" "$C/prove" "$T/none.jsonl" "$T/$name.cpu.proof" --session-keys "$T/$name.map" "${more[@]}" 2>&1 </dev/null); ce=$?
++  local gl cl; gl=$(printf '%s\n' "$g" | head -1); cl=$(printf '%s\n' "$c" | head -1)
++  echo "-- case $name ($kind, mode $mode${linkit:+, two names}, map line '$stack KEY KEY'${6:+, $6})"
++  echo "   GPU exit $ge: $gl"
++  echo "   CPU exit $ce: $cl"
++  if [ "$name" = good ]; then
++    # Both get past the map to the missing program: neither refuses a sound key file.
++    if printf '%s' "$g$c" | grep -q "key file is in doubt\|session-keys line"; then echo "   FAIL: a sound key file was refused"; bad=1; else echo "   PASS: neither refuses the key file (both stop later, at the missing program)"; fi
++    return
++  fi
++  if [ "$ge" = "$ce" ] && printf '%s' "$gl" | grep -qF -- "$want" && printf '%s' "$cl" | grep -qF -- "$want"; then echo "   PASS: same exit code, both say \"$want\""; else echo "   FAIL: expected both to say \"$want\" with one exit code"; bad=1; fi
++}
++run_case good kv5 good 600 "" "" ""
++run_case mode kv5 good 644 "" "" "a key file is in doubt: it must be a file with one name, for its owner alone"
++run_case link kv5 good 600 link "" "a key file is in doubt: it must be a file with one name, for its owner alone"
++run_case unkeyed kv5 unkeyed 600 "" "" "a key file is in doubt: its length is wrong"
++run_case record kv5 record 600 "" "" "a key file is in doubt: its streams aren't keyed"
++run_case equal kv5 equal 600 "" "" "a key file is in doubt: its bytes are all equal"
++run_case name kvfoo good 600 "" "" "a session-keys line is malformed or twice"
++run_case testkeys kv5 good 600 "" --test-keys "--session-keys takes real keys"
++echo "-- GPU only: --evidence with --test-keys"
++g=$("${LOCK[@]}" "$GPU_PROVE" "$T/none.jsonl" "$T/ev.proof" --evidence --test-keys 2>&1 </dev/null); ge=$?
++echo "   GPU exit $ge: $(printf '%s\n' "$g" | head -1)"
++if [ $ge = 2 ] && printf '%s' "$g" | grep -qF "an evidence run takes no test keys"; then echo "   PASS"; else echo "   FAIL"; bad=1; fi
++rm -rf "$T"
++if [ $bad = 0 ]; then echo "RK11 RUN-EQUIV: ALL PASS"; else echo "RK11 RUN-EQUIV FAILS"; fi
++exit $bad

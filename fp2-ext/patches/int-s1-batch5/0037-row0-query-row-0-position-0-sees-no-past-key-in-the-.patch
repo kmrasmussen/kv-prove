@@ -1,0 +1,188 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 19:15:30 +0100
+Subject: [PATCH 37/37] row0: query row 0 (position 0) sees no past key, in the
+ CPU model, the rules and the GPU kernel
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Plain FlashProve 2's position 0 attends to itself alone; an incremental turn's row 0 is the session's position 0
+(R3) but attended to every earlier turn's keys (docs/design/kv-layer-fp2.md §3.2: the causal triangle is offset by
+P). The real-key 3-turn session's eq.py compare found this as the only mandatory difference (rk/real-keys 0990a54b,
+docs/spike/evidence/H2-3turn).
+
+- model.py attend: all past columns hidden at query row 0, in one-session and batch turns.
+- rules.py: one public term on (pos, [card, slot,] tile, key), 1 at pos 0 of the past tiles of query span 0 where
+  the past mask is 0, so later stays 0/1 (session.py first_row_tiles, first_row_hidden). The program changes: keys
+  and proofs are regenerated.
+- attend.cu advance(): a past span's hide is ~0u at position 0, at every slot.
+- spike/b2/attend_ref.py: the same in the emulation; control "row0-seen" (the kernel before row0) in --mutants and
+  in --batch must differ from model.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ functions/ints/attend.cu  |  6 ++++--
+ functions/ints/model.py   |  1 +
+ functions/ints/rules.py   | 14 ++++++++++++--
+ functions/ints/session.py | 18 +++++++++++++++++-
+ spike/b2/attend_ref.py    | 13 +++++++++----
+ 5 files changed, 43 insertions(+), 9 deletions(-)
+
+diff --git a/functions/ints/attend.cu b/functions/ints/attend.cu
+index 7e264823367af1236edaffd88e6e0ab7d591f893..b24aa4c2806b3566f2194edd856c5eb488997fc3 100644
+--- a/functions/ints/attend.cu
++++ b/functions/ints/attend.cu
+@@ -30,7 +30,8 @@ struct ScoreRule {
+   // B2b: a session turn's map of tiles. For query span s and past key span r: its tile at pastTiles[s * past / 32 + r],
+   // after the own triangle as functions/ints/session.py past_tiles orders them; and at
+   // pastTiles[spans * past / 32 + slot * past / 32 + r] the keys of past span r that this card's slot doesn't see
+-  // (gpu/batch: one mask a slot, session.py past_hidden or, in a batch, slot_past_hidden). Null without past keys.
++  // (gpu/batch: one mask a slot, session.py past_hidden or, in a batch, slot_past_hidden). Query row 0 takes none of
++  // these: it sees no past key (row0, session.py first_row_tiles). Null without past keys.
+   const int *pastTiles = nullptr;
+ };
+ 
+@@ -78,7 +79,8 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+         const bool past = (int)keySpan < pastSpans;
+         const int at = past ? __ldg(pastTiles + span * pastSpans + keySpan) : size.tiles.before(span) + keySpan - pastSpans;
+         run.row = 32 * (slot * slotTiles + at) + (position & 24);
+-        if (past && sees) run.hide = __ldg(pastTiles + (size.tiles.spans + slot) * pastSpans + keySpan);
++        // row0: query row 0 is the session's position 0, which sees no past key (plain FlashProve 2's sees itself alone)
++        if (past && sees) run.hide = position == 0 ? ~0u : __ldg(pastTiles + (size.tiles.spans + slot) * pastSpans + keySpan);
+       }
+     }
+     run.head = own.walk.tile.z;
+diff --git a/functions/ints/model.py b/functions/ints/model.py
+index fe1f72a24ebee4979ceeeadf52408215025e0d7d..de6d5dbc3aee7e2ae29c1ed52b652ed0a99e183d 100644
+--- a/functions/ints/model.py
++++ b/functions/ints/model.py
+@@ -266,6 +266,7 @@ class Call:
+                 gaps[owner == x[-1], at : at + 32 * x[1]] = (key >= kv["sessions"][x[-1]]["real"]) | (key == 0)
+             gaps = gaps.reshape(len(owner), *[1] * (hidden.ndim - 2), m)
+         hidden = np.concatenate([np.broadcast_to(gaps, (*hidden.shape[:-1], m)).astype(hidden.dtype), hidden], -1)
++        hidden[..., 0, :m] = 1  # row0: query row 0 is position 0, which sees no past key (plain FlashProve 2's sees itself alone)
+         top = np.where(hidden, -a["bound"], scores).max(-1, keepdims=True)
+         gap = np.where(hidden, a["ceiling"], top) - scores
+         planes = curve_planes(a["exp"], gap)
+diff --git a/functions/ints/rules.py b/functions/ints/rules.py
+index 34e78f552c1b730c4a9d758f33bcdff4c944436b..dd497a69e3574e32ac85bd655393694bcfb7afa4 100644
+--- a/functions/ints/rules.py
++++ b/functions/ints/rules.py
+@@ -400,8 +400,9 @@ class Llama:
+             (self.pos, self.key), np.triu(np.ones((32, 32), int), 1)
+         )
+         if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2).
+-            hidden = session.past_hidden(spans, kv["past"], kv["real"])
+-            self.later = self.later + F.public((self.tile, self.key), np.concatenate([np.zeros((own, 32), int), hidden]))
++            hidden = np.concatenate([np.zeros((own, 32), int), session.past_hidden(spans, kv["past"], kv["real"])])
++            self.later = self.later + F.public((self.tile, self.key), hidden)
++            self.later = self.later + self.first_row(own, spans, kv["past"], (self.tile, self.key), hidden)
+         for j, (name, n, _) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+             on = [1 * (k == j) for _, k, _ in extra]
+@@ -444,6 +445,7 @@ class Llama:
+             hidden = session.slot_past_hidden(kv, cards, slots, spans)
+             hidden = np.concatenate([np.zeros((cards, slots, own, 32), int), hidden], 2)
+             self.later = self.later + F.public((F.card, self.slot, self.tile, self.key), hidden)
++            self.later = self.later + self.first_row(own, spans, kv["past"], (F.card, self.slot, self.tile, self.key), hidden)
+         gates = session.gates(kv, cards, slots)
+         for j, (name, n, *_) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+@@ -464,6 +466,14 @@ class Llama:
+                 c.mask = F.public(self.T, session.slot_export_mask(cards, slots, 32 * spans, x))
+                 self.exports.append(c)
+ 
++    def first_row(self, own, spans, past, axes, hidden):
++        """row0: the public term that hides every past key from query row 0 (position 0, at pos 0 of the past tiles of
++        query span 0), where `hidden` (on axes, ending in tile and key) doesn't already, so that later stays 0/1. Plain
++        FlashProve 2's position 0 attends to itself alone; so must every turn's row 0."""
++        first = np.concatenate([np.zeros(own, int), session.first_row_tiles(spans, past)])
++        at_first = self.F.public(self.pos, [1] + [0] * 31)
++        return at_first * self.F.public(axes, session.first_row_hidden(hidden, first))
++
+     def session_weights(self, name, rows):
+         """A stack of k and v rows for each layer, laid like the tokens: (card, slot, position) by K."""
+         return self.F.weights(
+diff --git a/functions/ints/session.py b/functions/ints/session.py
+index 765d2889a9e171e5e1a50378e683aa25eed6fe97..86874623dc4fe8e64b942dae11b4379890190780 100644
+--- a/functions/ints/session.py
++++ b/functions/ints/session.py
+@@ -26,7 +26,9 @@ It is normalized to {"sessions": [...], "past": [[name, spans, frame, owner], ..
+ "past" lists every session's past stacks and owner is the index of the session that reads it. A past stack is read
+ through a public gate on (card, slot) that is 1 at its owner's slot alone; at every other slot all its keys are hidden,
+ and at the owner's slot its keys past c and key 0 (R3) are. Row 0 of every slot is position 0 (R3), and each slot's
+-RoPE rows are its own session's [0, P+1 .. P+positions-1] (a vacant slot's are 0 .. positions-1). A record without
++RoPE rows are its own session's [0, P+1 .. P+positions-1] (a vacant slot's are 0 .. positions-1). In every slot, and
++in a one-session turn too, query row 0 (position 0) sees no past key at all (row0), as plain FlashProve 2's position 0
++attends to itself alone. A record without
+ "sessions" keeps exactly the one-session path above (its programs are byte-identical to those before EX-1).
+ """
+ 
+@@ -81,6 +83,20 @@ def past_hidden(spans, past, real):
+     return np.array([[1 * (32 * r + key >= real or 32 * r + key == 0) for key in range(32)] for _, _, r in past_tiles(spans, past)], int).reshape(-1, 32)
+ 
+ 
++def first_row_tiles(spans, past):
++    """By past tile, 1 at those of query span 0. Their query row 0 is the session's position 0, which in plain
++    FlashProve 2 attends to itself alone: it sees no key of any past stack (row0; docs/design/kv-layer-fp2.md §3.2,
++    the causal triangle offset by P)."""
++    return np.array([1 * (s == 0) for s, _, _ in past_tiles(spans, past)], int)
++
++
++def first_row_hidden(hidden, first):
++    """The term that hides every past key from query row 0 where `hidden` (by ..., tile, key) doesn't already: it is
++    1 - hidden at the tiles where `first` (by tile) is 1, else 0. Added to hidden at query position 0 it gives 1 at
++    every past key there, and leaves the mask 0/1 everywhere."""
++    return (1 - hidden) * first[:, None]
++
++
+ # EX-1 (lane B4's batching, re-implemented with R3): several sessions' turns in one batch
+ 
+ 
+diff --git a/spike/b2/attend_ref.py b/spike/b2/attend_ref.py
+index 14033fc23b0c290f9e06725b0d31ececaaa1b27b..37d2bf6ca7fa1713605ad2c49990fba51a27149c 100644
+--- a/spike/b2/attend_ref.py
++++ b/spike/b2/attend_ref.py
+@@ -13,6 +13,10 @@ What is emulated, by transcription of the CUDA, index by index:
+   Mix            per band, the sum over key blocks firstKeys..lastKeys of pieces times values
+   LayScores      which table row each (position, key span) lands in (the shuffle of a mapped run's row), and the
+                  hidden-key plane (planes[gates - 1] / planes[later]) that it lays there
++row0 (fix/row0): query row 0 (the session's position 0) sees no past key, as plain FlashProve 2's position 0 sees
++itself alone; attend.cu advance() sets its hide to ~0u on past spans. The control "row0-seen" (the kernel before row0:
++row 0 takes the slot's past mask) must differ from model.py, in --mutants and in --batch. The real cases' --old-mask
++comparison against the earlier CPU run's replay files keeps that run's rule (row 0 saw past keys).
+ What is not emulated: the curve's lists of cells (Lists), the byte digits of the products and of P, the bit planes of
+ the table and of the codes, Average. Those are unchanged by B2b; the emulation takes P = coarse * fine from the curve
+ (functions/ints/settings.py curve_planes and curve_value), as model.py does.
+@@ -241,8 +245,9 @@ def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+                             past = keySpan < pastSpans
+                             at = pastTiles[span * pastSpans + keySpan] if past else size.tiles_before(span) + keySpan - pastSpans
+                             r.row = 32 * (slot * slotTiles + at) + (position & 24)
+-                            if past and sees:
+-                                r.hide = pastTiles[(size.spans + slot) * pastSpans + keySpan]
++                            if past and sees:  # row0: query row 0 sees no past key (unless old_mask or the row0-seen control)
++                                row0 = position == 0 and not old_mask and mutate != "row0-seen"
++                                r.hide = ALL if row0 else pastTiles[(size.spans + slot) * pastSpans + keySpan]
+                         yield r
+ 
+     # q k over the joined key axis, keys past its end read as 0 (TMA); then each run takes its 32
+@@ -679,7 +684,7 @@ def batch_main(args0, ex1):
+     caught = True
+     for name, seed, cards, slots, positions, kh, gr, rec in (cases[0], cases[4]):
+         t = batch_tensors(seed, rec, cards, slots, positions, kh, gr)
+-        for kind in ("ungated", "shared-mask"):
++        for kind in ("ungated", "shared-mask", "row0-seen"):
+             caught &= not compare(name, cards, slots, positions, kh, rec, args0, **t, mutate=kind)
+         caught &= not project_case(name, seed, cards, slots, positions, kh, gr, rec, mutate="rope-shared")
+     print("ALL CONTROLS CAUGHT" if caught else "A CONTROL PASSED")
+@@ -699,7 +704,7 @@ def main():
+         sys.exit(0 if batch_main(case["args"], o.ex1) else 1)
+     if o.mutants:
+         case, _ = real_case(o.data, "t3", 288, False)
+-        for kind, old in (("old-mask", True), ("swap", False), ("offset", False)):
++        for kind, old in (("old-mask", True), ("swap", False), ("offset", False), ("row0-seen", False)):
+             ok &= not compare("s2 t3 line 288", **case, old_mask=old, mutate=kind)
+         print("ALL MUTANTS CAUGHT" if ok else "A MUTANT PASSED")
+         sys.exit(0 if ok else 1)

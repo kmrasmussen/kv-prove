@@ -1,0 +1,538 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:20:59 +0100
+Subject: [PATCH 24/37] B2b driver on real keys: spike/b2/gpu_session.py ported
+ to the rk/real-keys session API
+
+GpuProvider now follows spike/session.py at rk/real-keys: per-session state (state/save by
+nonce), opaque stack names, plan(nonce, ...), write_kv(plan, name), session_record pair.
+Every GPU kv call (first table, copy, tie) and the batch take --session-keys maps built by
+Provider.key_map (first table: its copy slot takes the first table's key), and every GPU
+call takes --evidence. No --test-keys; no --weights-key/--master-key reach the GPU prover
+(its keep holds the model's keys; it rejects unknown options). Default binary build-rk11/prove.
+
+The CPU witness pass keeps its own commitments of the stacks under witness-only keys
+(keys/<session>/witness/), so the stacks' real key files are booked by the GPU commitments
+alone, the ones the client sees.
+
+New: `dry OUT T` records both drivers' prover calls for turn T on planned programs and checks
+they agree; spike/b2/test_gpu_session.py checks the call construction offline. The B2b
+kernel task (test-key CPU session) is removed: the real-keys driver makes no such session.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_session.py      | 318 ++++++++++++++++++++++-------------
+ spike/b2/test_gpu_session.py |  65 +++++++
+ 2 files changed, 270 insertions(+), 113 deletions(-)
+ create mode 100644 spike/b2/test_gpu_session.py
+
+diff --git a/spike/b2/gpu_session.py b/spike/b2/gpu_session.py
+index 6334d745ceb2c8674b65f3fec3dbce5c9162dc2c..02a279c6a96c5a05389903c418c090d73bb287d6 100644
+--- a/spike/b2/gpu_session.py
++++ b/spike/b2/gpu_session.py
+@@ -1,29 +1,35 @@
+ #!/usr/bin/env python3
+-# B2b (docs/B2b-attention.md section 5): the spike's toy session with every proof made by the GPU prover, live.
+-"""A session whose provider proves on the GPU (build-b2b/prove): no --replay, no --test-keys. Its client is the spike's
+-own (spike/session.py Client: it plans its own programs from public texts and checks only handed-over public files).
++# B2b (docs/B2b-attention.md section 5), ported to the real-keys session (docs/project/milestones/1-real-keys.md; the
++# GPU prover's per-stack keys, RK-11, docs/rk11-evidence/README.md section 3 item 2): the spike's session, every proof
++# the client sees made by the GPU prover, live.
++"""A session whose provider proves on the GPU (build-rk11/prove): no --replay, no --test-keys, --evidence on every GPU
++call. Its client is the spike's own (spike/session.py Client: it plans its own programs from public texts and checks
++only handed-over public files).
+ 
+-What stays on the CPU: the witness pass, which computes turn t's k and v rows before kv<t> is committed
+-(spike/session.py Provider.witness: the CPU prover with the Python model, under a scratch session key; its proof is
+-thrown away). For that the CPU also keeps its own commitments of the model and of kv1 .. kv<t> (plan/0/cpu). All that
+-the client sees is the GPU's: the model's setups and one-time proofs, kv<t>'s first table, copy and tie, and the batch,
+-from the GPU's keep plan/0/cards, whose real keys the GPU prover makes and books there (prover/kept.cu).
++Keys, as spike/session.py's CPU driver: each stack has an opaque name ("kv" + 12 digits of H(nonce, t)) and two key files
++of its own (keys/<session>/<stack>.copy.key, .first.key, made once); every GPU call on a kv stack takes them by
++--session-keys MAP (Provider.key_map; in a first table's run the copy slot takes the first table's key). The model's keys
++are the GPU keep's own (plan/0/cards/key, master/key), so no --weights-key or --master-key reaches the GPU prover.
++
++What stays on the CPU: the witness pass, which computes turn t's k and v rows before the stack is committed
++(spike/session.py Provider.witness: the CPU prover with the Python model; its proof is thrown away). For it the CPU keeps
++its own commitments of the model and of the session's stacks (plan/0/cpu), the stacks' under witness keys of their own
++(keys/<session>/witness/), never the stacks' real keys: the real key files are booked by the GPU's commitments alone,
++which are the ones the client sees (plan/0/cards).
+ 
+     python3 spike/b2/gpu_session.py turn OUT T       incremental: GPU turn T (needs turns 1 .. T-1 in OUT); client check
+-    python3 spike/b2/gpu_session.py plain OUT T      plain FlashProve 2 on the joined text of turns 1 .. T, on the GPU;
+-                                                     naive re-proving is plain 1 .. N, post-hoc single-shot is plain N
++    python3 spike/b2/gpu_session.py plain OUT T      plain FlashProve 2 on the joined text of turns 1 .. T, on the GPU
+     python3 spike/b2/gpu_session.py table OUT        OUT/times.jsonl as a table
+-    python3 spike/b2/gpu_session.py kernel OUT T     the kernel's equality test, on a session made with SPIKE_TEST_KEYS=1:
+-                                                     the TESTING build (FP2_GPU_TEST_PROVER, default build-b2b-test/prove)
+-                                                     proves turn T's batch live under --test-keys with --dump last; every
+-                                                     buffer that an ints_attend call writes must equal the CPU model's
+-                                                     (replay/LINE.ROLE), and the proof the CPU's batch.cpu.proof, byte for byte
++    python3 spike/b2/gpu_session.py dry OUT T        no prover runs: plans turn T in a fresh OUT, prints the prover calls
++                                                     of the kv stack (first table, copy, tie) and the batch, as the CPU
++                                                     driver and as this one make them, with their key maps, and checks
++                                                     that they agree (same programs, same maps; GPU: --evidence)
+ 
+ FP2_GPUS=N gives the prover --gpus N (the toy has two cards; on one H100 they share it). FP2_GPU_PROVER names the binary
+-(default build-b2b/prove). Times are the prover's wall seconds (process start and CUDA set-up included).
++(default build-rk11/prove). Times are the prover's wall seconds (process start and CUDA set-up included).
+ 
+-Not done here (docs/B2b-attention.md section 6): a session key slot of its own for kv stacks on the GPU (the CPU prover
+-has one, --session-key; the GPU prover draws a kv stack's salts from its keep's weights key), and a GPU witness pass.
++Not done here: a GPU witness pass. The B2b kernel equality test (task "kernel") needed a test-key CPU session, which the
++real-keys driver no longer makes; it is gone from this file (gpu/B2b has it).
+ """
+ 
+ import json
+@@ -36,13 +42,12 @@ from pathlib import Path
+ ROOT = Path(__file__).resolve().parents[2]
+ sys.path[:0] = [str(ROOT / "spike")]
+ import session as S  # noqa: E402  (spike/session.py, unchanged; it puts ROOT and tests/ on the path)
+-import kit  # noqa: E402
+ import row  # noqa: E402
+ from plan import members  # noqa: E402
+ 
+ BY = "cards"
+-GPU = ROOT / os.environ.get("FP2_GPU_PROVER", "build-b2b/prove")
+-OPTIONS = [*(["--gpus", os.environ["FP2_GPUS"]] if os.environ.get("FP2_GPUS") else [])]
++GPU = ROOT / os.environ.get("FP2_GPU_PROVER", "build-rk11/prove")
++OPTIONS = [*(["--gpus", os.environ["FP2_GPUS"]] if os.environ.get("FP2_GPUS") else []), "--evidence"]
+ log, note = S.log, S.note
+ 
+ 
+@@ -54,8 +59,8 @@ def gpu(*words, check=True, out=None):
+ 
+ 
+ class GpuProvider(S.Provider):
+-    """The spike's provider, proving on the GPU. self.cpu is the spike's CPU provider on the same folders, for the
+-    witness pass and the CPU's own commitments that it needs."""
++    """The spike's provider, proving on the GPU. self.cpu is the spike's CPU provider on the same folders and keys, for
++    the witness pass and the CPU's own commitments that it needs."""
+ 
+     def __init__(self, out):
+         super().__init__(out)
+@@ -64,6 +69,30 @@ class GpuProvider(S.Provider):
+     def keep(self, plan):
+         return plan / "0" / BY
+ 
++    def witness_keys(self, nonce, name):
++        """The CPU's own commitment of a stack (read by later turns' witness passes, never shown): key files of its own,
++        made once per stack, apart from the stack's real ones."""
++        at = self.keys / self.sid(nonce) / "witness"
++        files = at / f"{name}.copy.key", at / f"{name}.first.key"
++        for path in files:
++            path.exists() or S.make_key(path)
++        return files
++
++    def real_keys(self, nonce, name, s):
++        """The stack's real key files: made now for a new stack; an unfinished turn (no record in s) that made them
++        before takes them again (same rows, so the same root; a different root is refused by the ledger)."""
++        at = self.keys / self.sid(nonce)
++        if not any(x.exists() for x in (at / f"{name}.copy.key", at / f"{name}.first.key")):
++            return self.stack_keys(nonce, name, new=True)
++        if any(x["name"] == name for x in s["stacks"].values()):
++            sys.exit(f"{name} is committed already")
++        log(f"{name}: key files from an unfinished run, taken again")
++        return self.stack_keys(nonce, name)
++
++    def past(self, nonce, s, t):
++        """Turn t reads the stacks of turns 1 .. t-1: name -> their real key files (as Provider.bring_past returns)."""
++        return {s["stacks"][str(j)]["name"]: self.stack_keys(nonce, s["stacks"][str(j)]["name"]) for j in range(1, t)}
++
+     def gpu_model(self, plan):
+         """The model's setups, indexes and one-time proofs on the GPU (row.commit), the model's kept once per provider."""
+         start, keep, saved = time.time(), self.keep(plan), self.home / "model-keep" / BY
+@@ -82,82 +111,89 @@ class GpuProvider(S.Provider):
+         keep = self.keep(plan)
+         return [p for folder in (keep, keep / "master", keep / "public") if folder.exists() for p in folder.glob(f"{name}.*")]
+ 
+-    def gpu_kv(self, plan, name):
+-        """kv<t>'s first table and copy from plan/0/weights/kv<t> (the witness's rows), and its tie, on the GPU."""
++    def gpu_kv(self, plan, name, keys):
++        """The stack's first table and copy from plan/0/weights/<name> (the witness's rows), and its tie, on the GPU,
++        under its own keys (the maps as the CPU driver's commit_kv makes them)."""
+         keep, weights = self.keep(plan), plan / "0/weights"
+         for path in self.gpu_kv_files(plan, name):
+             path.unlink()  # the GPU prover writes over no file
+         (keep / "master").mkdir(parents=True, exist_ok=True)
+         first, setup, tie = S.kv_programs(plan, name)
+-        seconds = gpu(first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master")[1]
+-        seconds += gpu(setup, keep / f"{name}.unused", "--weights", weights, "--keep", keep)[1]
++        entries = {name: keys}
++        seconds = gpu(first, keep / f"master/{name}.unused", "--weights", weights, "--keep", keep / "master",
++                      "--session-keys", self.key_map(plan, entries, first=name))[1]
++        seconds += gpu(setup, keep / f"{name}.unused", "--weights", weights, "--keep", keep, "--session-keys", self.key_map(plan, entries))[1]
+         proof = plan / "0" / f"{name}.{BY}.proof"
+         proof.unlink(missing_ok=True)
+-        seconds += gpu(tie, proof, "--weights", weights, "--keep", keep, "--check")[1]
++        seconds += gpu(tie, proof, "--weights", weights, "--keep", keep, "--check", "--session-keys", self.key_map(plan, entries))[1]
+         return proof, seconds
+ 
+-    def gpu_past(self, plan, t):
+-        """kv1 .. kv<t-1>: the GPU's files of each, from the turns that made them (their rows come with cpu.bring_past)."""
++    def gpu_past(self, nonce, plan, t, s):
++        """The stacks of turns 1 .. t-1: the GPU's files of each, from the turns that made them (rows: cpu.bring_past)."""
+         for j in range(1, t):
+-            source = self.home / f"t{j}/plan"
+-            for path in self.gpu_kv_files(source, f"kv{j}"):
++            name, source = s["stacks"][str(j)]["name"], self.home / self.sid(nonce) / f"t{j}/plan"
++            for path in self.gpu_kv_files(source, name):
+                 own = self.keep(plan) / path.relative_to(self.keep(source))
+                 own.parent.mkdir(parents=True, exist_ok=True)
+                 shutil.copy(path, own)
+ 
+-    def gpu_prove(self, plan):
+-        """The batch, all calls computed on the GPU (no --replay)."""
++    def gpu_prove(self, plan, entries):
++        """The batch, all calls computed on the GPU (no --replay); every stack it reads or exports under its own keys."""
+         home, keep = plan / "0", self.keep(plan)
+         files = {name: home / f"{name}.{BY}" for name in ("receipts", "openings", "layout")} | {"proof": home / f"batch.{BY}.proof"}
+         for path in files.values():
+             path.unlink(missing_ok=True)
+         words = [w for name in ("receipts", "openings", "layout") for w in (f"--{name}", files[name])]
++        keys = ["--session-keys", self.key_map(plan, entries)] if entries else []
+         return gpu(members.own(plan, home, "proof"), files["proof"], *row.both(plan, "0", keep), "--requests", home / "batches/0",
+-                   *words, "--check", out=home / f"batch.{BY}.log")
++                   *words, "--check", *keys, out=home / f"batch.{BY}.log")
+ 
+     def turn(self, nonce, t, tamper=None, change=None, past=None):
+         assert not (tamper or change or past), "tampers: the spike's CPU driver"
+-        s = self.begin(nonce)
+-        if t > 1 and f"kv{t - 1}" not in s["stacks"]:
+-            sys.exit(f"the provider has no kv{t - 1}")
+-        kv = S.session_record(nonce, s["stacks"], t)
+-        plan = self.plan(f"t{t}", S.prompt(t), S.C, kv)
+-        # The witness, on the CPU: its model's and past stacks' commitments, then k and v of this turn into kv<t>'s rows
++        s = self.state(nonce)
++        if t > 1 and str(t - 1) not in s["stacks"]:
++            sys.exit(f"the provider has no stack of turn {t - 1}")
++        kv, full = S.session_record(nonce, s["stacks"], t)
++        name = kv["export"]
++        plan = self.plan(nonce, f"t{t}", S.prompt(t), S.C, kv)
++        # The witness, on the CPU: its model's and past stacks' commitments (its own keys), then this turn's k and v
+         start = time.time()
+         self.cpu.commit_model(plan)
+-        self.cpu.bring_past(plan, t)
+-        witness = self.cpu.witness(plan, t)
+-        S.write_kv(plan, t)
+-        self.cpu.commit_kv(plan, f"kv{t}")  # the CPU's own commitment of kv<t>: the next turns' witness passes read it
++        real = self.cpu.bring_past(nonce, plan, t, s)  # rows and the CPU's heads of the past stacks; their real keys
++        shadow = {x: self.witness_keys(nonce, x) for x in real}
++        witness = self.cpu.witness(nonce, plan, name, shadow)
++        S.write_kv(plan, name)
++        self.cpu.commit_kv(plan, name, self.witness_keys(nonce, name), check=False)  # read by the next turns' witness
+         cpu_seconds = time.time() - start
+-        # The proofs, on the GPU
++        # The proofs, on the GPU, under the stacks' real keys
+         self.gpu_model(plan)
+-        self.gpu_past(plan, t)
+-        tie, kv_seconds = self.gpu_kv(plan, f"kv{t}")
++        self.gpu_past(nonce, plan, t, s)
++        keys = self.real_keys(nonce, name, s)
++        tie, kv_seconds = self.gpu_kv(plan, name, keys)
+         before = S.others()
+-        done, seconds = self.gpu_prove(plan)
++        done, seconds = self.gpu_prove(plan, real | {name: keys})
+         after = S.others()
+-        root = (self.keep(plan) / f"public/kv{t}.names").read_bytes()[4:].hex()
+-        s["stacks"][f"kv{t}"] = {"description": kv["description"], "root": root}
+-        self.save(s)
++        root = (self.keep(plan) / f"public/{name}.names").read_bytes()[4:].hex()
++        s["stacks"][str(t)] = {"name": name, "description": full, "root": root}
++        self.save(nonce, s)
+         proof = plan / "0" / f"batch.{BY}.proof"
+         note(self.out, what="gpu turn", t=t, c=S.TEXT, witness=round(witness, 1), cpu_side=round(cpu_seconds, 1),
+              kv_setup_tie=round(kv_seconds, 1), prove=round(seconds, 1), proof=proof.stat().st_size, tie=tie.stat().st_size,
+-             before=before, after=after, keys="real", replay=False)
+-        log(f"gpu turn {t}: witness (CPU) {witness:.0f} s, kv{t} set up and tied on the GPU in {kv_seconds:.0f} s, "
+-            f"batch proved on the GPU in {seconds:.0f} s, {proof.stat().st_size} bytes (real keys, no replay)")
++             before=before, after=after, keys="real", evidence=True, replay=False)
++        log(f"gpu turn {t}: witness (CPU) {witness:.0f} s, {name} set up and tied on the GPU in {kv_seconds:.0f} s, "
++            f"batch proved on the GPU in {seconds:.0f} s, {proof.stat().st_size} bytes (real keys, --evidence, no replay)")
+         return plan
+ 
+-    def plain(self, t):
++    def plain(self, nonce, t):
+         tokens = [5, *(x for j in range(1, t) for x in S.text(j)), *S.prompt(t)[1:]]
+-        plan = self.plan(f"plain{t}", tokens, S.C * t, None)
++        plan = self.plan(nonce, f"plain{t}", tokens, S.C * t, None)
+         self.gpu_model(plan)
+         before = S.others()
+-        done, seconds = self.gpu_prove(plan)
++        done, seconds = self.gpu_prove(plan, {})
+         after = S.others()
+         proof = plan / "0" / f"batch.{BY}.proof"
+         note(self.out, what="gpu plain", t=t, c=S.TEXT, prove=round(seconds, 1), proof=proof.stat().st_size, before=before,
+-             after=after, keys="real", replay=False)
++             after=after, keys="real", evidence=True, replay=False)
+         log(f"gpu plain {t}: proved on the GPU in {seconds:.0f} s, {proof.stat().st_size} bytes")
+         return plan
+ 
+@@ -178,61 +214,14 @@ class GpuProvider(S.Provider):
+         return inbox
+ 
+ 
+-def kernel(out, t):
+-    """Turn t's batch, made by `SPIKE_TEST_KEYS=1 spike/session.py turn OUT t`, proved live by the GPU's TESTING build under
+-    the test keys (test keys hide nothing: this is a test of the kernels' equality, not a run to time or show)."""
+-    global GPU, OPTIONS, BY
+-    GPU = ROOT / os.environ.get("FP2_GPU_TEST_PROVER", "build-b2b-test/prove")
+-    OPTIONS, BY = [*OPTIONS, "--test-keys"], "cards-test"
+-    out = Path(out).resolve()
+-    provider = GpuProvider(out)
+-    plan, home = provider.home / f"t{t}/plan", provider.home / f"t{t}/plan/0"
+-    if not (home / "batch.cpu.proof").exists() or not (home / "replay").is_dir():
+-        sys.exit(f"run `SPIKE_TEST_KEYS=1 python3 spike/session.py turn {out} {t}` first")
+-    provider.gpu_model(plan)
+-    for j in range(1, t + 1):  # the GPU's own commitments of kv1 .. kv<t>, from the rows in plan/0/weights
+-        provider.gpu_kv(plan, f"kv{j}")
+-    dumps = home / "dump"
+-    S.wipe(dumps)
+-    dumps.mkdir()
+-    keep, proof = provider.keep(plan), dumps / "batch.proof"
+-    words = [w for name in ("receipts", "openings", "layout") for w in (f"--{name}", dumps / name)]
+-    done, seconds = gpu(members.own(plan, home, "proof"), proof, *row.both(plan, "0", keep), "--requests", home / "batches/0",
+-                        *words, "--dump", "last", "--trace", dumps / "trace", check=False, out=dumps / "log")
+-    log(f"gpu kernel test, turn {t}: the prover {'finished' if done.returncode == 0 else 'stopped (exit %d)' % done.returncode} in {seconds:.0f} s")
+-    lines = S.program_lines(plan)
+-    bufs = {x["name"]: x for x in lines if x.get("op") == "buf"}
+-    good, checked = True, 0
+-    for number, line in enumerate(lines, 1):
+-        if line.get("op") != "call" or line["name"] != "ints_attend":
+-            continue
+-        for role in line.get("writes", ()):
+-            if role not in line["bufs"] or bufs[line["bufs"][role]]["kind"] == "raw":
+-                continue  # raw buffers (tops) are scratch: the CPU's model never writes them
+-            name, cpu = line["bufs"][role], home / "replay" / f"{number}.{role}"
+-            gpu_file = proof.parent / f"{proof.name}.last.{name.replace('/', '_')}"
+-            if not gpu_file.exists():
+-                log(f"  line {number} {role}: no dump {gpu_file.name}")
+-                good = False
+-                continue
+-            a, b = gpu_file.read_bytes(), cpu.read_bytes()
+-            same = a == b or (len(b) % len(a) == 0 and b[: len(a)] == a)  # a dump may hold the first card's part alone
+-            checked += 1
+-            if not same:
+-                good = False
+-                log(f"  line {number} {line['tag']} {role}: GPU {len(a)} bytes, CPU {len(b)}: DIFFER")
+-    same_proof = proof.exists() and proof.read_bytes() == (home / "batch.cpu.proof").read_bytes()
+-    log(f"gpu kernel test, turn {t}: {checked} attention outputs, {'ALL EQUAL' if good and checked else 'NOT ALL EQUAL'}; "
+-        f"proof {'SAME' if same_proof else 'differs from'} the CPU's batch.cpu.proof")
+-    return good and checked > 0 and same_proof
+-
+-
+ def turn(out, t):
+     out = Path(out).resolve()
+     out.mkdir(parents=True, exist_ok=True)
+     provider, client = GpuProvider(out), S.Client(out)
+-    plan = provider.turn(client.state()["nonce"], t)
+-    inbox = provider.hand_over(plan, client.home / "inbox" / f"t{t}", [f"kv{t}"])
++    nonce = client.state()["nonce"]
++    plan = provider.turn(nonce, t)
++    name = provider.state(nonce)["stacks"][str(t)]["name"]
++    inbox = provider.hand_over(plan, client.home / "inbox" / f"t{t}", [name])
+     ok, said, seconds = client.turn(t, inbox)
+     note(out, what="gpu verify", t=t, seconds=round(seconds, 1), ok=ok)
+     log(f"gpu turn {t}: client {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
+@@ -243,7 +232,7 @@ def plain(out, t):
+     out = Path(out).resolve()
+     out.mkdir(parents=True, exist_ok=True)
+     provider, client = GpuProvider(out), S.Client(out)
+-    plan = provider.plain(t)
++    plan = provider.plain(client.state()["nonce"], t)
+     inbox = provider.hand_over(plan, client.home / "inbox" / f"plain{t}")
+     ok, said, seconds = client.plain(t, inbox)
+     note(out, what="gpu plain verify", t=t, seconds=round(seconds, 1), ok=ok)
+@@ -251,6 +240,109 @@ def plain(out, t):
+     return ok
+ 
+ 
++# The dry run: prover calls recorded, not run
++
++
++class Recorder:
++    """Stands in for S.run while active: prover calls (CPU's spike/prove.sh, the GPU binary) are recorded with the lines
++    of their --session-keys map, other calls (the planner's) run."""
++
++    def __init__(self):
++        self.calls, self.real = [], S.run
++
++    def __call__(self, *words, check=True):
++        words = list(map(str, words))
++        if words and words[0] in (str(S.PROVER), str(GPU)):
++            at = words.index("--session-keys") + 1 if "--session-keys" in words else None
++            self.calls.append({"words": words, "map": Path(words[at]).read_text().splitlines() if at else None})
++            return type("Done", (), {"returncode": 0, "stdout": ""})(), 0.0
++        return self.real(*words, check=check)
++
++    def __enter__(self):
++        S.run = self
++        return self
++
++    def __exit__(self, *_):
++        S.run = self.real
++
++
++def compare_calls(cpu, gpu_calls):
++    """The checks of acceptance (a): per step, the same program, the same map lines, the same stack key files; the GPU's
++    with --evidence, neither with --test-keys; the CPU's with the model's --weights-key/--master-key, the GPU's without
++    (its keep holds them). Returns the list of failures."""
++    bad = []
++    steps = ("first table", "copy setup", "tie", "batch")
++    if len(cpu) != 4 or len(gpu_calls) != 4:
++        return [f"expected 4 prover calls each, got CPU {len(cpu)}, GPU {len(gpu_calls)}"]
++    for step, a, b in zip(steps, cpu, gpu_calls):
++        if a["words"][1] != b["words"][1]:
++            bad.append(f"{step}: programs differ: {a['words'][1]} / {b['words'][1]}")
++        if a["map"] != b["map"] or not a["map"]:
++            bad.append(f"{step}: maps differ or are missing: {a['map']} / {b['map']}")
++        if "--evidence" not in b["words"]:
++            bad.append(f"{step}: the GPU call lacks --evidence")
++        if "--test-keys" in a["words"] + b["words"]:
++            bad.append(f"{step}: --test-keys")
++        if any(x in b["words"] for x in ("--weights-key", "--master-key", "--replay", "--model")):
++            bad.append(f"{step}: the GPU call has a CPU-only option")
++        if "--weights-key" not in a["words"]:
++            bad.append(f"{step}: the CPU call lacks --weights-key")
++        if ("--check" in a["words"]) != ("--check" in b["words"]) and step != "copy setup":
++            bad.append(f"{step}: --check differs")
++    for line in cpu[0]["map"] or []:  # the first table's rule: its copy slot takes the first table's key
++        name, copy, first = line.split(" ")
++        if copy != first or not first.endswith(f"{name}.first.key"):
++            bad.append(f"first table: map line breaks the first-table rule: {line}")
++    for step, a in zip(steps[1:], cpu[1:]):
++        for line in a["map"] or []:
++            name, copy, first = line.split(" ")
++            if not (copy.endswith(f"{name}.copy.key") and first.endswith(f"{name}.first.key")):
++                bad.append(f"{step}: map line not the stack's own keys: {line}")
++    return bad
++
++
++def dry(out, t):
++    """Turn t's stack and batch calls, recorded from both drivers in a fresh OUT (no real session's keys are touched).
++    The earlier turns' stacks get records with placeholder roots, so their names, frames and key files are the real
++    flow's. Planning runs (CPU, Python); no prover runs."""
++    out = Path(out).resolve()
++    if (out / "provider/sessions").exists() or (out / "provider" / "keys").exists() and any(
++            x.name != "model" for x in (out / "provider/keys").iterdir()):
++        sys.exit(f"{out} holds a session; the dry run takes a fresh folder")
++    out.mkdir(parents=True, exist_ok=True)
++    provider, client = GpuProvider(out), S.Client(out)
++    nonce = client.state()["nonce"]
++    s = {"stacks": {}}
++    for j in range(1, t):
++        record, full = S.session_record(nonce, s["stacks"], j)
++        s["stacks"][str(j)] = {"name": record["export"], "description": full, "root": "00" * 32}
++        provider.stack_keys(nonce, record["export"], new=True)
++    kv, full = S.session_record(nonce, s["stacks"], t)
++    name = kv["export"]
++    plan = provider.plan(nonce, f"t{t}", S.prompt(t), S.C, kv)
++    past = provider.past(nonce, s, t)
++    keys = provider.stack_keys(nonce, name, new=True)
++    with Recorder() as cpu:  # the CPU driver's calls for the same stack and batch (spike/session.py Provider.turn)
++        S.Provider.commit_kv(provider.cpu, plan, name, keys)
++        S.Provider.prove(provider.cpu, plan, past | {name: keys})
++    with Recorder() as gpu_calls:  # this driver's (GpuProvider.turn's GPU steps)
++        provider.gpu_kv(plan, name, keys)
++        provider.gpu_prove(plan, past | {name: keys})
++    short = lambda words: " ".join(str(Path(w).relative_to(out)) if w.startswith(str(out)) else
++                                   str(Path(w).relative_to(ROOT)) if w.startswith(str(ROOT)) else w for w in words)
++    for step, a, b in zip(("first table", "copy setup", "tie", "batch"), cpu.calls, gpu_calls.calls):
++        log(f"== turn {t}, {step}")
++        log(f"  CPU: {short(a['words'])}")
++        log(f"  GPU: {short(b['words'])}")
++        for line in a["map"] or []:
++            log(f"  map: {short(line.split(' '))}")
++    bad = compare_calls(cpu.calls, gpu_calls.calls)
++    for x in bad:
++        log(f"  DIFFERS: {x}")
++    log(f"dry run, turn {t} ({name}): {'AGREE' if not bad else 'DISAGREE'} ({len(cpu.calls)} CPU and {len(gpu_calls.calls)} GPU calls)")
++    return not bad
++
++
+ def table(out):
+     """Per turn and cumulative GPU seconds of the three regimes, from OUT/times.jsonl (measured, n = 1 per row)."""
+     records = [json.loads(x) for x in open(Path(out) / "times.jsonl")]
+@@ -274,8 +366,8 @@ if __name__ == "__main__":
+         sys.exit(0 if turn(out, int(rest[0])) else 1)
+     if task == "plain":
+         sys.exit(0 if plain(out, int(rest[0])) else 1)
+-    if task == "kernel":
+-        sys.exit(0 if kernel(out, int(rest[0])) else 1)
++    if task == "dry":
++        sys.exit(0 if dry(out, int(rest[0])) else 1)
+     if task == "table":
+         table(out)
+     else:
+diff --git a/spike/b2/test_gpu_session.py b/spike/b2/test_gpu_session.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..99c34e7fafe7448ad3110d7e52ecc9fbe487578b
+--- /dev/null
++++ b/spike/b2/test_gpu_session.py
+@@ -0,0 +1,65 @@
++#!/usr/bin/env python3
++# The GPU session driver's prover calls under real keys, without a planner or a prover (seconds, any host with numpy):
++#     python3 spike/b2/test_gpu_session.py
++# A kv stack's first table, copy and tie, and a batch that reads a past stack: --session-keys maps as the CPU driver's
++# (the first table's copy slot takes its first-table key), --evidence on each call, no --test-keys, no CPU-only options.
++# spike/b2/gpu_session.py dry OUT T checks the same against the CPU driver's calls on planned programs.
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import gpu_session as G  # noqa: E402
++
++S = G.S
++
++
++def main():
++    with tempfile.TemporaryDirectory() as tmp:
++        out = Path(tmp)
++        provider = G.GpuProvider(out)
++        nonce = "00" * 16
++        old, new = S.stack_name(nonce, 1), S.stack_name(nonce, 2)
++        assert old != new and old.startswith("kv") and len(old) == 14, old
++        plan = out / "plan"
++        (plan / "0").mkdir(parents=True)
++        for name in ("setup.jsonl", "master.jsonl", "jsonl"):  # S.kv_programs: planned already
++            (plan / "0" / f"{new}.{name}").touch()
++        past = {old: provider.stack_keys(nonce, old, new=True)}
++        keys = provider.stack_keys(nonce, new, new=True)
++        G.members.own = lambda plan, home, what: home / "proof.jsonl"
++        G.row.both = lambda plan, own, keep: ["--weights", plan / own / "weights", "--keep", keep, "--index", keep / "index"]
++        with G.Recorder() as calls:
++            provider.gpu_kv(plan, new, keys)
++            provider.gpu_prove(plan, past | {new: keys})
++        assert len(calls.calls) == 4, calls.calls
++        first, setup, tie, batch = calls.calls
++        copy_key, first_key = map(str, keys)
++        assert first["map"] == [f"{new} {first_key} {first_key}"], first["map"]  # the first-table rule
++        assert setup["map"] == tie["map"] == [f"{new} {copy_key} {first_key}"], (setup["map"], tie["map"])
++        assert sorted(batch["map"]) == sorted([f"{old} {past[old][0]} {past[old][1]}", f"{new} {copy_key} {first_key}"]), batch["map"]
++        assert first["words"][first["words"].index("--keep") + 1].endswith("cards/master")
++        for call in calls.calls:
++            words = call["words"]
++            assert words[0] == str(G.GPU) and "--evidence" in words, words
++            assert not {"--test-keys", "--weights-key", "--master-key", "--replay", "--model"} & set(words), words
++        assert "--check" in tie["words"] and "--check" in batch["words"] and "--check" not in first["words"]
++        # A plain batch reads no kv stack: no map at all (as the CPU driver's options(plan, {}))
++        with G.Recorder() as plain:
++            provider.gpu_prove(plan, {})
++        assert plain.calls[0]["map"] is None and "--session-keys" not in plain.calls[0]["words"]
++        # Witness keys are the stack's own, apart from its real keys, and made once
++        w = provider.witness_keys(nonce, new)
++        assert w == provider.witness_keys(nonce, new) and not set(w) & set(keys) and w[0].read_bytes() != keys[0].read_bytes()
++        # compare_calls flags a GPU call without --evidence and a broken first-table line
++        cpu = [dict(c, words=[*c["words"], "--weights-key", "k"]) for c in calls.calls]
++        assert G.compare_calls(cpu, calls.calls) == []
++        broken = [dict(calls.calls[0], words=[w for w in calls.calls[0]["words"] if w != "--evidence"]), *calls.calls[1:]]
++        assert any("--evidence" in x for x in G.compare_calls(cpu, broken))
++        bad_first = [dict(cpu[0], map=setup["map"]), *cpu[1:]]
++        assert any("first-table rule" in x for x in G.compare_calls(bad_first, [dict(calls.calls[0], map=setup["map"]), *calls.calls[1:]]))
++    print("test_gpu_session: ALL PASS")
++
++
++if __name__ == "__main__":
++    main()
