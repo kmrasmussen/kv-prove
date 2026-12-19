@@ -145,7 +145,7 @@ def main() -> None:
     ax2.plot(N[:idx_oom + 1], naive_s[:idx_oom + 1], color=C_RED, lw=2.1, ls="-", zorder=4, label="Naive Re-Proving")
     ax2.plot(N[idx_oom:], naive_s[idx_oom:], color=C_RED, lw=1.9, ls="--", alpha=0.85, zorder=4)
     ax2.plot(N, kv_s, color=C_BLUE, lw=2.4, ls="-", zorder=5, label="KV-Prove (Ours)")
-    ax2.scatter([2], [meas_n2_kv], s=95, marker="*", color=C_BLUE, edgecolor="white", lw=0.7, zorder=7, label=f"Measured N=2 ({meas_n2_kv:.2f}s)")
+    ax2.scatter([2], [meas_n2_kv], s=95, marker="*", color=C_BLUE, edgecolor="white", lw=0.7, zorder=7, label=f"Meas. N=2 ({meas_n2_kv:.2f}s)")
 
     ax2.text(32.7, naive_s[-1], f"{naive_s[-1]:.0f}s", ha="left", va="center", fontsize=8.0, fontweight="bold", color=C_RED)
     ax2.text(32.7, kv_s[-1], f"{kv_s[-1]:.1f}s", ha="left", va="center", fontsize=8.0, fontweight="bold", color=C_BLUE)
@@ -157,7 +157,11 @@ def main() -> None:
     ax2.set_xlabel("Session Turn N  (c = 512 / turn)")
     ax2.set_ylabel("Per-Turn Proving Time (s/req)")
     ax2.set_title("(b) Multi-Turn Scaling (8B, B = 8)", pad=8)
-    ax2.legend(loc="upper left", bbox_to_anchor=(0.20, 0.87), frameon=False, handlelength=1.4, fontsize=7.3, borderaxespad=0.2)
+    ax2.legend(
+        loc="upper left", bbox_to_anchor=(0.02, 0.87),
+        frameon=True, facecolor="white", framealpha=0.94, edgecolor="none",
+        handlelength=1.35, fontsize=7.3, borderaxespad=0.15, borderpad=0.25,
+    )
 
     for ext in ("pdf", "png"):
         fig.savefig(FIG_DIR / f"fig_p1_hero.{ext}", dpi=300, bbox_inches="tight", pad_inches=0.10)
