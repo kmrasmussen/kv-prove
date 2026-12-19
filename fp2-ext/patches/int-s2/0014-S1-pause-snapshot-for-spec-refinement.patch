@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 15:36:56 +0100
-Subject: [PATCH 14/45] S1: pause snapshot for spec refinement
+Subject: [PATCH 14/46] S1: pause snapshot for spec refinement
 
 Full tracked tree of the S1 working copy at the pause. Work in progress since
-76a2cecd: the review's key map (cpu --session-keys MAP; per-stack copy and
+0e7bdae8: the review's key map (cpu --session-keys MAP; per-stack copy and
 first-table key files; spend() locked and atomic), opaque stack names and
 hashed frames, per-session provider state, tampers under the dishonest
 prover's own scratch keys, one tamper per process, client verifier-call fix.

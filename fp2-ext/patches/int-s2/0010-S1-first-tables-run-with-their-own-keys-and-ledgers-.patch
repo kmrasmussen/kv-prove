@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 15:21:12 +0100
-Subject: [PATCH 10/45] S1: first tables run with their own keys and ledgers;
+Subject: [PATCH 10/46] S1: first tables run with their own keys and ledgers;
  real-keys design note; evidence collector
 
 A first table's program names its stack without master/, so under real keys
@@ -108,15 +108,15 @@ index 0000000000000000000000000000000000000000..52e7919bab868a7db6f67b41a649b85a
 +Nothing in §2–4 is sent to the client. Keys, ledgers, scratch keys, rows and replay stay in `provider/`. The client receives proofs, ties, names (roots), receipts/openings/layout and index seals in `client/inbox/<run>/`. It plans its own programs from public texts in `client/programs/`. The leak test (`spike/leak.py`) scans exactly `client/inbox/` and `client/accepted/`.
 diff --git a/spike/evidence.sh b/spike/evidence.sh
 new file mode 100644
-index 0000000000000000000000000000000000000000..f870b7b5082cdfdf4bdda8aabb3cfef6a48e77d5
+index 0000000000000000000000000000000000000000..3aae8d3821915690cb27dfdcf54b2af8f6abff70
 --- /dev/null
 +++ b/spike/evidence.sh
 @@ -0,0 +1,19 @@
 +#!/bin/sh
-+# Spike S1: collects the evidence of a session run on the ThinkPad into docs/spike/evidence/<SESSION>/ (run locally).
++# Spike S1: collects the evidence of a session run on the x86 host into docs/spike/evidence/<SESSION>/ (run locally).
 +# usage: sh spike/evidence.sh SESSION   e.g. s7
 +set -eu
-+s=$1; host=coordinator@kasper-thinkpad-2; to=docs/spike/evidence/$s
++s=$1; host=the x86 proving host; to=docs/spike/evidence/$s
 +mkdir -p "$to"
 +ssh $host "cd ~/fp2-s1 && {
 +  echo '# host'; uname -a; nproc; free -g | head -2; uptime

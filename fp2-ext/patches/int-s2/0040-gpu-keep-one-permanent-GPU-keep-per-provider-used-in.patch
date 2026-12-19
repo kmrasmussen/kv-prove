@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 21:03:46 +0100
-Subject: [PATCH 40/45] gpu/keep: one permanent GPU keep per provider, used in
+Subject: [PATCH 40/46] gpu/keep: one permanent GPU keep per provider, used in
  place; no key file is ever copied
 
 FlashProve 2's GPU ledger refuses a key file that was copied ("a key file is in doubt: it was copied, moved, changed or
@@ -19,7 +19,7 @@ Also: gpu_session's docstring names the new keep; gpu_plain's dry run guards on 
 One keep per provider means one GPU batch at a time per provider folder (as the pod runs it).
 
 Regression test spike/b2/test_gpu_keep.py (offline: no planner, no prover; row.commit stood in for): two turns of
-gpu_model + gpu_past, every shutil copy/move recorded. PASS here; FAIL on 2ff4746a (keep is per-turn plan/0/cards).
+gpu_model + gpu_past, every shutil copy/move recorded. PASS here; FAIL on 928ec9e6 (keep is per-turn plan/0/cards).
 test_gpu_session.py still passes.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

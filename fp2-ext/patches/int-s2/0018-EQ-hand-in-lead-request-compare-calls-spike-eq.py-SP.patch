@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 16:49:47 +0100
-Subject: [PATCH 18/45] EQ hand-in (lead request): compare() calls spike/eq.py;
+Subject: [PATCH 18/46] EQ hand-in (lead request): compare() calls spike/eq.py;
  SPIKE_WEIGHTS dev override; times.jsonl keys mode recorded
 
 - spike/eq.py, spike/eq-expected.txt, spike/eq-declared.txt and spike/turns/legacy.json are copied unchanged from
@@ -33,7 +33,7 @@ Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
  create mode 100644 spike/turns/legacy.json
 
 diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
-index cc5bf24357d87b207caec2f53640985820c3f485..24900b57ad16657ccd7740c5615da7ff5ecab2cb 100644
+index a791e4b96f01b8d05ede7852bb31266b603b6cd7..bcfdf9d5f91503d1ae2a5219c3d9b1ae1f06b3de 100644
 --- a/docs/spike/S1-results.md
 +++ b/docs/spike/S1-results.md
 @@ -85,6 +85,8 @@ The tensors compared, for each of the 4 layers, are q, k, v, attention mix and o

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 14:39:48 +0100
-Subject: [PATCH 04/45] B5 baseline: snapshot of fp2-spike working tree (S1
+Subject: [PATCH 04/46] B5 baseline: snapshot of fp2-spike working tree (S1
  uncommitted state)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -14,13 +14,13 @@ Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
 
 diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..f3cd5cfad3d70d189a47802f230cdabb444f6ae2
+index 0000000000000000000000000000000000000000..e1d2b77e4faad31c17aa146305dc8e291b8c96bc
 --- /dev/null
 +++ b/docs/spike/S1-results.md
 @@ -0,0 +1,49 @@
 +# S1: a KV layer on FlashProve 2, toy sessions on the CPU route
 +
-+Node S0 steps 3–8 of `~/communication/agent-review/PLAN-FP2-DAG.md` (1-week track). The design is `DESIGN-KV-LAYER-FP2.md` with its §9 Revision 1. Tree: local branch `spike/S0` (never pushed), on upstream `c0b9013`. Proving host: the owner's ThinkPad (x86-64, 14 cores, 30 GB), as `coordinator@kasper-thinkpad-2`, working copy `~/fp2-spike`, pristine baseline `~/fp2-base`. Toolchain: `~/spike-env/shell.nix` (python 3.13 with numpy, scipy and torch, gcc 13, make, util-linux, rustup), no sudo.
++Node S0 steps 3–8 of `~/communication/agent-review/PLAN-FP2-DAG.md` (1-week track). The design is `DESIGN-KV-LAYER-FP2.md` with its §9 Revision 1. Tree: local branch `spike/S0` (never pushed), on upstream `c0b9013`. Proving host: the owner's x86 host (x86-64, 14 cores, 30 GB), as `the x86 proving host`, working copy `~/fp2-spike`, pristine baseline `~/fp2-base`. Toolchain: `~/spike-env/shell.nix` (python 3.13 with numpy, scipy and torch, gcc 13, make, util-linux, rustup), no sudo.
 +
 +STATUS: in progress (this file is updated as results land).
 +

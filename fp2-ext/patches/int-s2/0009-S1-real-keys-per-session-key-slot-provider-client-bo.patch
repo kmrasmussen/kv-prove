@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 15:16:49 +0100
-Subject: [PATCH 09/45] S1: real keys, per-session key slot, provider/client
+Subject: [PATCH 09/46] S1: real keys, per-session key slot, provider/client
  boundary, flock'd provers
 
 Commits the full tracked state of the S1 working tree, so this branch's tip
@@ -102,7 +102,7 @@ index 1f2e610bd4d2327752dcea8bddfbc4c2c496c968..7b3ee0c6470a61de996871cb68343325
    if (const Json *all = header.find("config")) {
      config = *all;
 diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
-index 6e9e3855e8dc771fa33efc1304b3a625cea9f847..cc5bf24357d87b207caec2f53640985820c3f485 100644
+index 760e13ddb1f1ca3780cba86bdb3404580e2aa1e2..a791e4b96f01b8d05ede7852bb31266b603b6cd7 100644
 --- a/docs/spike/S1-results.md
 +++ b/docs/spike/S1-results.md
 @@ -12,13 +12,28 @@ cd ~/fp2-base && nix-shell ~/spike-env/shell.nix --run "./build.sh fetch && time
@@ -265,16 +265,16 @@ index e5e3c04d89bc1f93da40fab2ffcb9ad63feca403..bc42ed142bbf8d9c40963ec861550d12
  
 diff --git a/spike/locked-prove b/spike/locked-prove
 deleted file mode 100755
-index 79c1095827f95a8159f617474c8857596d6e7717..0000000000000000000000000000000000000000
+index 0bbc4f6e93536e81f12ad2059a6f82f741bab896..0000000000000000000000000000000000000000
 --- a/spike/locked-prove
 +++ /dev/null
 @@ -1,3 +0,0 @@
 -#!/usr/bin/env bash
--# Lane B4: the CPU prover under the ThinkPad's shared lock (one prove at a time across all agents), niced.
+-# Lane B4: the CPU prover under the x86 host's shared lock (one prove at a time across all agents), niced.
 -exec flock /tmp/kvprove-prove.lock nice -n 10 "$(cd "$(dirname "$0")/.." && pwd)/cpu/prove" "$@"
 diff --git a/spike/multi.py b/spike/multi.py
 deleted file mode 100644
-index 80ee14a655b78ab1f9fd96e6bd18028edddefb0f..0000000000000000000000000000000000000000
+index a663bd96c00e04d61b802186669c2393c155e220..0000000000000000000000000000000000000000
 --- a/spike/multi.py
 +++ /dev/null
 @@ -1,590 +0,0 @@
@@ -317,7 +317,7 @@ index 80ee14a655b78ab1f9fd96e6bd18028edddefb0f..00000000000000000000000000000000
 -from run import examples  # noqa: E402
 -from statement import derive, specified  # noqa: E402
 -
--# The ThinkPad's rule: every prove under one lock across all agents, niced (spike/locked-prove).
+-# The x86 host's rule: every prove under one lock across all agents, niced (spike/locked-prove).
 -LOCKED = ROOT / "spike/locked-prove"
 -s1.PROVER = LOCKED
 -_commit = row.commit

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 19:43:22 +0100
-Subject: [PATCH 41/45] run/tests/keeps.py: create its key file at 0600
+Subject: [PATCH 41/46] run/tests/keeps.py: create its key file at 0600
  (test-only change to an upstream file, for RK-2)
 
 Upstream's keeps.py wrote keep/key with write_bytes, so the file had the umask's mode (0644 under 0022). The old CPU

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 17:13:10 +0100
-Subject: [PATCH 22/45] RK-11: invariant map line numbers after the last
+Subject: [PATCH 22/46] RK-11: invariant map line numbers after the last
  sessionkeys.cpp edit
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

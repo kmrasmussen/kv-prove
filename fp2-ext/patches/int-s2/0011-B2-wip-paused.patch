@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 15:27:00 +0100
-Subject: [PATCH 11/45] B2: wip (paused)
+Subject: [PATCH 11/46] B2: wip (paused)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
 
 diff --git a/docs/B2-gpu.md b/docs/B2-gpu.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..92206bcfa052335f22cb1648e7473027826810e3
+index 0000000000000000000000000000000000000000..cc04ca4562938b001c624679b1e24624a4caca38
 --- /dev/null
 +++ b/docs/B2-gpu.md
 @@ -0,0 +1,234 @@
@@ -97,7 +97,7 @@ index 0000000000000000000000000000000000000000..92206bcfa052335f22cb1648e7473027
 +
 +## 3. What compiled
 +
-+GPU work was stopped by the owner's decision (2026-12-19, go/no-go narrowing). What follows is all of it, with evidence. Logs are on the ThinkPad at `~/fp2-gpu-B2/out/b2-compile.log` and `out/dry.log`.
++GPU work was stopped by the owner's decision (2026-12-19, go/no-go narrowing). What follows is all of it, with evidence. Logs are on the x86 host at `~/fp2-gpu-B2/out/b2-compile.log` and `out/dry.log`.
 +
 +**Compiled:** nvcc 13.4.92 (nixos-unstable `23bf3288`, `spike/b2/cuda.nix`), g++ 13.5.0, CUTLASS from the hash-pinned flashinfer 0.7.0.post1 wheel, `-gencode arch=compute_90a,code=sm_90a`, the Makefile's own flags (`-DLONG -DCHAIN`). The run was under `flock /tmp/kvprove-prove.lock nice -n 10`, one job.
 +
@@ -148,7 +148,7 @@ index 0000000000000000000000000000000000000000..92206bcfa052335f22cb1648e7473027
 +The tree and all outputs go in `/dev/shm`, which RunPod sizes at about half the RAM; the venv and CUDA go on the container disk. `IP` and `PORT` are the pod's direct-TCP ssh.
 +
 +```sh
-+# 0. From the machine that has the tree (this host, or the ThinkPad's ~/fp2-gpu-B2): send it, without .git and out/
++# 0. From the machine that has the tree (this host, or the x86 host's ~/fp2-gpu-B2): send it, without .git and out/
 +rsync -a --exclude .git --exclude out --exclude __pycache__ -e "ssh -p PORT" ~/zk-inference/fp2-gpu-B2/ root@IP:/dev/shm/fp2/
 +ssh root@IP -p PORT
 +```

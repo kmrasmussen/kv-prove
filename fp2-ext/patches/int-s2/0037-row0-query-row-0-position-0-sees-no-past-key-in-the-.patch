@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 19:15:30 +0100
-Subject: [PATCH 37/45] row0: query row 0 (position 0) sees no past key, in the
+Subject: [PATCH 37/46] row0: query row 0 (position 0) sees no past key, in the
  CPU model, the rules and the GPU kernel
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -142,7 +142,7 @@ index 765d2889a9e171e5e1a50378e683aa25eed6fe97..86874623dc4fe8e64b942dae11b43798
  
  
 diff --git a/spike/b2/attend_ref.py b/spike/b2/attend_ref.py
-index 14033fc23b0c290f9e06725b0d31ececaaa1b27b..37d2bf6ca7fa1713605ad2c49990fba51a27149c 100644
+index 98e62522b0fc59e85a500479f5b0183557074494..c3b3bd6b4adb8ed31b2c89301efab93537c4e4c6 100644
 --- a/spike/b2/attend_ref.py
 +++ b/spike/b2/attend_ref.py
 @@ -13,6 +13,10 @@ What is emulated, by transcription of the CUDA, index by index:

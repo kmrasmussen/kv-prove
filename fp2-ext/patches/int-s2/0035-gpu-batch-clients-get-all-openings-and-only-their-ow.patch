@@ -1,11 +1,11 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 18:25:41 +0100
-Subject: [PATCH 35/45] gpu/batch: clients get all openings and only their own
+Subject: [PATCH 35/46] gpu/batch: clients get all openings and only their own
  receipt (as gpu/plain e07cc415)
 
 With --openings the verifier needs one opening for every number of the batch (verifier/src/batch.rs reveal, "each
-number needs one opening"), so b4815ef9's hand-off (own opening only) would make honest clients REJECT. Openings hold
+number needs one opening"), so d578090a's hand-off (own opening only) would make honest clients REJECT. Openings hold
 bits and no text; receipts hold prompts, so only the client's own receipt line is kept. The test's verifier model now
 also needs one opening per number; + a check that the hand-off keeps every opening: ALL PASS.
 

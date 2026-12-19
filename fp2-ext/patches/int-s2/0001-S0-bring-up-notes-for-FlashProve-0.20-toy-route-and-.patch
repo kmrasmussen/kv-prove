@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 10:31:40 +0100
-Subject: [PATCH 01/45] S0: bring-up notes for FlashProve 0.20 toy route and KV
+Subject: [PATCH 01/46] S0: bring-up notes for FlashProve 0.20 toy route and KV
  export hook points
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
 
 diff --git a/docs/spike/S0-bringup.md b/docs/spike/S0-bringup.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..95be3d1e776ab84e997c1639ded1be6eb193234c
+index 0000000000000000000000000000000000000000..0edff1dc828962d6dbf82852332c24cf09e9055c
 --- /dev/null
 +++ b/docs/spike/S0-bringup.md
 @@ -0,0 +1,136 @@
@@ -60,7 +60,7 @@ index 0000000000000000000000000000000000000000..95be3d1e776ab84e997c1639ded1be6e
 +2. **Memory.** `start.py:131-133` wants 20 GB *free* (README: 24 GB RAM). This shared host has about 11 GB available, with 14 of 15 GB swap in use.
 +3. **torch** for the synthetic toy weights (`tests/row.py` `toy_weights`); on aarch64 it would come from nixpkgs.
 +
-+**Where to run it instead: the x86 ThinkPad** (needs AVX2+PCLMULQDQ, g++ 13, make, flock, torch, ≥ 24 GB RAM, Python 3.12-3.14). Exact commands there, from README.md:
++**Where to run it instead: the x86 host** (needs AVX2+PCLMULQDQ, g++ 13, make, flock, torch, ≥ 24 GB RAM, Python 3.12-3.14). Exact commands there, from README.md:
 +
 +```sh
 +python3 -m venv ~/venv && . ~/venv/bin/activate && pip install -r requirements.txt   # 7 GB
@@ -138,9 +138,9 @@ index 0000000000000000000000000000000000000000..95be3d1e776ab84e997c1639ded1be6e
 +
 +## 4. Spike steps (2-turn toy session, tampered export rejected)
 +
-+All on the x86 ThinkPad (route 3 toolchain). No GPU. Lean untouched.
++All on the x86 host (route 3 toolchain). No GPU. Lean untouched.
 +
-+1. **Baseline.** On the ThinkPad: `./build.sh fetch`, venv, `python3 start.py demo out/demo` → `AS EXPECTED`. Save `out/demo` as the reference plan, proof and key. (Optionally port the six intrinsics to aarch64 later, as a separate change.)
++1. **Baseline.** On the x86 host: `./build.sh fetch`, venv, `python3 start.py demo out/demo` → `AS EXPECTED`. Save `out/demo` as the reference plan, proof and key. (Optionally port the six intrinsics to aarch64 later, as a separate change.)
 +2. **Turn layout.** In `functions/ints/small.py` / the toy config, fix a 2-turn shape: turn 1 = P1 positions, turn 2 = P2 new positions seeing P1 + P2 keys. Pick span-aligned sizes (multiples of 32) to stay inside the toy's one-card, few-span plan.
 +3. **KV commitment kind.** Add a third ID'd kind `"kv"`: name prefix routing in `Commitments.give` (`plan/commitments.py:390-402`), its own fold or the second-stack slot (the toy has a safeguard; the twin precedent swaps it out, so a 4th fold in `all_folds`, `:407-414`, is cleaner), layout ID at `plan/function.py:639-656`, `STACKS["kv"] = ("kv-tie", "kv-link")` in `record.py:90`, and its one-time program = tie alone (copy `plan/twin.py`'s "root" pattern).
 +4. **Export (turn 1).** In `rules.py` `project` (after `:843`), add the two export rules against `kv1[i]`. Prove turn 1 with `KV_1` committed first. Verify.

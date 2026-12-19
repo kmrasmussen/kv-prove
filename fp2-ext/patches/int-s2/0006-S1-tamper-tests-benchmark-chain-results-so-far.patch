@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 14:49:21 +0100
-Subject: [PATCH 06/45] S1: tamper tests, benchmark chain, results so far
+Subject: [PATCH 06/46] S1: tamper tests, benchmark chain, results so far
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
  delete mode 100644 spike/multi.py
 
 diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
-index f3cd5cfad3d70d189a47802f230cdabb444f6ae2..6e9e3855e8dc771fa33efc1304b3a625cea9f847 100644
+index e1d2b77e4faad31c17aa146305dc8e291b8c96bc..760e13ddb1f1ca3780cba86bdb3404580e2aa1e2 100644
 --- a/docs/spike/S1-results.md
 +++ b/docs/spike/S1-results.md
 @@ -46,4 +46,46 @@ The result was `client: PASSED`. With one byte of the proof changed, the client

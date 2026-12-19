@@ -39,6 +39,15 @@ n=$(ls "$OUT"/*.patch 2> /dev/null | wc -l)
 } > "$OUT/SERIES"
 (cd "$OUT" && sha256sum ./*.patch | sed 's# \./# #' > SHA256SUMS)
 
+# Hard check: no host login, host name or IPv4 address in any file of the series (kv-prove is public to its readers;
+# hosts live in the owner's local machine notes). A hit means the source branch's history carries it: rewrite those
+# local commits (e.g. git filter-repo --replace-text on UPSTREAM..BRANCH), never the series by hand.
+HOSTS='thinkpad|coordinator@|[0-9]{1,3}(\.[0-9]{1,3}){3}'
+if grep -rniE "$HOSTS" "$OUT"; then
+  echo "CHECK FAILED: the series names a host (above); rewrite $BRANCH's commits, then run this again" >&2
+  rm -rf "$OUT"; exit 1
+fi
+
 # Check: the series applied to upstream gives exactly BRANCH's tree.
 CHECK=$(mktemp -d)
 trap 'git -C "$REPO" worktree remove --force "$CHECK/wt" > /dev/null 2>&1 || true; rm -rf "$CHECK"' EXIT

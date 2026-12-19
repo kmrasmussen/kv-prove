@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 16:11:25 +0100
-Subject: [PATCH 12/45] B2b: GPU ints_attend reads past KV stacks (key axis
+Subject: [PATCH 12/46] B2b: GPU ints_attend reads past KV stacks (key axis
  m+n, causal offset, past-tile row map, hidden past rows); CPU reference
  harness; sm_90a build; H100 driver and runbook
 
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
 
 diff --git a/docs/B2b-attention.md b/docs/B2b-attention.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..a051b455ecd62084a69aa41ed5785b2083b7206b
+index 0000000000000000000000000000000000000000..855a5802142e9c43e06f8504e56b064e206a45bc
 --- /dev/null
 +++ b/docs/B2b-attention.md
 @@ -0,0 +1,214 @@
@@ -106,7 +106,7 @@ index 0000000000000000000000000000000000000000..a051b455ecd62084a69aa41ed5785b20
 +
 +**Inputs.**
 +
-+- **Real:** the three attention calls of the spike's 2- and 3-turn toy session `s2` on the ThinkPad (`~/fp2-spike/out/s2/t2`, `t3`, made at spike `S1` state 13:32, before R3). Their q, k, v are the CPU model's replay files of the `ints_project` line; past rows are the stacks' row files `plan/0/both/kv<j>/layer<i>/{k,v}`. Copied to `/tmp/b2b-ref` on the lead host; program hashes are in `docs/b2b-evidence/ref-data.sha256`. Lines: t2 266 (layer 0, one past stack), t3 288 (layer 0, two stacks), t3 1172 (layer 1, two stacks, u64 score path).
++- **Real:** the three attention calls of the spike's 2- and 3-turn toy session `s2` on the x86 host (`~/fp2-spike/out/s2/t2`, `t3`, made at spike `S1` state 13:32, before R3). Their q, k, v are the CPU model's replay files of the `ints_project` line; past rows are the stacks' row files `plan/0/both/kv<j>/layer<i>/{k,v}`. Copied to `/tmp/b2b-ref` on the lead host; program hashes are in `docs/b2b-evidence/ref-data.sha256`. Lines: t2 266 (layer 0, one past stack), t3 288 (layer 0, two stacks), t3 1172 (layer 1, two stacks, u64 score path).
 +- **Synthetic:** 8 random shapes: no past (plain path); 1, 3 and uneven (1, 2, 1) stacks; 128 and 256 positions (two query bands, up to 7 key blocks, so `lastKeys` clamps and `before` sums over unequal bands); `real` of 40 .. 250.
 +
 +**Cross-check against an actual CPU run.** s2 predates R3, so its replay files follow the old rule (a past turn's row 0 seen). With that rule (`old_mask`), the emulation must also equal the CPU prover's own `mix` output of those calls. The replay's `tops` file is not compared: the CPU model never writes that raw buffer, and its replay file is the fill 0x5A5A… .
@@ -130,9 +130,9 @@ index 0000000000000000000000000000000000000000..a051b455ecd62084a69aa41ed5785b20
 +- It does not show that the CUDA compiles to that algorithm, or that CUTLASS's contraction reads the joined buffers as the strides say. Only the GPU test of §5 step A shows that.
 +- The transcription was written by the same author as the CUDA. A shared misreading of a CUDA line would pass here and fail on the GPU.
 +
-+## 4. Compile (sm_90a, ThinkPad, under the shared lock)
++## 4. Compile (sm_90a, x86 host, under the shared lock)
 +
-+ThinkPad (`coordinator@kasper-thinkpad-2`), tree `~/fp2-gpu-B2b` (rsync of this worktree), toolchain of B2 (`spike/b2/cuda.nix`: nvcc 13.4.92, g++ 13.5.0; CUTLASS 4.5 from the pinned flashinfer wheel; read from `~/fp2-gpu-B2/out` via `B2_OUT`). Flags: the Makefile's own, `-gencode arch=compute_90a,code=sm_90a`, `-DLONG -DCHAIN`.
++x86 host (`the x86 proving host`), tree `~/fp2-gpu-B2b` (rsync of this worktree), toolchain of B2 (`spike/b2/cuda.nix`: nvcc 13.4.92, g++ 13.5.0; CUTLASS 4.5 from the pinned flashinfer wheel; read from `~/fp2-gpu-B2/out` via `B2_OUT`). Flags: the Makefile's own, `-gencode arch=compute_90a,code=sm_90a`, `-DLONG -DCHAIN`.
 +
 +`spike/b2/compile-b2b.sh` builds **each object under its own lock**: `flock /tmp/kvprove-prove.lock nice -n 10 make … OBJECT`, so another agent's proves wait one object at most. The link runs under the lock too.
 +
@@ -616,7 +616,7 @@ index 7f7c0f658518b6c62b1734cb2afb3af04709f610..9ea6202a8bfe39efc2103f2fc54a2561
      for (const Step &step : steps) step();
 diff --git a/spike/b2/attend_ref.py b/spike/b2/attend_ref.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..457701b77c43bda58163533bd8f1b3e3a56efc77
+index 0000000000000000000000000000000000000000..85d331f695ae8a8dd5599cba82be9a0d1d8fc686
 --- /dev/null
 +++ b/spike/b2/attend_ref.py
 @@ -0,0 +1,463 @@
@@ -643,7 +643,7 @@ index 0000000000000000000000000000000000000000..457701b77c43bda58163533bd8f1b3e3
 +table's order (model.py tiles(): own triangle, then session.py past_tiles); the totals of P; the ties; P v (mix).
 +Also checked: every row of every slot's tiles is laid exactly once.
 +
-+Real cases: a spike session's own buffers (out/s2 on the ThinkPad, made before the spike's R3 commit), whose replay
++Real cases: a spike session's own buffers (out/s2 on the x86 host, made before the spike's R3 commit), whose replay
 +files are the CPU prover's model outputs under the earlier hidden rule (a past turn's row 0 seen). With --old-mask the
 +emulation takes that rule, and must equal those replay files too (tops, mix): a check against an actual CPU run.
 +
