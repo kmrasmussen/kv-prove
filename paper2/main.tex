@@ -1,0 +1,647 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+
+\emergencystretch=2em
+\setlist{itemsep=1pt,topsep=3pt}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\renewcommand{\theassumption}{A\arabic{assumption}}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+% A reference into the FlashProve 0.20.0 source tree at commit c0b9013.
+\newcommand{\fp}[1]{[\path{#1}]}
+% A result that the prototype has not yet produced.
+\newcommand{\pending}[1]{\textcolor{BrickRed}{\textbf{[pending:} #1\textbf{]}}}
+\newcommand{\pend}{\textcolor{BrickRed}{\textbf{[pending]}}}
+
+\newcommand{\FP}{FlashProve~2}
+\newcommand{\F}{\mathbb{F}_p}
+\newcommand{\hist}{h}
+\newcommand{\kv}{\mathsf{kv}}
+\newcommand{\ID}{\mathsf{ID}}
+\newcommand{\Hash}{\mathsf{H}}
+\newcommand{\Rfp}{\mathcal{R}_{\mathrm{FP}}}
+\newcommand{\Rs}{\mathcal{R}^{\star}}
+\newcommand{\eps}{\varepsilon}
+
+\title{KV-Prove: Incremental Zero-Knowledge Proofs\\for Multi-Turn LLM Sessions}
+\author{Kasper Munk Rasmussen\\
+\normalfont Independent $\cdot$ \href{https://kmrasmussen.github.io}{kmrasmussen.github.io} $\cdot$ \texttt{kasmura@gmail.com}}
+\date{Draft, December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A provider that serves an LLM agent can attach a zero-knowledge proof to each reply.
+The client then checks the reply against a committed model before it acts on it.
+\FP{} gives such proofs for batches of requests, but a chat's history is proved again with each reply.
+We describe a construction that proves each turn of a session once.
+Each turn exports the keys and values of its new tokens into a commitment of the same kind as \FP{}'s weight commitment.
+The commitment is bound to its session by a nonce and a hash chain.
+Later turns read it through \FP{}'s opening machinery, so no key or value is sent in the clear.
+We define multi-turn soundness and zero knowledge in the random oracle model.
+We prove both on paper, conditional on two stated assumptions: that \FP{}'s extraction and its joint simulator extend to these commitments.
+Over a session of $N$ turns of $c$ tokens, the proved token-local trace falls from $\Theta(N^2c)$ to $\Theta(Nc)$ tokens, and attention from $\Theta(N^3c^2)$ to $\Theta(N^2c^2)$ query--key pairs.
+A toy-scale prototype on \FP{}'s CPU route is in progress.
+Its results are marked as pending in this draft.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+LLM agents act on their replies.
+A reply may call a tool that runs code, sends a message or moves money.
+A client that wants to know which model produced a reply has to check that before the action runs.
+We call this \emph{pre-action gating}.
+It needs a proof for each turn, delivered while the session is live.
+A proof of the whole transcript after the session ends~\cite{wang2026zkagent} comes too late to gate an action.
+
+\FP{}~\cite{flashprove2_2026,fp2source} lets a provider prove that its replies are consistent with a model it committed to in advance, without revealing the weights.
+One proof covers a batch of requests: 104 to 344 requests, depending on the variant \fp{guide/performance.md:9-14}.
+A request in a multi-turn session carries its whole history.
+The release post states the consequence: ``Real traffic costs more, since requests are padded and chat history is proved again at each turn. On synthetic loads, the fast variant took 6--16 times vLLM's serving time for chats and 160--190 times as long for long agent sessions''~\cite{flashprove2_2026}.
+The repository says the same: ``A chat's history is proved again with each reply, while vLLM keeps it'' \fp{guide/performance.md:36}.
+These figures are for the fast variant, on synthetic loads, and against vLLM's serving time.
+The same page also counts padding to length keys, so not all of the overhead comes from history.
+
+If turn $t$ of a session re-proves all $tc$ tokens before it, a session of $N$ turns proves $\Theta(N^2c)$ tokens and $\Theta(N^3c^2)$ attention pairs.
+The serving engine does not pay this.
+It keeps the keys and values (the \emph{KV cache}) of earlier tokens and computes only the new ones.
+
+\paragraph{This paper.}
+We give a proof-side analogue of the KV cache on top of \FP{}.
+Turn $t$ commits the keys and values of its own tokens into a commitment $C_t$.
+Later turns read $C_1,\dots,C_{t-1}$ instead of recomputing them.
+The design problem is that \FP{} binds keys and values only inside one proof.
+In \FP{}, $q$, $k$ and $v$ are \emph{prescribed} tables \fp{functions/ints/FUNCTION.md:128}.
+A prescribed table is ``never committed in full'' \fp{spec/PROTOCOL.md:10}: its syndromes bind it within one stage of one batch.
+A later proof cannot reopen it.
+So each turn must \emph{export} its new rows into a commitment that outlives the batch, and prove the export correct.
+
+\paragraph{Contributions.}
+All of them are at the scope of a first version (v1): toy scale, one session per batch, no merging of commitments.
+\begin{enumerate}
+\item \textbf{A construction} (\S\ref{sec:construction}).
+  KV block commitments $C_t$ follow \FP{}'s commitment flow (first table, copy, tie, ID) and are bound to their session by a nonce, a chain hash, the prefix length and the turn length.
+  An export rule constrains every row of $C_t$: token rows equal the turn's computed $k$ and $v$, and all other rows are $0$.
+  Later turns read prefix keys and values by openings of the committed stacks.
+  We list the changes that make a turn's semantics relative to its prefix, the client's state, and a read budget per commitment.
+\item \textbf{Definitions and conditional theorems} (\S\ref{sec:security}).
+  We define multi-turn knowledge soundness and zero knowledge in the random oracle model (ROM).
+  We prove session soundness by induction over turns, and session zero knowledge by one joint simulator.
+  Both proofs are on paper.
+  Both are conditional on two named assumptions, \ref{as:extract} and \ref{as:sim}, which say that \FP{}'s extraction and simulation extend to the new commitments.
+  We state why each is plausible and what is missing to prove it.
+\item \textbf{A cost analysis} (\S\ref{sec:complexity}) of the prover, verifier and client, per turn and per session, against re-proving the history.
+\item \textbf{A toy-scale prototype} on \FP{} 0.20.0 (\S\ref{sec:evaluation}).
+  Its results are pending in this draft.
+\end{enumerate}
+
+\paragraph{What we do not claim.}
+We report no full-size measurements.
+Nothing in this paper is mechanized in Lean.
+\FP{}'s theorems hold only for keys whose schedules Lean has checked \fp{guide/what-is-proved.md:7}, and only ``without chats'' \fp{spec/LIMITS.md:32}.
+Our turn programs add rules and a third commitment kind, so they are not covered by those theorems as published.
+This is why our theorems are conditional.
+
+\paragraph{Conventions.}
+A reference of the form \fp{path:line} points into the \FP{} source tree, version 0.20.0, at commit \texttt{c0b9013}~\cite{fp2source}.
+We quote its wording where we rely on it.
+
+\section{Background: what FlashProve 2 provides}\label{sec:background}
+
+This section summarizes only what the construction uses.
+\FP{}'s own documents are the authority.
+
+\paragraph{Field, relation and batches.}
+Proofs work over $\F$ with $p = 2^{128} - 9\cdot 2^{32} + 1$ \fp{spec/PROTOCOL.md:5}.
+For weights $w$ of the function's format, $(w;\ \text{request}, \text{score}, \text{bits})$ is in the relation $\Rfp$ ``if the key lists score and temperature, the reply's gaps under $F_w$ keep within the score \ldots, and the bits are the safeguards''' \fp{spec/PROTOCOL.md:30}.
+``Only $G = 0$ fixes a reply'' \fp{spec/LIMITS.md:25}; other scores bound a reply's distance from the model's.
+A proof covers a batch.
+A single request ``takes a whole batch, with filler'' and ``still reads all weights'' \fp{guide/performance.md:35}.
+
+\paragraph{One running claim.}
+``The verifier keeps one running claim over $p$. Constraints are batched in under fresh challenges'' \fp{spec/PROTOCOL.md:10}.
+Sum-checks push terms toward the inputs.
+A term ends either on committed words, which are \emph{opened}, or on a table of bits, which closes in a \emph{stage} \fp{spec/PROTOCOL.md:10}.
+Opening brings terms on an oracle to the form (weights on rows) $\times$ (one weight $b$ on columns) \fp{spec/PROTOCOL.md:47}.
+
+\paragraph{Three kinds of object.}
+\begin{itemize}
+\item A \emph{stack} is an oracle over $p$: rows of a Reed--Solomon code, each with encoding randomness, under a Merkle root, with every row's values at $m$ points outside the domain (its \emph{answers}) \fp{spec/PROTOCOL.md:43}.
+  A row's last random coefficients, its \emph{pad}, belong to the message; ``the other coefficients hide opened columns'' \fp{spec/PROTOCOL.md:45}.
+  Stacks hold the weights and the safeguards and persist across proofs.
+\item A \emph{binary root} holds 64 rows of a Reed--Solomon code over $\mathrm{GF}(2^{64})$; it ``has no pad'' \fp{spec/PROTOCOL.md:54}.
+\item A \emph{prescribed} table has own constraints that read only tensors fixed before it, and at most one setting meets them \fp{spec/PROTOCOL.md:27}.
+  It is bound by syndromes $Y' = X\mathbf{A}' + d'$ of a sparse parity-check matrix, in the style of Reingold, Rothblum and Rothblum~\cite{rrr2016} (credited in \fp{CREDITS.md:33}).
+  ``At most one matrix has the syndromes $Y'$ and is within $e$ places of the reference. It is the decoded matrix'' \fp{spec/PROTOCOL.md:76}.
+  ``No term reaches a table after its step 3 but those of the stage's own tests'' \fp{spec/PROTOCOL.md:88}.
+\end{itemize}
+In the integer functions, $q$, $k$ and $v$ are prescribed \fp{functions/ints/FUNCTION.md:121,128}.
+So within one batch the keys and values of all tokens are bound by syndromes, and they cannot be reopened in a later proof.
+
+\paragraph{Commitments: first table, copy, tie, link, twin.}
+``A commitment has two stacks. The first table has its format proved once. A copy, the same entries under fresh randomness and pads, serves batches, each of which uses up $t$ random coefficients a row. The protocol parameters bound their number, which only the provider can count'' \fp{spec/PROTOCOL.md:147}.
+The \emph{tie} proves that copy and first table agree \fp{spec/PROTOCOL.md:147}.
+The commitment's ID is $\Hash(\text{description} \mid \text{the first table's inner digest}\ldots)$, where the inner digest hashes root, sample, answers and salt \fp{spec/MACHINE.md:66}.
+A \emph{link} is ``the tie alone, for a later copy'' \fp{spec/PROTOCOL.md:159}.
+A \emph{twin} gives the same weights another commitment and proves the rows equal \fp{spec/PROTOCOL.md:161}.
+The batch head contains ``the strings that name both commitments and their copies'' \fp{spec/PROTOCOL.md:115}.
+``A batch assumes both commitments' formats, their copies' ties and the index's value'' \fp{spec/SECURITY.md:18}.
+
+The prover keeps, per secret stack and on disk before a proof leaves, a count of shown values ($t$ for an open, $2$ for a save or tie), ``at most tails $-$ r'' \fp{spec/MACHINE.md:77}.
+``A commitment's encoding randomness is safe only while its count is true'' \fp{spec/LIMITS.md:57}.
+A copy of the weights serves about 16{,}000 batches \fp{guide/performance.md:37}.
+
+\paragraph{What is proved.}
+\FP{} states its theorems in Lean.
+A tensor extractor ``sees a digest and a query log, and returns tensors or nothing'' \fp{lean-spec/Statements/Core.lean:33-35}.
+The adaptive soundness error at $n$ hash queries is $n/2^{128} + 2^{-115} + 32(m+1)(m+2)/2^{256}$ with $m = n + 2^{56}$ \fp{lean-spec/Statements/Core.lean:44-49}, with a further term for several commitments \fp{lean-spec/Statements/Core.lean:36-42}.
+The statement layer has exactly two secrets, model and constraints: \texttt{verify} takes two commitments \fp{lean-spec/Statements/Notion.lean:51} and \texttt{SecretKind} has two cases \fp{lean-spec/Statements/Specs.lean:70}.
+No proof creates a commitment: commitments come only from \texttt{commitModel} and \texttt{commitConstraints} \fp{lean-spec/Statements/Notion.lean:72-76}.
+On paper, ``the oracle proof has perfect zero knowledge while a copy's randomness lasts, but for exact constraints, where it is within $2^{-180}$'' \fp{spec/PROTOCOL.md:188}.
+Cross-proof consistency of a commitment's value rests on its structure: ``All programs read all rows of a first table, and of a copy, in one code and at one share, so all proofs see one value'' \fp{spec/SECURITY.md:196}.
+
+\paragraph{Integer attention.}
+Four rules in the integer function depend on position.
+\begin{itemize}
+\item ``Only the request's first token has $k$ and $v$ of its own'' \fp{functions/ints/FUNCTION.md:76}; these are weights, ``which act as a secret prefix'' \fp{functions/ints/FUNCTION.md:163}.
+\item ``A rotary layer sees its own chunk, and counts positions from the chunk's start'' \fp{functions/ints/FUNCTION.md:76}.
+\item A global layer scales queries by $\mathrm{warmth}[(\mathrm{position}+1) \operatorname{div} \mathrm{chunk}]$ \fp{functions/ints/FUNCTION.md:77}.
+\item ``The rows of the request's first chunk take all their keys as one segment'' \fp{functions/ints/FUNCTION.md:78}.
+\end{itemize}
+Short ten-bit keys take at most 8{,}191 positions \fp{spec/LIMITS.md:85}.
+``A row reads only earlier rows, so \ldots\ its logits don't depend on the key's length, the slot or the padding'' \fp{spec/LONG.md:16}.
+
+\paragraph{Nested chats.}
+\FP{} has an in-batch layout for chats: a request may ``share its first $h$ spans with the request before it in the slot'' \fp{spec/ENDS.md:146}.
+``No later turn sees the spans of a turn's end and question'' \fp{spec/ENDS.md:152}.
+``Only toys have this layout \ldots\ neither run/ nor Lean knows it'' \fp{spec/ENDS.md:144}.
+We take its visibility rules as the specification of what a later turn sees.
+
+\section{Construction}\label{sec:construction}
+
+\subsection{Setting}
+
+A session has turns $t = 1, \dots, N$.
+Turn $t$ appends a segment $s_t = (x_t, y_t)$: a user message or tool output $x_t$, and the reply $y_t$.
+Let $c_t = |s_t|$ in tokens, $\hist_t = s_1 \| \cdots \| s_t$ the history, and $P_t = |\hist_{t-1}|$ the prefix length.
+For weights $W$, let $\kv(W, \hist)$ be the per-layer rows of $k$ and $v$ that the integer function computes on the text $\hist$, and $\kv_t(W)$ the rows of the positions of $s_t$ within $\kv(W,\hist_t)$.
+
+Turn $t$ is one \FP{} batch over the request $x_t$ with the past $C_1, \dots, C_{t-1}$.
+In v1, a batch serves one session.
+The model commitment $C_W$ is \FP{}'s, unchanged.
+
+\subsection{KV block commitments}\label{sec:commit}
+
+$C_t$ is a stack over $p$ that holds, for every layer, the $k$ and $v$ rows of the turn's positions.
+It is a commitment in \FP{}'s sense, made by the prover during turn $t$:
+\begin{enumerate}
+\item compute the turn's $k$ and $v$ rows, and lay them in a first table under a fresh PRF key;
+\item save the first table; this fixes $\ID_t = \Hash(D_t \mid \text{inner digest})$ as in \fp{spec/MACHINE.md:66};
+\item commit a copy under another fresh PRF key;
+\item run a tie proof $\tau_t$ between copy and first table \fp{spec/PROTOCOL.md:147};
+\item run the batch proof $\pi_t$, whose head absorbs the statements of $C_W$ and of $C_1, \dots, C_t$ before any challenge.
+\end{enumerate}
+The description $D_t$ names the kind \texttt{"kv"}, the program digest, and
+\[
+  D_t \ni (\sigma,\ \chi_t,\ P_t,\ c_t), \qquad
+  \chi_t = \Hash(\chi_{t-1} \mid \ID_{t-1} \mid P_t \mid c_t \mid \Hash(s_t)), \qquad \chi_0 = \Hash(\sigma \mid C_W),
+\]
+where $\sigma$ is a session nonce chosen by the client, and $\ID_0$ is the empty string.
+The verifier rejects a stack whose $(\sigma, \chi, P, c)$ does not match its own state.
+So a stack from another session, or out of order, is rejected.
+The provider also reads a stack only for the session that owns it.
+This matters for privacy at the system level: a stack holds functions of another user's text.
+
+The format of a first table is not checked by a one-time proof.
+It is established by the batch that exports it (\S\ref{sec:export}).
+The tie is verified by the client, because a batch only assumes ties \fp{spec/SECURITY.md:18}.
+
+\subsection{Export: every row of \texorpdfstring{$C_t$}{Ct} is constrained}\label{sec:export}
+
+Let $j$ range over all rows of $C_t$, including pad rows from the 32-position tiles \fp{functions/ints/rules.py:354-362}, safeguard question rows, end rows and vacant rows.
+Let $\mathrm{tok}_j \in \{0,1\}$ be a public mask: $1$ exactly when row $j$ holds a real token of $s_t$ at an absolute position $\geq 1$.
+For every layer $\ell$ and every row $j$, the batch adds
+\begin{equation}\label{eq:export}
+  C_t[\ell].k[j] - \mathrm{tok}_j \cdot k[\ell][j] = 0, \qquad
+  C_t[\ell].v[j] - \mathrm{tok}_j \cdot v[\ell][j] = 0 .
+\end{equation}
+These rules are linear in the stack $C_t$ and in the prescribed tables $k$ and $v$.
+They are batched into the running claim under a fresh challenge, before the step 3 of the stage that closes the \texttt{keys} table \fp{spec/PROTOCOL.md:88}.
+Sum-check then reduces them to an opening of $C_t$ and to terms on the decoded tables.
+
+Three points matter.
+\begin{itemize}
+\item \textbf{All rows, not only queried ones.}
+  The terms land on the decoded matrix of the \texttt{keys} table.
+  \FP{}'s argument shows that, under the table's own and entry constraints, the decoded matrix is the reference \fp{spec/SECURITY.md:128}, so the rule binds $C_t$ to the computed $k$ and $v$ without a new error term beyond the batching.
+  Exporting only at the stage's queried places would bind only those places, which is not enough.
+\item \textbf{Non-token rows are $0$.}
+  If any row of $C_t$ were unconstrained, the prover could choose its content.
+  A later turn that reads that row as a key would then attend to keys the prover chose.
+\item \textbf{Position 0 is never exported.}
+  Its $k$ and $v$ are weights \fp{functions/ints/FUNCTION.md:163}.
+  Later turns read them from $C_W$, as plain \FP{} does.
+  So no KV stack holds weights verbatim.
+\end{itemize}
+Since $k$ is whole \fp{functions/ints/rules.py:817} and $v$ is a clamped integer, equality modulo $p$ makes the entries of $C_t$ residues of small integers.
+
+\subsection{Prefix read}\label{sec:read}
+
+In turn $t$, the key span covers the past rows of $C_1, \dots, C_{t-1}$ and the turn's own rows.
+At the attention step \fp{functions/ints/rules.py:928}, a past key or value is read from the copy of $C_s$.
+A past row is visible exactly when it is a token row ($\mathrm{tok}_j = 1$ in its own turn).
+Non-token rows are excluded through the \texttt{later} and foreign planes, as \FP{} does for shared slots \fp{functions/ints/rules.py:380}, not by a multiplicative mask.
+A multiplicative mask would not be enough: a zero key has score $0$ and still gets a nonzero weight.
+
+Each $C_s$ is read the way weights are read: terms on its rows reach the stack and end in its opening at the batch's positions \fp{spec/PROTOCOL.md:47}.
+No key, value or mask evaluation is sent in the clear.
+If the KV stacks use a code other than the weights', they need a running fold of their own.
+
+\subsection{Prefix-relative semantics}\label{sec:semantics}
+
+For turn $t$ to compute the same values as one request over $\hist_t$, its rules must use absolute positions.
+The absolute offset $P_t$ is a public input.
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{First token.} The rule that replaces position 0's sums by $\mathtt{first\_k}$ and $\mathtt{first\_v}$ \fp{functions/ints/rules.py:792} applies only at absolute position 0. For $t \geq 2$, \texttt{first} is $0$ on every own row, and the request need not start with the start token.
+\item \textbf{RoPE.} The rotary angles are taken at positions $P_t, \dots, P_t + c_t - 1$, counted per chunk from absolute chunk starts, not from $0$ \fp{functions/ints/rules.py:214}.
+\item \textbf{Alignment.} The causal tiles are 32 positions wide \fp{functions/ints/rules.py:358-362}. Either each turn is padded to a tile boundary, with pad rows excluded and positions counted over token rows only, or the tiles are generalized to an offset.
+\item \textbf{Chunk, warmth and segment.} These indices are computed from absolute positions.
+\item \textbf{Length.} $P_t + c_t$ stays within the key's positions, at most 8{,}191 \fp{spec/LIMITS.md:85}. A turn past that is refused, never truncated.
+\end{enumerate}
+Two differences remain, and we declare them.
+\begin{itemize}
+\item \textbf{Noise.} The noise of a score is indexed by position relative to the request \fp{spec/ENDS.md:37}. So scores at $G > 0$ can differ from those of the joined request. Logits do not. We compare logits, and at $G = 0$ the reply is fixed.
+\item \textbf{Safeguards.} Safeguard state does not carry across requests. Safeguard bits are per turn.
+\end{itemize}
+Each $(P_t, c_t)$ shape is its own program and verifier key, since angles and layout are part of the program's configuration.
+Keys must come from public parameters or from the client, never from the provider: ``A false key passes any proof'' \fp{spec/LIMITS.md:10}.
+
+\subsection{Client state and verification}\label{sec:client}
+
+The client keeps: $\sigma$; $\chi_{t}$; for each $s \leq t$ the statement of $C_s$ (its ID, the hash of its tie's head, and its copy's names), $P_s$ and $c_s$; the verifier key digest for each turn's shape; and its own transcript $\hist_t$, which is the history the proofs speak of.
+To accept turn $t$ it:
+\begin{enumerate}
+\item recomputes $\chi_t$ from its state and $s_t$, and checks $D_t$;
+\item verifies the tie $\tau_t$;
+\item verifies $\pi_t$ with \FP{}'s verifier, with $C_W, C_1, \dots, C_t$ named in the head in order, and the key for shape $(P_t, c_t)$;
+\item appends the statement of $C_t$ to its state.
+\end{enumerate}
+Only then may it act on $y_t$.
+The client never sees a key or a value.
+
+\subsection{Read budget and refusal}\label{sec:budget}
+
+Each batch that reads $C_s$ opens its copy at $t$ fresh positions.
+A copy's rows have $\mathrm{tails} - r$ spare coefficients \fp{spec/MACHINE.md:77}.
+Here the client, not the provider, names the stacks a batch reads.
+A client that asks for many continuations of one prefix (forks, retries, edited follow-ups) would therefore drive the use count, and could exhaust the copy's randomness.
+The provider therefore:
+\begin{itemize}
+\item declares a maximum number of reads $R_{\max}$ per KV copy, and sizes tails so that $t \cdot (R_{\max} + 1) \leq \mathrm{tails} - r$;
+\item keeps a durable read counter per copy, written before a proof leaves, as for stacks \fp{spec/MACHINE.md:77};
+\item uses a fresh secret PRF key for each KV first table and copy;
+\item refuses a read past $R_{\max}$.
+\end{itemize}
+A linear session reads $C_s$ in turns $s, \dots, N$, so it needs $R_{\max} \geq N$, plus one per fork.
+In v1 there is no renewal of a KV copy.
+If a turn cannot be served (budget, length, or a batch given up), the session ends.
+A new session starts from scratch and proves its history as one request.
+Nothing is resumed unproven.
+The stacks of a batch that was given up are never read.
+A refusal reveals one bit; we count it as public output.
+
+\section{Security}\label{sec:security}
+
+\subsection{Definitions}
+
+We work in the ROM with hash $\Hash$.
+Let $\Rs$ be \FP{}'s relation $\Rfp$, applied to the joined request $\hist_{t-1}\|x_t$ with reply $y_t$, with the noise indexed as in \S\ref{sec:semantics} and with per-turn safeguard bits.
+At $G = 0$, $(W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$ says that $y_t$ is the reply of the integer model with weights $W$ to the whole history.
+
+\begin{definition}[Multi-turn knowledge soundness]\label{def:sound}
+Consider a malicious prover $\mathcal{A}$ that makes at most $q$ queries to $\Hash$.
+$\mathcal{A}$ outputs $C_W$; then, for $t = 1, \dots, N$, it chooses $s_t = (x_t, y_t)$ and outputs $(D_t, \tau_t, \pi_t)$.
+An honest client with a fresh $\sigma$ and honest verifier keys checks each turn as in \S\ref{sec:client}.
+The scheme is \emph{$\eps$-sound for $N$ turns} if there is an extractor $\mathcal{E}$ that, given $C_W$ and $\mathcal{A}$'s query trace, outputs $\hat W$ of the function's format such that
+\[
+  \Pr\big[\text{the client accepts turns } 1..N \ \wedge\ \exists t \leq N:\ (\hat W;\ \hist_{t-1}\|x_t, y_t) \notin \Rs\big] \leq \eps .
+\]
+\end{definition}
+
+The prover chooses $x_t$ as well as $y_t$, so the definition covers any client strategy.
+
+\begin{definition}[Multi-turn zero knowledge]\label{def:zk}
+Consider an honest provider with weights $W$ and a malicious client $\mathcal{B}$ that runs any number of sessions, and any number of turns and forks in each, adaptively.
+Let the leakage $\Lambda$ be the public parameters, $C_W$, the replies and safeguard bits, \FP{}'s own leakage per batch, and one bit per refused turn.
+The scheme is \emph{$\eps$-zero-knowledge} if there is a simulator $\mathcal{S}$, which programs $\Hash$ and sees only $\Lambda$, such that $\mathcal{B}$'s view with the provider and its view with $\mathcal{S}$ differ in statistical distance by at most $\eps$.
+\end{definition}
+
+\subsection{Assumptions}
+
+The theorems rest on two assumptions about \FP{} and on one lemma about its integer function.
+
+\begin{assumption}[Extraction extends to tied, ID'd KV stacks]\label{as:extract}
+There is a trace-indexed extractor that maps each commitment ID in an accepted proof to rows, such that, for every $\mathcal{A}$ with $q$ queries, except with probability $\eps_1(q, N)$:
+(i) every accepted proof that names an ID sees the same extracted rows for it; and
+(ii) for each accepted $(\tau_t, \pi_t)$, the batch's constraints hold for the extracted $\hat W$, which is of the function's format, the extracted past rows $\hat K_1, \dots, \hat K_{t-1}$, and the extracted $\hat K_t$, including the export rules~\eqref{eq:export}.
+\end{assumption}
+
+\paragraph{Why \ref{as:extract} is plausible.}
+\FP{}'s extractor takes a digest and a query log and ``depends on no model class, protocol or key'' \fp{lean-spec/Statements/Core.lean:33}.
+$C_t$ has exactly the structure that \FP{}'s consistency argument uses: a first table whose outside points come from its root and description, a copy fixed by a tie, an ID that hashes the answers, and rows that every program reads in one code and at one share \fp{spec/SECURITY.md:196}.
+Because the statement of $C_t$ is absorbed before any challenge of $\pi_t$, the prover cannot choose $C_t$ after seeing challenges; grinding is counted by $q$.
+The export rules are linear constraints batched into the running claim, like any other constraint.
+\emph{What is missing:} \FP{}'s theorems have two secrets and no proof that creates a commitment (\S\ref{sec:background}); there is no extractor for a \texttt{"kv"} kind and no uniqueness lemma for it; no theorem composes a proof whose output is a commitment with a proof that reads it; and our programs are not kept by Lean.
+A plausible error has the form of \FP{}'s error for several commitments \fp{lean-spec/Statements/Core.lean:36-42}, summed over the $N$ batches and ties.
+
+\begin{assumption}[The joint simulator extends to KV stacks]\label{as:sim}
+For every client that keeps each KV copy within its read budget (\S\ref{sec:budget}), \FP{}'s joint simulator, extended to KV stacks with fresh PRF keys, produces the joint view of all batches and ties within statistical distance $\eps_2$ of the real one, given $\Lambda$.
+\end{assumption}
+
+\paragraph{Why \ref{as:sim} is plausible.}
+\FP{}'s zero knowledge comes from one simulator in which a shared stack's openings repeat across batches, and which needs a row's randomness to cover all positions ever opened \fp{spec/SECURITY.md:181}.
+On paper it is perfect while a copy's randomness lasts, apart from exact constraints \fp{spec/PROTOCOL.md:188}.
+A KV stack has the same parts as a weight stack: rows with encoding randomness and pad, fresh keys, counted openings.
+The read budget is what makes the premise ``while a copy's randomness lasts'' true when the client chooses the reads.
+No KV stack holds weights verbatim, since position $0$ is not exported, and non-token rows are $0$.
+\emph{What is missing:} \FP{}'s hiding accounting is stated for setup-time commitments counted by the provider \fp{spec/PROTOCOL.md:147}; its Lean hiding claim does not cover a third kind of stack; and whether its error is per commitment or summed over many per-session commitments has not been checked.
+We expect $\eps_2$ to have the form of \FP{}'s error, not $N$ times it, because there is one joint simulator rather than a hybrid over batches.
+
+\begin{lemma}[Prefix-relative equivalence]\label{lem:equiv}
+Let $F'$ be the integer function with the changes of \S\ref{sec:semantics}, at offset $P = |\hist|$, with past rows $K$.
+If $K = \kv(W, \hist)$ restricted to token rows, then for every segment $s$ with $|\hist| + |s| \leq 8{,}191$, the logits of $F'_W(K; s)$ at the positions of $s$ equal those of $F_W$ on $\hist\|s$ at the same positions, and the own $k, v$ rows of $F'_W(K; s)$ equal those of $\kv(W, \hist\|s)$.
+\end{lemma}
+\begin{proof}[Proof sketch]
+Each rule of the integer function at a row reads only that row and the keys and values of earlier rows \fp{spec/LONG.md:16}.
+After the changes (a)--(d) of \S\ref{sec:semantics}, every rule's dependence on position is through the absolute position.
+Pad, question and end rows of earlier turns are excluded from the key span, as in nested chats \fp{spec/ENDS.md:152}.
+So the computation at a row of $s$ reads the same inputs in both runs, and by induction over rows it produces the same values.
+\end{proof}
+This sketch is at the level of \FP{}'s prose specification.
+It is not mechanized against Lean's \texttt{eval}.
+The prototype tests it bit for bit on logits (\S\ref{sec:evaluation}).
+
+\subsection{Theorems}
+
+\begin{theorem}[Session soundness, conditional]\label{thm:sound}
+Under \ref{as:extract} and Lemma~\ref{lem:equiv}, the scheme of \S\ref{sec:construction} is $\eps$-sound for $N$ turns with
+$\eps \leq \eps_1(q, N) + q^2/2^{\lambda}$, where $\lambda$ is the output length of $\Hash$ in bits.
+\end{theorem}
+
+\begin{proof}
+Let $\mathcal{E}$ run the extractor of \ref{as:extract} and output $\hat W$ for $C_W$.
+Exclude two bad events: the event of probability at most $\eps_1(q,N)$ in \ref{as:extract}, and a collision of $\Hash$ among $\mathcal{A}$'s queries, of probability at most $q^2/2^{\lambda}$.
+Outside them, consider a session that the client accepts.
+
+\emph{The stacks are the session's, in order.}
+The client recomputes $\chi_t$ from $\sigma$, its own list of IDs, $P_t$, $c_t$ and $s_t$, and checks $D_t$.
+Since $\ID_t$ hashes $D_t$ and $\chi_t$ hashes $\ID_{t-1}$, without a collision the head of $\pi_t$ names exactly the stacks that the client accepted in turns $1, \dots, t-1$, in order.
+By \ref{as:extract}(i), $\pi_t$ sees for each $C_s$ the same rows $\hat K_s$ that $\pi_s$ exported, and the same $\hat W$ in every turn.
+
+\emph{Induction.}
+We show that for all $t$: $\hat K_t$ equals $\kv_t(\hat W)$ on token rows and is $0$ elsewhere, and $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$.
+
+Base, $t = 1$.
+The turn reads no past stack.
+By \ref{as:extract}(ii), $\pi_1$'s constraints hold for $\hat W$ and $\hat K_1$.
+These are \FP{}'s constraints on the request $x_1$ at offset $0$, plus the export rules.
+So $(\hat W;\ x_1, y_1) \in \Rs$, and by~\eqref{eq:export} $\hat K_1$ equals the computed $k, v$ on token rows and $0$ elsewhere.
+
+Step.
+Assume the claim for all $s < t$.
+Then the past rows that $\pi_t$ reads are $\hat K_{<t}$, which on token rows equal $\kv(\hat W, \hist_{t-1})$, and whose other rows are excluded from the key span.
+By \ref{as:extract}(ii), $\pi_t$'s constraints hold for $\hat W$, $\hat K_{<t}$ and $\hat K_t$.
+They state that $y_t$ is within score of $F'_{\hat W}(\hat K_{<t}; s_t)$ and that $\hat K_t$ is its own $k,v$, by~\eqref{eq:export}.
+By Lemma~\ref{lem:equiv}, $F'_{\hat W}(\hat K_{<t}; s_t)$ has the logits of $F_{\hat W}$ on $\hist_t$, and its own rows are $\kv_t(\hat W)$.
+So $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$ and $\hat K_t = \kv_t(\hat W)$ on token rows.
+\end{proof}
+
+\begin{theorem}[Session zero knowledge, conditional]\label{thm:zk}
+Under \ref{as:sim}, and with the provider rules of \S\ref{sec:budget} and \S\ref{sec:commit}, the scheme is $\eps_2$-zero-knowledge.
+\end{theorem}
+
+\begin{proof}
+The client's view consists of the statements of the KV stacks, the ties $\tau_t$, the batch proofs $\pi_t$, the replies and bits, and refusals.
+Because the provider refuses any read past $R_{\max}$, every client strategy keeps every KV copy within its budget.
+Because the provider reads a stack only for its owning session, a client sees only stacks of its own sessions.
+Refusals are in $\Lambda$.
+So the premise of \ref{as:sim} holds for every client.
+The simulator $\mathcal{S}$ runs the extended joint simulator of \ref{as:sim} on $\Lambda$, and outputs a refusal bit wherever $\Lambda$ has one.
+Its output is within $\eps_2$ of the real view.
+\end{proof}
+
+\begin{remark}[What this does not cover]
+Theorem~\ref{thm:zk} does not cover timing, rates of given-up batches, or what a provider reveals outside the protocol.
+\FP{} notes that a given-up batch shows, and that the bound on hiding does not count it \fp{spec/LIMITS.md:52}.
+Theorem~\ref{thm:sound} needs honest verifier keys for every turn shape.
+\end{remark}
+
+\subsection{What is assumed, and what v2 mechanizes}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.44\linewidth}p{0.22\linewidth}p{0.26\linewidth}@{}}
+\toprule
+Statement & v1 status & v2 plan \\
+\midrule
+Per-turn extraction for KV stacks (\ref{as:extract}) & assumed & Lean: KV in \FP{}'s statement layer; extractor and uniqueness for KV \\
+Export binding (eq.~\ref{eq:export}) & paper argument & Lean \\
+Joint simulation with KV stacks (\ref{as:sim}) & assumed & Lean: hiding of KV stacks within budget \\
+Prefix-relative equivalence (Lemma~\ref{lem:equiv}) & paper sketch; tested & Lean, against \FP{}'s \texttt{eval} \\
+Session composition (Theorems~\ref{thm:sound}, \ref{thm:zk}) & paper proof & Lean, with assumptions listed \\
+Turn programs kept by Lean & no (toy, unkept) & keys kept per shape \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Complexity}\label{sec:complexity}
+
+We count the work that the proofs cover, not wall-clock time under \FP{}'s batch economics.
+Take a session of $N$ turns of $c$ tokens each, so turn $t$ has $P_t = (t-1)c$.
+Let $L$ be the number of layers and $d_{kv}$ the width of $k$ (and of $v$) per layer.
+We use four unit costs: $a$ per token of token-local trace (projections, MLP and the rest, which scale with the parameters read per token); $b$ per query--key pair of attention; $e$ per exported KV entry; and $f$ per KV entry folded when a stack is read.
+$b$, $e$ and $f$ are all $\Theta(L d_{kv})$ per token or pair, up to the heads' grouping; $a$ is much larger for any real model.
+
+\paragraph{Re-proving.}
+Turn $t$ proves all $tc$ tokens: $a\,tc$ for the trace and about $b\,(tc)^2/2$ for attention.
+Summed over the session: $a\,c\,N(N+1)/2 = \Theta(N^2 c)$ and $b\,c^2 \sum_t t^2/2 = \Theta(N^3c^2)$.
+
+\paragraph{Incremental.}
+Turn $t$ proves its $c$ tokens with attention over the prefix:
+\begin{itemize}
+\item trace: $a\,c$; session $\Theta(Nc)$;
+\item attention: $b\,(c\,P_t + c^2/2)$; session $b\,c^2 N^2/2 = \Theta(N^2c^2)$;
+\item export: $e\cdot 2 L d_{kv}\,c$ entries encoded, hashed and tied; session $\Theta(N c L d_{kv})$;
+\item read: the prover folds every past stack once per turn, $f\cdot 2 L d_{kv} P_t$; session $\Theta(N^2 c\, L d_{kv})$.
+\end{itemize}
+The read term grows with $P_t$, like attention, but per prefix token rather than per pair.
+It is at most a $1/c$ fraction of the attention term, up to the ratio $f/b$.
+
+\paragraph{Ratios.}
+Trace work falls by a factor $(N+1)/2$.
+Attention work falls by a factor $\sum_t t^2 / \sum_t (t - \tfrac12) = (N+1)(2N+1)/(3N)$, about $2N/3$.
+These are ratios of proved work.
+They are not predictions of time: they leave out fixed costs per batch, padding to length keys, and the export and read terms.
+
+\paragraph{Verifier, proof and client state.}
+Turn $t$ names $t$ KV stacks in its head and opens $t-1$ of them, each in its own Merkle tree.
+So the verifier's work and the proof's size beyond plain \FP{} grow as $O(t)$ per turn, and $O(N^2)$ per session.
+The client verifies one tie per turn and keeps $O(t)$ digests.
+A v2 \emph{merge}, an append twin proving $C_{\mathrm{merged}} = C_a \| C_b$, would bound the number of live stacks by $O(\log t)$ in the manner of Bentley and Saxe~\cite{bentley1980decomposable} and LSM trees~\cite{oneil1996lsm}.
+Each entry would then be re-committed $O(\log N)$ times over a session.
+Twins today prove equality of rows, not append, so this is new work.
+
+\paragraph{Budget cost.}
+Each KV row carries $t\,(R_{\max}+1)$ spare coefficients (\S\ref{sec:budget}), so the stored size of a stack grows linearly in $R_{\max}$, and $R_{\max} \geq N$.
+
+\paragraph{Batch economics.}
+In \FP{}, one request takes a whole batch with filler \fp{guide/performance.md:35}.
+An incremental turn of one session in one batch pays for that whole batch.
+The savings above therefore turn into time savings only when turns of many sessions share a batch.
+That is cross-session batching, which v1 does not do.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Per session ($N$ turns of $c$ tokens) & Re-proving & Incremental (v1) \\
+\midrule
+Token-local trace (tokens) & $\Theta(N^2 c)$ & $\Theta(N c)$ \\
+Attention (query--key pairs) & $\Theta(N^3 c^2)$ & $\Theta(N^2 c^2)$ \\
+KV export (entries) & --- & $\Theta(N c\, L d_{kv})$ \\
+KV read folds (entries) & --- & $\Theta(N^2 c\, L d_{kv})$ \\
+Verifier and proof, beyond \FP{} & --- & $O(N^2)$ stack openings; $O(N \log N)$ with v2 merges \\
+\bottomrule
+\end{tabular}
+\caption{Proved work per session. Unit costs differ by row; see \S\ref{sec:complexity}.}
+\label{tab:costs}
+\end{table}
+
+\section{Evaluation}\label{sec:evaluation}
+
+\emph{This section is a placeholder.}
+Every number in it is pending.
+Results will come from the prototype's report (\texttt{docs/spike/S1-results.md}), with raw logs and commit hashes.
+
+\paragraph{Prototype.}
+\pending{what is implemented: the \texttt{"kv"} commitment kind; the export rules~\eqref{eq:export} in turn 1; the read in turn $t \geq 2$; the changes of \S\ref{sec:semantics}; which alignment option of \S\ref{sec:semantics}(c) was taken.}
+It runs on \FP{}'s CPU toy route (route 3), which needs an x86-64 host with AVX2 and about 24\,GB of RAM \fp{README.md:66-71}.
+\pending{host, model shape (synthetic toy weights), \FP{} commit, number of runs, and how times are taken.}
+Toy results say nothing about full-size cost.
+
+\paragraph{E1: two turns and bit-equality.}
+A two-turn session proves and verifies, and the client holds only digests.
+Turn 2's logits are compared with those of plain \FP{} on the joined prompt, at $G = 0$.
+\pending{result: equal or not, on how many prompts and positions.}
+
+\paragraph{E2: tamper tests.}
+Each must be rejected.
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Tamper & Expected & Result \\
+\midrule
+Flip one $k$ entry in $C_1$ & reject & \pend \\
+Nonzero pad row in $C_1$ & reject & \pend \\
+Give turn 2 a different $C_1'$ & reject & \pend \\
+Stack from another session ($\sigma$ or $\chi$ mismatch) & reject & \pend \\
+Stacks out of order & reject & \pend \\
+Prove with a wrong $C_t$ (export rule removed) & reject & \pend \\
+Flip one byte of $\tau_t$ or $\pi_t$ & reject & \pend \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{E3: $N$ turns, incremental against re-proving.}
+For $N = $ \pending{values} and $c = $ \pending{values}, per turn and cumulative: prove time, verify time and proof size, for the incremental scheme and for plain \FP{} proving $\hist_{t-1}\|x_t$ as one request.
+\begin{center}
+\small
+\begin{tabular}{@{}rcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Incremental} & \multicolumn{3}{c}{\FP{} re-proving} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Turn $t$ & prove (s) & verify (s) & proof (MB) & prove (s) & verify (s) & proof (MB) \\
+\midrule
+1 & \pend & \pend & \pend & \pend & \pend & \pend \\
+2 & \pend & \pend & \pend & \pend & \pend & \pend \\
+$\vdots$ & & & & & & \\
+$N$ & \pend & \pend & \pend & \pend & \pend & \pend \\
+\midrule
+Cumulative & \pend & \pend & \pend & \pend & \pend & \pend \\
+\bottomrule
+\end{tabular}
+\end{center}
+\pending{whether the measured per-turn growth matches \S\ref{sec:complexity}, and which fixed costs dominate at toy scale.}
+
+\section{Related work}\label{sec:related}
+
+\paragraph{Zero-knowledge proofs of inference.}
+zkCNN~\cite{liu2021zkcnn}, vCNN~\cite{lee2024vcnn} and Mystique~\cite{weng2021mystique} prove convolutional networks.
+Kang et al.~\cite{kang2022scaling}, ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch} and zkPyTorch~\cite{xie2025zkpytorch} compile models to proof systems.
+zkLLM~\cite{sun2024zkllm}, zkGPT~\cite{qu2025zkgpt} and DeepProve~\cite{gailly2026deepprove} prove LLM inference.
+FlashProve~\cite{flashprove2026} and \FP{}~\cite{flashprove2_2026} prove inference at the scale of production models with hash-based arguments, and \FP{} names the re-proving of chat history as a cost of real traffic.
+We build on \FP{} and do not compete with it: our construction adds a layer to its protocol.
+The Hollow-LLM attack~\cite{gong2026hollowllm} concerns committed weights that are computationally trivial; our scheme does not change what the model commitment means, so it inherits that limit.
+
+\paragraph{Agents.}
+zkAgent~\cite{wang2026zkagent} proves an agent's execution with one-shot transcript proofs.
+We target proofs per turn, checked before an action.
+
+\paragraph{Other ways to check inference.}
+TOPLOC~\cite{ong2025toploc} and DiFR~\cite{karvonen2025difr} check inference without cryptographic proofs, and \FP{}'s score is a DiFR-style bound~\cite{flashprove2_2026}.
+Confidential computing on GPUs~\cite{zhu2024confidential} relies on trusted hardware.
+
+\paragraph{Proof systems.}
+\FP{} is built on interactive oracle proofs~\cite{bensasson2016iop}, Reed--Solomon proximity tests~\cite{bensasson2018fri,arnon2025whir}, code-based commitments in the line of Ligero and Brakedown~\cite{ames2017ligero,golovnev2023brakedown}, zero-knowledge IOPPs for constrained interleaved codes~\cite{chiesa2026zkiopp} (cited by \fp{spec/PROTOCOL.md:45}), and syndrome-based batch verification~\cite{rrr2016}.
+Thaler's text~\cite{thaler2022proofs} covers the sum-check background.
+Incrementally verifiable computation~\cite{valiant2008ivc} and folding schemes such as Nova~\cite{kothapalli2022nova} handle growing computations by recursion.
+We do not use recursion: each turn is one proof, and the state carried between turns is a list of commitments.
+
+\section{Limitations and future work}\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{Toy scale.} The prototype runs on \FP{}'s CPU toy route. Full-size runs need eight H100s and about 2\,TB of host memory \fp{README.md:66-71}. We make no claim about full-size cost.
+\item \textbf{Conditional theorems.} Theorems~\ref{thm:sound} and~\ref{thm:zk} rest on \ref{as:extract} and \ref{as:sim}, and on Lemma~\ref{lem:equiv}, which is sketched on paper and tested, not proved against \FP{}'s \texttt{eval}. None of it is mechanized. The turn programs are not kept by Lean, so \FP{}'s published theorems do not apply to them.
+\item \textbf{Linear growth per turn.} With no merges, the verifier's work, the proof's size and the client's state grow linearly in the number of turns. Merges by an append twin would bring this to $O(\log t)$; they need a new proof kind.
+\item \textbf{Bounded sessions.} The read budget bounds a session's length and its number of forks. Renewing a KV copy is future work.
+\item \textbf{No cross-session batching.} One session per batch pays for a whole batch. Batching the turns of many sessions into one proof is needed before the savings of \S\ref{sec:complexity} appear as time.
+\item \textbf{Short keys only.} v1 stays within 8{,}191 positions. Long modes use other attention arguments \fp{spec/LONG.md:5-14} and are not covered.
+\item \textbf{Per-shape keys.} Each $(P_t, c_t)$ shape is its own program and key. At full size each index takes about 70\,GB of the provider's disk \fp{spec/LIMITS.md:63}. A bounded family of shapes, with padding, is needed.
+\item \textbf{Declared differences.} Score noise is indexed per request, and safeguard bits are per turn (\S\ref{sec:semantics}).
+\end{itemize}
+One further direction: a serving engine already holds the KV cache, so the export could be fused with serving. We have not studied it.
+
+\section*{Use of large language models}
+
+Claude Code agents running Claude Opus~5.5 (Anthropic) wrote most of the design documents, the reviews of those designs, the prototype code and the text of this paper, under the author's direction.
+The author chose the problem and the scope, made the design decisions, and is responsible for all content.
+Earlier work on this project, on FlashProve 0.16, was done in part with Google Gemini agents.
+Facts about \FP{} were checked against its source tree at the cited lines.
+
+{\small
+\setlength{\bibsep}{2pt plus 1pt}
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+}
+
+\end{document}
