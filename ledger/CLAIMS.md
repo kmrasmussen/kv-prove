@@ -123,8 +123,8 @@ The kernel itself is a small part of each GPU prove time in the series, and the 
 - **Batching cost, MODEL from planned programs (not times):** at 4 sessions and turn 8, attention work is 3.38× `[model.fair.k4.t8.attend_x_own]` own-history work, and the whole program 1.26× `[model.fair.k4.t8.all_x_own]`.
 - **Planner dry-check (planning proxies, not timings):** planned naive program sumcheck elements grow 1.81× `[cmp.plan.c64.plain.sumcheck_ratio_t8_t1]` from turn 1 to 8 at C = 64, and 11.67× `[cmp.plan.c1024.plain.sumcheck_ratio_t7_t1]` from turn 1 to 7 at C = 1,024.
 - **Client boundary:** 17 `[cpu.cc1.tests_as_expected]` of 17 `[cpu.cc1.tests_total]` unit tests as expected. Real verifier on the client's own prompt: exit 0 `[cpu.cc4.a.verifier_exit]` (YES); one token changed: exit 1 `[cpu.cc4.c.verifier_exit]` (NO, does not lead to the batch's root); without `--requests`: exit 0 `[cpu.cc4.d.verifier_exit]` (YES; the caveat).
-- **Attack suite (AP, real keys, x86 host):** 16 `[cpu.ap.cases]` committed cases: 7 `[cpu.ap.rejected_as_expected]` rejected as expected, 9 `[cpu.ap.not_as_expected]` not as expected, of which 6 `[cpu.ap.verifier_panics]` are verifier panics (no verdict). Accepted: 0 `[cpu.ap.accepted]`. Of all rejections, 5 `[cpu.ap.rejected_at_pow_line]` fire at the toy proof-of-work line rather than a binding check.
-- **Lean (local build, lead host):** `KL.TurnEquiv` 57 theorems `[lean.KL.TurnEquiv.theorems]`, `KL.TurnRun` 21 theorems `[lean.KL.TurnRun.theorems]`, `Statements.TurnSpecs` 9 theorems `[lean.Statements.TurnSpecs.theorems]`; each uses 3 axioms `[lean.KL.TurnEquiv.axioms]` (propext, Classical.choice, Quot.sound). Files identical to PR #43's: 3 `[lean.pr43.files_identical]`. CI checks on PR #43: 0 `[lean.pr43.ci_checks]`.
+- **Attack suite (AP, real keys, x86 host):** 15 `[cpu.ap.cases]` committed cases: 6 `[cpu.ap.rejected_as_expected]` rejected as expected, 9 `[cpu.ap.not_as_expected]` not as expected, of which 6 `[cpu.ap.verifier_panics]` are verifier panics (no verdict). Accepted: 0 `[cpu.ap.accepted]`. Of all rejections, 4 `[cpu.ap.rejected_at_pow_line]` fire at the toy proof-of-work line rather than a binding check.
+- **Lean (local build, lead host):** stated theorems, counted in the source files: 34 theorems `[lean.stated_theorems_total]` in all, namely `KL/TurnEquiv.lean` 22 `[lean.KL.TurnEquiv.stated_theorems]`, `KL/TurnRun.lean` 6 `[lean.KL.TurnRun.stated_theorems]`, `Statements/TurnSpecs.lean` 6 `[lean.Statements.TurnSpecs.stated_theorems]`. A separate count, theorem constants in the `#print axioms` sweep, includes auto-generated constants: 57 `[lean.KL.TurnEquiv.theorem_constants]` + 21 `[lean.KL.TurnRun.theorem_constants]` + 9 `[lean.Statements.TurnSpecs.theorem_constants]`; it is not a theorem count. All use 3 axioms `[lean.KL.TurnEquiv.axioms]` (propext, Classical.choice, Quot.sound). Files identical to PR #43's: 3 `[lean.pr43.files_identical]`. CI checks on PR #43: 0 `[lean.pr43.ci_checks]`.
 
 ## Projection (PR #42 cost model; NOT a measurement)
 
@@ -199,7 +199,7 @@ Evidence: 0 `[cpu.cc4.a.verifier_exit]`; 1 `[cpu.cc4.c.verifier_exit]`; 0 `[cpu.
 
 **UNVERIFIED.** Limit: no tampered input was accepted, but several cases end in a verifier panic (no verdict) and most rejections fire at the toy proof-of-work line, not a binding check.
 
-Evidence: 16 cases `[cpu.ap.cases]`; 7 cases `[cpu.ap.rejected_as_expected]`; 9 cases `[cpu.ap.not_as_expected]`; 6 cases `[cpu.ap.verifier_panics]`; 0 cases `[cpu.ap.accepted]`; 5 cases `[cpu.ap.rejected_at_pow_line]`.
+Evidence: 15 cases `[cpu.ap.cases]`; 6 cases `[cpu.ap.rejected_as_expected]`; 9 cases `[cpu.ap.not_as_expected]`; 6 cases `[cpu.ap.verifier_panics]`; 0 cases `[cpu.ap.accepted]`; 4 cases `[cpu.ap.rejected_at_pow_line]`.
 
 ### C11. Leak scan with positive controls.
 
@@ -217,7 +217,7 @@ Evidence: 0 hits `[cpu.ex2.sid_scan.clientA.hits]`; 0 hits `[cpu.ex2.sid_scan.cl
 
 **VERIFIED.** Limit: built locally on the lead host; PR #43 has no CI checks.
 
-Evidence: 57 theorems `[lean.KL.TurnEquiv.theorems]`; 21 theorems `[lean.KL.TurnRun.theorems]`; 9 theorems `[lean.Statements.TurnSpecs.theorems]`; 3 axioms `[lean.KL.TurnEquiv.axioms]`; 0 `[lean.build.KL.TurnRun.exit]`; 3 files `[lean.pr43.files_identical]`; 0 checks `[lean.pr43.ci_checks]`.
+Evidence: 34 theorems `[lean.stated_theorems_total]`; 22 theorems `[lean.KL.TurnEquiv.stated_theorems]`; 6 theorems `[lean.KL.TurnRun.stated_theorems]`; 6 theorems `[lean.Statements.TurnSpecs.stated_theorems]`; 57 theorem constants `[lean.KL.TurnEquiv.theorem_constants]`; 21 theorem constants `[lean.KL.TurnRun.theorem_constants]`; 9 theorem constants `[lean.Statements.TurnSpecs.theorem_constants]`; 3 axioms `[lean.KL.TurnEquiv.axioms]`; 0 `[lean.build.KL.TurnRun.exit]`; 3 files `[lean.pr43.files_identical]`; 0 checks `[lean.pr43.ci_checks]`.
 
 ### C14. Lean: committed KV equals true KV across a session.
 

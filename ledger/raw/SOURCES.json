@@ -399,6 +399,33 @@
    "source": "evidence-lean-L4"
   },
   {
+   "bytes": 16896,
+   "copy": "lean-L4/pr43/TurnEquiv.lean",
+   "copy_sha256": "87eb9adc7825a14d441b7b2f318002ab4da29617ddf281c6a2c8dd34edbd26d8",
+   "origin_sha256": "87eb9adc7825a14d441b7b2f318002ab4da29617ddf281c6a2c8dd34edbd26d8",
+   "path": "pr43/TurnEquiv.lean",
+   "scrubs": [],
+   "source": "evidence-lean-L4"
+  },
+  {
+   "bytes": 8349,
+   "copy": "lean-L4/pr43/TurnRun.lean",
+   "copy_sha256": "9ce45aa603d0b37510c81d4e7a1b1a235d997be0a8bc0cf20e963f4f6564e978",
+   "origin_sha256": "9ce45aa603d0b37510c81d4e7a1b1a235d997be0a8bc0cf20e963f4f6564e978",
+   "path": "pr43/TurnRun.lean",
+   "scrubs": [],
+   "source": "evidence-lean-L4"
+  },
+  {
+   "bytes": 5929,
+   "copy": "lean-L4/pr43/TurnSpecs.lean",
+   "copy_sha256": "572fbf9f2796333c7f4b480fdaa57d00c0ec6e6940b81a6847df2fad1a38e70c",
+   "origin_sha256": "572fbf9f2796333c7f4b480fdaa57d00c0ec6e6940b81a6847df2fad1a38e70c",
+   "path": "pr43/TurnSpecs.lean",
+   "scrubs": [],
+   "source": "evidence-lean-L4"
+  },
+  {
    "bytes": 2738,
    "commit": "2b6d5675bd39782933f9545fa64403535b1f57d5",
    "copy": "cpu/fp2-spike/H2-3turn/summary.txt",
@@ -557,6 +584,16 @@
    "path": "docs/spike/evidence/CC-4/requests-format.txt",
    "scrubs": [],
    "source": "fp2-cc lane/CC @ 0cca4d84 (pinned)"
+  },
+  {
+   "bytes": 5021,
+   "commit": "ed6897cd9330677c5f234e9a2fc9f666544b04db",
+   "copy": "cpu/fp2-ap/AP-4/findings.txt",
+   "copy_sha256": "d61da24ee5199f363b73e18ddd7d89fa4b7eb0330abce7d010436754ba1de68b",
+   "origin_sha256": "d61da24ee5199f363b73e18ddd7d89fa4b7eb0330abce7d010436754ba1de68b",
+   "path": "docs/spike/evidence/AP-4/findings.txt",
+   "scrubs": [],
+   "source": "fp2-ap lane/AP @ ed6897cd (pinned)"
   },
   {
    "bytes": 2245,
@@ -1031,5 +1068,5 @@
    "mirror": "h100_fp2_s1/out/provenance/nvidia-smi-q.txt"
   }
  ],
- "total_bytes": 1103838
+ "total_bytes": 1140033
 }

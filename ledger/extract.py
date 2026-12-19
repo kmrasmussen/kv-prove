@@ -940,14 +940,28 @@ def lean():
             mt = re.match(r"ALL THEOREMS of (\S+): (\d+) theorems; union of axioms: \[(.*)\]", line)
             if mt:
                 mod = mt.group(1)
-                rec(f"lean.{mod}.theorems", f"Lean module {mod}: theorems", int(mt.group(2)), "theorems",
-                    regime=None, scope="count", kind="measured", n=1, ctx=ctx, source=src(p, f"line {i}"))
+                rec(f"lean.{mod}.theorem_constants", f"Lean module {mod}: theorem constants in the #print axioms sweep "
+                    "(every theorem constant of the module, auto-generated ones included; NOT the number of stated theorems)",
+                    int(mt.group(2)), "theorem constants", regime=None, scope="count", kind="measured", n=1, ctx=ctx,
+                    source=src(p, f"line {i}"))
                 ax = [a.strip() for a in mt.group(3).split(",") if a.strip()]
                 axioms |= set(ax)
                 rec(f"lean.{mod}.axioms", f"Lean module {mod}: distinct axioms used", len(ax), "axioms",
                     regime=None, scope="count", kind="measured", n=1, ctx=ctx, source=src(p, f"line {i}"),
                     notes="axioms: " + ", ".join(ax))
     assert axioms == {"propext", "Classical.choice", "Quot.sound"}, axioms
+    # Stated theorems: declarations written in the source files (the PR #43 copies in the evidence folder).
+    decl = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)?(?:theorem|lemma)\s+(\S+)", re.M)
+    stated = []
+    for fn, mod in (("TurnEquiv.lean", "KL.TurnEquiv"), ("TurnRun.lean", "KL.TurnRun"), ("TurnSpecs.lean", "Statements.TurnSpecs")):
+        fp = "lean-L4/pr43/" + fn
+        names = decl.findall(text(fp))
+        stated.append(f"lean.{mod}.stated_theorems")
+        rec(f"lean.{mod}.stated_theorems", f"Lean file {fn}: stated theorems (theorem/lemma declarations in the source)", len(names),
+            "theorems", regime=None, scope="count", kind="measured", n=1, ctx=ctx,
+            source=src(fp, "lines matching ^(attrs)? (private|protected)? (theorem|lemma) NAME"), notes="names: " + ", ".join(names))
+    derive("lean.stated_theorems_total", "Lean: stated theorems in TurnEquiv, TurnRun and TurnSpecs together",
+           sum(V(i) for i in stated), "theorems", stated, "sum over the three files", regime=None, scope="count")
     p = "lean-L4/exit-codes.txt"
     with open(raw(p)) as f:
         for i, line in enumerate(f, 1):
@@ -1113,7 +1127,8 @@ def claims(h, c, r0):
           "CPU only, " + fmt("cpu.ex2.sessions") + ", " + fmt("cpu.ex2.batches"))
     claim("C13", "Lean: an incremental turn equals the full-prefix evaluation, and a turn's validity equals FlashProve 2's specRelation on history ++ prompt (PR #43); no axioms beyond Lean's standard three.",
           "VERIFIED",
-          ["lean.KL.TurnEquiv.theorems", "lean.KL.TurnRun.theorems", "lean.Statements.TurnSpecs.theorems",
+          ["lean.stated_theorems_total", "lean.KL.TurnEquiv.stated_theorems", "lean.KL.TurnRun.stated_theorems", "lean.Statements.TurnSpecs.stated_theorems",
+           "lean.KL.TurnEquiv.theorem_constants", "lean.KL.TurnRun.theorem_constants", "lean.Statements.TurnSpecs.theorem_constants",
            "lean.KL.TurnEquiv.axioms", "lean.build.KL.TurnRun.exit", "lean.pr43.files_identical", "lean.pr43.ci_checks"],
           lambda: V("lean.build.KL.TurnRun.exit") == 0 and V("lean.KL.TurnEquiv.axioms") == 3,
           "built locally on the lead host; PR #43 has no CI checks")
@@ -1269,7 +1284,7 @@ def render(h, c, cl):
     w(f"- **Planner dry-check (planning proxies, not timings):** planned naive program sumcheck elements grow {M('cmp.plan.c64.plain.sumcheck_ratio_t8_t1')} from turn 1 to 8 at C = 64, and {M('cmp.plan.c1024.plain.sumcheck_ratio_t7_t1')} from turn 1 to 7 at C = 1,024.")
     w(f"- **Client boundary:** {N('cpu.cc1.tests_as_expected')} of {N('cpu.cc1.tests_total')} unit tests as expected. Real verifier on the client's own prompt: exit {M('cpu.cc4.a.verifier_exit')} (YES); one token changed: exit {M('cpu.cc4.c.verifier_exit')} (NO, does not lead to the batch's root); without `--requests`: exit {M('cpu.cc4.d.verifier_exit')} (YES; the caveat).")
     w(f"- **Attack suite (AP, real keys, x86 host):** {N('cpu.ap.cases')} committed cases: {N('cpu.ap.rejected_as_expected')} rejected as expected, {N('cpu.ap.not_as_expected')} not as expected, of which {N('cpu.ap.verifier_panics')} are verifier panics (no verdict). Accepted: {N('cpu.ap.accepted')}. Of all rejections, {N('cpu.ap.rejected_at_pow_line')} fire at the toy proof-of-work line rather than a binding check.")
-    w(f"- **Lean (local build, lead host):** `KL.TurnEquiv` {M('lean.KL.TurnEquiv.theorems')}, `KL.TurnRun` {M('lean.KL.TurnRun.theorems')}, `Statements.TurnSpecs` {M('lean.Statements.TurnSpecs.theorems')}; each uses {M('lean.KL.TurnEquiv.axioms')} (propext, Classical.choice, Quot.sound). Files identical to PR #43's: {N('lean.pr43.files_identical')}. CI checks on PR #43: {N('lean.pr43.ci_checks')}.")
+    w(f"- **Lean (local build, lead host):** stated theorems, counted in the source files: {M('lean.stated_theorems_total')} in all, namely `KL/TurnEquiv.lean` {N('lean.KL.TurnEquiv.stated_theorems')}, `KL/TurnRun.lean` {N('lean.KL.TurnRun.stated_theorems')}, `Statements/TurnSpecs.lean` {N('lean.Statements.TurnSpecs.stated_theorems')}. A separate count, theorem constants in the `#print axioms` sweep, includes auto-generated constants: {N('lean.KL.TurnEquiv.theorem_constants')} + {N('lean.KL.TurnRun.theorem_constants')} + {N('lean.Statements.TurnSpecs.theorem_constants')}; it is not a theorem count. All use {M('lean.KL.TurnEquiv.axioms')} (propext, Classical.choice, Quot.sound). Files identical to PR #43's: {N('lean.pr43.files_identical')}. CI checks on PR #43: {N('lean.pr43.ci_checks')}.")
     w("")
     w("## Projection (PR #42 cost model; NOT a measurement)")
     w("")
@@ -1342,7 +1357,27 @@ def audit_claims(md):
     return bad
 
 
+def check_raw_manifest():
+    """Every file under raw/ must be listed in raw/SOURCES.json with a matching sha256, and every
+    listed file must exist: no stray file (e.g. left by an aborted snapshot) can enter a count."""
+    import hashlib
+    with open(raw("SOURCES.json")) as f:
+        man = {m["copy"]: m["copy_sha256"] for m in json.load(f)["files"]}
+    found = set()
+    for d, _, fs in os.walk(RAW):
+        for fn in fs:
+            rp = os.path.relpath(os.path.join(d, fn), RAW)
+            if rp != "SOURCES.json":
+                found.add(rp)
+    stray, missing = sorted(found - set(man)), sorted(set(man) - found)
+    assert not stray and not missing, f"raw/ does not match SOURCES.json: stray {stray}, missing {missing}"
+    for rp, sha in man.items():
+        with open(raw(rp), "rb") as f:
+            assert hashlib.sha256(f.read()).hexdigest() == sha, f"{rp}: sha256 differs from SOURCES.json"
+
+
 def main():
+    check_raw_manifest()
     h = h100()
     diagnoses(h["ctx"])
     kernels(h["ctx"])

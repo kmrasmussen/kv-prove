@@ -119,6 +119,10 @@ def main():
                     pat, rep = line.rstrip("\n").split("\t")
                     SCRUBS.append((pat, rep, "local host-name rule -> " + rep))
     manifest = []
+    # Rebuild raw/ from scratch: a file left from an earlier or aborted snapshot must not survive.
+    import shutil
+    if os.path.isdir(RAW):
+        shutil.rmtree(RAW)
 
     # ---- H100 session 1: the pod pull, cross-checked against Gemini's mirror.
     h100 = [
@@ -171,7 +175,8 @@ def main():
                             {"source": "evidence-drycheck", "path": rel}))
 
     # ---- Lean L4
-    for rel in ["git-commit.txt", "exit-codes.txt", "pr43-checks.txt", "diff-vs-pr43.txt", "print-axioms.log"]:
+    for rel in ["git-commit.txt", "exit-codes.txt", "pr43-checks.txt", "diff-vs-pr43.txt", "print-axioms.log",
+                "pr43/TurnEquiv.lean", "pr43/TurnRun.lean", "pr43/TurnSpecs.lean"]:
         manifest.append(put("lean-L4/" + rel, read(os.path.join(ZK, "evidence-lean-L4", rel)),
                             {"source": "evidence-lean-L4", "path": rel}))
 
@@ -199,7 +204,8 @@ def main():
             "docs/spike/evidence/CC-1/negative.txt",
             "docs/spike/evidence/CC-4/requests-format.txt",
         ]),
-        ("fp2-ap", "ed6897cd", [  # lane/AP, pinned (5d501706 exists, not yet taken in)"docs/spike/evidence/AP-4/findings.txt",
+        ("fp2-ap", "ed6897cd", [  # lane/AP, pinned (5d501706 exists, not yet taken in)
+                               "docs/spike/evidence/AP-4/findings.txt",
                                "docs/spike/evidence/AP-1/provenance.txt",
                                "docs/spike/evidence/AP-5/step0.txt"]
          + [p for p in git_ls(os.path.join(ZK, "fp2-ap"), "ed6897cd", "docs/spike/evidence")

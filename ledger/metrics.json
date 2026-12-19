@@ -175,9 +175,13 @@
   {
    "claim": "Lean: an incremental turn equals the full-prefix evaluation, and a turn's validity equals FlashProve 2's specRelation on history ++ prompt (PR #43); no axioms beyond Lean's standard three.",
    "evidence": [
-    "lean.KL.TurnEquiv.theorems",
-    "lean.KL.TurnRun.theorems",
-    "lean.Statements.TurnSpecs.theorems",
+    "lean.stated_theorems_total",
+    "lean.KL.TurnEquiv.stated_theorems",
+    "lean.KL.TurnRun.stated_theorems",
+    "lean.Statements.TurnSpecs.stated_theorems",
+    "lean.KL.TurnEquiv.theorem_constants",
+    "lean.KL.TurnRun.theorem_constants",
+    "lean.Statements.TurnSpecs.theorem_constants",
     "lean.KL.TurnEquiv.axioms",
     "lean.build.KL.TurnRun.exit",
     "lean.pr43.files_identical",
@@ -1308,7 +1312,7 @@
     "file": "ledger/raw/cpu/fp2-ap/AP-*/results/*.json"
    },
    "unit": "cases",
-   "value": 16
+   "value": 15
   },
   {
    "build": "fp2-ap lane/AP, deployment ad252f6d (rk/real-keys ed88681c + spike/ap)",
@@ -1346,7 +1350,7 @@
     "file": "ledger/raw/cpu/fp2-ap/AP-*/results/*.json"
    },
    "unit": "cases",
-   "value": 7
+   "value": 6
   },
   {
    "build": "fp2-ap lane/AP, deployment ad252f6d (rk/real-keys ed88681c + spike/ap)",
@@ -1365,7 +1369,7 @@
     "file": "ledger/raw/cpu/fp2-ap/AP-*/results/*.json"
    },
    "unit": "cases",
-   "value": 5
+   "value": 4
   },
   {
    "build": "fp2-ap lane/AP, deployment ad252f6d (rk/real-keys ed88681c + spike/ap)",
@@ -15387,11 +15391,31 @@
    "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
    "contended": null,
    "host": "lead host",
-   "id": "lean.KL.TurnEquiv.theorems",
+   "id": "lean.KL.TurnEquiv.stated_theorems",
    "keys": "n/a",
    "kind": "measured",
    "n": 1,
-   "name": "Lean module KL.TurnEquiv: theorems",
+   "name": "Lean file TurnEquiv.lean: stated theorems (theorem/lemma declarations in the source)",
+   "notes": "names: placed_ge, key_size, query_size, key_row, query_row, value_row, turnKeys_eq, turnValues_eq, applyTurn_eq, turnBlock_eq, turnBlocks_eq, step_below, blockKV_below, kvsFrom_below, start_left, start_right, kvOf_prefix, evalTurn_eq, tap_eq_turnTap, run_eq_turn, blockKV_zero, relative_key_zero",
+   "regime": null,
+   "scope": "count",
+   "security": "n/a",
+   "source": {
+    "at": "lines matching ^(attrs)? (private|protected)? (theorem|lemma) NAME",
+    "file": "ledger/raw/lean-L4/pr43/TurnEquiv.lean"
+   },
+   "unit": "theorems",
+   "value": 22
+  },
+  {
+   "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
+   "contended": null,
+   "host": "lead host",
+   "id": "lean.KL.TurnEquiv.theorem_constants",
+   "keys": "n/a",
+   "kind": "measured",
+   "n": 1,
+   "name": "Lean module KL.TurnEquiv: theorem constants in the #print axioms sweep (every theorem constant of the module, auto-generated ones included; NOT the number of stated theorems)",
    "regime": null,
    "scope": "count",
    "security": "n/a",
@@ -15399,7 +15423,7 @@
     "at": "line 14",
     "file": "ledger/raw/lean-L4/print-axioms.log"
    },
-   "unit": "theorems",
+   "unit": "theorem constants",
    "value": 57
   },
   {
@@ -15426,11 +15450,31 @@
    "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
    "contended": null,
    "host": "lead host",
-   "id": "lean.KL.TurnRun.theorems",
+   "id": "lean.KL.TurnRun.stated_theorems",
    "keys": "n/a",
    "kind": "measured",
    "n": 1,
-   "name": "Lean module KL.TurnRun: theorems",
+   "name": "Lean file TurnRun.lean: stated theorems (theorem/lemma declarations in the source)",
+   "notes": "names: extends_split, turnRun_eq, isValidBy_eval, isValidWithJudgeModelsBy_eval, evalAfter_eq, isValidWithJudgeModels_after",
+   "regime": null,
+   "scope": "count",
+   "security": "n/a",
+   "source": {
+    "at": "lines matching ^(attrs)? (private|protected)? (theorem|lemma) NAME",
+    "file": "ledger/raw/lean-L4/pr43/TurnRun.lean"
+   },
+   "unit": "theorems",
+   "value": 6
+  },
+  {
+   "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
+   "contended": null,
+   "host": "lead host",
+   "id": "lean.KL.TurnRun.theorem_constants",
+   "keys": "n/a",
+   "kind": "measured",
+   "n": 1,
+   "name": "Lean module KL.TurnRun: theorem constants in the #print axioms sweep (every theorem constant of the module, auto-generated ones included; NOT the number of stated theorems)",
    "regime": null,
    "scope": "count",
    "security": "n/a",
@@ -15438,7 +15482,7 @@
     "at": "line 15",
     "file": "ledger/raw/lean-L4/print-axioms.log"
    },
-   "unit": "theorems",
+   "unit": "theorem constants",
    "value": 21
   },
   {
@@ -15465,11 +15509,31 @@
    "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
    "contended": null,
    "host": "lead host",
-   "id": "lean.Statements.TurnSpecs.theorems",
+   "id": "lean.Statements.TurnSpecs.stated_theorems",
    "keys": "n/a",
    "kind": "measured",
    "n": 1,
-   "name": "Lean module Statements.TurnSpecs: theorems",
+   "name": "Lean file TurnSpecs.lean: stated theorems (theorem/lemma declarations in the source)",
+   "notes": "names: Request.after_toRequest, turnRelation_isValid_iff, turnRelation_holds_iff, turnRelation_isValid_nil, SessionValues.next_cache, SessionValues.next_after",
+   "regime": null,
+   "scope": "count",
+   "security": "n/a",
+   "source": {
+    "at": "lines matching ^(attrs)? (private|protected)? (theorem|lemma) NAME",
+    "file": "ledger/raw/lean-L4/pr43/TurnSpecs.lean"
+   },
+   "unit": "theorems",
+   "value": 6
+  },
+  {
+   "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
+   "contended": null,
+   "host": "lead host",
+   "id": "lean.Statements.TurnSpecs.theorem_constants",
+   "keys": "n/a",
+   "kind": "measured",
+   "n": 1,
+   "name": "Lean module Statements.TurnSpecs: theorem constants in the #print axioms sweep (every theorem constant of the module, auto-generated ones included; NOT the number of stated theorems)",
    "regime": null,
    "scope": "count",
    "security": "n/a",
@@ -15477,7 +15541,7 @@
     "at": "line 16",
     "file": "ledger/raw/lean-L4/print-axioms.log"
    },
-   "unit": "theorems",
+   "unit": "theorem constants",
    "value": 9
   },
   {
@@ -15631,6 +15695,29 @@
    },
    "unit": "exit code",
    "value": 0
+  },
+  {
+   "build": "local Lean build of fp2-L1-build / fp2-lean-L4, commit a261061aad93",
+   "computed": "sum over the three files",
+   "contended": false,
+   "host": "lead host",
+   "id": "lean.stated_theorems_total",
+   "keys": "n/a",
+   "kind": "measured",
+   "n": 1,
+   "name": "Lean: stated theorems in TurnEquiv, TurnRun and TurnSpecs together",
+   "regime": null,
+   "scope": "count",
+   "security": "n/a",
+   "source": {
+    "derived_from": [
+     "lean.KL.TurnEquiv.stated_theorems",
+     "lean.KL.TurnRun.stated_theorems",
+     "lean.Statements.TurnSpecs.stated_theorems"
+    ]
+   },
+   "unit": "theorems",
+   "value": 34
   },
   {
    "build": "fp2-batch df6531f5 + fairness.py (lane/batch fd5453a5)",
