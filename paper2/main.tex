@@ -92,17 +92,28 @@
 
 \input{sections/abstract}
 
-\IfFileExists{figures/fig_front.pdf}{%
 \begin{figure}[!hb]
 \vspace{-0.4em}
 \centering
-\includegraphics[width=\textwidth]{figures/fig_front.pdf}
+\includegraphics[width=\textwidth]{figures/fig_hero.pdf}
 \vspace{-0.7em}
-\caption{\textbf{(a)~\tagmodel: proved attention per session} (\S\ref{sec:costmodel}), in units of $c^2$ query--key pairs, for $N$ turns of $c$ tokens. Cumulatively, naive re-proving grows as $N^3$, $33.8\times$ incremental at $N = 100$; incremental and post-hoc single-shot both prove $c^2N^2/2$, but only incremental gates each turn. \textbf{(b)~\tagmeas: one toy session on \FP{}'s CPU prover} (\S\ref{sec:evaluation}), single runs on a 14-core laptop: prove time per turn of incremental, and of naive re-proving (plain \FP{} on the joined text up to that turn). Plain turn~3 was not run. At this scale fixed costs dominate, so these times say nothing about full-size cost.}
-\label{fig:front}
-\end{figure}}{}
+\caption{\textbf{Cumulative proving cost under the three regimes.}
+\textbf{(a)~\tagproj{}} (dashed): the cost model at Llama~4 Maverick scale, 1{,}000-token turns, with cross-session batching and assumed KV constants; band: low to high assumptions (\S\ref{sec:projection}).
+\textbf{(b)~\tagmeas{}} (solid): one toy session on \FP{}'s CPU prover, single runs, dominated by per-batch overhead (\S\ref{sec:evaluation}).}
+\label{fig:hero}
+\end{figure}
 
 \clearpage
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_tax.pdf}
+\vspace{-0.6em}
+\caption{\textbf{\tagproj: per-turn cost and the tax of gating every turn}, at Maverick scale for 1{,}000-token turns, under the assumptions of \S\ref{sec:projection}.
+\textbf{(a)}~Per-turn cost of naive re-proving and of incremental (central line; band: low to high assumptions).
+\textbf{(b)}~The tax, cumulative incremental over cumulative post-hoc single-shot for a session of $N$ turns, at the low, central and high assumptions. The high case has no merging of KV commitments and a large per-commitment cost; its tax is dominated by the term that merging would remove (\S\ref{sec:scale}).}
+\label{fig:tax}
+\end{figure}
+
 \begingroup
 \setcounter{tocdepth}{2}
 \setlength{\parskip}{0pt}

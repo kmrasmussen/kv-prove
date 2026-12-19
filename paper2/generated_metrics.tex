@@ -37,6 +37,10 @@
 \newcommand{\mCumRatioBoth}{1.09}% [x] <- derived(mPlainCumBoth / mIncCumBoth)
 \newcommand{\mTaxMeasTwo}{1.69}% [x] <- derived(mIncCumBoth / mPlainProveTwo (cumulative incremental over post-hoc single-shot, N=2))
 \newcommand{\mTaxGapTwo}{135}% [s] <- derived(mIncCumBoth - mPlainProveTwo)
+\newcommand{\mIncBytesCumTwo}{4.28}% [MB] <- derived(sum over turns 1-2 of batch + tie bytes / 1e6)
+\newcommand{\mNaiveBytesCumTwo}{3.98}% [MB] <- derived(sum over turns 1-2 of plain bytes / 1e6)
+\newcommand{\mIncLatTwo}{351}% [s] <- derived(turn 2: witness + commit_kv + prove)
+\newcommand{\mNaiveLatTwo}{197}% [s] <- derived(plain turn 2 prove)
 \newcommand{\mTampersRun}{8}% [tests] <- data/raw_logs/thinkpad_s2/times.jsonl
 \newcommand{\mTampersRejected}{8}% [tests] <- data/raw_logs/thinkpad_s2/times.jsonl
 \newcommand{\mTamperByteBatchOne}{rejected}% [] <- data/raw_logs/thinkpad_s2/times.jsonl:19

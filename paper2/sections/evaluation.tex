@@ -68,7 +68,28 @@ Table~\ref{tab:e2} lists the tests: \mTampersRejected{} of the \mTampersRun{} th
 For $C_1'$, the same proof is accepted by a client that holds $C_1'$'s statement, so the rejection comes from the binding to $C_1$, not from a malformed proof.
 \pending{the two remaining tamper tests.}
 
-\subsection{Per-turn cost}\label{sec:e3}
+\subsection{The three regimes at toy scale}\label{sec:e3}
+
+Plain \FP{} on the joined text of turns $1..t$ is what naive re-proving proves at turn $t$, and it is also the post-hoc single-shot proof of a $t$-turn session.
+So the runs measure all three regimes for $N = 2$ (Table~\ref{tab:regimes}), and incremental and naive re-proving per turn (Table~\ref{tab:e3}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Two-turn toy session & Post-hoc single-shot & Naive re-proving & Incremental \\
+\midrule
+Cumulative prove time (s) & \mPlainProveTwo & \mPlainCumBoth & \mIncCumBoth \\
+Cumulative proof bytes (MB) & \mPlainProofTwo & \mNaiveBytesCumTwo & \mIncBytesCumTwo \\
+Turn 2: proving before its action (s) & --- & \mNaiveLatTwo & \mIncLatTwo \\
+Gates each action & no & yes & yes \\
+\midrule
+Relative to post-hoc single-shot (cumulative) & $1$ & & $\mTaxMeasTwo\times$ \\
+\bottomrule
+\end{tabular}
+\caption{\tagmeas: the three regimes for one two-turn toy session, single runs. Incremental's proving before an action includes the prototype's witness run and the commitment's setup and tie.}
+\label{tab:regimes}
+\end{table}
 
 \begin{table}[t]
 \centering\small
@@ -81,20 +102,41 @@ Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) &
 1 & \mIncProveOne & \mIncVerifyOne & \mIncProofOne & \mIncTieOne & \mPlainProveOne & \mPlainVerifyOne & \mPlainProofOne \\
 2 & \mIncProveTwo & \mIncVerifyTwo & \mIncProofTwo & \mIncTieTwo & \mPlainProveTwo & \mPlainVerifyTwo & \mPlainProofTwo \\
 3 & \mIncProveThree & \mIncVerifyThree & \mIncProofThree & \mIncTieThree & \pend & \pend & \pend \\
-\midrule
-Cumulative, turns 1--2 & \mIncCumBoth & & & & \mPlainCumBoth & & \\
 \bottomrule
 \end{tabular}
-\caption{\tagmeas: one toy session, single runs, per turn unless marked cumulative. ``Prove'' is the batch proof. The incremental turn also pays the witness run (\mIncWitnessOne, \mIncWitnessTwo{} and \mIncWitnessThree{}\,s) and the commitment's setup and tie (\mIncCommitKvOne, \mIncCommitKvTwo{} and \mIncCommitKvThree{}\,s); the model's one-time setup (\mCommitModelFirst\,s) is paid once. ``Verify'' is the client's whole check, including the tie.}
+\caption{\tagmeas: per turn, single runs. ``Prove'' is the batch proof; ``verify'' is the client's whole check, including the tie.}
 \label{tab:e3}
 \end{table}
 
-Table~\ref{tab:e3} gives the measurements.
-Proof sizes stay near 2\,MB in both regimes, the tie adds about \mIncTieOne\,kB per turn, and every check takes about \mIncVerifyOne\,s.
-Plain \FP{} on the joined text of turns 1--2 is also the post-hoc single-shot proof of that two-turn session, so the table measures all three regimes for $N = 2$.
-Cumulatively over two turns, naive re-proving took $\mCumRatioBoth\times$ the prove time of incremental, and incremental took $\mTaxMeasTwo\times$ that of post-hoc single-shot: a measured tax of \mTaxGapTwo\,s.
-The model attributes the tax to one extra per-batch overhead $F$ plus the KV terms (Proposition~\ref{prop:tax}), and at toy scale $F$, about \mCalIncIntercept\,s (\S\ref{sec:calibration}), dominates every turn; the measured tax is of that size.
-At this scale the figures say nothing about full-size cost, where cross-session batching would amortize $F$.
+\paragraph{The tax.}
+Cumulatively over two turns, incremental took $\mTaxMeasTwo\times$ the prove time of post-hoc single-shot, a difference of \mTaxGapTwo\,s, and naive re-proving took $\mCumRatioBoth\times$ that of incremental.
+The model attributes the difference to one extra per-batch overhead plus the KV terms (Proposition~\ref{prop:tax}).
+At toy scale the per-batch overhead, about \mCalIncIntercept\,s (\S\ref{sec:calibration}), dominates every proof, and the measured difference is of that size.
+At full size, cross-session batching would amortize it; at this scale the tax says nothing about full-size cost.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_stages.pdf}
+\vspace{-0.6em}
+\caption{\textbf{\tagmeas: where a toy turn's time goes}, single runs. Incremental turns run the prover once to obtain the keys and values (witness run), commit and tie them, and prove the batch; the client's check takes \mIncVerifyOne\,s and is barely visible. The third turn's witness run was much shorter than the first two; we have not explained this.}
+\label{fig:stages}
+\end{figure}
+
+\paragraph{Where the time goes.}
+Figure~\ref{fig:stages} breaks each turn down.
 The witness run costs about one more pass of the prover; a prover that commits $C_t$ from the rows it computes would not pay it (\S\ref{sec:scale}).
-The third turn's witness run was much shorter than the first two; we have not explained this and do not use the figure.
+Committing and tying a KV commitment takes a few seconds, and the client's check, including the tie, about \mIncVerifyOne\,s in both regimes.
+Proof sizes stay near 2\,MB, and the tie adds about \mIncTieOne\,kB per turn.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_latency.pdf}
+\vspace{-0.6em}
+\caption{\textbf{\tagmeas: the pre-action gating budget per turn} of incremental at toy scale: proving (witness run, commitment and batch proof) plus the client's check plus sending the batch proof and tie, the last at an \emph{assumed} 100\,Mbit/s link. Proving dominates.}
+\label{fig:latency}
+\end{figure}
+
+\paragraph{Pre-action latency.}
+An agent can act on turn $t$'s reply only after the proof is made, sent and checked.
+At toy scale this budget is all proving (Figure~\ref{fig:latency}); checking and transfer take well under a second.
 \pending{plain \FP{} on turns 1--3, and sessions longer than three turns.}

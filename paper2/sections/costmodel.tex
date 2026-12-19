@@ -35,7 +35,27 @@ Gates each action & yes & yes & no \\
 \label{tab:costs}
 \end{table}
 
-Table~\ref{tab:costs} gives the three regimes.
+Table~\ref{tab:costs} gives the per-turn terms of the three regimes, and Table~\ref{tab:asymptotic} their cumulative growth.
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabular}{@{}p{0.26\linewidth}p{0.17\linewidth}p{0.17\linewidth}p{0.3\linewidth}@{}}
+\toprule
+Cumulative, $N$ turns of $c$ tokens & Post-hoc single-shot & Naive re-proving & Incremental \\
+\midrule
+Token-local trace (tokens) & $\Theta(Nc)$ & $\Theta(N^2c)$ & $\Theta(Nc)$ \\
+Attention (query--key pairs) & $\Theta(N^2c^2)$ & $\Theta(N^3c^2)$ & $\Theta(N^2c^2)$, equal to post-hoc single-shot \\
+Per-batch overheads & $1$ & $N$ & $N$ \\
+KV export (tokens) & --- & --- & $\Theta(Nc)$ \\
+KV reads (prefix tokens) & --- & --- & $\Theta(N^2c)$ \\
+KV commitments read & --- & --- & $\Theta(N^2)$; $\Theta(N\log N)$ with merging \\
+Verifier work & $1$ proof & $N$ proofs & $N$ proofs and $\Theta(N^2)$ commitments; $\Theta(N\log N)$ with merging \\
+Gates each action & no & yes & yes \\
+\bottomrule
+\end{tabular}
+\caption{\tagmodel: cumulative asymptotic cost of the three regimes.}
+\label{tab:asymptotic}
+\end{table}
+
 Naive re-proving pays, at turn $t$, for every token and pair of the history; post-hoc single-shot pays once, but gates nothing. We write $T_{\mathrm{inc}}$, $T_{\mathrm{re}}$ and $T_{\mathrm{post}}$ for the cumulative cost of a session, and call $T_{\mathrm{inc}}/T_{\mathrm{post}}$ the \emph{tax} of gating every turn.
 
 \subsection{Properties of the model}\label{sec:modelprops}
@@ -126,9 +146,9 @@ Incremental (this paper) & \mProjAIncLow & \mProjAIncCentral & \mProjAIncHigh & 
 Naive re-proving & \mProjAReproveLow & \mProjAReproveCentral & \mProjAReproveHigh & \mProjBReproveLow & \mProjBReproveCentral & \mProjBReproveHigh \\
 Post-hoc single-shot & \mProjAPosthocLow & \mProjAPosthocCentral & \mProjAPosthocHigh & \mProjBPosthocLow & \mProjBPosthocCentral & \mProjBPosthocHigh \\
 \midrule
-Tax: incremental / post-hoc single-shot & $\mProjATaxLow\times$ & $\mProjATaxCentral\times$ & $\mProjATaxHigh\times$ & $\mProjBTaxLow\times$ & $\mProjBTaxCentral\times$ & $\mProjBTaxHigh\times$ \\
+Tax (incremental / post-hoc) & $\mProjATaxLow\times$ & $\mProjATaxCentral\times$ & $\mProjATaxHigh\times$ & $\mProjBTaxLow\times$ & $\mProjBTaxCentral\times$ & $\mProjBTaxHigh\times$ \\
 Naive re-proving / incremental & $\mProjASpeedLow\times$ & $\mProjASpeedCentral\times$ & $\mProjASpeedHigh\times$ & $\mProjBSpeedLow\times$ & $\mProjBSpeedCentral\times$ & $\mProjBSpeedHigh\times$ \\
-First turn where incremental is cheaper than naive re-proving & \mProjACrossLow & \mProjACrossCentral & \mProjACrossHigh & \mProjBCrossLow & \mProjBCrossCentral & \mProjBCrossHigh \\
+First turn cheaper than naive & \mProjACrossLow & \mProjACrossCentral & \mProjACrossHigh & \mProjBCrossLow & \mProjBCrossCentral & \mProjBCrossHigh \\
 \midrule
 \multicolumn{7}{@{}l}{\emph{From \FP{}'s published per-key rates directly, padded to the key:}} \\
 Naive re-proving & \multicolumn{3}{c}{\mProjAReproveFP} & \multicolumn{3}{c}{\mProjBReproveFP} \\
@@ -139,7 +159,7 @@ Post-hoc single-shot & \multicolumn{3}{c}{\mProjAPosthocFP} & \multicolumn{3}{c}
 \label{tab:projection}
 \end{table}
 
-Table~\ref{tab:projection} gives the projection.
+Table~\ref{tab:projection} and Figures~\ref{fig:hero}(a) and~\ref{fig:tax} give the projection.
 Under these assumptions, the cumulative tax of incremental over post-hoc single-shot is $\mProjATaxLow\times$--$\mProjATaxCentral\times$ for 1{,}000-token turns and $\mProjBTaxLow\times$--$\mProjBTaxCentral\times$ for 2{,}000-token turns at the low and central levels, and incremental is $\mProjASpeedCentral\times$--$\mProjBSpeedCentral\times$ cheaper than naive re-proving.
 The high level is the case without merging and with a large per-commitment cost: $g = 1$\,s per commitment read gives \mProjAStacksHigh{} H100-seconds over a session, quadratic in $N$, and a tax of $\mProjATaxHigh\times$ and $\mProjBTaxHigh\times$; merging commitments is what would remove this term.
 The quadratic growth of the verifier's work is the other cost of not merging.

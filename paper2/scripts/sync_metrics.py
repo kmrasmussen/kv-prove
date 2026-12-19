@@ -71,6 +71,12 @@ def times():
     # plain FP2 on the joined text of turns 1..2 is a post-hoc single-shot proof of the 2-turn session
     put("mTaxMeasTwo", ci / plain[2]["prove"], "x", "{:.2f}", None, "mIncCumBoth / mPlainProveTwo (cumulative incremental over post-hoc single-shot, N=2)")
     put("mTaxGapTwo", ci - plain[2]["prove"], "s", "{:.0f}", None, "mIncCumBoth - mPlainProveTwo")
+    # three regimes at N = 2, cumulative bytes and the latency before the action of turn 2
+    bi = sum(inc[t]["proof"] + inc[t]["tie"] for t in both) / 1e6
+    put("mIncBytesCumTwo", bi, "MB", "{:.2f}", None, "sum over turns 1-2 of batch + tie bytes / 1e6")
+    put("mNaiveBytesCumTwo", sum(plain[t]["proof"] for t in both) / 1e6, "MB", "{:.2f}", None, "sum over turns 1-2 of plain bytes / 1e6")
+    put("mIncLatTwo", inc[2]["witness"] + inc[2]["commit_kv"] + inc[2]["prove"], "s", "{:.0f}", None, "turn 2: witness + commit_kv + prove")
+    put("mNaiveLatTwo", plain[2]["prove"], "s", "{:.0f}", None, "plain turn 2 prove")
     tampers = [(n, r) for n, r in rows if r["what"] == "tamper"]
     put("mTampersRun", len(tampers), "tests", "{}", rel(path), "count of 'tamper' records")
     put("mTampersRejected", sum(r["rejected"] for _, r in tampers), "tests", "{}", rel(path), "count with rejected=true")

@@ -258,6 +258,34 @@
   "source": null,
   "formula": "mIncCumBoth - mPlainProveTwo"
  },
+ "mIncBytesCumTwo": {
+  "value": 4.28308,
+  "formatted": "4.28",
+  "unit": "MB",
+  "source": null,
+  "formula": "sum over turns 1-2 of batch + tie bytes / 1e6"
+ },
+ "mNaiveBytesCumTwo": {
+  "value": 3.979388,
+  "formatted": "3.98",
+  "unit": "MB",
+  "source": null,
+  "formula": "sum over turns 1-2 of plain bytes / 1e6"
+ },
+ "mIncLatTwo": {
+  "value": 351.0,
+  "formatted": "351",
+  "unit": "s",
+  "source": null,
+  "formula": "turn 2: witness + commit_kv + prove"
+ },
+ "mNaiveLatTwo": {
+  "value": 196.8,
+  "formatted": "197",
+  "unit": "s",
+  "source": null,
+  "formula": "plain turn 2 prove"
+ },
  "mTampersRun": {
   "value": 8,
   "formatted": "8",
