@@ -135,7 +135,7 @@ Separating them needs longer sessions and a second turn length.
 
 \emph{This subsection is a projection from the model, not a measurement.}
 The construction has run only at toy scale, without merging or cross-session batching.
-We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns, for \FP{}'s fastest variant (Table~\ref{tab:projection}) and its hidden variant (in the text). The fastest variant reveals a fingerprint of the model (\S\ref{sec:background}), so the hidden variant is the relevant one for secret weights.
+We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns, for \FP{}'s fastest variant (Table~\ref{tab:projection}) and its hidden variant (in the text). The fastest variant keeps the weights secret but reveals the model's shape and fitted settings (\S\ref{sec:background}); it is our target, and the hidden variant, which also hides which model of a class answered, is given for comparison.
 The assumptions are:
 \begin{enumerate}
 \item \textbf{Cross-session batching.} Turns of many sessions share full batches, so $F$ is amortized as in \FP{}'s published throughput ($F = 0$ per turn). Ablation \emph{one session per batch}: each turn also pays its batch's filler slots at the published rate.
@@ -165,7 +165,7 @@ Tax: incremental / post-hoc single-shot & $\mPFastALowTaxM\times$ & $\mPFastACen
 Naive re-proving / post-hoc single-shot & $\mPFastALowTaxRe\times$ & $\mPFastACentralTaxRe\times$ & $\mPFastAHighTaxRe\times$ & $\mPFastBLowTaxRe\times$ & $\mPFastBCentralTaxRe\times$ & $\mPFastBHighTaxRe\times$ \\
 \bottomrule
 \end{tabular}
-\caption{\tagproj: cumulative cost of 100-turn sessions at Maverick scale, \FP{}'s fastest variant, under the assumptions of \S\ref{sec:projection}. Incremental is the design with merging and cross-session batching; the two ablations drop them. Post-hoc single-shot and naive re-proving do not depend on the KV constants; their low column uses the short-key trace rate. For reference, \FP{}'s published per-key rates, padded to the key, give \mPFastAPostFP{} and \mPFastBPostFP{} H100-hours for post-hoc single-shot and \mPFastAReFP{} and \mPFastBReFP{} for naive re-proving.}
+\caption{\tagproj: cumulative cost of 100-turn sessions at Maverick scale, \FP{}'s fastest variant, under the assumptions of \S\ref{sec:projection}. Incremental is the design with merging and cross-session batching; the two ablations drop them. Post-hoc single-shot and naive re-proving do not depend on the KV constants; their low column uses the short-key trace rate. For reference, \FP{}'s published per-key rates, padded to the key, give \mPFastAPostFP{} and \mPFastBPostFP{} H100-hours for post-hoc single-shot and \mPFastAReFP{} and \mPFastBReFP{} for naive re-proving. The central per-commitment cost is assumed; a protocol estimate gives a higher value for one layout (\S\ref{sec:projection}).}
 \label{tab:projection}
 \end{table}
 
@@ -178,3 +178,10 @@ Without merging, the tax at the high assumptions rises from $\mPFastAHighTaxM\ti
 Without cross-session batching, each turn pays a nearly empty batch, and the tax is about $\mPFastACentralTaxAlone\times$ even at the central assumptions.
 With merging, the model's verifier takes at most \mPFastACentralVerMax\,s per turn at the central assumptions (\mPFastAHighVerMax\,s at the high), against \mPFastACentralVerNoMerge\,s at turn 100 without merging.
 These figures are only as good as the assumed KV constants, which the prototype does not yet constrain.
+
+\paragraph{The per-commitment cost is an assumption.}
+The central value $g = 0.01$ H100-seconds per commitment opened is assumed, and the projection depends on it more than on the other KV constants.
+An analysis of \FP{}'s protocol, which we label an estimate and have not checked by measurement, puts the cost of opening one KV commitment at Maverick shape at about $0.3$ H100-seconds ($0.13$ to $0.63$) if KV commitments use the row length of the weights' commitments, $2^{28}$; most of that cost scales with the row length rather than with the commitment's content.
+With $g = 0.3$ and the other central constants, the model gives a cumulative tax of about $1.7\times$ for 100-turn sessions of 1{,}000-token turns with merging ($1.4\times$ to $2.2\times$ over the estimate's range), instead of $\mPFastACentralTaxM\times$.
+A narrower row length for KV commitments, as \FP{} uses for its safeguard commitment, would bring the estimate to about $0.01$ H100-seconds, near the central assumption, at the price of more opened bytes per turn.
+Which row length to use is a choice still to be measured.

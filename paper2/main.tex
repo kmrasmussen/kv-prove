@@ -98,7 +98,7 @@
 \includegraphics[width=\textwidth]{figures/fig_hero.pdf}
 \vspace{-0.7em}
 \caption{\textbf{Cumulative proving cost under the three regimes.}
-\textbf{(a)~\tagproj{}} (dashed): the cost model at Llama~4 Maverick scale, 1{,}000-token turns; incremental with merging and cross-session batching, under assumed KV constants; band: low to high assumptions (\S\ref{sec:projection}).
+\textbf{(a)~\tagproj{}} (dashed): the cost model at Llama~4 Maverick scale, 1{,}000-token turns; incremental with merging and cross-session batching, under assumed KV constants, whose central per-commitment cost a protocol estimate puts higher for one layout; band: low to high assumptions (\S\ref{sec:projection}).
 \textbf{(b)~\tagmeas{}} (solid): one toy session on \FP{}'s CPU prover under test keys, which hide nothing; single runs, prover time end to end; without cross-session batching each turn pays a whole batch, so at this scale incremental costs most (\S\ref{sec:evaluation}).}
 \label{fig:hero}
 \end{figure}
@@ -108,7 +108,7 @@
 \centering
 \includegraphics[width=\textwidth]{figures/fig_tax.pdf}
 \vspace{-0.6em}
-\caption{\textbf{\tagproj: per-turn cost and the tax of gating every turn}, at Maverick scale for 1{,}000-token turns, under the assumptions of \S\ref{sec:projection}.
+\caption{\textbf{\tagproj: per-turn cost and the tax of gating every turn}, at Maverick scale for 1{,}000-token turns, under the assumptions of \S\ref{sec:projection}; the central per-commitment cost is assumed, and a protocol estimate for one layout would raise the central tax to about $1.7\times$.
 \textbf{(a)}~Per-turn cost of naive re-proving and of incremental with merging and cross-session batching (central line; band: low to high assumptions); spikes are merges.
 \textbf{(b)}~The tax, cumulative incremental over cumulative post-hoc single-shot for a session of $N$ turns, at the low, central and high assumptions, with the no-merge ablation at the high assumptions for comparison. Steps are merges, charged to the turn that completes a window.}
 \label{fig:tax}
