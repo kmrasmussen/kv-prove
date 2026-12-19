@@ -193,6 +193,30 @@ plan_all() {
   local fail=0; for p in "${pids[@]}"; do wait "$p" || fail=1; done
   return $fail
 }
+# Race #2 (dry run and pod): the planners of one folder start together, and each made the folder's provider on its own:
+# S.Provider(out) creates keys/model/{weights,master}.key with O_EXCL (FileExistsError for every planner but the first),
+# and Provider.weights() wipes and rebuilds base/weights while other planners hard-link from it (own.py: "is a link, has
+# a second name ..., so it stays"). So every folder's model keys and base weights are made here, ONCE, in one process,
+# before any planner starts; the planners then only find them (series.py preplan already did so for its own folders).
+init_once() {
+  local dirs=() r
+  for r in "${ones[@]}"; do dirs+=("$GR/gN$r" "$GR/gI$r"); done
+  if [ "$K" -gt 1 ]; then for r in $(seq 1 "$REPS"); do dirs+=("$GR/gN$r" "$GR/gI$r"); done; fi
+  python3 -I - "$TREE" "${dirs[@]}" << 'EOF'
+import sys
+from pathlib import Path
+sys.path[:0] = [str(Path(sys.argv[1]) / "spike")]
+import session as S  # noqa: E402
+for d in sys.argv[2:]:
+    out = Path(d).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    provider = S.Provider(out)  # keys/model/weights.key, master.key: made once, never overwritten
+    weights = provider.weights()  # base/weights
+    print(f"init {out.name}: model keys {sorted(p.name for p in (provider.keys / 'model').iterdir())}, base weights {weights.relative_to(out)}")
+EOF
+}
+step init-once init_once || die "initializing the folders' model keys and base weights before the planners"
+
 plan_all & PLAN=$!
 say "planning started on $(nproc) cores (k = $K, reps $REPS, turns $TURNS, keys $KEYS)"
 
