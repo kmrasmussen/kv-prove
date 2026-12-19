@@ -54,17 +54,17 @@ say "H100 session 1, run $RUN, dry run $DRY, reps $REPS, root $KV, user $(id -un
 echo "session 1 run $RUN dry=$DRY started $(date -u +%FT%TZ)" >> "$OUT/verdicts.txt"
 
 # 0. Preflight and provenance ---------------------------------------------------------------------------------------------
-{ date -u +%FT%TZ; uname -a; grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release; ldd --version | head -1; nproc; free -g; df -h /dev/shm /
+{ date -u +%FT%TZ; uname -a; grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release; ldd --version | sed -n 1p; nproc; free -g; df -h /dev/shm /
   command -v "$PY" && "$PY" --version; } > "$OUT/provenance/host.txt" 2>&1
 cat "$OUT/provenance/host.txt"
-glibc=$(ldd --version | head -1 | grep -oE '[0-9]+\.[0-9]+$')
-[ "$(printf '%s\n2.38\n' "$glibc" | sort -V | head -1)" = 2.38 ] || die "glibc $glibc < 2.38 (CI binaries need GLIBC_2.38, GLIBCXX_3.4.32: Ubuntu 24.04)"
+glibc=$(ldd --version | sed -n 1p | grep -oE '[0-9]+\.[0-9]+$')
+[ "$(printf '%s\n2.38\n' "$glibc" | sort -V | sed -n 1p)" = 2.38 ] || die "glibc $glibc < 2.38 (CI binaries need GLIBC_2.38, GLIBCXX_3.4.32: Ubuntu 24.04)"
 command -v "$PY" > /dev/null || die "$PY not found"
 if [ "$DRY" != 1 ]; then
   nvidia-smi > "$OUT/provenance/nvidia-smi.txt" 2>&1 || die "nvidia-smi failed: no GPU visible"
   nvidia-smi -q > "$OUT/provenance/nvidia-smi-q.txt" 2>&1
   nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap,clocks.max.sm,power.limit --format=csv | tee "$OUT/provenance/gpu.csv"
-  drv=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)
+  drv=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | sed -n 1p)
   [ "${drv%%.*}" -ge 580 ] || die "driver $drv < 580"
 fi
 
@@ -216,21 +216,23 @@ ablation_lane() {
 if [ -n "${S1_EQ_CMD:-}" ]; then bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 & EQ=$!; say "EQ started: $S1_EQ_CMD"; fi
 naive_lane > "$OUT/lane-naive.log" 2>&1 & NL=$!
 incremental_lane > "$OUT/lane-incremental.log" 2>&1 & IL=$!
-wait $NL; say "naive lane done (exit $?)"
-wait $IL; say "incremental lane done (exit $?)"
-ablation_lane > "$OUT/lane-ablation.log" 2>&1; say "ablation lane done (exit $?)"
+wait $NL; nrc=$?; say "naive lane done (exit $nrc)"
+wait $IL; irc=$?; say "incremental lane done (exit $irc)"
+ablation_lane > "$OUT/lane-ablation.log" 2>&1; arc=$?; say "ablation lane done (exit $arc)"
 wait $PLAN; prc=$?; say "planning done (exit $prc)"; [ $prc = 0 ] || verdict "PLANNING: a planner failed (out/plan-*.log)"
-grep -h '^ROW' "$OUT"/lane-*.log | tee "$OUT/rows.txt"
-grep -h 'GPU root\|fallback' "$OUT"/lane-*.log | head -3 | while read -r l; do verdict "ROOT CHECK: $l"; done
+# Reports below never decide the exit (set -o pipefail: a report pipe may end with a non-zero status, e.g. grep finding nothing)
+{ grep -h '^ROW' "$OUT"/lane-*.log > "$OUT/rows.txt"; cat "$OUT/rows.txt"; } || true
+{ grep -h 'GPU root\|fallback' "$OUT"/lane-*.log | sed -n 1,3p > "$OUT/root-check.txt"; } || true
+while read -r l; do verdict "ROOT CHECK: $l"; done < "$OUT/root-check.txt" || true
 if [ -n "${EQ:-}" ]; then
   wait "$EQ"; rc=$?
-  [ $rc = 0 ] && verdict "EQ: ALL BIT-EQUAL (CPU replay tensors; GPU proofs verified)" \
-    || verdict "EQ: not all equal or incomplete, exit $rc (CPU replay tensors; GPU proofs verified): $(grep '^EQ t' "$OUT/eq.log" | tr '\n' ';')"
+  if [ $rc = 0 ]; then verdict "EQ: ALL BIT-EQUAL (CPU replay tensors; GPU proofs verified)"
+  else verdict "EQ: not all equal or incomplete, exit $rc (CPU replay tensors; GPU proofs verified): $( { grep '^EQ t' "$OUT/eq.log" | tr '\n' ';'; } || true)"; fi
 fi
 
-# 7. Summary -------------------------------------------------------------------------------------------------------------
-python3 "$HERE/series.py" summary $(ls -d "$GR"/gN* "$GR"/gI* 2> /dev/null) | tee "$OUT/summary.md"
-python3 - "$OUT/gpu-busy.jsonl" "$T0" << 'PY' | tee -a "$OUT/summary.md"
+# 7. Summary (report only) -----------------------------------------------------------------------------------------------
+{ python3 "$HERE/series.py" summary $(ls -d "$GR"/gN* "$GR"/gI* 2> /dev/null) > "$OUT/summary.md" 2>&1; cat "$OUT/summary.md"; } || true
+{ python3 - "$OUT/gpu-busy.jsonl" "$T0" >> "$OUT/summary.md" 2>&1 << 'PY'
 import json, os, sys, time
 rows = [json.loads(x) for x in open(sys.argv[1])] if os.path.exists(sys.argv[1]) else []
 busy = sum(r["seconds"] for r in rows); wall = time.time() - float(sys.argv[2])
@@ -238,11 +240,17 @@ first = min((r["start"] for r in rows), default=None)
 print(f"GPU busy {busy / 60:.1f} min of {wall / 60:.1f} min since planning began ({100 * busy / max(wall, 1):.0f}%); {len(rows)} GPU calls; "
       f"first GPU call {((first - float(sys.argv[2])) / 60 if first else float('nan')):.1f} min after planning began")
 PY
-for f in "$GR"/g*/series.jsonl; do [ -f "$f" ] && cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done
-for f in "$GR"/g*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
-[ "$DRY" = 1 ] && verdict "DRY RUN (GPU mocked): planning exit $prc; rows $(grep -c '^ROW' "$OUT/rows.txt" 2> /dev/null || echo 0); $( [ $prc = 0 ] && echo passed || echo FAILED)"
-[ "$DRY" = 1 ] || nvidia-smi --query-gpu=name,temperature.gpu,power.draw,clocks.sm --format=csv > "$OUT/provenance/gpu-after.csv" 2>&1
-kill "$TARLOOP" 2> /dev/null
-say "done; verdicts:"; cat "$OUT/verdicts.txt"
-finish
-[ "$DRY" != 1 ] || [ $prc = 0 ]
+} || true
+for f in "$GR"/g*/series.jsonl; do [ -f "$f" ] && cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done || true
+for f in "$GR"/g*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done || true
+rows=$(awk 'END{print NR}' "$OUT/rows.txt" 2> /dev/null || echo 0)
+good=0; [ $prc = 0 ] && [ $nrc = 0 ] && [ $irc = 0 ] && [ $arc = 0 ] && [ "$rows" -gt 0 ] && good=1
+if [ "$DRY" = 1 ]; then
+  verdict "DRY RUN (GPU mocked, k = $K): planning $prc, lanes naive $nrc incremental $irc ablation $arc, rows $rows: $([ $good = 1 ] && echo passed || echo FAILED)"
+else
+  nvidia-smi --query-gpu=name,temperature.gpu,power.draw,clocks.sm --format=csv > "$OUT/provenance/gpu-after.csv" 2>&1 || true
+fi
+kill "$TARLOOP" 2> /dev/null || true
+say "done; verdicts:"; cat "$OUT/verdicts.txt" || true
+finish || true
+[ $good = 1 ] && exit 0 || exit 1
