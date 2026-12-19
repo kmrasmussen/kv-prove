@@ -3,3 +3,4 @@ t_wire_pki_s	0.01	s	16-core ARM64 Neoverse-N1	04d8fb4b	M5.6 live localhost FastA
 client_verify_1b_16t_s	2.30	s	16-core ARM64 Neoverse-N1	4447babe	M6-Verify-MT 16-thread C++ cp_verify on 1B-scale incremental turn proof (down from 4.597 s single-threaded)
 client_verify_400b_16t_s	17.42	s	16-core ARM64 Neoverse-N1	4447babe	M6-Verify-MT 16-thread C++ cp_verify on 400B Maverick 18.8 MB proof (2.02x end-to-end, 5.87x IOPP finalization vs. 1t)
 client_verify_400b_upstream_1t_s	35.25	s	16-core ARM64 Neoverse-N1	4447babe	Upstream single-threaded C++ cp_verify baseline on 400B Maverick 18.8 MB proof
+client_verify_400b_bet11_16t_s	10.06	s	16-core ARM64 Neoverse-N1	f4236ad5	Bet 11 deep-cut 16-thread C++ cp_verify on 400B Maverick 18.8 MB proof (mean 10.06 s, best 10.00 s; exact 794,273 hash parity, 71/71 unit tests, 12/12 tamper rejections; 3.50x vs. upstream 1t 35.25 s, 1.53x vs. Bet 2 15.41 s)

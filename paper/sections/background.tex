@@ -19,8 +19,9 @@ Applying the Fiat--Shamir transform derives the verifier's random challenges fro
 \subsection{The \FlashProve{} Exact-Integer IOP Stack}
 \label{sec:bg-foundations}
 
-\paragraph{Exact Integer Transformer Specification.}
-Let $M = (s, \mathrm{tables}, W)$ denote an instance of \FlashProve{}'s exact integer Transformer model~\cite{flashprove2026}.
+\paragraph{Exact Integer Transformer Specification (\FlashProve{}~v1, \texttt{0.16.0}).}
+Our empirical prototype and Lean formalization build directly on \FlashProve{}~v1 (\texttt{0.16.0})~\cite{flashprove2026}.
+Let $M = (s, \mathrm{tables}, W)$ denote an instance of \FlashProve{}~v1's exact integer Transformer model.
 The architecture parameters $s$ specify layer count $L$, model width $d$, query width $d_q = H_q d_{\mathrm{head}}$, key--value width $d_{\mathrm{kv}} = H_{\mathrm{kv}} d_{\mathrm{head}}$, FFN hidden width $d_{\mathrm{ff}}$, expert count $E_{\mathrm{MoE}}$ ($E_{\mathrm{MoE}} = 0$ for dense GQA~\cite{ainslie2023gqa}; $E_{\mathrm{MoE}} > 0$ for Mixture-of-Experts), vocabulary size $V$, and rotary positional embedding (RoPE) support.
 Every linear projection, RMSNorm, RoPE rotation, attention softmax, and gated FFN/MoE block is defined over exact bounded integers using fixed lookup tables ($\mathrm{tables}$) and clamped intermediate invariants.
 
@@ -48,13 +49,22 @@ In the ROM, \FlashProve{} establishes three formal properties:
 (2)~\emph{Soundness/Binding}: cheating provers succeed with probability bounded by explicit Schwartz--Zippel, RS proximity, and Merkle collision bounds; and
 (3)~\emph{Zero-Knowledge}: under exact-match acceptance, proofs hide weights and intermediate activations (up to declared public metadata such as architecture dimensions and public outputs), and any failed check or query-budget violation triggers an \emph{empty 0-byte refusal} so no partial proof leaks secret state.
 
+\paragraph{Concurrent Release: \FlashProve{}~2 (\texttt{0.20.0}).}
+Published concurrently on December~17, 2026~\cite{flashprove2_2026}, \FlashProve{}~2 (\texttt{0.20.0}) overhauls the static-window protocol along three axes:
+(1)~replacing integer-value traces and lookups with \emph{bit-level traces} so nonlinearities reduce to low-degree polynomials over bits;
+(2)~avoiding full Reed--Solomon encoding for the $\approx 93\%$ of determined trace bits via RRR16-inspired linear checksums ($Y = XA$) checked with random column sampling; and
+(3)~adding \emph{holographic preprocessing} (an offline indexer producing a short verification key) so online single-core verification drops from $21\text{ s}$ to $0.3$--$0.6\text{ s}$ at $1\text{k}$ tokens ($0.7$--$0.9\text{ s}$ at $128\text{k}$) in a Rust/WASM verifier whose core logic is formally translated into Lean via Aeneas.
+These upgrades yield up to $30\times$ higher static throughput ($3{,}680\text{ tok/s/H100}$ on 10-bit Fast and $2{,}900\text{ tok/s/H100}$ on 12-bit architecture-hiding Llama~4 Maverick, $3$--$7\times$ vLLM prefill) and multi-GPU long-context windows up to $128\text{k}$--$256\text{k}$ tokens ($430$--$247\text{ tok/s/H100}$ across 8$\times$H100s), alongside \texttt{FlashCard} architecture hiding (within a $2^{108}$-member class spanning Llama~4 Maverick and Nemotron~3 Super), proof of safeguards (linear probes and LLM classifiers), an exact-sum \texttt{bf16} proof-of-concept ($852\text{ tok/s/H100}$, $0.6\text{ s}$ verify), and a $16{,}000$-proof per-copy leaf cap.
+Crucially, however, \FlashProve{}~2 remains a \emph{stateless} single-window prover: because chat history must still be re-proved from token~$0$ on every turn, Anthropic reports $160$--$190\times$ vLLM serving overhead on long agent sessions~\cite{flashprove2_2026}.
+Multi-turn KV-cache reuse with LSM re-blinding therefore remains strictly orthogonal and unsolved, applying directly on top of either v1 or v2.
+
 \subsection{Related Work}
 \label{sec:bg-related}
 
 \paragraph{Single-Turn Verifiable ML and LLM Inference.}
 Early verifiable-ML systems targeted convolutional and feed-forward networks using GKR/sumcheck~\cite{liu2021zkcnn}, zk-SNARKs~\cite{lee2024vcnn}, and hybrid VOLE/MPC-in-the-head conversions~\cite{weng2021mystique,kang2022scaling}.
 General-purpose ZKML compilers such as ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch}, and zkPyTorch~\cite{xie2025zkpytorch} compile PyTorch/ONNX graphs into Halo2 or GKR-based circuits, but remain limited to sub-billion-parameter or small-LLM workloads.
-Specialized LLM provers---zkLLM~\cite{sun2024zkllm} (tlookup and zkAttn up to 13B), zkGPT~\cite{qu2025zkgpt} (optimized sumcheck/Lasso for GPT-2), DeepProve~\cite{gailly2026deepprove} (end-to-end verifiable LLM inference via GKR/lookup arguments), and \FlashProve{}~\cite{flashprove2026} (hash-based IOPs scaling to 400B parameters with machine-checked Lean security)---substantially advance single-window throughput, yet all prove a \emph{single static prefill window}.
+Specialized LLM provers---zkLLM~\cite{sun2024zkllm} (tlookup and zkAttn up to 13B), zkGPT~\cite{qu2025zkgpt} (optimized sumcheck/Lasso for GPT-2), DeepProve~\cite{gailly2026deepprove} (end-to-end verifiable LLM inference via GKR/lookup arguments), and \FlashProve{}~v1/v2~\cite{flashprove2026,flashprove2_2026} (hash-based IOPs scaling to 400B parameters with machine-checked Lean/Aeneas security)---substantially advance single-window throughput, yet all prove a \emph{single static prefill window}.
 Most closely related in setting is zkAgent~\cite{wang2026zkagent}, which verifies multi-step LLM agent transcripts via post-hoc single-shot proofs; however, post-hoc single-shot transcript proving cannot cryptographically gate irreversible tool calls \emph{before} execution.
 Table~\ref{tab:related} compares \KVProve{} against prior verifiable-inference systems.
 
@@ -73,7 +83,7 @@ zkLLM~\cite{sun2024zkllm} & Sumcheck + KZG (No) & 13B & No (static) & Paper & No
 zkGPT~\cite{qu2025zkgpt} & Sumcheck + Lasso (No) & GPT-2 & No (static) & Paper & No \\
 DeepProve~\cite{gailly2026deepprove} & GKR + Lookup (No) & 7B--70B & No (static) & Paper & No \\
 zkAgent~\cite{wang2026zkagent} & Post-hoc single-shot (No) & Small LLM & Post-hoc only & Paper & No (post-hoc) \\
-\FlashProve{}~\cite{flashprove2026} & Hash-based IOP (Yes) & 400B & No (static) & Lean & No \\
+\FlashProve{}~v1/v2~\cite{flashprove2026,flashprove2_2026} & Hash-based IOP (Yes) & 400B & No (static) & Lean / Aeneas & No \\
 \textbf{\KVProve{} (ours)} & \textbf{Hash-based IOP (Yes)} & \textbf{400B-arch.}$^\dagger$ & \textbf{Yes ($\Theta(Nc)$ act.)} & \textbf{Lean} & \textbf{Yes (live)} \\
 \bottomrule
 \end{tabular}}

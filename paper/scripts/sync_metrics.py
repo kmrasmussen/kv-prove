@@ -975,6 +975,58 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
             "{:.0f}",
         )
 
+    # =========================================================================
+    # 6. Bet 11 Deep-Cut C++ CPU Verifier Optimization (400B 16-thread ARM64)
+    # =========================================================================
+    row_ver_400b_b11, src_ver_400b_b11 = parse_tsv_row(
+        cpu_bench_tsv, "metric_key", "client_verify_400b_bet11_16t_s"
+    )
+    t_ver_400b_b11 = add_raw(
+        "client_verify_400b_bet11_16t_s",
+        float(row_ver_400b_b11["value"]),
+        src_ver_400b_b11,
+        "s",
+        "mVerifyFourHundredBDeep",
+        "{:.2f}",
+    )
+    add_derived(
+        "bet11_verify_400b_vs_upstream_speedup",
+        t_ver_400b_up / t_ver_400b_b11,
+        ["client_verify_400b_upstream_1t_s", "client_verify_400b_bet11_16t_s"],
+        "upstream_1t / bet11_16t",
+        "x",
+        "mVerifyFourHundredBDeepSpeedup",
+        "{:.2f}",
+    )
+    if "bet2_verify_400b_16t_opt_s" in metrics:
+        add_derived(
+            "bet11_verify_400b_vs_bet2_speedup",
+            metrics["bet2_verify_400b_16t_opt_s"].value / t_ver_400b_b11,
+            ["bet2_verify_400b_16t_opt_s", "client_verify_400b_bet11_16t_s"],
+            "bet2_opt_16t / bet11_16t",
+            "x",
+            "mVerifyFourHundredBDeepVsSimd",
+            "{:.2f}",
+        )
+    tgate_400b_b11 = add_derived(
+        "tgate_400b_bet11_s",
+        t_prove_400b + t_ver_400b_b11 + t_wire,
+        ["flashprove_400b_b24_prove_s", "client_verify_400b_bet11_16t_s", "t_wire_pki_s"],
+        "prove_400b + bet11_16t + t_wire",
+        "s",
+        "mTGateFourHundredBDeep",
+        "{:.1f}",
+    )
+    add_derived(
+        "tgate_400b_bet11_verify_pct",
+        100.0 * t_ver_400b_b11 / tgate_400b_b11,
+        ["client_verify_400b_bet11_16t_s", "tgate_400b_bet11_s"],
+        "100 * bet11_16t / tgate_400b_bet11",
+        "%",
+        "mTGateFourHundredBDeepVerifyPct",
+        "{:.0f}",
+    )
+
     # Optional Run #39 hook (if future logs appear in /home/kasper/zk-inference/h100_run39/logs/)
     r39_logs = H100_RUN39_DIR / "logs"
     if r39_logs.exists():
