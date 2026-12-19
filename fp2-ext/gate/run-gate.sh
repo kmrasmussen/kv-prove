@@ -12,7 +12,7 @@ set -uo pipefail
 SERIES_DIR=$(cd "$1" && pwd); POD_DIR=$(cd "$2" && pwd); SCRIPT=$3; BUILD_RUN=${4:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 GATE=${GATE:-/gate}
-DEADLINE=${GATE_DEADLINE_MIN:-38}
+DEADLINE=${GATE_DEADLINE_MIN:-30}
 MAXT=${GATE_EXEC_MAX_T:-1}
 REPS=${GATE_REPS:-2}
 GATE_KEYS_INPUT=${GATE_KEYS:-}; KEYS=${GATE_KEYS:-test}
@@ -125,9 +125,11 @@ KV=$(sed -n 's/^S1_ROOT=//p' "$GATE/root-setup.log" 2> /dev/null | tail -1); KV=
 note push PASS "copied the run's artifacts, manifest, run.json, artifacts.json, $(ls "$PRE" | wc -l) precompute files and the pod scripts to $KV"
 
 # 6. The session script's dry run (the pod lane's gate contract): exit 0 and "DRY RUN: ... passed" ---------------------------
-as_tester "cd $KV && env S1_ROOT=$KV S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
+timeout -k 30 "${GATE_DRY_MIN:-20}m" su - tester -c "cd $KV && env S1_ROOT=$KV S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
+pkill -KILL -u tester 2> /dev/null
+[ $rc = 124 ] || [ $rc = 137 ] && { echo "dry run stopped at the ${GATE_DRY_MIN:-20} min limit"; for f in "$REALKV"/out/plan-*.log; do [ -f "$f" ] && { echo "== $f"; tail -8 "$f" | cut -c1-300; }; done; free -g; dmesg 2> /dev/null | grep -iE "killed process|out of memory" | tail -5; } >> "$GATE/dry.out"
 if [ $rc = 0 ] && grep -q 'DRY RUN.*passed' "$REALKV/out/verdicts.txt"; then note dry-run PASS "S1_DRYRUN=1 $SCRIPT: $(grep 'DRY RUN' "$REALKV/out/verdicts.txt" | tail -1)"
-else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc: $(grep -E 'STOP|FAILED' "$REALKV/out/verdicts.txt" "$REALKV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
+else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc$( [ $rc = 124 ] && echo " (no end within ${GATE_DRY_MIN:-20} min)"): $(grep -E 'STOP|FAILED' "$REALKV/out/verdicts.txt" "$REALKV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
 echo "----- dry run, last lines (dry.out) -----"; tail -40 "$GATE/dry.out" | cut -c1-400; echo "-----"
 mv "$REALKV/out" "$GATE/out-dry"; rm -f /dev/shm/out-s1.tgz
 
