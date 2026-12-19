@@ -56,6 +56,10 @@ A milestone is not dispatchable until the owner and the lead have reviewed its f
 
 ## Decisions
 
+- **Zero-knowledge target:** FlashProve 2's fastest spec, with secret weights. It reveals shape and fitted settings, as FlashProve 1 also revealed shape. Hidden architecture is out of scope.
+- **Real scale:** one H100 with a small real model (owner, 2026-12-19). This needs FlashProve 2's pipeline to run below its supported 8-card size.
+- **What makes it noteworthy:** a measured flat tax, plus a working secure prototype.
+
 - FlashProve 2 is the base. No version without zero knowledge.
 - Merging and batching are part of the design.
 - The paper is parked until there are results.

@@ -51,3 +51,6 @@
 - **§3.7 / A2:** "fresh PRF keys for every KV first table and copy". Either implement it, or list it under the prototype differences, together with the client using provider-made keys.
 - **Intro:** "104 to 344 requests" → "at 1K-token keys".
 - **Artifact appendix:** pin fp2-spike commit 902c03fa for the s2 results, and put the L4 Lean under git with a commit and a build command.
+
+
+**Correction (lead, 2026-12-19):** wherever this file or its audit log says or implies that fastest is meant for public weights, that is wrong. Per FlashProve 2's weight-hiding guide, fastest hides the weights; it reveals shape and fitted settings (a fingerprint of about 400,000 numbers). Hidden also hides which model in a class answered. The project targets fastest with secret weights.
