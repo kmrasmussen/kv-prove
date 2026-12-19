@@ -1,0 +1,13 @@
+# Mathlib-free cost model for KV-Prove on FlashProve 2 (lane CM).
+# Every theorem here is about the analytical MODEL in KVCost/Session.lean,
+# not about the prover, the verifier or any measurement.
+name = "kvCost"
+version = "0.1.0"
+defaultTargets = ["KVCost"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "KVCost"

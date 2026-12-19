@@ -1,0 +1,10 @@
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1326567 products in 1402124 gates, records [31269, 187783, 526254, 49516]
+tape 0: 1326567 products in 1402124 gates, records [31269, 187783, 526254, 49516]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 2: witness 175 s, kv2 committed and tied in 3 s, batch proved in 172 s, 2021794 bytes
+turn 2: client REJECTS (the batch reads kv1 under another frame) in 0.0 s

@@ -1,0 +1,36 @@
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+0/cpu/index.seal 6ee6bbc3 YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof b96332f4 YES TOY UNCERTIFIED: 1999706 bytes, 4 checks, 4 requests, 0.1 s (0.1 s)
+plain 2: proved in 195 s, 1999706 bytes, verified YES in 0.3 s
+compared 40 tensors: NOT EQUAL
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+0/cpu/index.seal 728acb03 YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof 09ea26d6 YES TOY UNCERTIFIED: 1979298 bytes, 4 checks, 4 requests, 0.0 s (0.1 s)
+plain 1: proved in 165 s, 1979298 bytes, verified YES in 0.3 s
+compared 40 tensors: ALL BIT-EQUAL
+                  ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/coordinator/fp2-spike/spike/session.py", line 230, in written
+    lines, home = program_lines(plan), plan / "0"
+                  ~~~~~~~~~~~~~^^^^^^
+  File "/home/coordinator/fp2-spike/spike/session.py", line 225, in program_lines
+    return [json.loads(line) for line in open(members.own(plan, plan / "0", "proof"))]
+                                         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/coordinator/fp2-spike/out/s1/plain1/plan/proof.jsonl'
