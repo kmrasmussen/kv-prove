@@ -125,15 +125,21 @@ def cpu_root(provider, nonce, plan, name, keys):
     shutil.copytree(plan / "0/cpu", root_keep)
     at = provider.keys / provider.sid(nonce) / "root-scratch" / name
     at.mkdir(parents=True, exist_ok=True)
-    copies = []
-    for path in keys:
-        own = at / path.name
-        own.unlink(missing_ok=True)
-        shutil.copyfile(path, own)
-        os.chmod(own, 0o600)
-        copies.append(own)
-    _, seconds = RootKeep(provider.out).commit_kv(plan, name, tuple(copies), check=False)
-    return (root_keep / f"public/{name}.names").read_bytes()[4:].hex(), seconds
+    try:
+        copies = []
+        for path in keys:
+            own = at / path.name
+            own.unlink(missing_ok=True)
+            shutil.copyfile(path, own)
+            os.chmod(own, 0o600)
+            copies.append(own)
+        _, seconds = RootKeep(provider.out).commit_kv(plan, name, tuple(copies), check=False)
+        return (root_keep / f"public/{name}.names").read_bytes()[4:].hex(), seconds
+    finally:  # the copies hold the real key bytes under fresh ledgers: gone once the root is read (also on failure)
+        for folder in (at, root_keep):
+            if folder.exists():
+                (folder / ".scratch").touch()
+                shutil.rmtree(folder, ignore_errors=True)
 
 
 def bring(provider, nonce, plan, t):
