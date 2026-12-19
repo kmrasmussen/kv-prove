@@ -93,37 +93,41 @@
   {
    "claim": "With the row-0 fix, an incremental turn equals naive re-proving: eq.py says ALL BIT-EQUAL; every mandatory tensor is bit-equal at every row (0..63), and every remaining difference is a declared key with a code-traced cause.",
    "evidence": [
-    "cpu.eq.row0fix.eq_declared.t2.result_all_bit_equal",
-    "cpu.eq.row0fix.eq_declared.t2.mandatory_equal",
-    "cpu.eq.row0fix.eq_declared.t2.mandatory",
-    "cpu.eq.row0fix.eq_declared.t2.other_equal",
-    "cpu.eq.row0fix.eq_declared.t2.other",
-    "cpu.eq.row0fix.eq_declared.t2.differing_mandatory",
-    "cpu.eq.row0fix.eq_declared.t2.tensors_differing",
-    "cpu.eq.row0fix.eq_declared.t2.differing_declared_row0_only",
-    "cpu.eq.row0fix.eq_declared.t2.differing_declared_any_row",
-    "cpu.eq.row0fix.eq_declared.t2.differing_safeguard",
-    "cpu.eq.row0fix.eq_declared.t3.result_all_bit_equal",
-    "cpu.eq.row0fix.eq_declared.t3.mandatory_equal",
-    "cpu.eq.row0fix.eq_declared.t3.mandatory",
-    "cpu.eq.row0fix.eq_declared.t3.other_equal",
-    "cpu.eq.row0fix.eq_declared.t3.other",
-    "cpu.eq.row0fix.eq_declared.t3.differing_mandatory",
-    "cpu.eq.row0fix.eq_declared.t3.tensors_differing",
-    "cpu.eq.row0fix.eq_declared.t3.differing_declared_row0_only",
-    "cpu.eq.row0fix.eq_declared.t3.differing_declared_any_row",
-    "cpu.eq.row0fix.eq_declared.t3.differing_safeguard",
-    "cpu.eq.row0fix.eq_before_declarations.t2.other_equal",
-    "cpu.eq.row0fix.neg.t2.result_all_bit_equal",
-    "cpu.eq.row0fix.neg.t2.mandatory_equal",
-    "cpu.eq.row0fix.neg.t3.mandatory_equal",
+    "cpu.eq.row0fix.clean_r0.t2.result_all_bit_equal",
+    "cpu.eq.row0fix.clean_r0.t2.mandatory_equal",
+    "cpu.eq.row0fix.clean_r0.t2.mandatory",
+    "cpu.eq.row0fix.clean_r0.t2.other_equal",
+    "cpu.eq.row0fix.clean_r0.t2.other",
+    "cpu.eq.row0fix.clean_r0.t2.differing_mandatory",
+    "cpu.eq.row0fix.clean_r0.t2.tensors_differing",
+    "cpu.eq.row0fix.clean_r0.t2.differing_declared_row0_only",
+    "cpu.eq.row0fix.clean_r0.t2.differing_declared_any_row",
+    "cpu.eq.row0fix.clean_r0.t2.differing_safeguard",
+    "cpu.eq.row0fix.clean_r0.t3.result_all_bit_equal",
+    "cpu.eq.row0fix.clean_r0.t3.mandatory_equal",
+    "cpu.eq.row0fix.clean_r0.t3.mandatory",
+    "cpu.eq.row0fix.clean_r0.t3.other_equal",
+    "cpu.eq.row0fix.clean_r0.t3.other",
+    "cpu.eq.row0fix.clean_r0.t3.differing_mandatory",
+    "cpu.eq.row0fix.clean_r0.t3.tensors_differing",
+    "cpu.eq.row0fix.clean_r0.t3.differing_declared_row0_only",
+    "cpu.eq.row0fix.clean_r0.t3.differing_declared_any_row",
+    "cpu.eq.row0fix.clean_r0.t3.differing_safeguard",
+    "cpu.eq.row0fix.clean_h2b.t2.result_all_bit_equal",
+    "cpu.eq.row0fix.clean_h2b.t2.mandatory_equal",
+    "cpu.eq.row0fix.clean_h2b.t2.other_equal",
+    "cpu.eq.row0fix.clean_h2b.t3.result_all_bit_equal",
+    "cpu.eq.row0fix.clean_h2b.t3.mandatory_equal",
+    "cpu.eq.row0fix.clean_h2b.t3.other_equal",
+    "cpu.eq.row0fix.clean.reports_dirty",
+    "cpu.eq.row0fix.clean.weights_hash_same",
     "cpu.eq.row0fix.declared_row0_keys",
     "cpu.eq.row0fix.declared_unrestricted_keys",
-    "cpu.eq.t2.result_equal (the same session before the fix: DIFFERENT)",
+    "file ledger/raw/cpu/fp2-row0-rk/row0/clean/README.txt (eq.py re-run from a clean checkout on the existing outputs; no re-proving)",
     "file ledger/raw/h100-s1/lanes/eq.log (the H100 equality hook crashed: no GPU result)"
    ],
    "id": "C8",
-   "limit": "one 3-turn real-key session (toy), turns 2–3; declared row-0 input-defined keys listed: embedding|ends_tokens|out|1, head|ends_onehot|list|0, head|ends_onehot|list|1, head|ends_onehot|list|2, head|ends_lines|out|0, head|ends_noise|rows|0. Also excused at any row by earlier declarations (the safeguard's pattern state restarts per request): embedding|ends_patterns|flags|0, embedding|ends_patterns|states|0, embedding|ends_onehot|list|4; one safeguard-class key differs at row 0 and is not counted. CPU only, x86 host; the reports record commit 'unknown', dirty",
+   "limit": "CPU only (x86 host), one 3-turn real-key session (toy), turns 2–3, each turn with at least one text token (the row-0 declarations rest on row 0's next token being the turn's first text token, eq-declared.txt). Declared row-0 input-defined keys: embedding|ends_tokens|out|1, head|ends_onehot|list|0, head|ends_onehot|list|1, head|ends_onehot|list|2, head|ends_lines|out|0, head|ends_noise|rows|0. Also excused at any row by earlier declarations (the safeguard's pattern state restarts per request): embedding|ends_patterns|flags|0, embedding|ends_patterns|states|0, embedding|ends_onehot|list|4; one safeguard-class key differs at row 0 and is not counted. The comparison ran from a clean commit on the existing proofs; it did not re-prove",
    "status": "VERIFIED"
   },
   {
@@ -2000,7 +2004,959 @@
    "value": 43
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean.reports_dirty",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "clean-commit reports that record dirty: true",
+   "notes": "all four record commit 971d2d6e…, dirty false (asserted)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "keys 'commit', 'dirty', 'tool'",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/*/report.json"
+   },
+   "unit": "reports",
+   "value": 0
+  },
+  {
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean.weights_hash_same",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "the four clean-commit reports record one and the same weights hash (1 = yes)",
+   "notes": "weights_sha256 6f7960b3c2968b96a8c2adf4c2bb38a504dc07b6e0d779a49d27c70b5ca5f4b3",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "key 'weights_sha256'",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/*/report.json"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.differing_declared_any_row",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: differing tensors excused by an unrestricted declaration (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 2
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.differing_declared_row0_only",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 6
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.differing_mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: mandatory tensors not bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 68
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.differing_safeguard",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: differing safeguard-class tensors (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: mandatory tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 86
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.mandatory_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: mandatory tensors equal (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 18
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.other",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: other-class tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 54
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.other_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: other-class tensors equal or excused by a declaration (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 21
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.result_all_bit_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: eq.py result ALL BIT-EQUAL (1) or not (0)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "bool",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.safeguard_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: safeguard-class tensors equal (not counted by eq.py)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.tensors_compared",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: tensors compared",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 141
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t2.tensors_differing",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: tensors NOT bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 110
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.differing_declared_any_row",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: differing tensors excused by an unrestricted declaration (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 2
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.differing_declared_row0_only",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 6
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.differing_mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: mandatory tensors not bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 68
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.differing_safeguard",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: differing safeguard-class tensors (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: mandatory tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 86
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.mandatory_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: mandatory tensors equal (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 18
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.other",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: other-class tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 54
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.other_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: other-class tensors equal or excused by a declaration (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 21
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.result_all_bit_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: eq.py result ALL BIT-EQUAL (1) or not (0)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "bool",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.safeguard_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: safeguard-class tensors equal (not counted by eq.py)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.tensors_compared",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: tensors compared",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 141
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the HOUR-2 run without the fix (ed88681c), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_h2b.t3.tensors_differing",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout: tensors NOT bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 110
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.differing_declared_any_row",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: differing tensors excused by an unrestricted declaration (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 2
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.differing_declared_row0_only",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 6
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.differing_mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: mandatory tensors not bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.differing_safeguard",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: differing safeguard-class tensors (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: mandatory tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 86
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.mandatory_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: mandatory tensors equal (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 86
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.other",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: other-class tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 54
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.other_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: other-class tensors equal or excused by a declaration (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 54
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.result_all_bit_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: eq.py result ALL BIT-EQUAL (1) or not (0)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.safeguard_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: safeguard-class tensors equal (not counted by eq.py)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.tensors_compared",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: tensors compared",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 141
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t2.tensors_differing",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=2, fixed run, compared from a clean checkout: tensors NOT bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t2/report.json"
+   },
+   "unit": "tensors",
+   "value": 9
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.differing_declared_any_row",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: differing tensors excused by an unrestricted declaration (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 2
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.differing_declared_row0_only",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 6
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.differing_mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: mandatory tensors not bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.differing_safeguard",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: differing safeguard-class tensors (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.mandatory",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: mandatory tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 86
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.mandatory_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: mandatory tensors equal (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 86
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.other",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: other-class tensors",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 54
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.other_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: other-class tensors equal or excused by a declaration (eq.py count)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 54
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.result_all_bit_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: eq.py result ALL BIT-EQUAL (1) or not (0)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "bool",
+   "value": 1
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.safeguard_equal",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: safeguard-class tensors equal (not counted by eq.py)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 0
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.tensors_compared",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: tensors compared",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 141
+  },
+  {
+   "build": "comparison: eq.py from a clean checkout of fix/row0-rk 971d2d6e7884 (report: dirty False, source git; evidence commit 562e492c); compared outputs: the row-0 run (x86 host; tree equal to fix/row0-rk e0df46de), not re-proved",
+   "contended": null,
+   "host": "x86 host",
+   "id": "cpu.eq.row0fix.clean_r0.t3.tensors_differing",
+   "keys": "real",
+   "kind": "measured",
+   "n": 1,
+   "name": "equality t=3, fixed run, compared from a clean checkout: tensors NOT bit-equal (recomputed)",
+   "regime": "incremental vs naive re-proving",
+   "scope": "count",
+   "security": "toy ~12-bit, uncertified",
+   "source": {
+    "at": "summary / tensors[]",
+    "file": "ledger/raw/cpu/fp2-row0-rk/row0/clean/r0-t3/report.json"
+   },
+   "unit": "tensors",
+   "value": 9
+  },
+  {
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.declared_row0_keys",
@@ -2020,7 +2976,7 @@
    "value": 6
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports)",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.declared_unrestricted_keys",
@@ -2040,7 +2996,7 @@
    "value": 3
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.differing_declared_any_row",
@@ -2059,7 +3015,7 @@
    "value": 2
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.differing_declared_row0_only",
@@ -2078,7 +3034,7 @@
    "value": 6
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.differing_mandatory",
@@ -2097,7 +3053,7 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.differing_safeguard",
@@ -2116,7 +3072,7 @@
    "value": 1
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.mandatory",
@@ -2135,7 +3091,7 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.mandatory_equal",
@@ -2154,7 +3110,7 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.other",
@@ -2173,7 +3129,7 @@
    "value": 54
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.other_equal",
@@ -2192,7 +3148,7 @@
    "value": 48
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.result_all_bit_equal",
@@ -2211,7 +3167,7 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.safeguard_equal",
@@ -2230,7 +3186,7 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.tensors_compared",
@@ -2249,7 +3205,7 @@
    "value": 141
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t2.tensors_differing",
@@ -2268,7 +3224,7 @@
    "value": 9
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.differing_declared_any_row",
@@ -2287,7 +3243,7 @@
    "value": 2
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.differing_declared_row0_only",
@@ -2306,7 +3262,7 @@
    "value": 6
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.differing_mandatory",
@@ -2325,7 +3281,7 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.differing_safeguard",
@@ -2344,7 +3300,7 @@
    "value": 1
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.mandatory",
@@ -2363,7 +3319,7 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.mandatory_equal",
@@ -2382,7 +3338,7 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.other",
@@ -2401,7 +3357,7 @@
    "value": 54
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.other_equal",
@@ -2420,7 +3376,7 @@
    "value": 48
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.result_all_bit_equal",
@@ -2439,7 +3395,7 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.safeguard_equal",
@@ -2458,7 +3414,7 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.tensors_compared",
@@ -2477,7 +3433,7 @@
    "value": 141
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_before_declarations.t3.tensors_differing",
@@ -2496,14 +3452,14 @@
    "value": 9
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.differing_declared_any_row",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: differing tensors excused by an unrestricted declaration (recomputed)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): differing tensors excused by an unrestricted declaration (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2515,14 +3471,14 @@
    "value": 2
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.differing_declared_row0_only",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2534,14 +3490,14 @@
    "value": 6
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.differing_mandatory",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: mandatory tensors not bit-equal (recomputed)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): mandatory tensors not bit-equal (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2553,14 +3509,14 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.differing_safeguard",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: differing safeguard-class tensors (recomputed)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): differing safeguard-class tensors (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2572,14 +3528,14 @@
    "value": 1
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.mandatory",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: mandatory tensors",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): mandatory tensors",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2591,14 +3547,14 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.mandatory_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: mandatory tensors equal (eq.py count)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): mandatory tensors equal (eq.py count)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2610,14 +3566,14 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.other",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: other-class tensors",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): other-class tensors",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2629,14 +3585,14 @@
    "value": 54
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.other_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: other-class tensors equal or excused by a declaration (eq.py count)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): other-class tensors equal or excused by a declaration (eq.py count)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2648,14 +3604,14 @@
    "value": 54
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.result_all_bit_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: eq.py result ALL BIT-EQUAL (1) or not (0)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): eq.py result ALL BIT-EQUAL (1) or not (0)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2667,14 +3623,14 @@
    "value": 1
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.safeguard_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: safeguard-class tensors equal (not counted by eq.py)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): safeguard-class tensors equal (not counted by eq.py)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2686,14 +3642,14 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.tensors_compared",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: tensors compared",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): tensors compared",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2705,14 +3661,14 @@
    "value": 141
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t2.tensors_differing",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=2, fixed run, eq.py with the row-0 declarations: tensors NOT bit-equal (recomputed)",
+   "name": "equality t=2, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): tensors NOT bit-equal (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2724,14 +3680,14 @@
    "value": 9
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.differing_declared_any_row",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: differing tensors excused by an unrestricted declaration (recomputed)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): differing tensors excused by an unrestricted declaration (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2743,14 +3699,14 @@
    "value": 2
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.differing_declared_row0_only",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): differing tensors that are declared row-0 keys and differ only at row 0 (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2762,14 +3718,14 @@
    "value": 6
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.differing_mandatory",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: mandatory tensors not bit-equal (recomputed)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): mandatory tensors not bit-equal (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2781,14 +3737,14 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.differing_safeguard",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: differing safeguard-class tensors (recomputed)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): differing safeguard-class tensors (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2800,14 +3756,14 @@
    "value": 1
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.mandatory",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: mandatory tensors",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): mandatory tensors",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2819,14 +3775,14 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.mandatory_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: mandatory tensors equal (eq.py count)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): mandatory tensors equal (eq.py count)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2838,14 +3794,14 @@
    "value": 86
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.other",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: other-class tensors",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): other-class tensors",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2857,14 +3813,14 @@
    "value": 54
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.other_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: other-class tensors equal or excused by a declaration (eq.py count)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): other-class tensors equal or excused by a declaration (eq.py count)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2876,14 +3832,14 @@
    "value": 54
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.result_all_bit_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: eq.py result ALL BIT-EQUAL (1) or not (0)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): eq.py result ALL BIT-EQUAL (1) or not (0)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2895,14 +3851,14 @@
    "value": 1
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.safeguard_equal",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: safeguard-class tensors equal (not counted by eq.py)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): safeguard-class tensors equal (not counted by eq.py)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2914,14 +3870,14 @@
    "value": 0
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.tensors_compared",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: tensors compared",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): tensors compared",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",
@@ -2933,14 +3889,14 @@
    "value": 141
   },
   {
-   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit e74b2e2d); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
+   "build": "CPU: fix/row0-rk e0df46de + eq.py 1195b665 (evidence commit 562e492c); GPU counterpart fix/row0 c7e33b86, CI int-s1-batch6 run 50537066113 (built, not the run that produced these reports); report records commit 'unknown', dirty True",
    "contended": null,
    "host": "x86 host",
    "id": "cpu.eq.row0fix.eq_declared.t3.tensors_differing",
    "keys": "real",
    "kind": "measured",
    "n": 1,
-   "name": "equality t=3, fixed run, eq.py with the row-0 declarations: tensors NOT bit-equal (recomputed)",
+   "name": "equality t=3, fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py): tensors NOT bit-equal (recomputed)",
    "regime": "incremental vs naive re-proving",
    "scope": "count",
    "security": "toy ~12-bit, uncertified",

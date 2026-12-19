@@ -9,7 +9,7 @@ Runner row0.sh = hour2b.sh with OUT=out/r0, python steps under nice -n 10; every
 (flock /tmp/kvprove-prove.lock nice -n 10 cpu/prove). Real keys (no --test-keys); toy spec, toy security (~12 bits).
 Times n = 1 under lock contention (load 12-19): NOT a benchmark.
 
-Proving (steps.log): turn 1 279 s, turn 2 283 s, turn 3 proved, plain 2 319 s, plain 3 361 s; client ACCEPTS (YES) on all.
+Proving (steps.log): turn 1 279 s, turn 2 283 s, turn 3 355 s, plain 2 319 s, plain 3 361 s; client ACCEPTS (YES) on all.
 Turns 2-3 print "AUDIT FAILS ... (open, finish/weights): the tails aren't random": the known planner-audit bug
 (messages.py on_random strips a trailing 2; turn 2's stack kv387379978572 ends in 2). audit/recheck-t2-t3.log:
 proof.jsonl of t2 and t3 FAIL with ed88681c's messages.py and pass with 5afd6546's. Audit only.

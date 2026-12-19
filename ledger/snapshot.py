@@ -217,9 +217,12 @@ def main():
     ]
     # row-0 fix: equality re-run (CPU, real keys) and its declarations
     ev = "docs/spike/evidence/row0/"
-    branch_files.append(("fp2-row0-rk", "e74b2e2d", [
+    # fix/row0-rk pinned at 562e492c (the earlier evidence commit e74b2e2d was rewritten to 971d2d6e;
+    # 562e492c adds the clean-commit re-comparison under row0/clean/)
+    branch_files.append(("fp2-row0-rk", "562e492c", [
         ev + f"{d}/{t}/report.json" for d in ("eq-declared", "neg", "eq-before-declarations") for t in ("t2", "t3")
-    ] + [ev + f for f in ("summary.txt", "provenance.txt", "declared-rows-check.txt")]))
+    ] + [ev + f"clean/{r}-{t}/report.json" for r in ("r0", "h2b") for t in ("t2", "t3")]
+      + [ev + f for f in ("summary.txt", "provenance.txt", "declared-rows-check.txt", "clean/README.txt")]))
     branch_files.append(("fp2-row0", "c7e33b86", ["spike/eq-declared.txt"]))
     for repo, branch, paths in branch_files:
         for p in paths:

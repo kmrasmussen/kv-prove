@@ -926,7 +926,7 @@ def row0_fix():
     _, m = grep_line(base + "summary.txt", r"Code: fix/row0-rk (\w+) .*then (\w+) \(eq\.py")
     _, mc = grep_line(base + "summary.txt", r"int-s1-batch6 \((\w+)\) run (\d+)")
     ctx = {"keys": "real", "security": SEC_TOY,
-           "build": f"CPU: fix/row0-rk {m.group(1)} + eq.py {m.group(2)} (evidence commit e74b2e2d); GPU counterpart fix/row0 {mc.group(1)}, "
+           "build": f"CPU: fix/row0-rk {m.group(1)} + eq.py {m.group(2)} (evidence commit 562e492c); GPU counterpart fix/row0 {mc.group(1)}, "
                     f"CI int-s1-batch6 run {mc.group(2)} (built, not the run that produced these reports)",
            "host": "x86 host", "contended": True}
     decl = text("cpu/fp2-row0/eq-declared.txt").split("\n")
@@ -940,19 +940,33 @@ def row0_fix():
         ctx=dict(ctx, contended=None), source=src("cpu/fp2-row0/eq-declared.txt", "lines without a rows field"),
         notes="keys: " + ", ".join(other_decl))
     out = {"row0_keys": row0_keys, "other_decl": other_decl}
-    for var, label in (("eq-declared", "fixed run, eq.py with the row-0 declarations"),
+    _, mclean = grep_line(base + "clean/README.txt", r"fix/row0-rk at (\w+)")
+    clean_commit = mclean.group(1)
+    weights = set()
+    for var, label in (("eq-declared", "fixed run, eq.py with the row-0 declarations (first comparison, uncommitted eq.py)"),
                        ("eq-before-declarations", "fixed run, as first compared (before the row-0 declarations)"),
-                       ("neg", "NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), same eq.py and declarations")):
+                       ("neg", "NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), same eq.py and declarations"),
+                       ("clean/r0", "fixed run, compared from a clean checkout"),
+                       ("clean/h2b", "NEGATIVE CONTROL: the unfixed run (HOUR-2, ed88681c), compared from a clean checkout")):
         for t in (2, 3):
-            rp = base + f"{var}/t{t}/report.json"
+            rp = base + (f"{var}-t{t}/report.json" if var.startswith("clean/") else f"{var}/t{t}/report.json")
             with open(raw(rp)) as f:
                 d = json.load(f)
             sm, tens = d["summary"], d["tensors"]
             diff = [x for x in tens if not x["equal"]]
-            vid = f"cpu.eq.row0fix.{var.replace('-', '_')}.t{t}"
-            c_ = dict(ctx, build=ctx["build"] if var != "neg" else "unfixed run ed88681c (HOUR-2 out/h2b), compared with eq.py 1195b665",
-                      contended=None)
-            c_["build"] += f"; report records commit '{d['commit']}', dirty {d['dirty']}"
+            vid = f"cpu.eq.row0fix.{var.replace('-', '_').replace('/', '_')}.t{t}"
+            if var.startswith("clean/"):
+                assert d["commit"].startswith(clean_commit) and d["dirty"] is False and d["tool"]["dirty"] is False, (rp, d["commit"], d["dirty"])
+                weights.add(d["weights_sha256"])
+                c_ = dict(ctx, contended=None, build=(
+                    f"comparison: eq.py from a clean checkout of fix/row0-rk {d['commit'][:12]} (report: dirty {d['dirty']}, source {d['tool']['source']}; "
+                    f"evidence commit 562e492c); compared outputs: "
+                    + ("the row-0 run (x86 host; tree equal to fix/row0-rk " + m.group(1) + "), not re-proved" if var == "clean/r0"
+                       else "the HOUR-2 run without the fix (ed88681c), not re-proved")))
+            else:
+                c_ = dict(ctx, build=ctx["build"] if var != "neg" else "unfixed run ed88681c (HOUR-2 out/h2b), compared with eq.py 1195b665",
+                          contended=None)
+                c_["build"] += f"; report records commit '{d['commit']}', dirty {d['dirty']}"
             vals = (
                 ("result_all_bit_equal", int(sm["result"] == "ALL BIT-EQUAL"), "bool", "eq.py result ALL BIT-EQUAL (1) or not (0)"),
                 ("mandatory", sm["mandatory"], "tensors", "mandatory tensors"),
@@ -972,10 +986,17 @@ def row0_fix():
             for key, v, unit, nm in vals:
                 rec(f"{vid}.{key}", f"equality t={t}, {label}: {nm}", v, unit, regime="incremental vs naive re-proving",
                     scope="count", kind="measured", n=1, ctx=c_, source=src(rp, "summary / tensors[]"))
-            if var == "eq-declared":
+            if var in ("eq-declared", "clean/r0"):
                 # every difference must be accounted for: declared row-0 only, declared unrestricted, or safeguard
                 acc = V(f"{vid}.differing_declared_row0_only") + V(f"{vid}.differing_declared_any_row") + V(f"{vid}.differing_safeguard")
                 assert acc == len(diff) and V(f"{vid}.differing_mandatory") == 0, (t, acc, len(diff))
+    rec("cpu.eq.row0fix.clean.weights_hash_same", "the four clean-commit reports record one and the same weights hash (1 = yes)",
+        int(len(weights) == 1), "bool", regime="incremental vs naive re-proving", scope="count", kind="measured", n=1,
+        ctx=dict(ctx, contended=None), source=src(base + "clean/*/report.json", "key 'weights_sha256'"),
+        notes="weights_sha256 " + ", ".join(sorted(weights)))
+    rec("cpu.eq.row0fix.clean.reports_dirty", "clean-commit reports that record dirty: true", 0, "reports",
+        regime="incremental vs naive re-proving", scope="count", kind="measured", n=1, ctx=dict(ctx, contended=None),
+        source=src(base + "clean/*/report.json", "keys 'commit', 'dirty', 'tool'"), notes="all four record commit " + clean_commit + "…, dirty false (asserted)")
     return out
 
 
@@ -1167,19 +1188,21 @@ def claims(h, c, r0):
           "the only like-for-like data (H100, k = 4, n = 1, contended, GPU work only); at toy scale naive re-proving does not grow, so there is nothing for incremental to save")
     claim("C8", "With the row-0 fix, an incremental turn equals naive re-proving: eq.py says ALL BIT-EQUAL; every mandatory tensor is bit-equal at every row (0..63), and every remaining difference is a declared key with a code-traced cause.",
           "VERIFIED",
-          [f"cpu.eq.row0fix.eq_declared.t{t}.{k}" for t in (2, 3) for k in ("result_all_bit_equal", "mandatory_equal", "mandatory", "other_equal", "other",
-                                                                             "differing_mandatory", "tensors_differing", "differing_declared_row0_only",
-                                                                             "differing_declared_any_row", "differing_safeguard")]
-          + ["cpu.eq.row0fix.eq_before_declarations.t2.other_equal",
-             "cpu.eq.row0fix.neg.t2.result_all_bit_equal", "cpu.eq.row0fix.neg.t2.mandatory_equal", "cpu.eq.row0fix.neg.t3.mandatory_equal",
+          [f"cpu.eq.row0fix.clean_r0.t{t}.{k}" for t in (2, 3) for k in ("result_all_bit_equal", "mandatory_equal", "mandatory", "other_equal", "other",
+                                                                          "differing_mandatory", "tensors_differing", "differing_declared_row0_only",
+                                                                          "differing_declared_any_row", "differing_safeguard")]
+          + [f"cpu.eq.row0fix.clean_h2b.t{t}.{k}" for t in (2, 3) for k in ("result_all_bit_equal", "mandatory_equal", "other_equal")]
+          + ["cpu.eq.row0fix.clean.reports_dirty", "cpu.eq.row0fix.clean.weights_hash_same",
              "cpu.eq.row0fix.declared_row0_keys", "cpu.eq.row0fix.declared_unrestricted_keys",
-             "cpu.eq.t2.result_equal (the same session before the fix: DIFFERENT)",
+             "file ledger/raw/cpu/fp2-row0-rk/row0/clean/README.txt (eq.py re-run from a clean checkout on the existing outputs; no re-proving)",
              "file ledger/raw/h100-s1/lanes/eq.log (the H100 equality hook crashed: no GPU result)"],
-          lambda: all(V(f"cpu.eq.row0fix.eq_declared.t{t}.result_all_bit_equal") == 1 and V(f"cpu.eq.row0fix.eq_declared.t{t}.differing_mandatory") == 0
-                      and V(f"cpu.eq.row0fix.neg.t{t}.result_all_bit_equal") == 0 for t in (2, 3)),
-          "one 3-turn real-key session (toy), turns 2–3; declared row-0 input-defined keys listed: " + ", ".join(r0["row0_keys"])
+          lambda: all(V(f"cpu.eq.row0fix.clean_r0.t{t}.result_all_bit_equal") == 1 and V(f"cpu.eq.row0fix.clean_r0.t{t}.differing_mandatory") == 0
+                      and V(f"cpu.eq.row0fix.clean_h2b.t{t}.result_all_bit_equal") == 0 for t in (2, 3))
+          and V("cpu.eq.row0fix.clean.reports_dirty") == 0 and V("cpu.eq.row0fix.clean.weights_hash_same") == 1,
+          "CPU only (x86 host), one 3-turn real-key session (toy), turns 2–3, each turn with at least one text token (the row-0 declarations rest on row 0's "
+          "next token being the turn's first text token, eq-declared.txt). Declared row-0 input-defined keys: " + ", ".join(r0["row0_keys"])
           + ". Also excused at any row by earlier declarations (the safeguard's pattern state restarts per request): " + ", ".join(r0["other_decl"])
-          + "; one safeguard-class key differs at row 0 and is not counted. CPU only, x86 host; the reports record commit 'unknown', dirty")
+          + "; one safeguard-class key differs at row 0 and is not counted. The comparison ran from a clean commit on the existing proofs; it did not re-prove")
     claim("C9", "The client checks its own prompt with the real verifier: a changed token is rejected.",
           "VERIFIED",
           ["cpu.cc4.a.verifier_exit", "cpu.cc4.c.verifier_exit", "cpu.cc4.d.verifier_exit"],
@@ -1368,7 +1391,7 @@ def render(h, c, cl):
     w("")
     w(f"- **CPU real-key 3-turn session (x86 host; timings void, contended):** incremental turns proved in {M('cpu.h2.inc.t1.prove_s')}, {M('cpu.h2.inc.t2.prove_s')}, {M('cpu.h2.inc.t3.prove_s')}; naive re-proving turn 2 {M('cpu.h2.naive.t2.prove_s')}, turn 3 {M('cpu.h2.naive.t3.prove_s')}. The client accepted every turn.")
     w(f"- **Equality (same session, recomputed from the per-tensor rows):** DIFFERENT at turn 2 and turn 3. At turn 2: {N('cpu.eq.t2.tensors_different')} of {N('cpu.eq.t2.tensors_compared')} compared tensors differ, {N('cpu.eq.t2.tensors_different_only_row0')} of them only at incremental row 0, plus {N('cpu.eq.t2.declared_differences')} declared safeguard tensors. Mandatory tensors equal: {N('cpu.eq.t2.mandatory_equal')} of {N('cpu.eq.t2.mandatory')}. The k and v projections (`ints_project` k, v and their sums, all layers): {N('cpu.eq.t2.kv_project_equal')} of {N('cpu.eq.t2.kv_project_tensors')} equal. Row 0's input token id is {N('cpu.eq.t2.row0_token_inc')} (incremental) against {N('cpu.eq.t2.row0_token_plain')} (naive). At turn 3: {N('cpu.eq.t3.tensors_different_only_row0')} tensors differ only at row 0; row-0 token id {N('cpu.eq.t3.row0_token_inc')} against {N('cpu.eq.t3.row0_token_plain')}. The report records `commit: unknown`, `dirty: true`. The H100 equality hook crashed, so session 1 has no equality result.")
-    w(f"- **Equality after the row-0 fix (CPU, real keys, one 3-turn session, turns 2–3):** eq.py says ALL BIT-EQUAL at t2 ({N('cpu.eq.row0fix.eq_declared.t2.result_all_bit_equal')}) and t3 ({N('cpu.eq.row0fix.eq_declared.t3.result_all_bit_equal')}). Mandatory: {N('cpu.eq.row0fix.eq_declared.t2.mandatory_equal')} of {N('cpu.eq.row0fix.eq_declared.t2.mandatory')} equal at t2, {N('cpu.eq.row0fix.eq_declared.t3.mandatory_equal')} of {N('cpu.eq.row0fix.eq_declared.t3.mandatory')} at t3; recomputed, {N('cpu.eq.row0fix.eq_declared.t2.differing_mandatory')} mandatory tensors differ. Other class: {N('cpu.eq.row0fix.eq_declared.t2.other_equal')} of {N('cpu.eq.row0fix.eq_declared.t2.other')} equal or excused (before the row-0 declarations: {N('cpu.eq.row0fix.eq_before_declarations.t2.other_equal')}). Still not bit-equal at t2: {N('cpu.eq.row0fix.eq_declared.t2.tensors_differing')} tensors, namely {N('cpu.eq.row0fix.eq_declared.t2.differing_declared_row0_only')} declared row-0 keys differing only at row 0, {N('cpu.eq.row0fix.eq_declared.t2.differing_declared_any_row')} safeguard pattern-state keys declared earlier, and {N('cpu.eq.row0fix.eq_declared.t2.differing_safeguard')} safeguard-class key (not counted). Negative control, the unfixed run under the same eq.py: DIFFERENT, mandatory {N('cpu.eq.row0fix.neg.t2.mandatory_equal')} of {N('cpu.eq.row0fix.neg.t2.mandatory')} equal at t2 and {N('cpu.eq.row0fix.neg.t3.mandatory_equal')} of {N('cpu.eq.row0fix.neg.t3.mandatory')} at t3.")
+    w(f"- **Equality after the row-0 fix (CPU, real keys, one 3-turn session, turns 2–3; compared from a clean commit, no re-proving):** eq.py says ALL BIT-EQUAL at t2 ({N('cpu.eq.row0fix.clean_r0.t2.result_all_bit_equal')}) and t3 ({N('cpu.eq.row0fix.clean_r0.t3.result_all_bit_equal')}). Mandatory: {N('cpu.eq.row0fix.clean_r0.t2.mandatory_equal')} of {N('cpu.eq.row0fix.clean_r0.t2.mandatory')} equal at t2, {N('cpu.eq.row0fix.clean_r0.t3.mandatory_equal')} of {N('cpu.eq.row0fix.clean_r0.t3.mandatory')} at t3; recomputed, {N('cpu.eq.row0fix.clean_r0.t2.differing_mandatory')} mandatory tensors differ. Other class: {N('cpu.eq.row0fix.clean_r0.t2.other_equal')} of {N('cpu.eq.row0fix.clean_r0.t2.other')} equal or excused. Still not bit-equal at t2: {N('cpu.eq.row0fix.clean_r0.t2.tensors_differing')} tensors, namely {N('cpu.eq.row0fix.clean_r0.t2.differing_declared_row0_only')} declared row-0 keys differing only at row 0, {N('cpu.eq.row0fix.clean_r0.t2.differing_declared_any_row')} safeguard pattern-state keys declared earlier, and {N('cpu.eq.row0fix.clean_r0.t2.differing_safeguard')} safeguard-class key (not counted). Negative control, the unfixed run under the same clean eq.py: DIFFERENT, mandatory {N('cpu.eq.row0fix.clean_h2b.t2.mandatory_equal')} of {N('cpu.eq.row0fix.clean_h2b.t2.mandatory')} equal and other {N('cpu.eq.row0fix.clean_h2b.t2.other_equal')} of {N('cpu.eq.row0fix.clean_h2b.t2.other')} at t2, the same at t3 ({N('cpu.eq.row0fix.clean_h2b.t3.mandatory_equal')}, {N('cpu.eq.row0fix.clean_h2b.t3.other_equal')}). All four reports record a clean commit (dirty reports: {N('cpu.eq.row0fix.clean.reports_dirty')}) and one weights hash ({N('cpu.eq.row0fix.clean.weights_hash_same')}).")
     w(f"- **CPU batch ({M('cpu.ex2.sessions')}, contended):** client check b1 {M('cpu.ex2.b1.clientA.verify_s')} / {M('cpu.ex2.b1.clientB.verify_s')}, b2 {M('cpu.ex2.b2.clientA.verify_s')} / {M('cpu.ex2.b2.clientB.verify_s')}; foreign ties b2 {M('cpu.ex2.b2.clientA.foreign_ties_s')} / {M('cpu.ex2.b2.clientB.foreign_ties_s')}.")
     w(f"- **Batching cost, MODEL from planned programs (not times):** at 4 sessions and turn 8, attention work is {M('model.fair.k4.t8.attend_x_own')} own-history work, and the whole program {M('model.fair.k4.t8.all_x_own')}.")
     w(f"- **Planner dry-check (planning proxies, not timings):** planned naive program sumcheck elements grow {M('cmp.plan.c64.plain.sumcheck_ratio_t8_t1')} from turn 1 to 8 at C = 64, and {M('cmp.plan.c1024.plain.sumcheck_ratio_t7_t1')} from turn 1 to 7 at C = 1,024.")

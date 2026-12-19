@@ -807,7 +807,7 @@
   },
   {
    "bytes": 84484,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/eq-declared/t2/report.json",
    "copy_sha256": "245ed8960f2915ec29410413936b396cd39e53de8b31f65c04206cba447d10c2",
    "origin_sha256": "7b1c5afdd60a89eeb958dc03fafc5d6fbb2ff8377a86cd3dd63c728821bde236",
@@ -818,11 +818,11 @@
      "rule": "home path -> ~"
     }
    ],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 87240,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/eq-declared/t3/report.json",
    "copy_sha256": "c9bc876ffc3a59588c46c1c484a356cc69c6bc61c88489d83c6d740779a7d3a9",
    "origin_sha256": "7951a62af8936970e528b766aac3f3bbcbb21052e1291f5fd79885ac58fd1b16",
@@ -833,11 +833,11 @@
      "rule": "home path -> ~"
     }
    ],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 95155,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/neg/t2/report.json",
    "copy_sha256": "01c9ec5d269be4737deee7c255d97565f6494810ba8dc5784b3c01d208d9af38",
    "origin_sha256": "76a1823a45bbc7153de1d410216ad4cbc6fb055ca07043d3b1b291a276682183",
@@ -848,11 +848,11 @@
      "rule": "home path -> ~"
     }
    ],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 97917,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/neg/t3/report.json",
    "copy_sha256": "47aa5364a1872b25b97a922dba67d1691c6b573aa7f2bb29635168ac2e4c2fb1",
    "origin_sha256": "7b930036279e9495c1f6e816574b3848cfa93c4c8f7ad906471611287f392934",
@@ -863,11 +863,11 @@
      "rule": "home path -> ~"
     }
    ],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 81971,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/eq-before-declarations/t2/report.json",
    "copy_sha256": "3fd7ba57baa3ecdc53c67e7b26bdb8a6aa16d9dc1002401db1e12064dc8411a5",
    "origin_sha256": "0125bbc7bbdefa48eb0325ae895e1ce896ec24dd5ad7c3d4e2ca61ecfc442b20",
@@ -878,11 +878,11 @@
      "rule": "home path -> ~"
     }
    ],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 84727,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/eq-before-declarations/t3/report.json",
    "copy_sha256": "324ab29f29765216393abd975189d4e09a3c2f13ea47213e2d53fe6e4fc940ba",
    "origin_sha256": "051e04473df3073b4aaea37a3cfb943ef8d2ced8ebd74b00b806138d6d9c004f",
@@ -893,37 +893,107 @@
      "rule": "home path -> ~"
     }
    ],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
-   "bytes": 3100,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "bytes": 84555,
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
+   "copy": "cpu/fp2-row0-rk/row0/clean/r0-t2/report.json",
+   "copy_sha256": "844ec9f7e96c62a4e0abf9bf7c97201ca628c98f0935f47bfdbfe3c8c85d92e2",
+   "origin_sha256": "5c7c4515f58fa3e22ff0a4b2b42a48b21c94f9731de177d4f0d3f6cc584fecd6",
+   "path": "docs/spike/evidence/row0/clean/r0-t2/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
+  },
+  {
+   "bytes": 87311,
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
+   "copy": "cpu/fp2-row0-rk/row0/clean/r0-t3/report.json",
+   "copy_sha256": "a946e7d9d024fbf545ee66841cdf11026ed9f0c7427c6ea8435a0438df6fd09e",
+   "origin_sha256": "b9e2378b7c318d17a0711320cbfdd2dfc035df115a0960e3413f67816c624637",
+   "path": "docs/spike/evidence/row0/clean/r0-t3/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
+  },
+  {
+   "bytes": 95230,
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
+   "copy": "cpu/fp2-row0-rk/row0/clean/h2b-t2/report.json",
+   "copy_sha256": "7483d9c1f722b1b2eed4afc8f94141cb55a0defcd40d0c4eed80c5242df3fc95",
+   "origin_sha256": "c3ed14d0b0a39e93f67076c104e2028167b49bb6da9c61d4c3d5d6174639c120",
+   "path": "docs/spike/evidence/row0/clean/h2b-t2/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
+  },
+  {
+   "bytes": 97992,
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
+   "copy": "cpu/fp2-row0-rk/row0/clean/h2b-t3/report.json",
+   "copy_sha256": "4a0e8c3ce0aa57cc7c8cd140aa51b593eedf1689fc575189d08ceb9b38f2a3a2",
+   "origin_sha256": "0adf0c3fa4cb3c2de088fd9a2d61c173a95f7948933d805f771052d1ed6446b4",
+   "path": "docs/spike/evidence/row0/clean/h2b-t3/report.json",
+   "scrubs": [
+    {
+     "count": 3,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
+  },
+  {
+   "bytes": 3099,
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/summary.txt",
-   "copy_sha256": "db1f0cba1840d977272eb9fc8a1dafe6e3a68645915f3bf36fa0c82bc269645f",
-   "origin_sha256": "db1f0cba1840d977272eb9fc8a1dafe6e3a68645915f3bf36fa0c82bc269645f",
+   "copy_sha256": "471f37649569a98b83fb3c7b872036b4823775d00a1871167e4091a4721123a6",
+   "origin_sha256": "471f37649569a98b83fb3c7b872036b4823775d00a1871167e4091a4721123a6",
    "path": "docs/spike/evidence/row0/summary.txt",
    "scrubs": [],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 773,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/provenance.txt",
    "copy_sha256": "97e18b1fad864c472d851a8cf75265c426d6202ee3a78a502cb26b2a84ed07d7",
    "origin_sha256": "97e18b1fad864c472d851a8cf75265c426d6202ee3a78a502cb26b2a84ed07d7",
    "path": "docs/spike/evidence/row0/provenance.txt",
    "scrubs": [],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 106,
-   "commit": "e74b2e2d2f6b397936e7baa80888ef8f9c1b235a",
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
    "copy": "cpu/fp2-row0-rk/row0/declared-rows-check.txt",
    "copy_sha256": "32a75dcf0e313033b7b691fd8273ea16dd8d8d6d4f60c8b7c41591f36f743697",
    "origin_sha256": "32a75dcf0e313033b7b691fd8273ea16dd8d8d6d4f60c8b7c41591f36f743697",
    "path": "docs/spike/evidence/row0/declared-rows-check.txt",
    "scrubs": [],
-   "source": "fp2-row0-rk fix/row0-rk @ e74b2e2d (pinned)"
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
+  },
+  {
+   "bytes": 1637,
+   "commit": "562e492c66d62350dca42362cf7d94d200757d8f",
+   "copy": "cpu/fp2-row0-rk/row0/clean/README.txt",
+   "copy_sha256": "755b18a6ecee70eb8fc104d026f3e8c16638d8a3abdc7074699f1d8d4596f825",
+   "origin_sha256": "755b18a6ecee70eb8fc104d026f3e8c16638d8a3abdc7074699f1d8d4596f825",
+   "path": "docs/spike/evidence/row0/clean/README.txt",
+   "scrubs": [],
+   "source": "fp2-row0-rk fix/row0-rk @ 562e492c (pinned)"
   },
   {
    "bytes": 3906,
@@ -1108,5 +1178,5 @@
    "mirror": "h100_fp2_s1/out/provenance/nvidia-smi-q.txt"
   }
  ],
- "total_bytes": 1153486
+ "total_bytes": 1520210
 }
