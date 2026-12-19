@@ -1,0 +1,105 @@
+name: sm_89 compile probe (research, no GPU)
+
+# One-off research probe: does upstream FlashProve 2 + the int-s2 KV-Prove series compile for Ada (sm_89)?
+# The Makefile pins `override NVCC := nvcc -gencode arch=compute_90a,code=sm_90a`; this probe rewrites that line to
+# sm_89, runs `make -k` so every translation unit is tried, and uploads the log plus the list of objects not built.
+# Nothing here is shipped or used by the pod.
+
+on:
+  push:
+    branches: ["ci/sm89-probe"]
+    paths: [".github/workflows/sm89-probe.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SERIES_DIR: fp2-ext/patches/int-s2
+
+jobs:
+  probe:
+    name: make -k for sm_89
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    container:
+      image: nvidia/cuda:13.4.3-devel-ubuntu24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends -qq build-essential g++-13 make git ca-certificates python3 python3-venv xz-utils binutils file
+          nvcc --version; g++ --version | head -1; nproc; free -g | head -2
+
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - name: Read series
+        id: read
+        run: |
+          set -euo pipefail
+          cd "kv/$SERIES_DIR"; sha256sum -c SHA256SUMS; cat SERIES
+          echo "upstream=$(sed -n 's/^upstream=//p' SERIES)" >> "$GITHUB_OUTPUT"
+          echo "upstream_repo=$(sed -n 's/^upstream_repo=//p' SERIES)" >> "$GITHUB_OUTPUT"
+      - name: Checkout upstream FlashProve 2
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.read.outputs.upstream_repo }}
+          ref: ${{ steps.read.outputs.upstream }}
+          path: fp2
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Apply patch series
+        run: |
+          git config --global --add safe.directory '*'
+          kv/fp2-ext/ci/apply-series.sh "kv/$SERIES_DIR" fp2
+
+      - name: CUTLASS 4.5.0 from the pinned flashinfer-python wheel
+        run: |
+          set -euo pipefail
+          python3 -m venv /opt/venv
+          grep ^flashinfer_python fp2/run/writer.txt | tee /tmp/cutlass-pin.txt
+          /opt/venv/bin/pip download -q --no-deps --require-hashes -d /tmp/wheel -r /tmp/cutlass-pin.txt
+          python3 -m zipfile -e /tmp/wheel/flashinfer*.whl /tmp/wheel
+          mv -T /tmp/wheel/flashinfer/data/cutlass /opt/cutlass
+          rm -rf /tmp/wheel
+
+      - name: Retarget the Makefile to sm_89
+        run: |
+          set -euo pipefail
+          cd fp2
+          sed -i 's/-gencode arch=compute_90a,code=sm_90a/-gencode arch=compute_89,code=sm_89/' Makefile
+          grep -n 'override NVCC' Makefile
+
+      - name: make -k (every translation unit tried)
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          set -uo pipefail
+          cd fp2
+          mkdir -p /tmp/out
+          start=$(date +%s)
+          make -k -j4 BUILD=build89 CUDA=/usr/local/cuda CUTLASS=/opt/cutlass build89/prove > /tmp/out/make.log 2>&1
+          echo "make exit: $?" | tee /tmp/out/summary.txt
+          echo "build seconds: $(( $(date +%s) - start ))" | tee -a /tmp/out/summary.txt
+          # After -k, a dry run lists exactly the compiles that did not produce an object.
+          make -n -k BUILD=build89 CUDA=/usr/local/cuda CUTLASS=/opt/cutlass build89/prove 2>/dev/null \
+            | grep -oE ' -c [^ ]+ -o [^ ]+' | sed -E 's/ -c ([^ ]+) -o ([^ ]+)/\2\t\1/' | sort > /tmp/out/not-built.tsv || true
+          find build89 -name '*.o' | sort > /tmp/out/built.txt
+          echo "objects built: $(wc -l < /tmp/out/built.txt)" | tee -a /tmp/out/summary.txt
+          echo "objects not built: $(wc -l < /tmp/out/not-built.tsv)" | tee -a /tmp/out/summary.txt
+          grep -E 'error' /tmp/out/make.log | sed -E 's/^[^ ]*(\/fp2\/)?//' | sort | uniq -c | sort -rn > /tmp/out/errors-uniq.txt || true
+          head -60 /tmp/out/errors-uniq.txt
+          cat /tmp/out/not-built.tsv
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sm89-probe
+          path: /tmp/out
+          retention-days: 14
