@@ -126,6 +126,7 @@ def main():
         "gpu-busy.jsonl", "steps.jsonl", "verdicts.txt", "s1.log", "eq.log",
         "lane-gNa-clean.log", "lane-gNa-t16.log", "lane-scale.log",
         "lane-incremental-clean.log", "lane-naive-3.log",
+        "lane-gNa.log", "lane-gNa-fixed.log", "lane-naive-2.log",
         "provenance/binaries.sha256", "provenance/gpu.csv",
     ]
     mirror_check = []
@@ -153,6 +154,11 @@ def main():
         else:
             mirror_check.append({"file": rel, "mirror": None, "identical": None})
         manifest.append(put("h100-s1/" + rel, data, {"source": source, "path": rel}))
+
+    # ---- per-batch GPU kernel logs: only in Gemini's mirror (no pod-pull copy to cross-check)
+    rel = "batch_logs/all_gpu_kernel_logs.txt"
+    manifest.append(put("h100-s1/" + rel, read(os.path.join(MIRROR, rel)),
+                        {"source": "h100_fp2_s1 (Gemini mirror; no pod-pull copy)", "path": rel}))
 
     # ---- planner dry-check (planning proxies, not timings)
     for rel in ["table.tsv", "results.jsonl", "PROVENANCE.txt"]:
@@ -201,7 +207,7 @@ def main():
             manifest.append(put(dst, data, {"source": f"{repo} {branch}", "commit": sha, "path": p}))
 
     # ---- diagnoses written after session 1 (lead's request, 2026-12-19 21:10)
-    for rel in ["s2.md", "verify-split.md"]:
+    for rel in ["s2.md", "verify-split.md", "key-reuse.md"]:
         manifest.append(put("diag/" + rel, read(os.path.join(ZK, "evidence-diag-2026-12-19", rel)),
                             {"source": "evidence-diag-2026-12-19", "path": rel}))
 

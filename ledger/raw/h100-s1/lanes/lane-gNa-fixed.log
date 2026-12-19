@@ -1,0 +1,29 @@
+315 instructions, 0.16 GB a card
+loaded in 2.8 s, 84.09 GB are left
+wiped in 93.2 ms
+batch 0: 2207.805 ms, 2 bytes (809.4 ms after the last line; the cards' threads lost their CPUs for 2255.8 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/master/master.unused
+the last proof took 1.6 ms more to write
+315 instructions, 0.16 GB a card
+loaded in 1.8 s, 84.10 GB are left
+wiped in 9.9 ms
+batch 0: 1392.927 ms, 2 bytes (693.6 ms after the last line; the cards' threads lost their CPUs for 1526.7 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/setup.unused
+the last proof took 0.6 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 2.2 s, 84.37 GB are left
+wiped in 99.0 ms
+batch 0: 1195.126 ms, 2 bytes (986.5 ms after the last line; the cards' threads lost their CPUs for 1724.2 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/master/guard.master.unused
+the last proof took 1.2 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 2.4 s, 84.38 GB are left
+wiped in 7.6 ms
+batch 0: 699.028 ms, 2 bytes (505.8 ms after the last line; the cards' threads lost their CPUs for 708.2 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/guard.setup.unused
+the last proof took 1.6 ms more to write
+ROW naive t1 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 129 s
+ROW naive t2 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 26 s
+ROW naive t3 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 27 s
+ROW naive t4 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 21 s
+ROW naive t5 rep1: ok False, prove None s, kv None, witness None, verify None, proof None B, wall 28 s

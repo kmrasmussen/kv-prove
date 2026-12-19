@@ -621,6 +621,135 @@ def cpu():
     return out
 
 
+# ------------------------------------------------------------- GPU kernel lines
+UNMAPPED = []  # (file:line, reason) for lines that cannot be mapped unambiguously
+KDUP = []      # repeated kernel-log blocks found byte-identical to their first copy
+
+BATCH0 = re.compile(r"^batch 0: ([\d.]+) ms, (\d+) bytes \(([\d.]+) ms after the last line; "
+                    r"the cards' threads lost their CPUs for ([\d.]+) ms\)$")
+INSTR = re.compile(r"^(\d+) instructions, ([\d.]+) GB a card$")
+LANE_REGIME = {"gNa": NAIVE, "gN1": NAIVE, "gI1": INC}
+
+
+def where_from_path(path):
+    """(lane, object, turn label) from a pod path, or None if it is not one of the known layouts."""
+    m = re.search(r"/out/s1/(gNa|gN1|gI1)/provider/(.+)$", path)
+    if not m:
+        return None
+    lane, rest = m.group(1), m.group(2)
+    obj = {"master/master.unused": "model card: master", "setup.unused": "model card: setup",
+           "master/guard.master.unused": "model card: guard master", "guard.setup.unused": "model card: guard setup",
+           "safeguard.cards.proof": "safeguard proof", "weights.cards.proof": "weights proof",
+           "batch.cards.log": "batch proof"}
+    for tail, name in sorted(obj.items(), key=lambda kv: -len(kv[0])):  # longest tail first
+        if rest.endswith("/" + tail) or rest == tail:
+            break
+    else:
+        return None
+    mt = re.search(r"/(plain-k4-t\d+|plain\d+|b\d+)/plan/0/", "/" + rest)
+    if rest.startswith("gpu-keep/"):
+        turn = None                      # model-level cards kept for the whole lane
+    elif mt:
+        turn = mt.group(1)
+    else:
+        return None
+    return lane, name, turn
+
+
+def tnum(turn):
+    return None if turn is None else int(re.search(r"(\d+)$", turn).group(1))
+
+
+def kernel_records(file_rel, label, lane, name, turn, b0, instr, ln, iln, ctx, note=None):
+    slug = re.sub(r"[^a-z0-9]+", "_", name).strip("_")
+    rid = f"kern.{label}.{lane}.{slug}" + (f".{turn}" if turn else "")
+    where = f"{label}, lane {lane}, {name}" + (f", {turn}" if turn else ", whole lane (gpu-keep)")
+    common = dict(regime=LANE_REGIME[lane], scope="per_turn" if turn else "per_run", kind="measured", n=1, ctx=ctx)
+    s_ = lambda l: src(file_rel, f"line {l}")
+    rec(rid + ".kernel_ms", f"GPU kernel time of 'batch 0': {where}", float(b0.group(1)), "ms", source=s_(ln), notes=note, **common)
+    rec(rid + ".bytes", f"bytes written by 'batch 0': {where}", int(b0.group(2)), "bytes", source=s_(ln), **common)
+    rec(rid + ".cpu_lost_ms", f"time the cards' threads lost their CPUs during 'batch 0': {where}", float(b0.group(4)), "ms",
+        source=s_(ln), notes="CPU contention seen by the GPU prover's host threads", **common)
+    rec(rid + ".instructions", f"GPU program instructions: {where}", int(instr.group(1)), "instructions", source=s_(iln), **common)
+    rec(rid + ".gb_a_card", f"GPU memory per card: {where}", float(instr.group(2)), "GB", source=s_(iln), **common)
+    return rid
+
+
+def kernels(hctx):
+    # (1) lane logs: each 'batch 0' line must be followed by 'wrote <path>' and preceded, within its
+    # block (since the previous 'wrote'), by exactly one 'N instructions, X GB a card' line.
+    for log in ("lane-gNa.log", "lane-gNa-fixed.log", "lane-gNa-clean.log", "lane-naive-2.log", "lane-naive-3.log",
+                "lane-incremental-clean.log"):
+        rel_ = H + "lanes/" + log
+        lines = text(rel_).split("\n")
+        label = log[:-4]
+        start = 0
+        for i, line in enumerate(lines):
+            if line.startswith("wrote "):
+                start = i + 1
+            if not line.startswith("batch 0:"):
+                continue
+            ln = i + 1
+            b0 = BATCH0.match(line)
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            ins = [(j + 1, INSTR.match(lines[j])) for j in range(start, i) if INSTR.match(lines[j])]
+            w = where_from_path(nxt[6:]) if nxt.startswith("wrote ") else None
+            if not b0:
+                UNMAPPED.append((f"{rel_}:{ln}", "batch 0 line in an unknown format"))
+            elif not w:
+                UNMAPPED.append((f"{rel_}:{ln}", "next line is not 'wrote <known path>'"))
+            elif len(ins) != 1:
+                UNMAPPED.append((f"{rel_}:{ln}", f"{len(ins)} instruction lines in its block"))
+            else:
+                kernel_records(rel_, label, *w, b0, ins[0][1], ln, ins[0][0], hctx)
+    # (2) per-batch kernel logs: blocks headed '=== <path>/batch.cards.log ==='
+    rel_ = H + "batch_logs/all_gpu_kernel_logs.txt"
+    lines = text(rel_).split("\n")
+    heads = [i for i, l in enumerate(lines) if l.startswith("=== ")] + [len(lines)]
+    # proof sizes of every recorded row, to tie a block to its run
+    sizes = {}
+    for g, f in (("gNa", "series.jsonl"), ("gNa", "series.prepatch.jsonl"), ("gN1", "series.jsonl"), ("gI1", "series.jsonl")):
+        for l, r in jsonl(H + f"s1/{g}/{f}"):
+            if r.get("proof_bytes"):
+                sizes.setdefault((g, r["proof_bytes"]), {}).setdefault(r["t"], []).append(f"s1/{g}/{f}:{l}")
+    for g in ("gN1",):
+        for l, r in jsonl(H + f"s1/{g}/times.jsonl"):
+            if r["what"] == "gpu batch plain":
+                sizes.setdefault((g, r["proof"]), {}).setdefault(r["t"], []).append(f"s1/{g}/times.jsonl:{l}")
+    seen = {}
+    for a, b in zip(heads, heads[1:]):
+        hdr = lines[a]
+        block = "\n".join(lines[a:b]).rstrip("\n")
+        ln = a + 1
+        mpath = re.match(r"^=== (.+) ===$", hdr)
+        w = where_from_path(mpath.group(1)) if mpath else None
+        if not w:
+            UNMAPPED.append((f"{rel_}:{ln}", "block header is not a known batch.cards.log path"))
+            continue
+        if hdr in seen:
+            if seen[hdr] == block:
+                KDUP.append(f"{rel_}:{ln}")
+            else:
+                UNMAPPED.append((f"{rel_}:{ln}", "second block for the same path with different content"))
+            continue
+        seen[hdr] = block
+        b0s = [(j + 1, BATCH0.match(lines[j])) for j in range(a, b) if lines[j].startswith("batch 0:")]
+        ins = [(j + 1, INSTR.match(lines[j])) for j in range(a, b) if INSTR.match(lines[j])]
+        if len(b0s) != 1 or not b0s[0][1] or len(ins) != 1:
+            UNMAPPED.append((f"{rel_}:{ln}", f"{len(b0s)} batch 0 lines and {len(ins)} instruction lines in the block"))
+            continue
+        lane, name, turn = w
+        # one run = one (turn, proof size); the same run can appear in series.jsonl and times.jsonl
+        runs = sizes.get((lane, int(b0s[0][1].group(2))), {})
+        if len(runs) != 1 or list(runs)[0] != tnum(turn):
+            UNMAPPED.append((f"{rel_}:{b0s[0][0]}", f"its {b0s[0][1].group(2)} bytes match recorded turns {sorted(runs)} of lane {lane},"
+                             f" not exactly its folder's turn {tnum(turn)}"))
+            continue
+        rows = ["+".join(list(runs.values())[0])]
+        kernel_records(rel_, "kernel-log", lane, name, turn, b0s[0][1], ins[0][1], b0s[0][0], ins[0][0], hctx,
+                       note="same proof size as " + rows[0] + ", so this block is that row's batch proof")
+
+
 # ------------------------------------------------------------------ diagnoses
 def diagnoses(hctx):
     """Post-run diagnoses (evidence-diag-2026-12-19). Kept apart from the on-pod records."""
@@ -655,6 +784,28 @@ def diagnoses(hctx):
     for i, key in ((1, "lo"), (2, "hi")):
         rec(f"diag.inc.replan_s_per_foreign_stack.{key}", f"re-planning cost per foreign past stack per client ({'low' if i == 1 else 'high'} end, load ≤ {m.group(3)})",
             float(m.group(i)), "s", regime=INC, scope="per_turn", kind="diagnosis", n=1, ctx=dctx, source=src(p, f"line {l}"))
+
+
+def key_reuse(hctx):
+    p = H + "lanes/lane-incremental-clean.log"
+    names = re.findall(r"^(kv\d+): key files from an unfinished run, taken again$", text(p), re.M)
+    rec("h100.inc.taken_again_lines", "incremental lane: 'key files ... taken again' lines", len(names), "lines",
+        regime=INC, scope="count", kind="measured", n=1, ctx=hctx, source=src(p, "lines matching 'taken again'"))
+    rec("h100.inc.taken_again_distinct_stacks", "incremental lane: distinct stacks named in those lines", len(set(names)),
+        "stacks", regime=INC, scope="count", kind="measured", n=1, ctx=hctx, source=src(p, "lines matching 'taken again'"))
+    turns = [(l, r) for l, r in jsonl(H + "s1/gI1/times.jsonl") if r["what"] == "gpu batch turn"]
+    rec("h100.inc.gpu_batch_turns", "incremental lane: 'gpu batch turn' records (one per batch; a retry would add one)",
+        len(turns), "records", regime=INC, scope="count", kind="measured", n=1, ctx=hctx,
+        source=src(H + "s1/gI1/times.jsonl", "lines " + ",".join(str(l) for l, _ in turns)))
+    rec("h100.inc.gpu_batch_turns_rc0", "incremental lane: of those, returncode 0", sum(1 for _, r in turns if r["returncode"] == 0),
+        "records", regime=INC, scope="count", kind="measured", n=1, ctx=hctx,
+        source=src(H + "s1/gI1/times.jsonl", "key 'returncode'"))
+    rec("h100.inc.gpu_batch_distinct_b", "incremental lane: distinct batches among those records", len({r["b"] for _, r in turns}),
+        "batches", regime=INC, scope="count", kind="measured", n=1, ctx=hctx, source=src(H + "s1/gI1/times.jsonl", "key 'b'"))
+    l, _ = grep_line("diag/key-reuse.md", r"There are (\d+) \"taken again\" lines")
+    rec("diag.key_reuse.lines_analysed", "key-reuse diagnosis: 'taken again' lines it analysed (batches 1-4)",
+        int(_.group(1)), "lines", regime=INC, scope="count", kind="diagnosis", n=1, ctx=hctx, source=src("diag/key-reuse.md", f"line {l}"),
+        notes="read-only code and log investigation; the key ledgers themselves were not read")
 
 
 # -------------------------------------------------------------- planner dry-check
@@ -742,6 +893,8 @@ def fmt(id_):
     v, u = m["value"], m["unit"]
     if v is None:
         return "none"
+    if u == "bytes" and v < 1000:
+        return f"{v} B"
     if u == "bytes":
         return f"{v:,} B ({v / 1e6:.2f} MB)"
     if u == "s":
@@ -870,10 +1023,16 @@ def claims(h, c):
           ["h100.gpu.max_concurrent_calls", "h100.load.min", "h100.load.max", "h100.nproc"],
           lambda: V("h100.gpu.max_concurrent_calls") == 1,
           "the GPU lock serialized GPU calls, but CPU-side steps (witness, planning, verify) ran under heavy shared load")
-    claim("C18", "No key material was reused across turns in the H100 incremental lane.", "UNVERIFIED",
-          ["file ledger/raw/h100-s1/lanes/lane-incremental-clean.log (every batch logs 'key files from an unfinished run, taken again')"],
-          lambda: "taken again" in text("h100-s1/lanes/lane-incremental-clean.log"),
-          "whether 'taken again' respects the spent-randomness ledger is not shown in these files")
+    claim("C18", "Key reuse in the H100 incremental lane is SAFE: the 'key files from an unfinished run, taken again' line marks files made by prepare and first booked by the GPU, not a second use of key tails.",
+          "VERIFIED",
+          ["file ledger/raw/diag/key-reuse.md (verdict SAFE, by code and logs)", "diag.key_reuse.lines_analysed",
+           "h100.inc.taken_again_lines", "h100.inc.taken_again_distinct_stacks", "h100.inc.gpu_batch_turns",
+           "h100.inc.gpu_batch_turns_rc0", "h100.inc.gpu_batch_distinct_b"],
+          lambda: "SAFE for this run" in text("diag/key-reuse.md")
+          and V("h100.inc.taken_again_lines") == V("h100.inc.taken_again_distinct_stacks")
+          and V("h100.inc.gpu_batch_turns") == V("h100.inc.gpu_batch_turns_rc0") == V("h100.inc.gpu_batch_distinct_b"),
+          "verified by code and logs only: ledger files not read; the pod is stopped. The diagnosis covers batches 1-4 ("
+          + fmt("diag.key_reuse.lines_analysed") + "); the later lines in this snapshot pass the same mechanical checks (each line names a new stack, one batch-turn record per batch, all with returncode 0) but were not in its scope")
     claim("C19", "The provider's naive 4-session batch proofs (t = 1..8) are valid for every client.",
           "VERIFIED",
           ["h100.naive.k4.client_verdicts_yes", "h100.naive.k4.client_verdicts_total",
@@ -974,6 +1133,24 @@ def render(h, c, cl):
         hi = common[-1]
         w(f"- **The tax is unstable on this data.** Over turns 1 to {hi} instead of 1 to 4 it becomes {M('cmp.lfl.t1_common.tax_gpu_prove_only')} (GPU prove only) and {M('cmp.lfl.t1_common.tax_gpu_all')} (all GPU), because the post-hoc single-shot denominator is one n = 1 point ({M(f'h100.naive.k4.t{hi}.prove_s')} at turn {hi} against {M('h100.naive.k4.t4.prove_s')} at turn 4). Neither value is a measurement of the tax.")
     w("")
+    w("### GPU kernel time inside each batch proof (H100 session 1)")
+    w("")
+    w("From the provider's per-batch kernel logs (`batch 0:` lines). Each block is tied to its series row by proof size. 'CPU lost' is the time the GPU prover's host threads lost their CPUs during the kernel: contention, measured.")
+    w("")
+    w("| lane, turn | kernel | CPU lost | instructions | GB a card | GPU prove (series) |")
+    w("|-|-|-|-|-|-|")
+    order = []
+    for mid in METRICS:
+        mt = re.match(r"kern\.kernel-log\.(\w+)\.batch_proof\.(plain-k4-t|plain|b)(\d+)\.kernel_ms$", mid)
+        if mt:
+            order.append(({"gNa": 0, "gN1": 1, "gI1": 2}[mt.group(1)], int(mt.group(3)), mid[:-len(".kernel_ms")], mt.group(1)))
+    for _, t, base, lane in sorted(order):
+        sid = {"gNa": f"h100.naive.k1.t{t}.prove_s", "gN1": f"h100.naive.k4.t{t}.prove_s", "gI1": f"h100.inc.k4.b{t}.prove_s"}[lane]
+        nm = {"gNa": "naive, 1 session", "gN1": "naive, 4 sessions", "gI1": "incremental, 4 sessions"}[lane]
+        w(f"| {nm}, {'b' if lane == 'gI1' else 't'}{t} | {fmt(base + '.kernel_ms')} | {fmt(base + '.cpu_lost_ms')} | {fmt(base + '.instructions')} | {fmt(base + '.gb_a_card')} | {fmt(sid)} |")
+    w("")
+    w("The kernel itself is a small part of each GPU prove time in the series, and the host threads lost their CPUs for long stretches on a contended pod. Over the naive 1-session rows, CPU-lost time and GPU prove time correlate with r = " + N("cmp.kernel.gNa.corr_cpu_lost_vs_prove") + " (an association, not a measured cause). The fast outliers, such as turn 32, are rows where the threads lost almost no CPU. The one-time model and proof cards of each lane run are in `metrics.json` under `kern.lane-*`. Lines that could not be mapped unambiguously are listed under `kernel_lines.unmapped` in metrics.json (" + str(len(UNMAPPED)) + " in this snapshot), and repeated identical blocks under `kernel_lines.duplicate_blocks_identical`.")
+    w("")
     w("## Other measured evidence")
     w("")
     w(f"- **CPU real-key 3-turn session (x86 host; timings void, contended):** incremental turns proved in {M('cpu.h2.inc.t1.prove_s')}, {M('cpu.h2.inc.t2.prove_s')}, {M('cpu.h2.inc.t3.prove_s')}; naive re-proving turn 2 {M('cpu.h2.naive.t2.prove_s')}, turn 3 {M('cpu.h2.naive.t3.prove_s')}. The client accepted every turn.")
@@ -1059,6 +1236,16 @@ def audit_claims(md):
 def main():
     h = h100()
     diagnoses(h["ctx"])
+    kernels(h["ctx"])
+    xs, ys, ids = [], [], []
+    for t in sorted(h["gna"]):
+        k = f"kern.kernel-log.gNa.batch_proof.plain{t}.cpu_lost_ms"
+        if k in METRICS:
+            xs.append(V(k)); ys.append(V(f"h100.naive.k1.t{t}.prove_s")); ids += [k, f"h100.naive.k1.t{t}.prove_s"]
+    derive("cmp.kernel.gNa.corr_cpu_lost_vs_prove", "naive 1-session rows: Pearson correlation of kernel CPU-lost time with GPU prove time",
+           r2(statistics.correlation(xs, ys)), "r", ids, "Pearson r over the rows with a kernel block",
+           regime=NAIVE, scope="per_turn", notes="an association on n = 1 rows, not a measured cause")
+    key_reuse(h["ctx"])
     c = cpu()
     drycheck()
     lean()
@@ -1083,6 +1270,8 @@ def main():
             "host": ["H100 pod", "x86 host", "lead host", "n/a"],
             "computed": "present on derived records: the formula; source.derived_from lists the input record ids",
         },
+        "kernel_lines": {"unmapped": [{"where": w_, "reason": r_} for w_, r_ in UNMAPPED],
+                         "duplicate_blocks_identical": KDUP},
         "claims": [{"id": cid, "claim": t_, "status": st, "evidence": ev, "limit": lim} for cid, t_, st, ev, lim in cl],
         "metrics": [METRICS[k] for k in sorted(METRICS)],
     }

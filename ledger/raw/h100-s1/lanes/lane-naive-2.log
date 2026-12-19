@@ -1,0 +1,74 @@
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+315 instructions, 0.16 GB a card
+loaded in 1.4 s, 84.09 GB are left
+wiped in 8.7 ms
+batch 0: 360.755 ms, 2 bytes (173.0 ms after the last line; the cards' threads lost their CPUs for 221.3 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/cards/master/master.unused
+the last proof took 0.7 ms more to write
+315 instructions, 0.16 GB a card
+loaded in 0.5 s, 84.09 GB are left
+wiped in 10.2 ms
+batch 0: 585.306 ms, 2 bytes (440.0 ms after the last line; the cards' threads lost their CPUs for 690.5 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/cards/setup.unused
+the last proof took 37.1 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 1.6 s, 84.37 GB are left
+wiped in 9.1 ms
+batch 0: 297.156 ms, 2 bytes (229.1 ms after the last line; the cards' threads lost their CPUs for 295.5 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/cards/master/guard.master.unused
+the last proof took 0.7 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 2.6 s, 84.37 GB are left
+wiped in 6.5 ms
+batch 0: 1011.537 ms, 2 bytes (516.1 ms after the last line; the cards' threads lost their CPUs for 1576.5 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/cards/guard.setup.unused
+the last proof took 0.7 ms more to write
+the tape has 54 levels and 12067 groups
+1009 instructions, 0.35 GB a card
+loaded in 0.2 s, 83.64 GB are left
+0.2 MB were drawn again in 0.9 ms
+wiped in 5.9 ms
+batch 0: 83.930 ms, 970602 bytes (6.4 ms after the last line; the cards' threads lost their CPUs for 0.2 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/safeguard.cards.proof
+the last proof took 40.5 ms more to write
+the tape has 54 levels and 6071 groups
+6099 instructions, 0.62 GB a card
+loaded in 2.4 s, 83.08 GB are left
+0.2 MB were drawn again in 1.5 ms
+wiped in 8.8 ms
+batch 0: 280.577 ms, 706138 bytes (9.4 ms after the last line; the cards' threads lost their CPUs for 0.2 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/weights.cards.proof
+the last proof took 27.7 ms more to write
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t1 k4: proved on the GPU in 4 s, 1978082 bytes
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t1 k4: s0 (request 0) ACCEPTS (YES) in 2.2 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t1 k4: s1 (request 1) ACCEPTS (YES) in 3.4 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]

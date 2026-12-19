@@ -207,6 +207,48 @@
    "source": "pod-pull-2026-12-19"
   },
   {
+   "bytes": 3028,
+   "copy": "h100-s1/lanes/lane-gNa.log",
+   "copy_sha256": "1ec71fc7f40c4e5629dcd75fcf6637a1b0c0d207c8308bca0318f937c1c726c2",
+   "origin_sha256": "5f21d8950c532b583639b147ef3e88f7be198b3daf0a7fd6b1742cea403dd362",
+   "path": "lanes/lane-gNa.log",
+   "scrubs": [
+    {
+     "count": 6,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "pod-pull-2026-12-19"
+  },
+  {
+   "bytes": 1738,
+   "copy": "h100-s1/lanes/lane-gNa-fixed.log",
+   "copy_sha256": "f7fd435dc00ea6b362520850f463ebae630c2793462d1b0c602e93a0a5678ca1",
+   "origin_sha256": "a7f054d972e01d04ab080a3b46bfe586a17fee04740b4612aebb324c16c43b78",
+   "path": "lanes/lane-gNa-fixed.log",
+   "scrubs": [
+    {
+     "count": 4,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "pod-pull-2026-12-19"
+  },
+  {
+   "bytes": 4955,
+   "copy": "h100-s1/lanes/lane-naive-2.log",
+   "copy_sha256": "93aaaa76d404c52d59870ef9eb7daef9217a62f6836a93b3f0a5a5d7b9aea23e",
+   "origin_sha256": "d3e57121d0eec0b0615b15a66674381bac60381affe64075c1eaec51dd0d52db",
+   "path": "lanes/lane-naive-2.log",
+   "scrubs": [
+    {
+     "count": 6,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "pod-pull-2026-12-19"
+  },
+  {
    "bytes": 512,
    "copy": "h100-s1/lanes/provenance/binaries.sha256",
    "copy_sha256": "fa8c688085c61f3a7d5186ab61c42a89cce9703af80d7ba7bdd1ec5f0d8d6bda",
@@ -223,6 +265,20 @@
    "path": "lanes/provenance/gpu.csv",
    "scrubs": [],
    "source": "pod-pull-2026-12-19"
+  },
+  {
+   "bytes": 11858,
+   "copy": "h100-s1/batch_logs/all_gpu_kernel_logs.txt",
+   "copy_sha256": "7c52efe4cee8534e7ccb15045df77d1acb70d2a56823d5f0b9d4a53e093edbc5",
+   "origin_sha256": "53a12adadda2d6c918fa5e048db99f5661f7cc097b78b61eab2481dbd0cbe16f",
+   "path": "batch_logs/all_gpu_kernel_logs.txt",
+   "scrubs": [
+    {
+     "count": 45,
+     "rule": "home path -> ~"
+    }
+   ],
+   "source": "h100_fp2_s1 (Gemini mirror; no pod-pull copy)"
   },
   {
    "bytes": 1609,
@@ -679,6 +735,15 @@
    "source": "evidence-diag-2026-12-19"
   },
   {
+   "bytes": 8207,
+   "copy": "diag/key-reuse.md",
+   "copy_sha256": "625f15d3d94ca7cc620a431810debf5d7af168df93c4be2d231785010f3b741a",
+   "origin_sha256": "625f15d3d94ca7cc620a431810debf5d7af168df93c4be2d231785010f3b741a",
+   "path": "key-reuse.md",
+   "scrubs": [],
+   "source": "evidence-diag-2026-12-19"
+  },
+  {
    "bytes": 21960,
    "commit": "9b9add354c3b6fe80627d08561a1e722f7f9adef",
    "copy": "costmodel/projection.json",
@@ -780,6 +845,21 @@
    "mirror": "h100_fp2_s1/out/lane-naive-3.log"
   },
   {
+   "file": "lanes/lane-gNa.log",
+   "identical": true,
+   "mirror": "h100_fp2_s1/out/lane-gNa.log"
+  },
+  {
+   "file": "lanes/lane-gNa-fixed.log",
+   "identical": true,
+   "mirror": "h100_fp2_s1/out/lane-gNa-fixed.log"
+  },
+  {
+   "file": "lanes/lane-naive-2.log",
+   "identical": true,
+   "mirror": "h100_fp2_s1/out/lane-naive-2.log"
+  },
+  {
    "file": "lanes/provenance/binaries.sha256",
    "identical": null,
    "mirror": null
@@ -790,5 +870,5 @@
    "mirror": null
   }
  ],
- "total_bytes": 523631
+ "total_bytes": 553417
 }

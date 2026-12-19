@@ -72,6 +72,47 @@ Positions are turn × C with C = 64 positions `[h100.config.C]` per turn, of whi
 - **Tax (incremental cumulative / post-hoc single-shot) on this data: 6.37× `[cmp.lfl.t1_4.tax_gpu_prove_only]` counting GPU prove only, 47.6× `[cmp.lfl.t1_4.tax_gpu_all]` counting all incremental GPU work.** Naive re-proving cumulative over post-hoc single-shot: 6.6× `[cmp.lfl.t1_4.naive_over_posthoc]`. CPU work is left out of both sides. The incremental CPU witness alone adds 805.0 s `[cmp.lfl.t1_4.inc_cum_cpu_witness_s]` over turns 1 to 4. These are n = 1, contended numbers at toy scale, where naive re-proving does not grow: they cannot support a small-tax claim, and they are not a measurement of the tax at scale.
 - **The tax is unstable on this data.** Over turns 1 to 5 instead of 1 to 4 it becomes 2.17× `[cmp.lfl.t1_common.tax_gpu_prove_only]` (GPU prove only) and 16.71× `[cmp.lfl.t1_common.tax_gpu_all]` (all GPU), because the post-hoc single-shot denominator is one n = 1 point (10.3 s `[h100.naive.k4.t5.prove_s]` at turn 5 against 3.0 s `[h100.naive.k4.t4.prove_s]` at turn 4). Neither value is a measurement of the tax.
 
+### GPU kernel time inside each batch proof (H100 session 1)
+
+From the provider's per-batch kernel logs (`batch 0:` lines). Each block is tied to its series row by proof size. 'CPU lost' is the time the GPU prover's host threads lost their CPUs during the kernel: contention, measured.
+
+| lane, turn | kernel | CPU lost | instructions | GB a card | GPU prove (series) |
+|-|-|-|-|-|-|
+| naive, 1 session, t1 | 2313.147 ms | 3751.7 ms | 18,613 instructions | 1.74 GB | 11.7 s |
+| naive, 1 session, t2 | 420.03 ms | 283.3 ms | 18,395 instructions | 1.74 GB | 17.4 s |
+| naive, 1 session, t3 | 2603.081 ms | 4207.0 ms | 18,379 instructions | 1.76 GB | 17.1 s |
+| naive, 1 session, t4 | 2209.593 ms | 3413.4 ms | 18,411 instructions | 1.75 GB | 24.4 s |
+| naive, 1 session, t5 | 1461.057 ms | 1926.5 ms | 18,617 instructions | 1.75 GB | 10.2 s |
+| naive, 1 session, t6 | 925.148 ms | 1277.4 ms | 18,630 instructions | 1.76 GB | 13.4 s |
+| naive, 1 session, t7 | 1620.049 ms | 2513.0 ms | 18,617 instructions | 3.34 GB | 10.6 s |
+| naive, 1 session, t8 | 2772.514 ms | 4249.5 ms | 18,601 instructions | 3.35 GB | 11.7 s |
+| naive, 1 session, t9 | 565.152 ms | 535.5 ms | 18,890 instructions | 3.35 GB | 12.1 s |
+| naive, 1 session, t10 | 2323.044 ms | 3372.0 ms | 18,920 instructions | 3.37 GB | 11.5 s |
+| naive, 1 session, t11 | 4304.371 ms | 7496.3 ms | 18,757 instructions | 3.36 GB | 17.2 s |
+| naive, 1 session, t12 | 2894.437 ms | 4494.5 ms | 18,674 instructions | 3.39 GB | 12.8 s |
+| naive, 1 session, t13 | 2200.531 ms | 3242.5 ms | 18,879 instructions | 3.37 GB | 21.7 s |
+| naive, 1 session, t14 | 3999.832 ms | 6727.2 ms | 18,804 instructions | 3.41 GB | 23.0 s |
+| naive, 1 session, t15 | 2797.795 ms | 3966.2 ms | 18,867 instructions | 3.4 GB | 12.9 s |
+| naive, 1 session, t16 | 295.331 ms | 0.1 ms | 18,631 instructions | 3.4 GB | 11.9 s |
+| naive, 1 session, t32 | 347.987 ms | 0.0 ms | 18,801 instructions | 3.47 GB | 2.9 s |
+| naive, 1 session, t64 | 2406.536 ms | 3722.1 ms | 19,130 instructions | 4.36 GB | 12.8 s |
+| naive, 1 session, t127 | 2374.645 ms | 2603.9 ms | 19,610 instructions | 7.32 GB | 15.9 s |
+| naive, 4 sessions, t1 | 242.63 ms | 31.0 ms | 18,613 instructions | 1.74 GB | 7.9 s |
+| naive, 4 sessions, t2 | 725.946 ms | 993.2 ms | 18,395 instructions | 1.74 GB | 6.3 s |
+| naive, 4 sessions, t3 | 218.982 ms | 0.0 ms | 18,379 instructions | 1.76 GB | 2.6 s |
+| naive, 4 sessions, t4 | 230.694 ms | 0.0 ms | 18,411 instructions | 1.75 GB | 3.0 s |
+| naive, 4 sessions, t5 | 1018.981 ms | 1395.7 ms | 18,617 instructions | 1.75 GB | 10.3 s |
+| naive, 4 sessions, t6 | 236.239 ms | 0.0 ms | 18,630 instructions | 1.76 GB | 2.7 s |
+| naive, 4 sessions, t7 | 256.777 ms | 0.0 ms | 18,617 instructions | 3.34 GB | 2.7 s |
+| naive, 4 sessions, t8 | 1686.108 ms | 2494.0 ms | 18,601 instructions | 3.35 GB | 10.3 s |
+| incremental, 4 sessions, b1 | 510.074 ms | 490.0 ms | 19,178 instructions | 1.74 GB | 9.9 s |
+| incremental, 4 sessions, b2 | 224.79 ms | 0.0 ms | 21,369 instructions | 1.76 GB | 2.8 s |
+| incremental, 4 sessions, b3 | 288.142 ms | 85.4 ms | 23,231 instructions | 1.78 GB | 3.1 s |
+| incremental, 4 sessions, b4 | 255.878 ms | 0.0 ms | 25,209 instructions | 1.8 GB | 3.3 s |
+| incremental, 4 sessions, b5 | 271.303 ms | 0.0 ms | 27,294 instructions | 1.82 GB | 3.3 s |
+
+The kernel itself is a small part of each GPU prove time in the series, and the host threads lost their CPUs for long stretches on a contended pod. Over the naive 1-session rows, CPU-lost time and GPU prove time correlate with r = 0.47 `[cmp.kernel.gNa.corr_cpu_lost_vs_prove]` (an association, not a measured cause). The fast outliers, such as turn 32, are rows where the threads lost almost no CPU. The one-time model and proof cards of each lane run are in `metrics.json` under `kern.lane-*`. Lines that could not be mapped unambiguously are listed under `kernel_lines.unmapped` in metrics.json (0 in this snapshot), and repeated identical blocks under `kernel_lines.duplicate_blocks_identical`.
+
 ## Other measured evidence
 
 - **CPU real-key 3-turn session (x86 host; timings void, contended):** incremental turns proved in 496 s `[cpu.h2.inc.t1.prove_s]`, 207 s `[cpu.h2.inc.t2.prove_s]`, 266 s `[cpu.h2.inc.t3.prove_s]`; naive re-proving turn 2 197 s `[cpu.h2.naive.t2.prove_s]`, turn 3 327 s `[cpu.h2.naive.t3.prove_s]`. The client accepted every turn.
@@ -200,11 +241,11 @@ Evidence: every H100 and CPU record: security 'toy ~12-bit, uncertified'.
 
 Evidence: 1 `[h100.gpu.max_concurrent_calls]`; 13.7 `[h100.load.min]`; 151.5 `[h100.load.max]`; 224 cores `[h100.nproc]`.
 
-### C18. No key material was reused across turns in the H100 incremental lane.
+### C18. Key reuse in the H100 incremental lane is SAFE: the 'key files from an unfinished run, taken again' line marks files made by prepare and first booked by the GPU, not a second use of key tails.
 
-**UNVERIFIED.** Limit: whether 'taken again' respects the spent-randomness ledger is not shown in these files.
+**VERIFIED.** Limit: verified by code and logs only: ledger files not read; the pod is stopped. The diagnosis covers batches 1-4 (16 lines); the later lines in this snapshot pass the same mechanical checks (each line names a new stack, one batch-turn record per batch, all with returncode 0) but were not in its scope.
 
-Evidence: file ledger/raw/h100-s1/lanes/lane-incremental-clean.log (every batch logs 'key files from an unfinished run, taken again').
+Evidence: file ledger/raw/diag/key-reuse.md (verdict SAFE, by code and logs); 16 lines `[diag.key_reuse.lines_analysed]`; 20 lines `[h100.inc.taken_again_lines]`; 20 stacks `[h100.inc.taken_again_distinct_stacks]`; 5 records `[h100.inc.gpu_batch_turns]`; 5 records `[h100.inc.gpu_batch_turns_rc0]`; 5 batches `[h100.inc.gpu_batch_distinct_b]`.
 
 ### C19. The provider's naive 4-session batch proofs (t = 1..8) are valid for every client.
 
