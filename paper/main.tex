@@ -1,0 +1,145 @@
+\documentclass{article}
+\usepackage{iclr2025_conference,times}
+
+% Typography & encoding
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\emergencystretch=1.5em
+\let\origunderscore\_
+\renewcommand{\_}{\origunderscore\ifmmode\else\allowbreak\fi}
+
+% Mathematics & Theorems
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+
+% Tables, lists, graphics, colors
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage[dvipsnames]{xcolor}
+
+% Generous table breathing room
+\renewcommand{\arraystretch}{1.15}
+
+% Refined muted link palette
+\definecolor{LinkBlue}{HTML}{1B4F72}
+\definecolor{CiteBlue}{HTML}{1F618D}
+
+% Algorithms
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+
+% Hyperlinks & URLs (muted dark blue, no boxes)
+\usepackage[hyphens]{url}
+\usepackage[
+  colorlinks=true,
+  linkcolor=LinkBlue,
+  citecolor=CiteBlue,
+  urlcolor=LinkBlue,
+  pdfborder={0 0 0}
+]{hyperref}
+
+% All inline citations in this manuscript are parenthetical (~\cite{...});
+% map \cite to \citep for idiomatic ICLR author-year citations.
+\let\cite\citep
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Notation macros
+\newcommand{\Fp}{\mathbb{F}_{p}}
+\newcommand{\Ext}{\mathbb{E}}
+\newcommand{\pGold}{p_{\mathrm{Gold}}}
+\newcommand{\CM}{C_M}
+\newcommand{\CKV}{C_{\mathrm{KV}}}
+\newcommand{\Ctrace}{C_{\mathrm{trace}}}
+\newcommand{\MLE}[1]{\widetilde{#1}}
+\newcommand{\RomOComp}{\ensuremath{\mathsf{Rom.OComp}}}
+\newcommand{\SpanPolicy}{\ensuremath{\mathsf{SpanPolicy}}}
+\newcommand{\InputReceipt}{\ensuremath{\mathsf{InputReceipt}}}
+\newcommand{\ProviderManifest}{\ensuremath{\mathsf{ProviderManifest}}}
+\newcommand{\KVProve}{\texorpdfstring{\textsc{KV-Prove}}{KV-Prove}}
+\newcommand{\FlashProve}{\texorpdfstring{\textsc{FlashProve}}{FlashProve}}
+
+% Auto-generated empirical metric macros (from paper/scripts/sync_metrics.py)
+\input{generated_metrics}
+
+% Subtle placeholder styling for pending empirical measurements
+\newcommand{\todo}[1]{\textit{\textcolor{gray}{[#1]}}}
+
+\title{KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference}
+
+\author{Kasper Munk Rasmussen \\
+\normalfont Independent (\href{https://kmrasmussen.github.io}{kmrasmussen.github.io})
+}
+
+\iclrfinalcopy
+
+\begin{document}
+
+\maketitle
+\lhead{}
+
+\input{sections/abstract}
+
+\begin{figure}[!hb]
+\vspace{-0.4em}
+\centering
+\includegraphics[width=\textwidth]{figures/fig_p1_hero.pdf}
+\vspace{-0.7em}
+\caption{\textbf{Measured 8-turn scaling on 1$\times$ H100~80\,GB (8B-scale, $c{=}512$ tokens/turn).} Solid lines connect directly measured H100 points; dotted lines show the H100-calibrated model past static proving's limits (refused at $2\text{k}$, fails at $4\text{k}$). \textbf{(a)}~\KVProve{} completes all 8 turns ($4\text{k}$ cumulative tokens) within $\mRunFortyBEightVramTEight\text{ GB}$ VRAM, well below the $80\text{ GB}$ limit. \textbf{(b)}~Cumulative proving time ($B{=}8$): \KVProve{} pays a $\mRunFortyBEightTaxTwo\times$ live-gating tax vs.\ post-hoc single-shot at $1\text{k}$ while beating naive re-proving from Turn~2 onward.}
+\label{fig:p1-hero}
+\end{figure}
+
+\clearpage
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_p2_tax_and_turn.pdf}
+\vspace{-0.6em}
+\caption{\textbf{Per-turn cost and live-gating tax across 8 turns on 1$\times$ H100~80\,GB (8B-scale, $B{=}8$, $c{=}512$).} Solid lines connect directly measured H100 points; dotted lines use the calibrated single-shot model past $1\text{k}$. \textbf{(a)}~Per-turn proving time stays nearly flat for \KVProve{} ($\mRunFortyBEightTOne$--$\mRunFortyBEightTEight\text{ s/req}$). \textbf{(b)}~The cumulative tax $C / C_{\mathrm{single}}$ stays bounded ($\approx 1.6\times$--$2.1\times$) while naive re-proving climbs past $4\times$.}
+\label{fig:p2-tax}
+\end{figure}
+
+\begingroup
+\setcounter{tocdepth}{2}
+\setlength{\parskip}{0pt}
+\renewcommand{\baselinestretch}{0.82}\footnotesize
+\tableofcontents
+\endgroup
+\vspace{0.5em}
+
+\input{sections/introduction}
+\input{sections/background}
+\input{sections/method}
+\input{sections/security}
+\input{sections/evaluation}
+\input{sections/discussion}
+
+\section*{Use of Large Language Models}
+
+This project was conducted through a fully agent-driven workflow orchestrated in Google Antigravity using Gemini~4 Neon (with parallel background subagents running across isolated git worktrees, a remote Lean verification host, and rented RunPod NVIDIA L4, RTX~4090, and H100 pods over SSH).
+Concretely:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Human author:} Set the research direction, threat model, project scope, GPU budget, and editorial standards; continuously steered the coordinator agent via chat and voice dictation, reviewed pull request summaries and merge decisions, read and audited the compiled PDF drafts line by line, rejected unsupported claims or weak framing, and takes full responsibility for all contents of the paper.
+  \item \textbf{LLM agents (Gemini~4 Neon in Antigravity):} Wrote all Lean specifications and security/cost-model proofs (\texttt{kv-prove/} and \texttt{kv-prove-soundness/}), all CUDA/C++ incremental prover and multi-threaded verifier changes (\texttt{prover/}, \texttt{verifier/}, \texttt{blocks/}, \texttt{crates/kv-prove-verify/}), all FastAPI/OpenAI harness and GPU benchmark scripts, the literature verification, the Matplotlib figures, and the LaTeX manuscript text.
+\end{itemize}
+No agent output was accepted on trust: every theorem is mechanically verified by Lean's kernel, every prover/verifier modification is tested against honest and adversarial tamper inputs on real GPUs with raw logs committed to the repository, and every bibliography entry is verified against its primary source.
+
+\bibliographystyle{iclr2025_conference}
+\bibliography{references}
+
+\clearpage
+\appendix
+\addtocontents{toc}{\protect\setcounter{tocdepth}{0}}
+\input{sections/appendix}
+
+\end{document}

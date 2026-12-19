@@ -1,0 +1,8 @@
+\begin{abstract}
+Tool-calling LLM agents operating in high-stakes environments benefit from per-turn cryptographic verification before executing external actions.
+However, stateless re-proving of the growing context from scratch incurs quadratic $\Theta(N^2 c)$ trace and cubic $\Theta(N^3 c^2)$ attention cost over $N$ turns of $c$ tokens.
+We present \KVProve{}, an incremental prover extending \FlashProve{}~v1's exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings, reducing per-turn cost to $\Theta(c)$ trace, $\Theta(N c^2)$ attention, and $O(1)$ mask overhead over unbounded horizons.
+We formally verify the protocol in Lean for soundness, completeness, zero-knowledge, and bit-for-bit equivalence to full-prefix inference.
+On a single NVIDIA H100~80\,GB GPU at 8B scale (128-bit target security), batched incremental proving executes 8 consecutive 512-token turns (4,096 cumulative tokens) at $\mRunFortyBEightTOne$--$\mRunFortyBEightTEight\text{ s/req}$ and $\mRunFortyBEightVramTEight\text{ GB}$ peak VRAM---paying a $\mHOneEightBTaxBEight\times$--$\mRunFortyBEightTaxTwo\times$ cumulative live-gating tax against post-hoc single-shot at 1,024 tokens while remaining feasible past static proving's 2,048-token ceiling and 4,096-token refusal and memory limits.
+We also demonstrate pre-action tool gating in a proof-of-concept agentic harness; code is publicly available at \url{https://github.com/kmrasmussen/kv-prove}.
+\end{abstract}

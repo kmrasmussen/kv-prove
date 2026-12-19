@@ -1,0 +1,118 @@
+\section{Security and Complexity Analysis}
+\label{sec:security}
+
+We establish three core cryptographic guarantees for \KVProve{} in the Random Oracle Model (ROM), all machine-checked in Lean~\cite{moura2021lean4}.
+
+\begin{theorem}[Bit-for-Bit Equivalence to Full-Prefix Inference]
+\label{thm:equiv}
+Let $M = (s, \mathrm{tables}, W)$ be any exact integer Transformer instance (dense GQA with $E_{\mathrm{MoE}} = 0$ or MoE with $E_{\mathrm{MoE}} > 0$, with or without RoPE), and let $\tau^{(1)}, \dots, \tau^{(N)}$ be an $N$-turn transcript with concatenated token sequence $X = \tau^{(1)} \mathbin{\|} \dots \mathbin{\|} \tau^{(N)}$.
+Then incremental turn-by-turn evaluation over the persisted clamped 12-bit $(K, V)$ cache produces bit-for-bit identical output logits, integer-domain validity flags, and policy verdicts at every position as full-prefix evaluation of $M$ on $X$ from token $0$.
+\end{theorem}
+
+\begin{theorem}[Multi-Turn Knowledge Soundness in the ROM]
+\label{thm:multiturn-sound}
+For any $N$-turn session under a sequence of span-adaptive acceptance policies (including all-exact and exact-on-tool-call policies), if the raw-byte \KVProve{} verifier accepts all $N$ turns against offline weight commitment $\CM$, then either the exact integer execution of $M$ satisfies every turn's policy or the prover broke at least one underlying primitive with total probability bounded by
+\[
+  \Pr[\mathrm{forge}] \;\le\; N \cdot \varepsilon_{\mathrm{turn}}(L, B, v, q, |T|) \;+\; \varepsilon_{\mathrm{weight}},
+\]
+where $B \le \lfloor \log_2 N \rfloor + 1$ is the active LSM block count and $\varepsilon_{\mathrm{turn}}$ sums the explicit Schwartz--Zippel bounds for cross-layer RLC ($\frac{L-1}{|\Ext|}$), virtual residuals ($\frac{v}{|\Ext|}$), LSM re-blinding ($\frac{\lfloor\log_2 t\rfloor+1}{|\Ext|}$), cross-layer KV RLC ($\frac{2L+LB-2}{|\Ext|}$), 4-table pooled LogUp pole cancellation ($\sum_{k=1}^4 \frac{|T_k| + |S_{\mathrm{out},k}| - 1}{|\Ext|}$), multilinear sumcheck rounds, Reed--Solomon proximity~\cite{ben2020proximity,bensasson2026proximity}, and BLAKE2b Merkle binding.
+\end{theorem}
+
+In \FlashProve{}'s default parameter setting, the underlying per-turn soundness enforces a 128-bit per-round security target (including 20--28 bits of PoW; 126.2-bit whole-proof bound in \FlashProve{}, with a $2^{-101}$ formal compiled-ROM floor in its Lean soundness theorem).
+Because \KVProve{}'s newly introduced Schwartz--Zippel terms live over $|\Ext| = \pGold^3 \approx 2^{192}$, they add $< 2^{-172}$ per turn ($< 2^{-162}$ over $N = 1{,}000$ turns); however, union-bounding the per-turn soundness error across $N$ turns incurs a $\log_2 N$ multi-turn loss (e.g., $\approx 10$ bits at $N = 1{,}000$) unless compensated by $\lceil \log_2 N \rceil$ extra query or PoW bits per turn.
+
+\begin{theorem}[Multi-Turn Zero-Knowledge with Unbounded KV-Cache Horizon]
+\label{thm:multiturn-zk}
+Under exact-match acceptance and enforced query budgets, every accepted turn proof emits $0\text{ B}$ of clear intermediate activations and every refused turn emits an empty $0\text{ B}$ refusal.
+With explicit LSM re-blinding, every level-$\ell$ KV block carries $r_\ell = (2^\ell + 2) q$ fresh uniform RS mask symbols---strictly covering its $q$ birth columns, up to $2^\ell q$ active-turn attention openings, and $q$ retirement-merge columns while preserving an $O(1)$ mask-to-data ratio ($2^\ell + 2 \le 3 \cdot 2^\ell$)---preserving exact column uniformity for all opened KV queries across arbitrarily large KV-cache horizons $N \to \infty$ with no static Turn-1 cap, for any session within the finite static weight-commitment budget ($N \le R_{\mathrm{leaf}} = 688{,}127$ batches per leaf table, or up to $4.89 \times 10^{11}$ batches across $710{,}324$ leaf tables under anchor $\CM$).
+\end{theorem}
+
+\begin{proposition}[Multi-Turn Completeness]
+\label{prop:completeness}
+For any honest $N$-turn execution of $M$ satisfying the exact-integer domain invariants and acceptance policies $\mathcal{P}^{(1)}, \dots, \mathcal{P}^{(N)}$, the \KVProve{} verifier accepts all $N$ turns with probability at least $1 - N \cdot \varepsilon_{\mathrm{comp}}$, where $\varepsilon_{\mathrm{comp}} \le 2^{-40}$ per turn is dominated by \FlashProve{}'s approximate smallness range-check overflow (random $\{-1,0,+1\}$ linear combinations exceeding the norm bound) plus negligible challenge collisions in $\Ext$.
+Any rare honest rejection triggers an empty $0\text{ B}$ refusal and leaves verifier state unchanged.
+\end{proposition}
+
+\paragraph{Machine-Checked Formalization.}
+We formalize Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} and Proposition~\ref{prop:completeness} together with canonical little-endian byte-stream verification in the ROM and extrinsic prover-to-cost dominance bounds in Lean, importing \FlashProve{}'s compiled security library with no additional coding-theory conjectures; formal cryptographic game definitions and human-readable proof sketches mapped directly to their Lean theorem names appear in Appendix~\ref{app:formal-proofs}.
+We further validate our CUDA prover implementation against our executable Lean specification on randomized test vectors across field, sumcheck, transcript, and Merkle primitives (full module inventory and artifact mapping in Appendix~\ref{app:artifact}).
+This complements general-purpose Lean cryptographic verification frameworks such as VCVio~\cite{tuma2026vcvio} (which models oracle-based cryptographic games via algebraic effects and handlers) and ArkLib~\cite{arklib2025} (which formalizes modular IOPs and SNARKs on top of VCVio).
+Whereas those frameworks target general reusable protocol libraries, our formalization threads mutable cross-turn KV-commitment and query-budget state directly through \FlashProve{}'s concrete byte-level $\RomOComp$ monad, enabling machine-checked multi-turn soundness, unbounded-horizon LSM hiding, and differential validation against our production CUDA prover.
+
+\paragraph{Threat Model and Scope Boundaries.}
+\KVProve{} relies on four explicit trust assumptions:
+(1)~the Random Oracle Model instantiated with BLAKE2b-256;
+(2)~soundness of the Lean kernel;
+(3)~honest operator enforcement of \FlashProve{}'s operational discipline (self-verifying every turn proof before release, persisting client verifier state across turns, and never rolling back secret seeds, LSM re-blinding randomness, or query counters); and
+(4)~signing-key integrity for provider manifests and input receipts when external authentication is enabled.
+Consistent with \FlashProve{}~\cite{flashprove2026}, formal zero-knowledge holds under \emph{exact-match} acceptance; under \emph{clipped-gap} acceptance, an adaptive client can probe score gaps to leak last-layer linear maps.
+Furthermore, because exact integer inference disagrees with BF16 serving on $\approx 6.8\%$ of top tokens, long critical code-generation spans requiring $\mathrm{cap} = 0$ without false rejects should be decoded using the exact integer model.
+
+\paragraph{Finite Weight-Commitment Budgets, Rotation, and Gradual Leakage.}
+While LSM re-blinding removes any static horizon cap on \emph{KV-cache} commitments, the \emph{static weight commitment} $\CM$ retains \FlashProve{}'s finite per-table column budget ($b = 44{,}040{,}191$ mask columns: $R_{\mathrm{leaf}} = 688{,}127$ online batches per leaf table across up to $M_{\max} = 710{,}324$ leaf tables, i.e., $4.89 \times 10^{11}$ batches per anchor $\CM$, with statistical distance $< 2^{-135}$ at the IOP level and $\le 2^{-154}$ per leaf table in the ROM).
+Because strict every-turn gating consumes $N$ weight openings per $N$-turn session (or $m \ll N$ under irreversible-barrier batching) versus $1$ under post-hoc single-shot, each leaf table supports $\lfloor B \cdot 688{,}127 / N \rfloor$ batched sessions (e.g., $1.65\text{M}$ 10-turn sessions at $B = 24$).
+Similarly, batching all $c$ token embedding lookups per turn into a single weight-table opening is necessary so each $N$-turn session consumes $N$ leaf-table batches (rather than $Nc$), preserving the full $R_{\mathrm{leaf}} = 688{,}127$ capacity.
+Mid-session \emph{leaf-table rotation} under the same anchor $\CM$ ($\mathrm{Leaf}_i \to \mathrm{Leaf}_{i+1}$) is seamless---every leaf carries a public 62-column link proof to $\CM$, preserving both the persisted KV cache and single-model soundness.
+By contrast, \emph{cross-anchor rotation} ($C_{M,1} \to C_{M,2}$ with a fresh secret seed) must never switch mid-session without linking $C_{M,1}$ and $C_{M,2}$ (otherwise a malicious prover could swap weights mid-session); operators either use \emph{graceful session draining} (admitting new sessions on $C_{M,2}$ while finishing active sessions on $C_{M,1}$) or emit a single public 62-column \emph{cross-anchor link proof} $\pi_{\mathrm{link}}(C_{M,1}, C_{M,2})$ reserving 62 columns of $C_{M,1}$'s anchor budget.
+Refused turns emit $0\text{ B}$ and leave verifier state unchanged, whereas the prover permanently increments and durably flushes its per-leaf query counter \emph{before} opening any columns so crashes can only over-count and never under-count.
+Finally, under exact-match ($\mathrm{cap} = 0$), proof-system zero-knowledge holds even against adaptive tool-output injection $U^{(t)}$ (beyond black-box greedy replies, 1-bit served/refused outcomes, and \FlashProve{}'s declared public metadata), whereas under span-adaptive clipped-gap ($\mathrm{cap} > 0$ on prose, $\mathrm{cap} = 0$ on tool calls), tool-call spans leak zero logit-gap bits while prose spans expose up to $1$ bit per adaptive probe of the cumulative clipped logit margin, requiring \FlashProve{}'s Front-End Rule~5 (proving only provider-generated replies over front-end-fixed span boundaries).
+Full budget capacity tables, KV-branching/rollback rules, and declared non-hidden side channels are detailed in Appendix~\ref{app:operational}.
+
+\paragraph{Scope of Equational Soundness and the Hollow-LLM Attack.}
+In the private-weight zero-knowledge setting, \citet{gong2026hollowllm} demonstrate the Hollow-LLM attack: a malicious provider who commits to an uninspected private checkpoint $\CM$ can craft training-free ``ghost weights'' in a Pre-LN Transformer that collapse interior layers along the residual stream while still producing valid inference proofs.
+\KVProve{}'s equational soundness guarantees strict cross-turn and cross-session binding to a single fixed commitment $\CM$---ensuring that once $\CM$ has passed independent behavioral evaluation or third-party safety certification, the provider cannot substitute a weaker or hollow model at serving time (preventing benchmark-vs.-serving bait-and-switch).
+Conversely, certifying structural non-degeneracy of hidden weights from $\CM$ alone is orthogonal to verifiable inference and remains outside our scope.
+
+\subsection{Asymptotic Complexity and Three-Regime Tradeoffs}
+\label{sec:eval-asymptotics}
+
+Table~\ref{tab:asymptotics} summarizes our machine-checked asymptotic bounds across an $N$-turn session of chunk length $c$ ($T = Nc$ total tokens) on an $L$-layer Transformer of width $d$.
+To make the tradeoff between \KVProve{} and post-hoc single-shot proving exact, we formalize all three regimes in Lean under per-proof fixed overhead $F$ (weight folding and transcript framing), per-token linear trace work $\alpha$, per-pair attention work $\beta$, and peak memory coefficients $(M_{\mathrm{base}}, M_{\mathrm{act}}, M_{\mathrm{kv}})$ with $M_{\mathrm{kv}} < M_{\mathrm{act}}$.
+
+\begin{theorem}[Exact Three-Regime Tradeoff and Feasibility Horizon]
+\label{thm:three-regimes}
+For any $N \ge 1$, $c \ge 1$, and non-negative cost parameters $(F, \alpha, \beta)$:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Exact live-gating tax vs.\ post-hoc single-shot:} \KVProve{} matches post-hoc single-shot proving identically on both linear trace work ($\alpha Nc$) and causal attention pairs ($\beta \cdot \frac{Nc(Nc+1)}{2}$), so
+  \[
+    C_{\mathrm{kv}}(N,c) \;=\; C_{\mathrm{single}}(N,c) + (N - 1) F
+  \]
+  (plus $\beta \cdot \frac{Nc(c-1)}{2}$ if diagonal $c \times c$ blocks are unmasked).
+  Consequently, \KVProve{} is \emph{work-optimal} as $F \to 0$ (or whenever per-turn compute exceeds $kF$, bounding the relative tax by $1/k$), whereas for any $N \ge 2$ and $F \ge 1$, post-hoc single-shot is strictly faster in cumulative proving work whenever it fits in memory.
+  \item \textbf{Peak-memory dominance and OOM horizon:} For all $N \ge 2$ and $M_{\mathrm{kv}} < M_{\mathrm{act}}$, \KVProve{} saves $(M_{\mathrm{act}} - M_{\mathrm{kv}})(N - 1)c$ peak witness memory over post-hoc single-shot; whenever $2 M_{\mathrm{kv}} \le M_{\mathrm{act}}$ and $M_{\mathrm{base}} + 2 M_{\mathrm{act}} c \le V_{\max}$, there exists a finite horizon $N$ at which post-hoc single-shot exceeds $V_{\max}$ while \KVProve{} fits.
+  \item \textbf{Strict dominance over naive re-proving:} For all $N \ge 2$ and $\alpha + \beta \ge 1$, naive re-proving incurs $\frac{N+1}{2}\times$ more trace work and at least $\frac{N+1}{3}\times$ more attention work than \KVProve{}.
+\end{enumerate}
+\end{theorem}
+
+Instantiating Theorem~\ref{thm:three-regimes} on our empirically calibrated GPU cost parameters in Lean reproduces the exact measured ordering on both RTX~4090 (1B-scale, $T{=}512$) and H100~SXM5 (8B-scale, $T{=}1024$): post-hoc single-shot $<$ \KVProve{} $<$ naive re-proving in short-horizon cumulative proving time, \KVProve{} $<$ post-hoc single-shot in peak VRAM, and post-hoc single-shot exceeding $80\text{ GB}$ HBM3 at $T{=}4096$ while \KVProve{} fits.
+
+Our formal asymptotic analysis further partitions every protocol metric into four categories:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Optimal asymptotic match:} full-layer activation work $\Theta(Nc)$ (versus $\Theta(N^2 c)$ under naive re-proving) and causal attention pairs $\Theta(N^2 c^2)$ (versus $\Theta(N^3 c^2)$ under naive re-proving), matching both non-ZK autoregressive inference and post-hoc single-shot lower bounds.
+  \item \textbf{Strict asymptotic improvements:} binary LSM compaction bounds active roots to $O(\log t)$ per turn and $O(N \log N)$ total openings (versus $\Theta(N^2)$ uncompacted); explicit LSM re-blinding holds the mask-to-data ratio at $O(1)$ as $N \to \infty$ (versus $\Theta(N)$ static blowup); cross-layer batching cuts sumcheck rounds from $O(N L \log d)$ to $O(N \log d)$ and KV openings from $O(N L)$ to $O(N)$; and optional irreversible-barrier batching reduces weight openings from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns trigger irreversible actions.
+  \item \textbf{Online lower bounds:} strict every-turn live gating without recursive IVC incurs $\Omega(N)$ weight openings and $\Omega(N)$ total session proof bytes.
+  \item \textbf{Constant-factor reductions:} 8-byte $\Fp$-native leaves ($3\times$), RLC matrix-multiplication fusion ($7 \to 4$ per layer), virtualized residuals with single-limb $\Fp$ packing and 4-table pooled LogUp ($47.9\%$--$48.6\%$ fewer committed trace elements), Merkle multiproofs ($1.5\times$--$2\times$), and shared system-prompt KV prefix amortization ($\Theta(S T_0) \to \Theta(T_0)$ across $S$ sessions).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Asymptotic complexity across the three proving regimes over $N$ turns of $c$ tokens on an $L$-layer Transformer of width $d$. For \KVProve{}, active roots ($O(\log t)$ at turn~$t$, $O(N\log N)$ cumulative) and $O(1)$ mask ratio come from re-blinded LSM compaction, $O(N)$ KV openings from cross-layer batching, and weight openings drop from $\Theta(N)$ to $\Theta(m)$ when only $m \ll N$ turns require irreversible tool gating.}
+\label{tab:asymptotics}
+\small
+\setlength{\tabcolsep}{7pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+\textbf{Metric} & \textbf{Post-hoc Single-Shot} & \textbf{\KVProve{} (Ours)} & \textbf{Naive Re-Proving} \\
+\midrule
+Live pre-action gating & No & \textbf{Yes} & Yes \\
+Full-layer activations & $\Theta(Nc)$ & $\mathbf{\Theta(Nc)}$ & $\Theta(N^2 c)$ \\
+Causal attention pairs & $\Theta(N^2 c^2)$ & $\mathbf{\Theta(N^2 c^2)}$ & $\Theta(N^3 c^2)$ \\
+Active KV roots / turn & --- & $\mathbf{O(\log t)}$ & --- \\
+KV mask-to-data ratio & --- & $\mathbf{O(1)}$ & --- \\
+Sumcheck rounds & $O(L \log d)$ & $\mathbf{O(N \log d)}$ & $O(N L \log d)$ \\
+KV PCS openings & --- & $\mathbf{O(N)}$ & --- \\
+Weight openings & $\Theta(1)$ & $\Theta(N)$ / $\Theta(m)$ & $\Theta(N)$ \\
+\bottomrule
+\end{tabular}
+\end{table}

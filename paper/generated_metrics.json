@@ -1,0 +1,2129 @@
+{
+  "schema_version": 1,
+  "generator": "paper/scripts/sync_metrics.py",
+  "metric_count": 235,
+  "metrics": {
+    "h100_8b_t512_b1_prove_s": {
+      "value": 5.094,
+      "formatted": "5.094",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B1.log:134",
+      "tex_macro": "mHOneEightBTFiveTwelveBOne"
+    },
+    "h100_8b_t512_b1_vram_gb": {
+      "value": 21.119,
+      "formatted": "21.1",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B1.log:143",
+      "tex_macro": "mHOneEightBTFiveTwelveVramBOne"
+    },
+    "h100_8b_t512_b8_prove_s": {
+      "value": 3.18,
+      "formatted": "3.180",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B8.log:305",
+      "tex_macro": "mHOneEightBTFiveTwelveBEight"
+    },
+    "h100_8b_t512_b8_fwd_s": {
+      "value": 0.189,
+      "formatted": "0.19",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B8.log:252"
+    },
+    "h100_8b_t1024_b1_prove_s": {
+      "value": 6.014,
+      "formatted": "6.014",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B1.log:134",
+      "tex_macro": "mHOneEightBFullBOne"
+    },
+    "h100_8b_t1024_b1_vram_gb": {
+      "value": 29.831,
+      "formatted": "29.83",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B1.log:143",
+      "tex_macro": "mHOneEightBFullVramBOne"
+    },
+    "h100_8b_t1024_b1_vram_gb_1dp": {
+      "value": 29.831,
+      "formatted": "29.8",
+      "unit": "GB",
+      "derived_from": [
+        "h100_8b_t1024_b1_vram_gb"
+      ],
+      "formula": "round(v, 1)",
+      "tex_macro": "mHOneEightBFullVramBOneShort"
+    },
+    "h100_8b_t1024_b1_proof_bytes": {
+      "value": 12357060.0,
+      "formatted": "12357060.00",
+      "unit": "B",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B1.log:134"
+    },
+    "h100_8b_t1024_b1_proof_mib": {
+      "value": 11.784610748291016,
+      "formatted": "11.78",
+      "unit": "MiB",
+      "derived_from": [
+        "h100_8b_t1024_b1_proof_bytes"
+      ],
+      "formula": "bytes / 1048576",
+      "tex_macro": "mHOneEightBFullProofBOne"
+    },
+    "h100_8b_t1024_b1_verify_s": {
+      "value": 13.778,
+      "formatted": "13.78",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run37/results.csv:4",
+      "tex_macro": "mHOneEightBFullVerifyBOne"
+    },
+    "h100_8b_t1024_b8_prove_s": {
+      "value": 4.079875,
+      "formatted": "4.080",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B8.log:305",
+      "tex_macro": "mHOneEightBFullBEight"
+    },
+    "h100_8b_t1024_b8_vram_gb": {
+      "value": 31.139,
+      "formatted": "31.14",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B8.log:314",
+      "tex_macro": "mHOneEightBFullVramBEight"
+    },
+    "h100_8b_t1024_b8_proof_bytes": {
+      "value": 12385820.0,
+      "formatted": "12385820.00",
+      "unit": "B",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B8.log:305"
+    },
+    "h100_8b_t1024_b8_proof_mib": {
+      "value": 11.81203842163086,
+      "formatted": "11.81",
+      "unit": "MiB",
+      "derived_from": [
+        "h100_8b_t1024_b8_proof_bytes"
+      ],
+      "formula": "bytes / 1048576",
+      "tex_macro": "mHOneEightBFullProofBEight"
+    },
+    "h100_8b_t1024_b8_verify_s": {
+      "value": 14.272,
+      "formatted": "14.27",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run37/results.csv:5",
+      "tex_macro": "mHOneEightBFullVerifyBEight"
+    },
+    "h100_8b_inc_p512_b1_prove_s": {
+      "value": 5.079,
+      "formatted": "5.079",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B1.log:135",
+      "tex_macro": "mHOneEightBIncBOne"
+    },
+    "h100_8b_inc_p512_b1_prove_s_2dp": {
+      "value": 5.079,
+      "formatted": "5.08",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_inc_p512_b1_prove_s"
+      ],
+      "formula": "round(v, 2)",
+      "tex_macro": "mHOneEightBIncBOneShort"
+    },
+    "h100_8b_inc_p512_b1_vram_gb": {
+      "value": 21.478,
+      "formatted": "21.48",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B1.log:144",
+      "tex_macro": "mHOneEightBIncVramBOne"
+    },
+    "h100_8b_inc_p512_b1_proof_bytes": {
+      "value": 11491700.0,
+      "formatted": "11491700.00",
+      "unit": "B",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B1.log:135"
+    },
+    "h100_8b_inc_p512_b1_proof_mib": {
+      "value": 10.959339141845703,
+      "formatted": "10.96",
+      "unit": "MiB",
+      "derived_from": [
+        "h100_8b_inc_p512_b1_proof_bytes"
+      ],
+      "formula": "bytes / 1048576",
+      "tex_macro": "mHOneEightBIncProofBOne"
+    },
+    "h100_8b_inc_p512_b1_verify_s": {
+      "value": 11.05,
+      "formatted": "11.05",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:19",
+      "tex_macro": "mHOneEightBIncVerifyBOne"
+    },
+    "h100_8b_inc_p512_b8_prove_s": {
+      "value": 3.071,
+      "formatted": "3.071",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:569",
+      "tex_macro": "mHOneEightBIncBEight"
+    },
+    "h100_8b_inc_p512_b8_prove_s_2dp": {
+      "value": 3.071,
+      "formatted": "3.07",
+      "unit": "s/req",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_prove_s"
+      ],
+      "formula": "round(v, 2)",
+      "tex_macro": "mHOneEightBIncBEightShort"
+    },
+    "h100_8b_inc_p512_b8_vram_gb": {
+      "value": 22.82,
+      "formatted": "22.82",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:578",
+      "tex_macro": "mHOneEightBIncVramBEight"
+    },
+    "h100_8b_inc_p512_b8_vram_gb_1dp": {
+      "value": 22.82,
+      "formatted": "22.8",
+      "unit": "GB",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_vram_gb"
+      ],
+      "formula": "round(v, 1)",
+      "tex_macro": "mHOneEightBIncVramBEightShort"
+    },
+    "h100_8b_inc_p512_b8_proof_bytes": {
+      "value": 11501236.0,
+      "formatted": "11501236.00",
+      "unit": "B",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:569"
+    },
+    "h100_8b_inc_p512_b8_proof_mib": {
+      "value": 10.968433380126953,
+      "formatted": "10.97",
+      "unit": "MiB",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_proof_bytes"
+      ],
+      "formula": "bytes / 1048576",
+      "tex_macro": "mHOneEightBIncProofBEight"
+    },
+    "h100_8b_inc_p512_b8_verify_s": {
+      "value": 11.11,
+      "formatted": "11.11",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:20",
+      "tex_macro": "mHOneEightBIncVerifyBEight"
+    },
+    "h100_8b_inc_p512_b8_verify_s_1dp": {
+      "value": 11.11,
+      "formatted": "11.1",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_verify_s"
+      ],
+      "formula": "round(v, 1)",
+      "tex_macro": "mHOneEightBIncVerifyBEightShort"
+    },
+    "h100_8b_inc_p512_b8_fwd_s": {
+      "value": 0.206,
+      "formatted": "0.21",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:516",
+      "tex_macro": "mHOneEightBIncFwdBEight"
+    },
+    "h100_8b_t2048_b1_prove_s": {
+      "value": 8.808,
+      "formatted": "8.808",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_T2048_B1.log:88",
+      "tex_macro": "mHOneEightBTTwoKProve"
+    },
+    "h100_8b_t2048_b1_vram_gb": {
+      "value": 48.655,
+      "formatted": "48.66",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_T2048_B1.log:97",
+      "tex_macro": "mHOneEightBTTwoKVram"
+    },
+    "h100_8b_t2048_b1_vram_gb_1dp": {
+      "value": 48.655,
+      "formatted": "48.7",
+      "unit": "GB",
+      "derived_from": [
+        "h100_8b_t2048_b1_vram_gb"
+      ],
+      "formula": "round(v, 1)",
+      "tex_macro": "mHOneEightBTTwoKVramShort"
+    },
+    "h100_8b_t2048_b1_proof_bytes": {
+      "value": 16357540.0,
+      "formatted": "16357540.00",
+      "unit": "B",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_T2048_B1.log:88"
+    },
+    "h100_8b_t2048_b1_proof_mib": {
+      "value": 15.59976577758789,
+      "formatted": "15.60",
+      "unit": "MiB",
+      "derived_from": [
+        "h100_8b_t2048_b1_proof_bytes"
+      ],
+      "formula": "bytes / 1048576",
+      "tex_macro": "mHOneEightBTTwoKProof"
+    },
+    "h100_8b_t2048_b1_verify_s": {
+      "value": 26.4,
+      "formatted": "26.40",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:22",
+      "tex_macro": "mHOneEightBTTwoKVerify"
+    },
+    "h100_8b_inc_cum_b8_s": {
+      "value": 6.251,
+      "formatted": "6.251",
+      "unit": "s/req",
+      "derived_from": [
+        "h100_8b_t512_b8_prove_s",
+        "h100_8b_inc_p512_b8_prove_s"
+      ],
+      "formula": "t512_b8 + inc_p512_b8",
+      "tex_macro": "mHOneEightBIncCumBEight"
+    },
+    "h100_8b_inc_cum_b1_s": {
+      "value": 10.173,
+      "formatted": "10.173",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_t512_b1_prove_s",
+        "h100_8b_inc_p512_b1_prove_s"
+      ],
+      "formula": "t512_b1 + inc_p512_b1",
+      "tex_macro": "mHOneEightBIncCumBOne"
+    },
+    "h100_8b_naive_cum_b8_s": {
+      "value": 7.259875000000001,
+      "formatted": "7.260",
+      "unit": "s/req",
+      "derived_from": [
+        "h100_8b_t512_b8_prove_s",
+        "h100_8b_t1024_b8_prove_s"
+      ],
+      "formula": "t512_b8 + t1024_b8",
+      "tex_macro": "mHOneEightBNaiveCumBEight"
+    },
+    "h100_8b_naive_cum_b1_s": {
+      "value": 11.108,
+      "formatted": "11.108",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_t512_b1_prove_s",
+        "h100_8b_t1024_b1_prove_s"
+      ],
+      "formula": "t512_b1 + t1024_b1",
+      "tex_macro": "mHOneEightBNaiveCumBOne"
+    },
+    "h100_8b_tax_b8": {
+      "value": 1.5321547841539263,
+      "formatted": "1.53",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_inc_cum_b8_s",
+        "h100_8b_t1024_b8_prove_s"
+      ],
+      "formula": "inc_cum_b8 / t1024_b8",
+      "tex_macro": "mHOneEightBTaxBEight"
+    },
+    "h100_8b_tax_delta_b8_s": {
+      "value": 2.171125,
+      "formatted": "2.17",
+      "unit": "s/req",
+      "derived_from": [
+        "h100_8b_inc_cum_b8_s",
+        "h100_8b_t1024_b8_prove_s"
+      ],
+      "formula": "inc_cum_b8 - t1024_b8",
+      "tex_macro": "mHOneEightBTaxDeltaBEight"
+    },
+    "h100_8b_tax_b1": {
+      "value": 1.6915530428999002,
+      "formatted": "1.69",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_inc_cum_b1_s",
+        "h100_8b_t1024_b1_prove_s"
+      ],
+      "formula": "inc_cum_b1 / t1024_b1",
+      "tex_macro": "mHOneEightBTaxBOne"
+    },
+    "h100_8b_tax_delta_b1_s": {
+      "value": 4.159,
+      "formatted": "4.16",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_inc_cum_b1_s",
+        "h100_8b_t1024_b1_prove_s"
+      ],
+      "formula": "inc_cum_b1 - t1024_b1",
+      "tex_macro": "mHOneEightBTaxDeltaBOne"
+    },
+    "h100_8b_naive_ratio_b8": {
+      "value": 1.779435644474402,
+      "formatted": "1.78",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_naive_cum_b8_s",
+        "h100_8b_t1024_b8_prove_s"
+      ],
+      "formula": "naive_cum_b8 / t1024_b8",
+      "tex_macro": "mHOneEightBNaiveRatioBEight"
+    },
+    "h100_8b_naive_ratio_b1": {
+      "value": 1.8470236115729963,
+      "formatted": "1.85",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_naive_cum_b1_s",
+        "h100_8b_t1024_b1_prove_s"
+      ],
+      "formula": "naive_cum_b1 / t1024_b1",
+      "tex_macro": "mHOneEightBNaiveRatioBOne"
+    },
+    "h100_8b_turn2_speedup_b8": {
+      "value": 1.32851676978183,
+      "formatted": "1.33",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_t1024_b8_prove_s",
+        "h100_8b_inc_p512_b8_prove_s"
+      ],
+      "formula": "t1024_b8 / inc_p512_b8",
+      "tex_macro": "mHOneEightBTurnTwoSpeedupBEight"
+    },
+    "h100_8b_inc_vs_naive_cum_speedup_b8": {
+      "value": 1.1613941769316911,
+      "formatted": "1.16",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_naive_cum_b8_s",
+        "h100_8b_inc_cum_b8_s"
+      ],
+      "formula": "naive_cum_b8 / inc_cum_b8",
+      "tex_macro": "mHOneEightBIncVsNaiveCumBEight"
+    },
+    "h100_8b_batch_cut_pct": {
+      "value": 39.53534160267769,
+      "formatted": "39.5",
+      "unit": "%",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_prove_s",
+        "h100_8b_inc_p512_b1_prove_s"
+      ],
+      "formula": "(1 - inc_b8 / inc_b1) * 100",
+      "tex_macro": "mHOneEightBBatchCutPct"
+    },
+    "h100_8b_batch_vram_delta_gb": {
+      "value": 1.3419999999999987,
+      "formatted": "1.34",
+      "unit": "GB",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_vram_gb",
+        "h100_8b_inc_p512_b1_vram_gb"
+      ],
+      "formula": "inc_vram_b8 - inc_vram_b1",
+      "tex_macro": "mHOneEightBBatchVramDelta"
+    },
+    "h100_8b_vram_save_pct_b8": {
+      "value": 26.715694145605184,
+      "formatted": "26.7",
+      "unit": "%",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_vram_gb",
+        "h100_8b_t1024_b8_vram_gb"
+      ],
+      "formula": "(1 - inc_vram_b8 / full_vram_b8) * 100",
+      "tex_macro": "mHOneEightBVramSavePctBEight"
+    },
+    "h100_8b_vram_save_gb_b8": {
+      "value": 8.318999999999999,
+      "formatted": "8.32",
+      "unit": "GB",
+      "derived_from": [
+        "h100_8b_t1024_b8_vram_gb",
+        "h100_8b_inc_p512_b8_vram_gb"
+      ],
+      "formula": "full_vram_b8 - inc_vram_b8",
+      "tex_macro": "mHOneEightBVramSaveGbBEight"
+    },
+    "h100_8b_vram_save_pct_b1": {
+      "value": 28.001072709597395,
+      "formatted": "28.0",
+      "unit": "%",
+      "derived_from": [
+        "h100_8b_inc_p512_b1_vram_gb",
+        "h100_8b_t1024_b1_vram_gb"
+      ],
+      "formula": "(1 - inc_vram_b1 / full_vram_b1) * 100",
+      "tex_macro": "mHOneEightBVramSavePctBOne"
+    },
+    "h100_8b_vram_save_gb_b1": {
+      "value": 8.352999999999998,
+      "formatted": "8.35",
+      "unit": "GB",
+      "derived_from": [
+        "h100_8b_t1024_b1_vram_gb",
+        "h100_8b_inc_p512_b1_vram_gb"
+      ],
+      "formula": "full_vram_b1 - inc_vram_b1",
+      "tex_macro": "mHOneEightBVramSaveGbBOne"
+    },
+    "h100_8b_verify_speedup_b8": {
+      "value": 1.2846084608460846,
+      "formatted": "1.28",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_t1024_b8_verify_s",
+        "h100_8b_inc_p512_b8_verify_s"
+      ],
+      "formula": "full_verify_b8 / inc_verify_b8",
+      "tex_macro": "mHOneEightBVerifySpeedupBEight"
+    },
+    "h100_8b_t2048_vram_vs_inc_ratio": {
+      "value": 2.1321209465381243,
+      "formatted": "2.13",
+      "unit": "x",
+      "derived_from": [
+        "h100_8b_t2048_b1_vram_gb",
+        "h100_8b_inc_p512_b8_vram_gb"
+      ],
+      "formula": "t2048_vram / inc_vram_b8",
+      "tex_macro": "mHOneEightBTTwoKVramRatio"
+    },
+    "h100_1b_t256_b1_prove_s": {
+      "value": 1.5,
+      "formatted": "1.500",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B1.log:114",
+      "tex_macro": "mHOneOneBTTwoFiveSixBOne"
+    },
+    "h100_1b_t256_b1_vram_gb": {
+      "value": 8.509,
+      "formatted": "8.51",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B1.log:123",
+      "tex_macro": "mHOneOneBTTwoFiveSixVramBOne"
+    },
+    "h100_1b_t256_b8_prove_s": {
+      "value": 0.961375,
+      "formatted": "0.961",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B8.log:422",
+      "tex_macro": "mHOneOneBTTwoFiveSixBEight"
+    },
+    "h100_1b_t256_b8_prove_s_2dp": {
+      "value": 0.961375,
+      "formatted": "0.96",
+      "unit": "s/req",
+      "derived_from": [
+        "h100_1b_t256_b8_prove_s"
+      ],
+      "formula": "round(v, 2)",
+      "tex_macro": "mHOneOneBTTwoFiveSixBEightShort"
+    },
+    "h100_1b_t256_b8_vram_gb": {
+      "value": 9.549,
+      "formatted": "9.55",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B8.log:431",
+      "tex_macro": "mHOneOneBTTwoFiveSixVramBEight"
+    },
+    "h100_1b_t256_b8_verify_s": {
+      "value": 3.51,
+      "formatted": "3.51",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:52",
+      "tex_macro": "mHOneOneBTTwoFiveSixVerifyBEight"
+    },
+    "h100_1b_t512_b1_prove_s": {
+      "value": 1.601,
+      "formatted": "1.601",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T512_spool_B1.log:114",
+      "tex_macro": "mHOneOneBTFiveTwelveBOne"
+    },
+    "h100_1b_t512_b8_prove_s": {
+      "value": 1.047125,
+      "formatted": "1.047",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T512_spool_B8.log:422",
+      "tex_macro": "mHOneOneBTFiveTwelveBEight"
+    },
+    "h100_1b_t512_b8_vram_gb": {
+      "value": 11.602,
+      "formatted": "11.60",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T512_spool_B8.log:431",
+      "tex_macro": "mHOneOneBTFiveTwelveVramBEight"
+    },
+    "h100_1b_t512_b8_verify_s": {
+      "value": 3.69,
+      "formatted": "3.69",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:55",
+      "tex_macro": "mHOneOneBTFiveTwelveVerifyBEight"
+    },
+    "h100_1b_t512_b1_closing_ms": {
+      "value": 144.0,
+      "formatted": "144",
+      "unit": "ms",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:54",
+      "tex_macro": "mHOneOneBTFiveTwelveClosingMs"
+    },
+    "h100_1b_t512_b1_attn_ms": {
+      "value": 195.0,
+      "formatted": "195",
+      "unit": "ms",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:54",
+      "tex_macro": "mHOneOneBTFiveTwelveAttnMs"
+    },
+    "rtx_1b_t64_warm_s": {
+      "value": 1.709,
+      "formatted": "1.709",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:57",
+      "tex_macro": "mRTXOneBTSixFour"
+    },
+    "rtx_1b_t64_vram_gb": {
+      "value": 6.94,
+      "formatted": "6.94",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:57",
+      "tex_macro": "mRTXOneBTSixFourVram"
+    },
+    "rtx_1b_t128_warm_s": {
+      "value": 1.933,
+      "formatted": "1.933",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:58",
+      "tex_macro": "mRTXOneBTOneTwoEight"
+    },
+    "rtx_1b_t256_warm_s": {
+      "value": 2.597,
+      "formatted": "2.597",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:59",
+      "tex_macro": "mRTXOneBTTwoFiveSix"
+    },
+    "rtx_1b_t512_warm_s": {
+      "value": 4.878,
+      "formatted": "4.878",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "tex_macro": "mRTXOneBFullSec"
+    },
+    "rtx_1b_t512_vram_gb": {
+      "value": 17.09,
+      "formatted": "17.09",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "tex_macro": "mRTXOneBFullVram"
+    },
+    "rtx_1b_t512_verify_s": {
+      "value": 6.479,
+      "formatted": "6.479",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "tex_macro": "mRTXOneBFullVerify"
+    },
+    "rtx_1b_t512_proof_mib": {
+      "value": 15.09,
+      "formatted": "15.09",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "tex_macro": "mRTXOneBFullProof"
+    },
+    "rtx_small_t64_s": {
+      "value": 0.991,
+      "formatted": "0.991",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:51",
+      "tex_macro": "mRTXSmallTSixFour"
+    },
+    "rtx_small_t64_vram_gb": {
+      "value": 4.88,
+      "formatted": "4.88",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:51",
+      "tex_macro": "mRTXSmallTSixFourVram"
+    },
+    "rtx_small_t512_s": {
+      "value": 1.183,
+      "formatted": "1.183",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:54",
+      "tex_macro": "mRTXSmallTFiveTwelve"
+    },
+    "rtx_small_t512_vram_gb": {
+      "value": 5.8,
+      "formatted": "5.80",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:54",
+      "tex_macro": "mRTXSmallTFiveTwelveVram"
+    },
+    "rtx_125m_t64_s": {
+      "value": 1.192,
+      "formatted": "1.192",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:55",
+      "tex_macro": "mRTXOneTwoFiveM"
+    },
+    "rtx_125m_t64_vram_gb": {
+      "value": 5.41,
+      "formatted": "5.41",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:55",
+      "tex_macro": "mRTXOneTwoFiveMVram"
+    },
+    "rtx_500m_t64_s": {
+      "value": 1.776,
+      "formatted": "1.776",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:56",
+      "tex_macro": "mRTXFiveHundredM"
+    },
+    "rtx_500m_t64_vram_gb": {
+      "value": 6.65,
+      "formatted": "6.65",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:56",
+      "tex_macro": "mRTXFiveHundredMVram"
+    },
+    "rtx_18b_t64_s": {
+      "value": 3.847,
+      "formatted": "3.847",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:61",
+      "tex_macro": "mRTXOnePointEightB"
+    },
+    "rtx_18b_t64_vram_gb": {
+      "value": 6.93,
+      "formatted": "6.93",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:61",
+      "tex_macro": "mRTXOnePointEightBVram"
+    },
+    "rtx_1b_inc_per_turn_s": {
+      "value": 1.6687,
+      "formatted": "1.669",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:56",
+      "tex_macro": "mRTXOneBIncSec"
+    },
+    "rtx_1b_inc_per_turn_s_2dp": {
+      "value": 1.6687,
+      "formatted": "1.67",
+      "unit": "s",
+      "derived_from": [
+        "rtx_1b_inc_per_turn_s"
+      ],
+      "formula": "round(v, 2)",
+      "tex_macro": "mRTXOneBIncSecShort"
+    },
+    "rtx_1b_inc_vram_gb": {
+      "value": 6.98,
+      "formatted": "6.98",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:144",
+      "tex_macro": "mRTXOneBIncVram"
+    },
+    "rtx_1b_inc_proof_bytes": {
+      "value": 7648852.0,
+      "formatted": "7648852.00",
+      "unit": "B",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:69"
+    },
+    "rtx_1b_inc_proof_mib": {
+      "value": 7.294513702392578,
+      "formatted": "7.29",
+      "unit": "MiB",
+      "derived_from": [
+        "rtx_1b_inc_proof_bytes"
+      ],
+      "formula": "bytes / 1048576",
+      "tex_macro": "mRTXOneBIncProof"
+    },
+    "rtx_1b_inc_verify_s": {
+      "value": 4.597,
+      "formatted": "4.597",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:70",
+      "tex_macro": "mRTXOneBIncVerify"
+    },
+    "rtx_1b_naive_cum_s": {
+      "value": 24.6,
+      "formatted": "24.60",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:67",
+      "tex_macro": "mRTXOneBNaiveCum"
+    },
+    "rtx_1b_t512_closing_ms": {
+      "value": 2548.0,
+      "formatted": "2,548",
+      "unit": "ms",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:20",
+      "tex_macro": "mRTXOneBTFiveTwelveClosingMs"
+    },
+    "rtx_1b_t512_attn_ms": {
+      "value": 733.0,
+      "formatted": "733",
+      "unit": "ms",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:20",
+      "tex_macro": "mRTXOneBTFiveTwelveAttnMs"
+    },
+    "rtx_1b_inc_cum_s": {
+      "value": 13.3496,
+      "formatted": "13.35",
+      "unit": "s",
+      "derived_from": [
+        "rtx_1b_inc_per_turn_s"
+      ],
+      "formula": "8 * inc_per_turn_s",
+      "tex_macro": "mRTXOneBIncCum"
+    },
+    "rtx_1b_tax": {
+      "value": 2.7366953669536698,
+      "formatted": "2.74",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_inc_cum_s",
+        "rtx_1b_t512_warm_s"
+      ],
+      "formula": "inc_cum_s / full_t512_s",
+      "tex_macro": "mRTXOneBTax"
+    },
+    "rtx_1b_tax_delta_s": {
+      "value": 8.4716,
+      "formatted": "8.47",
+      "unit": "s",
+      "derived_from": [
+        "rtx_1b_inc_cum_s",
+        "rtx_1b_t512_warm_s"
+      ],
+      "formula": "inc_cum_s - full_t512_s",
+      "tex_macro": "mRTXOneBTaxDelta"
+    },
+    "rtx_1b_naive_ratio": {
+      "value": 5.043050430504305,
+      "formatted": "5.04",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_naive_cum_s",
+        "rtx_1b_t512_warm_s"
+      ],
+      "formula": "naive_cum_s / full_t512_s",
+      "tex_macro": "mRTXOneBNaiveRatio"
+    },
+    "rtx_1b_per_turn_speedup": {
+      "value": 2.923233654940972,
+      "formatted": "2.92",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_warm_s",
+        "rtx_1b_inc_per_turn_s"
+      ],
+      "formula": "full_t512_s / inc_per_turn_s",
+      "tex_macro": "mRTXOneBPerTurnSpeedup"
+    },
+    "rtx_1b_cum_vs_naive_speedup": {
+      "value": 1.8427518427518428,
+      "formatted": "1.84",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_naive_cum_s",
+        "rtx_1b_inc_cum_s"
+      ],
+      "formula": "naive_cum_s / inc_cum_s",
+      "tex_macro": "mRTXOneBCumVsNaiveSpeedup"
+    },
+    "rtx_1b_vram_reduction_ratio": {
+      "value": 2.448424068767908,
+      "formatted": "2.45",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_vram_gb",
+        "rtx_1b_inc_vram_gb"
+      ],
+      "formula": "full_vram / inc_vram",
+      "tex_macro": "mRTXOneBVramRatio"
+    },
+    "rtx_1b_vram_save_gb": {
+      "value": 10.11,
+      "formatted": "10.11",
+      "unit": "GB",
+      "derived_from": [
+        "rtx_1b_t512_vram_gb",
+        "rtx_1b_inc_vram_gb"
+      ],
+      "formula": "full_vram - inc_vram",
+      "tex_macro": "mRTXOneBVramSaveGb"
+    },
+    "rtx_1b_proof_reduction_ratio": {
+      "value": 2.0686779976916796,
+      "formatted": "2.07",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_proof_mib",
+        "rtx_1b_inc_proof_mib"
+      ],
+      "formula": "full_proof_mib / inc_proof_mib",
+      "tex_macro": "mRTXOneBProofRatio"
+    },
+    "rtx_1b_verify_speedup": {
+      "value": 1.409397433108549,
+      "formatted": "1.41",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_verify_s",
+        "rtx_1b_inc_verify_s"
+      ],
+      "formula": "full_verify_s / inc_verify_s",
+      "tex_macro": "mRTXOneBVerifySpeedup"
+    },
+    "h100_vs_rtx_1b_t512_speedup": {
+      "value": 4.658469619195416,
+      "formatted": "4.66",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_warm_s",
+        "h100_1b_t512_b8_prove_s"
+      ],
+      "formula": "rtx_t512_warm_s / h100_1b_t512_b8_prove_s",
+      "tex_macro": "mHOneVsRTXOneBTFiveTwelveSpeedup"
+    },
+    "h100_vs_rtx_1b_t512_closing_speedup": {
+      "value": 17.694444444444443,
+      "formatted": "17.7",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_closing_ms",
+        "h100_1b_t512_b1_closing_ms"
+      ],
+      "formula": "rtx_closing_ms / h100_closing_ms",
+      "tex_macro": "mHOneVsRTXOneBClosingSpeedup"
+    },
+    "h100_vs_rtx_1b_t512_attn_speedup": {
+      "value": 3.758974358974359,
+      "formatted": "3.76",
+      "unit": "x",
+      "derived_from": [
+        "rtx_1b_t512_attn_ms",
+        "h100_1b_t512_b1_attn_ms"
+      ],
+      "formula": "rtx_attn_ms / h100_attn_ms",
+      "tex_macro": "mHOneVsRTXOneBAttnSpeedup"
+    },
+    "rtx_rect_1b_t1_fwd_s": {
+      "value": 0.042,
+      "formatted": "0.04",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
+    },
+    "rtx_rect_1b_t1_attn_ms": {
+      "value": 183.0,
+      "formatted": "183",
+      "unit": "ms",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33",
+      "tex_macro": "mRTXRectOneBAttnStart"
+    },
+    "rtx_rect_1b_t4_attn_ms": {
+      "value": 203.0,
+      "formatted": "203",
+      "unit": "ms",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36",
+      "tex_macro": "mRTXRectOneBAttnEnd"
+    },
+    "rtx_rect_1b_attn_delta_ms": {
+      "value": 20.0,
+      "formatted": "20",
+      "unit": "ms",
+      "derived_from": [
+        "rtx_rect_1b_t4_attn_ms",
+        "rtx_rect_1b_t1_attn_ms"
+      ],
+      "formula": "t4_attn - t1_attn",
+      "tex_macro": "mRTXRectOneBAttnDelta"
+    },
+    "rtx_rect_1b_t1_vram_gb": {
+      "value": 7.245,
+      "formatted": "7.25",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33",
+      "tex_macro": "mRTXRectOneBVramStart"
+    },
+    "rtx_rect_1b_t4_vram_gb": {
+      "value": 7.276,
+      "formatted": "7.28",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36",
+      "tex_macro": "mRTXRectOneBVramEnd"
+    },
+    "rtx_rect_1b_vram_delta_mb": {
+      "value": 30.999999999999694,
+      "formatted": "31",
+      "unit": "MB",
+      "derived_from": [
+        "rtx_rect_1b_t4_vram_gb",
+        "rtx_rect_1b_t1_vram_gb"
+      ],
+      "formula": "(t4_vram - t1_vram) * 1000",
+      "tex_macro": "mRTXRectOneBVramDeltaMb"
+    },
+    "rtx_rect_1b_t1_verify_s": {
+      "value": 4.548,
+      "formatted": "4.55",
+      "unit": "s",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
+    },
+    "flashprove_400b_b24_prove_s": {
+      "value": 9.206,
+      "formatted": "9.21",
+      "unit": "s",
+      "source": "docs/figures.tsv:73",
+      "tex_macro": "mProveFourHundredB"
+    },
+    "t_wire_pki_s": {
+      "value": 0.01,
+      "formatted": "0.01",
+      "unit": "s",
+      "source": "paper/data/cpu_benchmarks.tsv:2",
+      "tex_macro": "mTWirePki"
+    },
+    "client_verify_1b_16t_s": {
+      "value": 2.3,
+      "formatted": "2.30",
+      "unit": "s",
+      "source": "paper/data/cpu_benchmarks.tsv:3",
+      "tex_macro": "mVerifyOneBSixteenT"
+    },
+    "client_verify_400b_16t_s": {
+      "value": 17.42,
+      "formatted": "17.42",
+      "unit": "s",
+      "source": "paper/data/cpu_benchmarks.tsv:4",
+      "tex_macro": "mVerifyFourHundredBSixteenT"
+    },
+    "tgate_1b_rtx_s": {
+      "value": 3.9787,
+      "formatted": "4.0",
+      "unit": "s",
+      "derived_from": [
+        "rtx_1b_inc_per_turn_s",
+        "client_verify_1b_16t_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "rtx_1b_inc + verify_1b_16t + t_wire",
+      "tex_macro": "mTGateOneB"
+    },
+    "tgate_1b_verify_pct": {
+      "value": 57.80782667705532,
+      "formatted": "58",
+      "unit": "%",
+      "derived_from": [
+        "client_verify_1b_16t_s",
+        "tgate_1b_rtx_s"
+      ],
+      "formula": "100 * verify_1b_16t / tgate_1b",
+      "tex_macro": "mTGateOneBVerifyPct"
+    },
+    "tgate_8b_h100_b8_s": {
+      "value": 14.190999999999999,
+      "formatted": "14.2",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_prove_s",
+        "h100_8b_inc_p512_b8_verify_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "h100_8b_inc_b8 + verify_8b_b8 + t_wire",
+      "tex_macro": "mTGateEightBBEight"
+    },
+    "tgate_8b_h100_b8_s_2dp": {
+      "value": 14.190999999999999,
+      "formatted": "14.19",
+      "unit": "s",
+      "derived_from": [
+        "tgate_8b_h100_b8_s"
+      ],
+      "formula": "round(v, 2)",
+      "tex_macro": "mTGateEightBBEightExact"
+    },
+    "tgate_8b_b8_verify_pct": {
+      "value": 78.28905644422522,
+      "formatted": "78",
+      "unit": "%",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_verify_s",
+        "tgate_8b_h100_b8_s"
+      ],
+      "formula": "100 * verify_8b_b8 / tgate_8b_b8",
+      "tex_macro": "mTGateEightBBEightVerifyPct"
+    },
+    "tgate_8b_b8_prove_pct": {
+      "value": 21.640476358255235,
+      "formatted": "22",
+      "unit": "%",
+      "derived_from": [
+        "h100_8b_inc_p512_b8_prove_s",
+        "tgate_8b_h100_b8_s"
+      ],
+      "formula": "100 * prove_8b_b8 / tgate_8b_b8",
+      "tex_macro": "mTGateEightBBEightProvePct"
+    },
+    "tgate_8b_h100_b1_s": {
+      "value": 16.139000000000003,
+      "formatted": "16.1",
+      "unit": "s",
+      "derived_from": [
+        "h100_8b_inc_p512_b1_prove_s",
+        "h100_8b_inc_p512_b1_verify_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "h100_8b_inc_b1 + verify_8b_b1 + t_wire",
+      "tex_macro": "mTGateEightBBOne"
+    },
+    "tgate_8b_b1_verify_pct": {
+      "value": 68.46768696945287,
+      "formatted": "68",
+      "unit": "%",
+      "derived_from": [
+        "h100_8b_inc_p512_b1_verify_s",
+        "tgate_8b_h100_b1_s"
+      ],
+      "formula": "100 * verify_8b_b1 / tgate_8b_b1",
+      "tex_macro": "mTGateEightBBOneVerifyPct"
+    },
+    "tgate_400b_s": {
+      "value": 26.636000000000003,
+      "formatted": "26.6",
+      "unit": "s",
+      "derived_from": [
+        "flashprove_400b_b24_prove_s",
+        "client_verify_400b_16t_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "prove_400b + verify_400b_16t + t_wire",
+      "tex_macro": "mTGateFourHundredB"
+    },
+    "tgate_400b_verify_pct": {
+      "value": 65.40021024177804,
+      "formatted": "65",
+      "unit": "%",
+      "derived_from": [
+        "client_verify_400b_16t_s",
+        "tgate_400b_s"
+      ],
+      "formula": "100 * verify_400b_16t / tgate_400b",
+      "tex_macro": "mTGateFourHundredBVerifyPct"
+    },
+    "client_verify_400b_upstream_1t_s": {
+      "value": 35.25,
+      "formatted": "35.25",
+      "unit": "s",
+      "source": "paper/data/cpu_benchmarks.tsv:5"
+    },
+    "bet2_verify_400b_16t_base_s": {
+      "value": 18.293,
+      "formatted": "18.29",
+      "unit": "s",
+      "source": "origin/main:kv-prove/KVProve/CostModel.lean:3544"
+    },
+    "bet2_verify_400b_16t_opt_s": {
+      "value": 15.405,
+      "formatted": "15.405",
+      "unit": "s",
+      "source": "origin/main:kv-prove/KVProve/CostModel.lean:3547"
+    },
+    "bet2_verify_400b_16t_opt_s_2dp": {
+      "value": 15.41,
+      "formatted": "15.41",
+      "unit": "s",
+      "derived_from": [
+        "bet2_verify_400b_16t_opt_s"
+      ],
+      "formula": "round_half_up(bet2_opt_16t, 2)",
+      "tex_macro": "mVerifyFourHundredBSimd"
+    },
+    "bet2_exact_hash_calls": {
+      "value": 794273.0,
+      "formatted": "794,273",
+      "unit": "hashes",
+      "source": "origin/main:kv-prove/KVProve/CostModel.lean:3556",
+      "tex_macro": "mBetTwoExactHashes"
+    },
+    "bet2_verify_400b_simd_speedup": {
+      "value": 1.187471600129828,
+      "formatted": "1.19",
+      "unit": "x",
+      "derived_from": [
+        "bet2_verify_400b_16t_base_s",
+        "bet2_verify_400b_16t_opt_s"
+      ],
+      "formula": "bet2_base_16t / bet2_opt_16t"
+    },
+    "bet2_verify_400b_vs_upstream_speedup": {
+      "value": 2.288218111002921,
+      "formatted": "2.29",
+      "unit": "x",
+      "derived_from": [
+        "client_verify_400b_upstream_1t_s",
+        "bet2_verify_400b_16t_opt_s"
+      ],
+      "formula": "upstream_1t / bet2_opt_16t",
+      "tex_macro": "mVerifyFourHundredBSimdSpeedup"
+    },
+    "tgate_400b_bet2_s": {
+      "value": 24.621,
+      "formatted": "24.6",
+      "unit": "s",
+      "derived_from": [
+        "flashprove_400b_b24_prove_s",
+        "bet2_verify_400b_16t_opt_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "prove_400b + bet2_opt_16t + t_wire",
+      "tex_macro": "mTGateFourHundredBSimd"
+    },
+    "tgate_400b_bet2_verify_pct": {
+      "value": 62.56853905202876,
+      "formatted": "63",
+      "unit": "%",
+      "derived_from": [
+        "bet2_verify_400b_16t_opt_s",
+        "tgate_400b_bet2_s"
+      ],
+      "formula": "100 * bet2_opt_16t / tgate_400b_bet2",
+      "tex_macro": "mTGateFourHundredBSimdVerifyPct"
+    },
+    "client_verify_400b_bet11_16t_s": {
+      "value": 10.06,
+      "formatted": "10.06",
+      "unit": "s",
+      "source": "paper/data/cpu_benchmarks.tsv:6",
+      "tex_macro": "mVerifyFourHundredBDeep"
+    },
+    "bet11_verify_400b_vs_upstream_speedup": {
+      "value": 3.503976143141153,
+      "formatted": "3.50",
+      "unit": "x",
+      "derived_from": [
+        "client_verify_400b_upstream_1t_s",
+        "client_verify_400b_bet11_16t_s"
+      ],
+      "formula": "upstream_1t / bet11_16t",
+      "tex_macro": "mVerifyFourHundredBDeepSpeedup"
+    },
+    "bet11_verify_400b_vs_bet2_speedup": {
+      "value": 1.5313121272365804,
+      "formatted": "1.53",
+      "unit": "x",
+      "derived_from": [
+        "bet2_verify_400b_16t_opt_s",
+        "client_verify_400b_bet11_16t_s"
+      ],
+      "formula": "bet2_opt_16t / bet11_16t",
+      "tex_macro": "mVerifyFourHundredBDeepVsSimd"
+    },
+    "tgate_400b_bet11_s": {
+      "value": 19.276,
+      "formatted": "19.3",
+      "unit": "s",
+      "derived_from": [
+        "flashprove_400b_b24_prove_s",
+        "client_verify_400b_bet11_16t_s",
+        "t_wire_pki_s"
+      ],
+      "formula": "prove_400b + bet11_16t + t_wire",
+      "tex_macro": "mTGateFourHundredBDeep"
+    },
+    "tgate_400b_bet11_verify_pct": {
+      "value": 52.18925088192571,
+      "formatted": "52",
+      "unit": "%",
+      "derived_from": [
+        "client_verify_400b_bet11_16t_s",
+        "tgate_400b_bet11_s"
+      ],
+      "formula": "100 * bet11_16t / tgate_400b_bet11",
+      "tex_macro": "mTGateFourHundredBDeepVerifyPct"
+    },
+    "run40_b8_t1_s": {
+      "value": 3.0077,
+      "formatted": "3.01",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:367",
+      "tex_macro": "mRunFortyBEightTOne"
+    },
+    "run40_b8_t1_vram_gb": {
+      "value": 19.78,
+      "formatted": "19.8",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:371",
+      "tex_macro": "mRunFortyBEightVramTOne"
+    },
+    "run40_b8_t1_proof_mib": {
+      "value": 10.671,
+      "formatted": "10.67",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:373",
+      "tex_macro": "mRunFortyBEightProofTOne"
+    },
+    "run40_b8_t1_verify_s": {
+      "value": 7.271,
+      "formatted": "7.27",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:401",
+      "tex_macro": "mRunFortyBEightVerifyTOne"
+    },
+    "run40_b8_cum1_s": {
+      "value": 3.0077,
+      "formatted": "3.01",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s"
+      ],
+      "formula": "sum(run40_b8_t1..t1)",
+      "tex_macro": "mRunFortyBEightCumOne"
+    },
+    "run40_b8_t2_s": {
+      "value": 3.1427,
+      "formatted": "3.14",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:436",
+      "tex_macro": "mRunFortyBEightTTwo"
+    },
+    "run40_b8_t2_vram_gb": {
+      "value": 20.11,
+      "formatted": "20.1",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:440",
+      "tex_macro": "mRunFortyBEightVramTTwo"
+    },
+    "run40_b8_t2_proof_mib": {
+      "value": 10.972,
+      "formatted": "10.97",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:442",
+      "tex_macro": "mRunFortyBEightProofTTwo"
+    },
+    "run40_b8_t2_verify_s": {
+      "value": 8.604,
+      "formatted": "8.60",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:470",
+      "tex_macro": "mRunFortyBEightVerifyTTwo"
+    },
+    "run40_b8_cum2_s": {
+      "value": 6.150399999999999,
+      "formatted": "6.15",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s"
+      ],
+      "formula": "sum(run40_b8_t1..t2)",
+      "tex_macro": "mRunFortyBEightCumTwo"
+    },
+    "run40_b8_t3_s": {
+      "value": 3.4001,
+      "formatted": "3.40",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:505",
+      "tex_macro": "mRunFortyBEightTThree"
+    },
+    "run40_b8_t3_vram_gb": {
+      "value": 24.92,
+      "formatted": "24.9",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:509",
+      "tex_macro": "mRunFortyBEightVramTThree"
+    },
+    "run40_b8_t3_proof_mib": {
+      "value": 11.409,
+      "formatted": "11.41",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:511",
+      "tex_macro": "mRunFortyBEightProofTThree"
+    },
+    "run40_b8_t3_verify_s": {
+      "value": 10.376,
+      "formatted": "10.38",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:539",
+      "tex_macro": "mRunFortyBEightVerifyTThree"
+    },
+    "run40_b8_cum3_s": {
+      "value": 9.5505,
+      "formatted": "9.55",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s"
+      ],
+      "formula": "sum(run40_b8_t1..t3)",
+      "tex_macro": "mRunFortyBEightCumThree"
+    },
+    "run40_b8_t4_s": {
+      "value": 3.4213,
+      "formatted": "3.42",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:574",
+      "tex_macro": "mRunFortyBEightTFour"
+    },
+    "run40_b8_t4_vram_gb": {
+      "value": 24.99,
+      "formatted": "25.0",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:578",
+      "tex_macro": "mRunFortyBEightVramTFour"
+    },
+    "run40_b8_t4_proof_mib": {
+      "value": 11.394,
+      "formatted": "11.39",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:580",
+      "tex_macro": "mRunFortyBEightProofTFour"
+    },
+    "run40_b8_t4_verify_s": {
+      "value": 11.658,
+      "formatted": "11.66",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:608",
+      "tex_macro": "mRunFortyBEightVerifyTFour"
+    },
+    "run40_b8_cum4_s": {
+      "value": 12.9718,
+      "formatted": "12.97",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s"
+      ],
+      "formula": "sum(run40_b8_t1..t4)",
+      "tex_macro": "mRunFortyBEightCumFour"
+    },
+    "run40_b8_t5_s": {
+      "value": 3.8804,
+      "formatted": "3.88",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:643",
+      "tex_macro": "mRunFortyBEightTFive"
+    },
+    "run40_b8_t5_vram_gb": {
+      "value": 34.28,
+      "formatted": "34.3",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:647",
+      "tex_macro": "mRunFortyBEightVramTFive"
+    },
+    "run40_b8_t5_proof_mib": {
+      "value": 12.202,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:649",
+      "tex_macro": "mRunFortyBEightProofTFive"
+    },
+    "run40_b8_t5_verify_s": {
+      "value": 13.342,
+      "formatted": "13.34",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:677",
+      "tex_macro": "mRunFortyBEightVerifyTFive"
+    },
+    "run40_b8_cum5_s": {
+      "value": 16.8522,
+      "formatted": "16.85",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s"
+      ],
+      "formula": "sum(run40_b8_t1..t5)",
+      "tex_macro": "mRunFortyBEightCumFive"
+    },
+    "run40_b8_t6_s": {
+      "value": 3.8289,
+      "formatted": "3.83",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:712",
+      "tex_macro": "mRunFortyBEightTSix"
+    },
+    "run40_b8_t6_vram_gb": {
+      "value": 34.14,
+      "formatted": "34.1",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:716",
+      "tex_macro": "mRunFortyBEightVramTSix"
+    },
+    "run40_b8_t6_proof_mib": {
+      "value": 12.205,
+      "formatted": "12.21",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:718",
+      "tex_macro": "mRunFortyBEightProofTSix"
+    },
+    "run40_b8_t6_verify_s": {
+      "value": 14.722,
+      "formatted": "14.72",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:746",
+      "tex_macro": "mRunFortyBEightVerifyTSix"
+    },
+    "run40_b8_cum6_s": {
+      "value": 20.6811,
+      "formatted": "20.68",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s",
+        "run40_b8_t6_s"
+      ],
+      "formula": "sum(run40_b8_t1..t6)",
+      "tex_macro": "mRunFortyBEightCumSix"
+    },
+    "run40_b8_t7_s": {
+      "value": 3.8562,
+      "formatted": "3.86",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:781",
+      "tex_macro": "mRunFortyBEightTSeven"
+    },
+    "run40_b8_t7_vram_gb": {
+      "value": 34.22,
+      "formatted": "34.2",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:785",
+      "tex_macro": "mRunFortyBEightVramTSeven"
+    },
+    "run40_b8_t7_proof_mib": {
+      "value": 12.201,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:787",
+      "tex_macro": "mRunFortyBEightProofTSeven"
+    },
+    "run40_b8_t7_verify_s": {
+      "value": 16.02,
+      "formatted": "16.02",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:815",
+      "tex_macro": "mRunFortyBEightVerifyTSeven"
+    },
+    "run40_b8_cum7_s": {
+      "value": 24.537300000000002,
+      "formatted": "24.54",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s",
+        "run40_b8_t6_s",
+        "run40_b8_t7_s"
+      ],
+      "formula": "sum(run40_b8_t1..t7)",
+      "tex_macro": "mRunFortyBEightCumSeven"
+    },
+    "run40_b8_t8_s": {
+      "value": 3.8765,
+      "formatted": "3.88",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:850",
+      "tex_macro": "mRunFortyBEightTEight"
+    },
+    "run40_b8_t8_vram_gb": {
+      "value": 34.3,
+      "formatted": "34.3",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:854",
+      "tex_macro": "mRunFortyBEightVramTEight"
+    },
+    "run40_b8_t8_proof_mib": {
+      "value": 12.202,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:856",
+      "tex_macro": "mRunFortyBEightProofTEight"
+    },
+    "run40_b8_t8_verify_s": {
+      "value": 17.161,
+      "formatted": "17.16",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:884",
+      "tex_macro": "mRunFortyBEightVerifyTEight"
+    },
+    "run40_b8_cum8_s": {
+      "value": 28.413800000000002,
+      "formatted": "28.41",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s",
+        "run40_b8_t6_s",
+        "run40_b8_t7_s",
+        "run40_b8_t8_s"
+      ],
+      "formula": "sum(run40_b8_t1..t8)",
+      "tex_macro": "mRunFortyBEightCumEight"
+    },
+    "run40_b1_t1_s": {
+      "value": 5.1704,
+      "formatted": "5.17",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:14",
+      "tex_macro": "mRunFortyBOneTOne"
+    },
+    "run40_b1_t1_vram_gb": {
+      "value": 18.44,
+      "formatted": "18.4",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:18",
+      "tex_macro": "mRunFortyBOneVramTOne"
+    },
+    "run40_b1_t1_proof_mib": {
+      "value": 10.669,
+      "formatted": "10.67",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:20"
+    },
+    "run40_b1_t1_verify_s": {
+      "value": 7.314,
+      "formatted": "7.31",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:38"
+    },
+    "run40_b1_cum1_s": {
+      "value": 5.1704,
+      "formatted": "5.17",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s"
+      ],
+      "formula": "sum(run40_b1_t1..t1)",
+      "tex_macro": "mRunFortyBOneCumOne"
+    },
+    "run40_b1_t2_s": {
+      "value": 5.4257,
+      "formatted": "5.43",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:55",
+      "tex_macro": "mRunFortyBOneTTwo"
+    },
+    "run40_b1_t2_vram_gb": {
+      "value": 18.83,
+      "formatted": "18.8",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:59",
+      "tex_macro": "mRunFortyBOneVramTTwo"
+    },
+    "run40_b1_t2_proof_mib": {
+      "value": 10.955,
+      "formatted": "10.96",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:61"
+    },
+    "run40_b1_t2_verify_s": {
+      "value": 8.677,
+      "formatted": "8.68",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:79"
+    },
+    "run40_b1_cum2_s": {
+      "value": 10.5961,
+      "formatted": "10.60",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s"
+      ],
+      "formula": "sum(run40_b1_t1..t2)",
+      "tex_macro": "mRunFortyBOneCumTwo"
+    },
+    "run40_b1_t3_s": {
+      "value": 5.9236,
+      "formatted": "5.92",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:96",
+      "tex_macro": "mRunFortyBOneTThree"
+    },
+    "run40_b1_t3_vram_gb": {
+      "value": 23.54,
+      "formatted": "23.5",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:100",
+      "tex_macro": "mRunFortyBOneVramTThree"
+    },
+    "run40_b1_t3_proof_mib": {
+      "value": 11.406,
+      "formatted": "11.41",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:102"
+    },
+    "run40_b1_t3_verify_s": {
+      "value": 10.337,
+      "formatted": "10.34",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:120"
+    },
+    "run40_b1_cum3_s": {
+      "value": 16.5197,
+      "formatted": "16.52",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s"
+      ],
+      "formula": "sum(run40_b1_t1..t3)",
+      "tex_macro": "mRunFortyBOneCumThree"
+    },
+    "run40_b1_t4_s": {
+      "value": 6.1546,
+      "formatted": "6.15",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:137",
+      "tex_macro": "mRunFortyBOneTFour"
+    },
+    "run40_b1_t4_vram_gb": {
+      "value": 23.62,
+      "formatted": "23.6",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:141",
+      "tex_macro": "mRunFortyBOneVramTFour"
+    },
+    "run40_b1_t4_proof_mib": {
+      "value": 11.4,
+      "formatted": "11.40",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:143"
+    },
+    "run40_b1_t4_verify_s": {
+      "value": 11.687,
+      "formatted": "11.69",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:161"
+    },
+    "run40_b1_cum4_s": {
+      "value": 22.674300000000002,
+      "formatted": "22.67",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s"
+      ],
+      "formula": "sum(run40_b1_t1..t4)",
+      "tex_macro": "mRunFortyBOneCumFour"
+    },
+    "run40_b1_t5_s": {
+      "value": 6.931,
+      "formatted": "6.93",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:178",
+      "tex_macro": "mRunFortyBOneTFive"
+    },
+    "run40_b1_t5_vram_gb": {
+      "value": 32.73,
+      "formatted": "32.7",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:182",
+      "tex_macro": "mRunFortyBOneVramTFive"
+    },
+    "run40_b1_t5_proof_mib": {
+      "value": 12.212,
+      "formatted": "12.21",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:184"
+    },
+    "run40_b1_t5_verify_s": {
+      "value": 13.332,
+      "formatted": "13.33",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:202"
+    },
+    "run40_b1_cum5_s": {
+      "value": 29.605300000000003,
+      "formatted": "29.61",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s"
+      ],
+      "formula": "sum(run40_b1_t1..t5)",
+      "tex_macro": "mRunFortyBOneCumFive"
+    },
+    "run40_b1_t6_s": {
+      "value": 7.009,
+      "formatted": "7.01",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:219",
+      "tex_macro": "mRunFortyBOneTSix"
+    },
+    "run40_b1_t6_vram_gb": {
+      "value": 32.8,
+      "formatted": "32.8",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:223",
+      "tex_macro": "mRunFortyBOneVramTSix"
+    },
+    "run40_b1_t6_proof_mib": {
+      "value": 12.199,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:225"
+    },
+    "run40_b1_t6_verify_s": {
+      "value": 14.772,
+      "formatted": "14.77",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:243"
+    },
+    "run40_b1_cum6_s": {
+      "value": 36.6143,
+      "formatted": "36.61",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s",
+        "run40_b1_t6_s"
+      ],
+      "formula": "sum(run40_b1_t1..t6)",
+      "tex_macro": "mRunFortyBOneCumSix"
+    },
+    "run40_b1_t7_s": {
+      "value": 7.5011,
+      "formatted": "7.50",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:260",
+      "tex_macro": "mRunFortyBOneTSeven"
+    },
+    "run40_b1_t7_vram_gb": {
+      "value": 32.88,
+      "formatted": "32.9",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:264",
+      "tex_macro": "mRunFortyBOneVramTSeven"
+    },
+    "run40_b1_t7_proof_mib": {
+      "value": 12.197,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:266"
+    },
+    "run40_b1_t7_verify_s": {
+      "value": 15.869,
+      "formatted": "15.87",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:284"
+    },
+    "run40_b1_cum7_s": {
+      "value": 44.1154,
+      "formatted": "44.12",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s",
+        "run40_b1_t6_s",
+        "run40_b1_t7_s"
+      ],
+      "formula": "sum(run40_b1_t1..t7)",
+      "tex_macro": "mRunFortyBOneCumSeven"
+    },
+    "run40_b1_t8_s": {
+      "value": 7.9123,
+      "formatted": "7.91",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:301",
+      "tex_macro": "mRunFortyBOneTEight"
+    },
+    "run40_b1_t8_vram_gb": {
+      "value": 32.96,
+      "formatted": "33.0",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:305",
+      "tex_macro": "mRunFortyBOneVramTEight"
+    },
+    "run40_b1_t8_proof_mib": {
+      "value": 12.204,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:307"
+    },
+    "run40_b1_t8_verify_s": {
+      "value": 17.21,
+      "formatted": "17.21",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:325"
+    },
+    "run40_b1_cum8_s": {
+      "value": 52.0277,
+      "formatted": "52.03",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s",
+        "run40_b1_t6_s",
+        "run40_b1_t7_s",
+        "run40_b1_t8_s"
+      ],
+      "formula": "sum(run40_b1_t1..t8)",
+      "tex_macro": "mRunFortyBOneCumEight"
+    },
+    "run40_static_t1024_b1_s": {
+      "value": 5.8002,
+      "formatted": "5.80",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:921",
+      "tex_macro": "mRunFortyStaticTTenBOne"
+    },
+    "run40_static_t1024_b1_vram_gb": {
+      "value": 24.2,
+      "formatted": "24.2",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:925",
+      "tex_macro": "mRunFortyStaticTTenVramBOne"
+    },
+    "run40_static_t1024_b8_s": {
+      "value": 3.8188,
+      "formatted": "3.82",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:966",
+      "tex_macro": "mRunFortyStaticTTenBEight"
+    },
+    "run40_static_t1024_b8_vram_gb": {
+      "value": 25.54,
+      "formatted": "25.5",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:970",
+      "tex_macro": "mRunFortyStaticTTenVramBEight"
+    },
+    "run40_static_t1024_b8_verify_s": {
+      "value": 7.478,
+      "formatted": "7.48",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:999",
+      "tex_macro": "mRunFortyStaticTTenVerifyBEight"
+    },
+    "run40_b8_tax2": {
+      "value": 1.6105582905624802,
+      "formatted": "1.61",
+      "unit": "x",
+      "derived_from": [
+        "run40_b8_cum2_s",
+        "run40_static_t1024_b8_s"
+      ],
+      "formula": "run40_b8_cum2_s / run40_static_t1024_b8_s",
+      "tex_macro": "mRunFortyBEightTaxTwo"
+    },
+    "run40_b8_vram_save2_pct": {
+      "value": 21.260767423649174,
+      "formatted": "21.3",
+      "unit": "%",
+      "derived_from": [
+        "run40_b8_t2_vram_gb",
+        "run40_static_t1024_b8_vram_gb"
+      ],
+      "formula": "(1 - run40_b8_t2_vram_gb / run40_static_t1024_b8_vram_gb) * 100",
+      "tex_macro": "mRunFortyBEightVramSaveTwoPct"
+    },
+    "run40_b8_naive_cum2_s": {
+      "value": 6.826499999999999,
+      "formatted": "6.83",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_static_t1024_b8_s"
+      ],
+      "formula": "run40_b8_t1_s + run40_static_t1024_b8_s",
+      "tex_macro": "mRunFortyBEightNaiveCumTwo"
+    },
+    "run40_b8_naive_tax2": {
+      "value": 1.7876034356342305,
+      "formatted": "1.79",
+      "unit": "x",
+      "derived_from": [
+        "run40_b8_naive_cum2_s",
+        "run40_static_t1024_b8_s"
+      ],
+      "formula": "run40_b8_naive_cum2_s / run40_static_t1024_b8_s",
+      "tex_macro": "mRunFortyBEightNaiveTaxTwo"
+    },
+    "run39_inc_b8_base_s": {
+      "value": 3.50525,
+      "formatted": "3.51",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run39/run39_results.json:631"
+    },
+    "run40_b8_bets_gain_pct": {
+      "value": 10.343056843306474,
+      "formatted": "10.3",
+      "unit": "%",
+      "derived_from": [
+        "run40_b8_t2_s",
+        "run39_inc_b8_base_s"
+      ],
+      "formula": "(1 - run40_b8_t2_s / run39_inc_b8_base_s) * 100",
+      "tex_macro": "mRunFortyBetsGainPct"
+    }
+  },
+  "run40_series": {
+    "turns": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "cum_ctx": [
+      512,
+      1024,
+      1536,
+      2048,
+      2560,
+      3072,
+      3584,
+      4096
+    ],
+    "b8_turn_s": [
+      3.0077,
+      3.1427,
+      3.4001,
+      3.4213,
+      3.8804,
+      3.8289,
+      3.8562,
+      3.8765
+    ],
+    "b8_cum_s": [
+      3.0077,
+      6.1504,
+      9.5505,
+      12.9718,
+      16.8522,
+      20.6811,
+      24.5373,
+      28.4138
+    ],
+    "b8_vram_gb": [
+      19.78,
+      20.11,
+      24.92,
+      24.99,
+      34.28,
+      34.14,
+      34.22,
+      34.3
+    ],
+    "b8_proof_mib": [
+      10.671,
+      10.972,
+      11.409,
+      11.394,
+      12.202,
+      12.205,
+      12.201,
+      12.202
+    ],
+    "b8_verify_s": [
+      7.271,
+      8.604,
+      10.376,
+      11.658,
+      13.342,
+      14.722,
+      16.02,
+      17.161
+    ],
+    "b1_turn_s": [
+      5.1704,
+      5.4257,
+      5.9236,
+      6.1546,
+      6.931,
+      7.009,
+      7.5011,
+      7.9123
+    ],
+    "b1_cum_s": [
+      5.1704,
+      10.5961,
+      16.5197,
+      22.6743,
+      29.6053,
+      36.6143,
+      44.1154,
+      52.0277
+    ],
+    "b1_vram_gb": [
+      18.44,
+      18.83,
+      23.54,
+      23.62,
+      32.73,
+      32.8,
+      32.88,
+      32.96
+    ],
+    "b1_proof_mib": [
+      10.669,
+      10.955,
+      11.406,
+      11.4,
+      12.212,
+      12.199,
+      12.197,
+      12.204
+    ],
+    "b1_verify_s": [
+      7.314,
+      8.677,
+      10.337,
+      11.687,
+      13.332,
+      14.772,
+      15.869,
+      17.21
+    ]
+  }
+}

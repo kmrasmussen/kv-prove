@@ -1,0 +1,368 @@
+\section{Artifact and Implementation Mapping}
+\label{app:artifact}
+
+To keep the main paper self-contained and free of repository-specific identifiers, Table~\ref{tab:artifact-map} maps the conceptual components in Sections~\ref{sec:background}--\ref{sec:eval} to their concrete Lean modules, executables, compiler flags, and benchmark targets.
+Table~\ref{tab:soundness-modules} summarizes the 10 machine-checked security modules in \texttt{kv-prove-soundness/Soundness/}, accompanied by the Mathlib-free \texttt{kv-prove/} protocol and cost core.
+
+\begin{table}[htbp]
+\centering
+\caption{Mapping between paper concepts and concrete repository artifacts.}
+\label{tab:artifact-map}
+\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.10}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Paper Concept} & \textbf{Repository Path / Identifier} \\
+\midrule
+Exact integer Transformer model & \FlashProve{} \texttt{IntegerModel.Model} / \texttt{IntegerTransformer.model} \\
+Incremental prover, verifier \& equivalence & \texttt{kv-prove/} (\texttt{KVProve/Verifier.lean} batched openings, \texttt{Equivalence.lean}), CLI \texttt{kv-prove-cli} \\
+Protocol specs, regimes \& extensions & \texttt{KVProve/GeneralSecuritySpec.lean}, \texttt{ThreeRegimes.lean}, \texttt{SparseMoEOpening.lean}, \texttt{FusedExactServing.lean} \\
+Analytical cost model \& asymptotics & \texttt{KVProve/CostModel.lean}, \texttt{KVProve/Asymptotics.lean}, \texttt{kv-cost-report}, \texttt{docs/figures.tsv} \\
+Machine-checked 3-pillar ROM security & \texttt{kv-prove-soundness/Soundness/} (10 modules; Table~\ref{tab:soundness-modules}) \\
+CUDA$\leftrightarrow$Lean differential suite & \texttt{prover/tests/cuda\_lean\_diff\_vectors.cu} $\leftrightarrow$ \texttt{KVProve/DiffTest.lean} (52/52 checks, 7 categories on L4) \\
+Post-quantum signature \& agent harness & \texttt{kv-prove/harness/} (\texttt{pq\_hash\_sig}, \texttt{ProviderManifest}, \texttt{InputReceipt}, \texttt{SpanPolicy}, \texttt{session\_bundle.json}) \\
+Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \texttt{cp\_verify}; \texttt{-DFP\_COMPACT\_SMEM\_96K}), \texttt{blocks/frame/kv\_blinded\_commit.h} \& \texttt{kv\_lsm\_reblind.h} (\texttt{KVPRV002}, 10/10 tests, 5/5 tamper rejections) \\
+Zero-\texttt{unsafe} Rust / \texttt{wasm32} verifier & \texttt{crates/kv-prove-verify/} (\texttt{field.rs}, \texttt{blake2b.rs}, \texttt{merkle.rs}, \texttt{iop.rs}, \texttt{opening.rs}, \texttt{chain.rs}, \texttt{frame.rs}, \texttt{wasm.rs}; 21/21 differential tests) \\
+8-layer RTX~4090 benchmark targets & \texttt{target\_small\_f2\_roomy} (exact-match) and \texttt{target\_small\_f2\_gap} (clipped-gap) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of the 10 machine-checked formal security modules in \texttt{kv-prove-soundness/Soundness/}.}
+\label{tab:soundness-modules}
+\scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.06}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Module} & \textbf{Pillar / Scope} & \textbf{Key Proved Theorems \& Explicit Error Bounds} \\
+\midrule
+\texttt{Bridges.lean} & Algebraic / ROM bridges & Maps \texttt{OnBytes.E} to \texttt{Cb.Gl.E}; lifts \texttt{verifySumcheck} to \texttt{RoundFormat.count\_bad\_le}, \texttt{verifyLogUp} to \texttt{Alg.Lookup}, and Merkle paths to \texttt{Compile.climbF}. \\
+\texttt{KVFoldSound.lean} & Pillar 1: Past-KV binding & \texttt{kvFold\_sound}: binds Turn-$t$ cross-turn attention to extracted $(K_{\le t-1}, V_{\le t-1})$ via \texttt{BCHKS46RowsAt} + \texttt{MerklePure} with error $\le \frac{t-2}{|\Ext|} + \varepsilon_{\mathrm{RS}} + \varepsilon_{\mathrm{Merkle}}$. \\
+\texttt{MultiTurnSound.lean} & Pillar 1: Multi-turn comp. & \texttt{intToE\_injective\_of\_abs\_lt}, \texttt{singleTurnStepSound\_of\_primitives}, \texttt{multiTurnSound\_underPolicy} ($\le N\varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$), exact \& span-adaptive corollaries. \\
+\texttt{ZeroKnowledge.lean} & Pillar 3: ZK / hiding & \texttt{kvBlock\_hides\_across\_turns} (exact uniformity for $\le r_{\mathrm{KV}}$ queries via \texttt{hides\_table}), \texttt{multiTurn\_zeroKnowledge}, \texttt{maskedSumcheck\_and\_logup\_hvzk}, refusal \& budget preservation. \\
+\texttt{OnBytesKV.lean} & Byte-level KV $\RomOComp$ & Canonical LE codecs with injective per-type roundtrips (\texttt{decodeU64\_encodeU64}, \texttt{decodeF\_encodeF}, \texttt{decodeE\_encodeE}, \texttt{decodeDigest\_encodeDigest}, \texttt{decodeZKRSFoldedKVOpening\_}\allowbreak\texttt{encodeZKRSFoldedKVOpening}); \texttt{kvFoldBytes\_sound} inside $\RomOComp$. \\
+\texttt{OnBytesTurn.lean} & Byte-level Turn $\RomOComp$ & End-to-end codecs for \texttt{TurnVerdict}/\allowbreak\texttt{SuccinctTurnProof}; \texttt{refusedTurnBytes\_empty} ($0\text{ B}$); \texttt{multiTurnSoundBytes\_exact}, \texttt{\_spanAdaptive}. \\
+\texttt{CrossLayerSound.lean} & Cross-layer batched IOP & RLC soundness $\le (L-1)/|\Ext|$, batched masked sumcheck HVZK, single-query-set Trace PCS hiding, and full $\RomOComp$ byte-stream soundness. \\
+\texttt{LSMReblindSound.lean} & Unbounded LSM re-blinding & Degree-1 merge binding $\le 1/|\Ext|$ ($\le (\lfloor\log_2 t\rfloor + 1)/|\Ext|$ per turn), unbounded-$N$ hiding (\texttt{m47a\_reblindedBlock\_hides\_unbounded}), and $\RomOComp$. \\
+\texttt{VirtualTraceSound.lean} & Virtual res.\ \& KV dedup & MLE residual linearity (\texttt{mle\_add\_linearity\_three}), Schwartz--Zippel $\le v/|\Ext|$, $(K,V)$ cross-commitment binding, reduced-row ZK, and $\RomOComp$. \\
+\texttt{M48Sound.lean} & Batched KV + Pooled LogUp & Cross-layer KV RLC ($\le (2L-1)/|\Ext|$, $\le (LB-1)/|\Ext|$), 4-table pooled LogUp pole cancellation ($\le (|T|+|S_{\mathrm{out}}|-1)/|\Ext|$), single-limb $\Fp$ injectivity, and $\RomOComp$. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Differential Validation and Formalization Note.}
+Our CUDA$\leftrightarrow$Lean differential test suite executes on an NVIDIA L4 (\texttt{sm\_89}) GPU and archives 52/52 compile-time Lean \texttt{decide} checks across 7 categories (Goldilocks $\Fp$ arithmetic, $\Ext$ multiplication/folding, 16-element MLE, sumcheck round-0 polynomial, BLAKE2b-256 transcript hashing, 16-leaf Merkle trees, and 5 negative 1-bit tamper controls) with zero bit divergence.
+During formalization of \texttt{MultiTurnSound.lean}, attempting to discharge \texttt{singleTurnStepSound\_of\_primitives} revealed that an early prototype verifier checked argmax policy compliance on raw \texttt{Int} logits while the final-head sumcheck bound logits only modulo $\pGold$; adding mandatory $(-\pGold/2, \pGold/2)$ range checks and proving \texttt{intToE\_injective\_of\_abs\_lt} closed the wraparound vector (base \FlashProve{} is unaffected because its Second Chain range-checks all tensors).
+
+\section{Consumer-GPU Evaluation on RTX~4090}
+\label{app:rtx4090}
+
+This appendix reports our full consumer-GPU evaluation on a single 24\,GB NVIDIA RTX~4090 (Ada Lovelace, compiled with the bit-exact 96\,KiB compact shared-memory profile audited in Appendix~\ref{app:sm89}), complementing the datacenter H100~SXM5 8B-scale evaluation in \S\ref{sec:eval-h100}.
+
+\paragraph{Experimental Design.}
+We conduct three experiments on the RTX~4090 in warm persistent prover mode (keeping weights and GPU allocations resident across turns).
+First, to construct the \emph{post-hoc single-shot} and \emph{naive re-proving} baselines, we sweep static full-window proving across model scales (Small through 1.8B-scale) and sequence lengths ($T \in \{64, 128, 256, 512\}$) and profile per-stage runtimes to isolate the $\Theta(T)$ bottlenecks.
+Second, we evaluate the full end-to-end incremental \KVProve{} CUDA prover and C++ verifier, which generalizes the attention multilinear sumcheck and proximity test from square $T \times T$ to rectangular $c \times (P{+}c)$ windows with BLAKE2b-256 KV-checkpoint binding, native INT8 Tensor Core rectangular forward execution, and deterministic attention-group repacking that preserves a single weight commitment across all prefix lengths $P$.
+We run 4-turn sessions ($c{=}64$, $P \in \{0, 64, 128, 192\}$, $T_{\mathrm{kv}} = P{+}c \in \{64, 128, 192, 256\}$) on Small and 1B-scale, plus an 8-turn 1B-scale session ($8 \times c{=}64 \to T{=}512$) for the head-to-head three-regime comparison.
+Third, to test empirical soundness beyond honest completeness, we inject three single-bit adversarial tampering faults at $P{=}64, c{=}64$: flipping a bit in the prefix key tensor after checkpoint binding, flipping a bit identically in the new attention output across both layer-group and attention commitments, and flipping a bit in the serialized KV checkpoint.
+
+\begin{table}[htbp]
+\centering
+\caption{\textbf{Three-Regime Comparison on RTX~4090 (1B-scale, 8 turns of $c{=}64 \to T{=}512$, 128-bit per-round target with PoW, warm persistent prover):} Primary comparison of \KVProve{} against \emph{post-hoc single-shot} proving, with \emph{naive re-proving} as the secondary online baseline. Every proof passes end-to-end C++ verification. Warm persistent (\texttt{-spool}) steady-state timings exclude per-launch setup and prefix-checkpoint I/O measured in Table~\ref{tab:incremental-kv}.}
+\label{tab:gpu-benchmarks}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l l r r r r c@{}}
+\toprule
+\textbf{Regime} & \textbf{Schedule ($T{=}512$)} & \textbf{Cumulative Prove} & \textbf{Per-Turn (Turn 8)} & \textbf{Peak VRAM} & \textbf{Proof (MiB)} & \textbf{Live Gating} \\
+\midrule
+Post-hoc single-shot & $1 \times 512$ (at end) & \textbf{\mRTXOneBFullSec\,s} ($1.00\times$) & \mRTXOneBFullSec\,s (post-hoc) & \mRTXOneBFullVram\,GB & \mRTXOneBFullProof & No (0/8) \\
+\textbf{\KVProve{} (ours)} & $8 \times 64$ (online) & \mRTXOneBIncCum\,s ($\mRTXOneBTax\times$ tax) & \textbf{\mRTXOneBIncSec\,s} & \textbf{\mRTXOneBIncVram\,GB} ($\mRTXOneBVramRatio\times\downarrow$) & \textbf{\mRTXOneBIncProof} & \textbf{Yes (8/8)} \\
+\midrule
+Naive re-proving (2nd) & $8$ turns ($64 \to 512$) & \mRTXOneBNaiveCum\,s ($\mRTXOneBNaiveRatio\times$) & \mRTXOneBFullSec\,s & \mRTXOneBFullVram\,GB & \mRTXOneBFullProof & Yes (8/8) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{\textbf{End-to-End Multi-Turn Incremental \KVProve{} (RTX~4090, $c{=}64$, 128-bit per-round target with PoW):} Full rectangular $c \times (P{+}c)$ attention multilinear sumcheck and proximity test proved on GPU and verified single-threaded on CPU. All 9/9 honest runs pass, and 3/3 adversarial tampering attacks on Small ($P{=}64, c{=}64$) are rejected.}
+\label{tab:incremental-kv}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l r r r r r r r r r c@{}}
+\toprule
+\textbf{Model / Turn} & \textbf{$P$} & \textbf{$T_{\mathrm{kv}}$} & \textbf{Fwd (ms)} & \textbf{Attn (ms)} & \textbf{Close (ms)} & \textbf{Prove (s)} & \textbf{VRAM} & \textbf{Proof (MiB)} & \textbf{Verify (s)} & \textbf{Verdict} \\
+\midrule
+Small (compat, no KV) & 0 & 64 & 12 & 82 & 129 & 1.002 & 5.10\,GB & 3.96 & 1.770 & \textbf{Pass} \\
+Small Turn 1 & 0 & 64 & 12 & 81 & 131 & 1.074 & 5.10\,GB & 3.97 & 1.758 & \textbf{Pass} \\
+Small Turn 2 & 64 & 128 & 12 & 86 & 142 & 0.914 & 5.11\,GB & 3.97 & 1.767 & \textbf{Pass} \\
+Small Turn 3 & 128 & 192 & 11 & 87 & 133 & 0.979 & 5.11\,GB & 3.97 & 1.774 & \textbf{Pass} \\
+Small Turn 4 & 192 & 256 & 12 & 89 & 148 & 0.925 & 5.11\,GB & 3.97 & 1.780 & \textbf{Pass} \\
+\midrule
+1B-scale Turn 1 & 0 & 64 & 42 & 183 & 457 & 1.968 & 7.25\,GB & 7.28 & 4.548 & \textbf{Pass} \\
+1B-scale Turn 2 & 64 & 128 & 43 & 186 & 464 & 1.960 & 7.26\,GB & 7.33 & 4.648 & \textbf{Pass} \\
+1B-scale Turn 3 & 128 & 192 & 42 & 197 & 461 & 2.089 & 7.27\,GB & 7.37 & 4.764 & \textbf{Pass} \\
+1B-scale Turn 4 & 192 & 256 & 44 & 203 & 483 & \textbf{2.132} & \textbf{7.28\,GB} & \textbf{7.38} & 4.897 & \textbf{Pass} \\
+\midrule
+\multicolumn{11}{@{}l}{\emph{Adversarial Soundness Suite (Small, $P{=}64, c{=}64$):}} \\
+\multicolumn{9}{@{}l}{\quad 1.\ Prefix-$K$ tamper (1-bit flip in $K_{\mathrm{prefix}}$ after checkpoint binding; linear sumcheck mismatch)} & --- & \textbf{Rejected} \\
+\multicolumn{9}{@{}l}{\quad 2.\ Output-$O$ tamper (1-bit flip in $O_{\mathrm{new}}$ across both commitments; linear sumcheck mismatch)} & --- & \textbf{Rejected} \\
+\multicolumn{9}{@{}l}{\quad 3.\ Checkpoint tamper (1-bit flip in serialized KV checkpoint; BLAKE2b-256 digest mismatch)} & --- & \textbf{Rejected} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Results and Takeaway.}
+Table~\ref{tab:gpu-benchmarks} presents the honest three-regime comparison on RTX~4090 over an 8-turn 1B-scale session ($c{=}64 \to T{=}512$).
+\emph{Post-hoc single-shot} achieves the lowest total GPU proving time at $\mRTXOneBFullSec\text{ s}$ because it invokes the prover only once at the end of the session, but it provides $0/8$ live pre-action gates and spikes to $\mRTXOneBFullVram\text{ GB}$ peak VRAM ($\mRTXOneBFullProof\text{ MiB}$ proof).
+\KVProve{} pays a \textbf{$\mRTXOneBTax\times$ cumulative proving-time tax ($+\mRTXOneBTaxDelta\text{ s}$, $\mRTXOneBIncCum\text{ s}$ vs.\ $\mRTXOneBFullSec\text{ s}$)} because each of the 8 turns repeats the prover's fixed per-turn floor (weight-table folding and proof-of-work grinding).
+In exchange, \KVProve{} delivers \textbf{8/8 turns gated live before tool execution}, cuts peak VRAM by \textbf{$\mRTXOneBVramRatio\times$ ($\mRTXOneBIncVram\text{ GB}$ vs.\ $\mRTXOneBFullVram\text{ GB}$, saving $\mRTXOneBVramSaveGb\text{ GB}$)}, shrinks per-turn proof size by \textbf{$\mRTXOneBProofRatio\times$ ($\mRTXOneBIncProof\text{ MiB}$ vs.\ $\mRTXOneBFullProof\text{ MiB}$)}, and verifies $\mRTXOneBVerifySpeedup\times$ faster single-threaded ($\mRTXOneBIncVerify\text{ s}$ vs.\ $\mRTXOneBFullVerify\text{ s}$).
+Relative to the secondary online baseline (\emph{naive re-proving}, which re-proves $T = 64, \dots, 512$ every turn), \KVProve{} is $\mRTXOneBCumVsNaiveSpeedup\times$ faster cumulatively ($\mRTXOneBIncCum\text{ s}$ vs.\ $\mRTXOneBNaiveCum\text{ s}$) and $\mRTXOneBPerTurnSpeedup\times$ faster on Turn~8 ($\mRTXOneBIncSec\text{ s}$ vs.\ $\mRTXOneBFullSec\text{ s}$).
+
+Across our static scale sweep on RTX~4090, every configuration passes verification: Small scales from $\mRTXSmallTSixFour\text{ s}$ ($\mRTXSmallTSixFourVram\text{ GB}$) at $T{=}64$ to $\mRTXSmallTFiveTwelve\text{ s}$ ($\mRTXSmallTFiveTwelveVram\text{ GB}$) at $T{=}512$, 125M proves in $\mRTXOneTwoFiveM\text{ s}$ ($\mRTXOneTwoFiveMVram\text{ GB}$), 500M in $\mRTXFiveHundredM\text{ s}$ ($\mRTXFiveHundredMVram\text{ GB}$), 1.8B-scale in $\mRTXOnePointEightB\text{ s}$ ($\mRTXOnePointEightBVram\text{ GB}$), and 1B-scale grows from $\mRTXOneBTSixFour\text{ s}$ ($\mRTXOneBTSixFourVram\text{ GB}$) at $T{=}64$ through $\mRTXOneBTOneTwoEight\text{ s}$ ($T{=}128$) and $\mRTXOneBTTwoFiveSix\text{ s}$ ($T{=}256$) to $\mRTXOneBFullSec\text{ s}$ ($\mRTXOneBFullVram\text{ GB}$) at $T{=}512$.
+Stage profiling on 1B-scale ($T{=}64 \to 512$) confirms why \KVProve{} pays a fixed per-turn floor yet avoids $\Theta(T)$ blowup: forward execution ($40$--$70\text{ ms}$), 28-bit proof-of-work grinding ($131$--$263\text{ ms}$), and shared weight-table opening ($447$--$456\text{ ms}$) remain flat, while per-token layer closing ($317 \to \mRTXOneBTFiveTwelveClosingMs\text{ ms}$, $52.6\%$ at $T{=}512$) and attention proving ($168 \to \mRTXOneBTFiveTwelveAttnMs\text{ ms}$, $15.1\%$) together consume $67.7\%$ of static runtime.
+Table~\ref{tab:incremental-kv} verifies our full rectangular $c \times (P{+}c)$ attention prover end-to-end in cold-launch per-turn invocations (explaining the $+0.30$--$0.46\text{ s}$ and $+0.30\text{ GB}$ offset relative to Table~\ref{tab:gpu-benchmarks}'s warm persistent \texttt{-spool} steady-state baseline): all $9/9$ honest runs (including a $P{=}0$ backward-compatibility check) pass verification, $3/3$ adversarial tamper attacks are rejected, and across 1B-scale $P = 0 \to 192$, rectangular attention adds only $+\mRTXRectOneBAttnDelta\text{ ms}$ attention time ($\mRTXRectOneBAttnStart \to \mRTXRectOneBAttnEnd\text{ ms}$), $+\mRTXRectOneBVramDeltaMb\text{ MB}$ VRAM ($\mRTXRectOneBVramStart \to \mRTXRectOneBVramEnd\text{ GB}$), and $+106\text{ KB}$ proof size ($7.28 \to 7.38\text{ MiB}$).
+
+\section{Calibrated Analytical Cost Model Projections}
+\label{app:cost-model}
+
+To guide protocol design at frontier scales ($8\text{B}$--$400\text{B}$) prior to full multi-GPU H100 experimental sweeps, we developed an internal two-layer H100 SXM5 Roofline and NVLink/PCIe cost model (\texttt{KVProve/CostModel.lean}, \texttt{kv-cost-report}), calibrated within $0.02\%$ of \FlashProve{}'s published Llama-4 Maverick 400B baselines (\texttt{docs/figures.tsv}, $N=1, c=1024$: $58.79\text{ s}$ vs.\ $58.80\text{ s}$ at $B=1$, $13.41\text{ s}$ vs.\ $13.41\text{ s}$ at $B=8$, $9.20\text{ s}$ vs.\ $9.21\text{ s}$ at $B=24$, and $18.78\text{ MB}$ proof size).
+Table~\ref{tab:five-regime} reports the 5-regime projection across Llama-3.1~8B~\cite{grattafiori2024llama3}, Llama-3.1~70B, and Llama-4 Maverick~400B~\cite{meta2025llama4}, and Table~\ref{tab:ablation} reports the 10-stage optimization ablation on Llama-3.1~8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn), with every stage backed by an extrinsic Lean dominance theorem.
+Across $N \in \{10, 65, 256, 512\}$ turns ($c=128, q=128$), static KV masking grows from $1.8\%$ to $99.8\%$ ($33.49\text{M}$ mask symbols at $N=512$), whereas explicit LSM re-blinding holds mask overhead constant at $0.2\%$ ($655\text{K}$ symbols).
+Under empirical coding-agent telemetry~\cite{tracelab2026,cpucentric2025,openhands2024} (median $77\text{ s}$ over 10 turns with $2.0\text{ s}$ read-only tool calls), overlapping trace proving with read-only tool calls and gating $m=2$ irreversible turns projects $+0.2\%$--$+1.5\%$ end-to-end wall-clock overhead and $\$3.50/\text{M}$ tokens on Maverick 400B ($8\times\text{H100}, B=24$ at $\$4/\text{GPU-hr}$) with a 2K shared system-prompt KV prefix.
+
+\begin{table}[htbp]
+\centering
+\caption{\textbf{Analytical Model Projection:} Apples-to-apples 5-regime comparison ($N=10, c=128, q=128$, strict every-turn, zero policy relaxation). \emph{OneSh(Base)} is base \FlashProve{} one-shot; \emph{OneSh(+SL/PL)} applies our single-limb $\Fp$ and 4-table pooled LogUp optimizations equally to one-shot.}
+\label{tab:five-regime}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l r r r r r r r r@{}}
+\toprule
+\textbf{Model / Hardware Regime} & \textbf{$B$} & \textbf{OneSh(Base)} & \textbf{OneSh(+SL/PL)} & \textbf{\KVProve{}} & \textbf{Naive} & \textbf{Ours/One(SL)} & \textbf{Naive/Ours} & \textbf{Proof (MB)} \\
+\midrule
+1. Llama-3.1 8B~\cite{grattafiori2024llama3} ($1\times\text{H100}$, VRAM) & 1 & 4.98\,s & 3.48\,s & \textbf{3.60\,s} & 26.78\,s & \textbf{1.03$\times$} & \textbf{7.44$\times$} & 6.77 \\
+2. Llama-3.1 70B ($1\times\text{H100}$, VRAM) & 1 & 24.73\,s & 17.39\,s & \textbf{19.70\,s} & 133.74\,s & \textbf{1.13$\times$} & \textbf{6.79$\times$} & 14.56 \\
+3. Maverick 400B ($1\times\text{H100}$, PCIe) & 1 & 61.33\,s & 58.32\,s & 522.97\,s & 568.59\,s & 8.97$\times$ & 1.09$\times$ & 9.37 \\
+4. Maverick 400B ($8\times\text{H100}$, VRAM) & 1 & 1.66\,s & 1.28\,s & 5.16\,s & 11.00\,s & 4.02$\times$ & 2.13$\times$ & 9.37 \\
+5. \textbf{Maverick 400B ($8\times\text{H100}$, VRAM)} & \textbf{24} & \textbf{1.23\,s} & \textbf{0.85\,s} & \textbf{0.88\,s} & \textbf{6.72\,s} & \textbf{1.03$\times$} & \textbf{7.66$\times$} & \textbf{9.37} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{\textbf{Analytical Model Projection:} Step-by-step optimization ablation on Llama-3.1 8B ($N=10, c=128$, $1\times\text{H100}$, $B=1$, $q=128$, strict every-turn). Every stage is backed by an extrinsic Lean dominance theorem.}
+\label{tab:ablation}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l r r r r r r r r r@{}}
+\toprule
+\textbf{Protocol Configuration} & \textbf{Roots} & \textbf{Leaf} & \textbf{MM/L} & \textbf{Rounds} & \textbf{Barriers} & \textbf{Turn (MB)} & \textbf{Clear (MB)} & \textbf{Wall (s)} & \textbf{vs.\ Naive} \\
+\midrule
+0. Uncompacted baseline & 9 & 24\,B & 7 & 384 & 6,400 & 8,279.69 & 8,254.39 & 5.74 & $4.67\times$ \\
+1. + Binary LSM compaction & 2 & 24\,B & 7 & 384 & 6,400 & 8,269.14 & 8,254.39 & 5.74 & $4.67\times$ \\
+2. + $\Fp$-native 8\,B leaves & 2 & 8\,B & 7 & 384 & 6,400 & 8,268.79 & 8,254.39 & 5.74 & $4.67\times$ \\
+3. + RLC MatMul fusion & 2 & 8\,B & 4 & 384 & 6,400 & 8,267.56 & 8,254.39 & 5.44 & $4.93\times$ \\
+4. + Merkle multiproofs & 2 & 8\,B & 4 & 384 & 6,400 & 8,265.99 & 8,254.39 & 5.44 & $4.93\times$ \\
+5. + ZK-RS Trace PCS & 2 & 8\,B & 4 & 384 & 6,400 & 11.60 & 0.00 & 5.45 & $4.92\times$ \\
+6. + Cross-Layer Sumcheck/PCS & 2 & 8\,B & 4 & 12 & 200 & 9.19 & 0.00 & 5.23 & $5.12\times$ \\
+7. + Virtual Trace \& KV Dedup & 2 & 8\,B & 4 & 12 & 200 & 9.19 & 0.00 & 5.07 & $5.28\times$ \\
+8. + Cross-Layer KV Opening & 2 & 8\,B & 4 & 12 & 200 & 7.99 & 0.00 & 5.07 & $5.28\times$ \\
+9. + Single-Limb $\Fp$ \& 4-Tbl LogUp & \textbf{2} & \textbf{8\,B} & \textbf{4} & \textbf{12} & \textbf{200} & \textbf{6.77} & \textbf{0.00} & \textbf{3.60} & \textbf{7.44$\times$} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Detailed Algorithmic Specifications}
+\label{app:algorithms}
+
+\subsection{Explicit LSM Re-Blinding Merge Protocol}
+\label{app:lsm-reblind}
+
+Algorithm~\ref{alg:lsm-reblind} details the explicit LSM re-blinding merge step executed whenever appending a new level-0 KV block triggers a binary carry chain in the LSM hierarchy.
+Because every level-$\ell$ block lives for at most $2^\ell$ active turns before merging and carries $r_\ell = (2^\ell + 2) q$ fresh uniform RS mask symbols---strictly covering its $q$ birth columns (\texttt{mergedOpening} or \texttt{newKVCommit}), up to $2^\ell q$ active-turn attention columns, and $q$ retirement columns (\texttt{leftOpening}/\texttt{rightOpening})---its cumulative column queries never exceed $r_\ell$, yielding an unbounded-$N$ constant mask-to-data ratio ($2^\ell + 2 \le 3 \cdot 2^\ell$).
+
+\begin{algorithm}[htbp]
+\caption{Explicit LSM Re-Blinding Merge (Level $\ell \to \ell+1$)}
+\label{alg:lsm-reblind}
+\KwIn{Left/right level-$\ell$ ZK-RS blocks $B_L, B_R$ (each with $2^\ell c$ payload rows, $r_\ell = (2^\ell + 2) q$ mask cols); transcript $\sigma$.}
+\KwOut{Level-$(\ell+1)$ re-blinded block $B_M$ with $r_{\ell+1} = (2^{\ell+1} + 2) q$ fresh mask cols; merge proof $\pi_{\mathrm{merge}}$.}
+Concatenate payload rows $P_M \gets P_L \mathbin{\|} P_R$ ($2^{\ell+1} c$ rows)\;
+Sample fresh uniform mask matrix $M_M \xleftarrow{\$} \Fp^{2^{\ell+1} c \times r_{\ell+1}}$\;
+Encode $P_M \mathbin{\|} M_M$ with rate-$\frac{1}{4}$ RS code and commit via salted 8\,B $\Fp$ Merkle tree $\to C_M$\;
+Absorb $C_M$ into transcript $\sigma$ and squeeze challenge $\alpha \in \Ext$\;
+Open blinded folded evaluations $(\hat{p}_L, \mu_L)$, $(\hat{p}_R, \mu_R)$, $(\hat{p}_M, \mu_M)$ at $\alpha$\;
+Verifier checks $\hat{p}_M + (\mu_L + \alpha \mu_R) \stackrel{?}{=} \mu_M + (\hat{p}_L + \alpha \hat{p}_R)$ and all three ZK-RS column openings\;
+Retire $B_L, B_R$ from active LSM state; insert $B_M$ at level $\ell+1$\;
+\end{algorithm}
+
+\subsection{Cross-Layer Batched KV RLC \& Global 4-Table Pooled LogUp}
+\label{app:m48}
+
+\paragraph{Cross-Layer Batched KV Openings.}
+Let $\{(K_\ell^{(t)}, V_\ell^{(t)})\}_{\ell=0}^{L-1}$ denote the $2L$ new KV evaluation claims and $\{P_{\ell, b}\}_{\ell < L, b < B}$ denote the $L \cdot B$ past-KV block claims across $B = \mathrm{popcount}(t-1)$ active LSM blocks.
+Rather than opening $L$ separate per-layer KV commitments, the prover absorbs all claimed evaluations into the Fiat--Shamir transcript, squeezes $\gamma_{\mathrm{KV}} \in \Ext$, and opens a single RLC-combined row with one fresh random mask row.
+By Schwartz--Zippel over $\Ext$ ($|\Ext| = \pGold^3 \approx 2^{192}$), any single disagreeing claim vanishes with probability at most $(2L-1)/|\Ext|$ (new KV) and $(LB-1)/|\Ext|$ (past KV).
+
+\paragraph{Global 4-Table Pooled LogUp.}
+All integer range and non-linear lookups across all $L$ layers are pooled into four canonical global tables: \texttt{R16} (16-bit range), \texttt{FC} (fractional/clamp), \texttt{FL} (floor/shift), and \texttt{EX} (exponential/SiLU), totaling $196{,}864$ static entries.
+For each global table $T_k$, the prover commits a single pooled multiplicity vector $m_k$ inside $\Ctrace^{(t)}$ and proves \eqref{eq:logup} at a single challenge $\beta_k \in \Ext$.
+In \texttt{M48Sound.lean}, we prove two complementary pole-cancellation lemmas:
+(i)~if all pooled lookups lie in $T_k$ but any multiplicity disagrees ($m_k(t_0) \neq \mathrm{actualMult}(t_0)$), the cleared-denominator polynomial is non-zero at $-T_k(t_0)$ and vanishes with probability $\le |T_k|/|\Ext|$;
+(ii)~if any pooled lookup $a_{i_0} \notin T_k$ across any layer is absent from $T_k$ (with non-zero multiplicity mod $\pGold$), the rational sum has an uncompensated pole at $\beta_k = -a_{i_0}$ and vanishes with probability $\le (|T_k| + |S_{\mathrm{out},k}| - 1)/|\Ext|$.
+
+\subsection{End-to-End Post-Quantum Agentic Harness Flow}
+\label{app:harness}
+
+Our post-quantum signature scheme (\texttt{pq\_hash\_sig}, \texttt{kv-prove/harness/crypto\_pq\_sig.py}) implements XMSS-style Merkle-WOTS+~\cite{hulsing2013wots,rfc8391} over domain-separated BLAKE2b-256 ($n = 32\text{ B}$, $w = 16$, $l_1 = 64$ message nibbles + $l_2 = 3$ checksum nibbles $= 67$ chains, default tree height $H = 5$ giving 32 one-time keys under a 64-byte static public key $\mathrm{pub\_root} \mathbin{\|} \mathrm{pub\_seed}$, with a drop-in NIST FIPS~205 SLH-DSA~\cite{bernstein2019sphincs,nist2024fips205} interface).
+Every session executes four cryptographically linked phases:
+(1)~Outset verification of the \texttt{pq\_hash\_sig}-signed $\ProviderManifest$ against $\CM$;
+(2)~BPE-boundary-safe tagging of \texttt{\textless{}tool\_call\textgreater{}} spans to \texttt{.exact} ($\mathrm{cap} = 0$) and prose to \texttt{.clippedGap};
+(3)~Pre-action verification of Turn $t$ before dispatching any sandboxed tool (\texttt{file\_search}, \texttt{calculator}, \texttt{kv\_store\_get/put}), blocking execution on \texttt{refusedEmpty}; and
+(4)~Signing of $\InputReceipt$ binding \texttt{(turn\_id, args\_hash, result\_bytes)} into Turn $t+1$ and exporting \texttt{session\_bundle.json} for offline third-party public-key auditing.
+
+\section{Ada Lovelace Shared-Memory Portability Audit}
+\label{app:sm89}
+
+Table~\ref{tab:sm89-audit} lists all 13 \texttt{cudaFuncAttribute\-MaxDynamic\-SharedMemorySize} opt-in sites audited in \texttt{prover/} under \texttt{-DFP\_COMPACT\_SMEM\_96K}, confirming that every kernel stays strictly $\le 96\text{ KiB}$ ($98{,}304\text{ B}$) with $\ge 3\text{ KiB}$ headroom below Ada Lovelace's $99\text{ KiB}$ hardware ceiling while leaving the default Hopper (\texttt{sm\_90a}) binary completely unchanged.
+
+\begin{table}[htbp]
+\centering
+\caption{Complete audit of all 13 dynamic shared-memory opt-in sites in \texttt{prover/} under \texttt{-DFP\_COMPACT\_SMEM\_96K} (\texttt{sm\_89}) vs.\ default Hopper (\texttt{sm\_90a}). All sites produce bit-for-bit identical proof bytes.}
+\label{tab:sm89-audit}
+\scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.10}
+\begin{tabularx}{\textwidth}{@{}l l r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{File} & \textbf{Kernel(s)} & \textbf{Hopper} & \textbf{Ada} & \textbf{Bit-Exact Portability Strategy} \\
+\midrule
+\texttt{engine/fold.cuh} & \texttt{k\_fold\_combine\_bytes} & 100\,KiB & \textbf{96\,KiB} & Cap \texttt{FOLD\_BYTES\_MAX\_ROOM} to 96\,KiB; clean fallback \\
+\texttt{engine/tiled.cuh} & \texttt{k\_tiled\_multiply} & 108\,KiB (3 stg) & \textbf{72\,KiB} (2 stg) & Reduce pipeline depth \texttt{TILED\_STAGES} $3 \to 2$ \\
+\texttt{hf\_range\_windows.cuh} & \texttt{k\_count*} & 128\,KiB & \textbf{64\,KiB} & Halve histogram window $2^{15} \to 2^{14}$ bins \\
+\texttt{hiding/count\_keys16.cuh} & \texttt{k\_count\_keys16} & 128\,KiB (2 pass) & \textbf{64\,KiB} (4 pass) & 4-pass 16,384-bin disjoint partition \\
+\texttt{hiding/forest\_table.cuh} & \texttt{h\_idk<1>} & 128\,KiB & \textbf{64\,KiB} & Route $k=15$ through 64\,KiB \texttt{count\_keys16} \\
+\texttt{hiding/forest\_keys.cuh} & \texttt{k\_build}, \texttt{k\_digits\_*}, \texttt{k\_fold\_*} & 128.25\,KiB & \textbf{256\,B} & Read immutable \texttt{tab8}/\texttt{ctab} via \texttt{\_\_ldg} \\
+\texttt{hiding/forest\_fused.cuh} & \texttt{ff::k\_pass} & $\le$197.4\,KiB & \textbf{$\le$69.4\,KiB} & Inherits 256\,B \texttt{Form<S>::\allowbreak shared}; cap 96\,KiB \\
+\texttt{hiding/forest\_fused.cuh} & \texttt{ff::k\_stored} & 214.0\,KiB (2x) & \textbf{54.0\,KiB} (1x) & Single-buffer digit tiles; \texttt{\_\_ldg} for \texttt{J.L/R/eqlo} \\
+\texttt{forest\_fused\_first.cuh} & \texttt{ff::k\_first\_range} & 94.375\,KiB & \textbf{94.375\,KiB} & Already $\le$96\,KiB; guarded by \texttt{static\_assert} \\
+\texttt{forest\_fused\_folds.cuh} & \texttt{k\_fold\_values}, \texttt{k\_fold64\_*} & 188.75\,KiB & \textbf{48.75\,KiB} & Inherits 256\,B \texttt{Form<S>::\allowbreak shared}; \texttt{static\_assert} \\
+\texttt{forest\_fused\_second.cuh} & \texttt{ff::k\_second\_range} & 162.0\,KiB (2x) & \textbf{81.0\,KiB} (1x) & Single-buffer \texttt{PAIR + 8*NEAR}; sync tile loop \\
+\texttt{hiding/tails.cuh} & \texttt{k\_tails} & $\sim$52.8\,KiB & \textbf{$\sim$52.8\,KiB} & Already $\le$96\,KiB; guarded by \texttt{static\_assert} \\
+\texttt{experts\_in\_one\_launch.cuh} & \texttt{pk::k\_grouped\_blocks} & $>$99\,KiB & \textbf{Disabled} & Falls back cleanly to standard exact decode + GEMM \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Formal Cryptographic Definitions and Proof Sketches}
+\label{app:formal-proofs}
+
+To keep this manuscript self-contained without requiring readers to inspect the Lean source directly, we state the formal multi-turn ROM security definitions and provide concise proof sketches for Theorems~\ref{thm:equiv}--\ref{thm:multiturn-zk} and Proposition~\ref{prop:completeness}, mapped directly to their machine-checked Lean theorems.
+
+\subsection{Formal Multi-Turn Security Definitions}
+
+\begin{definition}[Multi-Turn Knowledge Soundness in the ROM]
+\label{def:mt-sound}
+Fix an exact integer Transformer specification $s$, lookup tables $\mathrm{tables}$, offline weight commitment $\CM$ (with extracted weights $W$ under \FlashProve{}'s offline+link extractor), and a sequence of turn policies $\mathcal{P}^{(1)}, \dots, \mathcal{P}^{(N)}$.
+A probabilistic polynomial-time (PPT) adversary $\mathcal{A}^{H}$ making at most $Q_H$ queries to the random oracle $H$ outputs an $N$-turn transcript $\big\{(U^{(t)}, Y^{(t)}, \pi^{(t)})\big\}_{t=1}^{N}$.
+Initialize $\mathrm{st}_V^{(0)} \gets \mathsf{Init}(\CM)$.
+For $t = 1, \dots, N$, run $(b_t, \mathrm{st}_V^{(t)}) \gets \mathsf{VerifyTurn}^{H}(\mathrm{st}_V^{(t-1)}, U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \pi^{(t)})$.
+We say $\mathcal{A}$ \emph{forges} if $b_t = \mathsf{accept}$ for all $t \in [N]$, yet the exact integer evaluation of $M = (s, \mathrm{tables}, W)$ on the concatenated transcript $X = (U^{(1)}, Y^{(1)}) \mathbin{\|} \dots \mathbin{\|} (U^{(N)}, Y^{(N)})$ fails either an integer-domain validity invariant or some turn's policy $\mathcal{P}^{(t)}$.
+\KVProve{} has \emph{multi-turn knowledge soundness error} $\varepsilon_{\mathrm{sound}}(N)$ if $\Pr[\mathcal{A}^{H} \text{ forges}] \le \varepsilon_{\mathrm{sound}}(N)$.
+\end{definition}
+
+\begin{definition}[Multi-Turn Honest-Verifier Zero-Knowledge with Refusal Discipline]
+\label{def:mt-zk}
+Fix a model $M$, weight commitment $\CM$, and an $N$-turn sequence of public turn requests and outcomes $\{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \mathrm{ok}_t)\}_{t=1}^{N}$ within the static weight-commitment leaf-table budget ($N \le R_{\mathrm{leaf}}$ per leaf table), where every $\mathcal{P}^{(t)}$ enforces exact-match acceptance ($\mathrm{cap} = 0$).
+Let $\mathsf{Real}(M, \{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)})\})$ denote the joint distribution of the emitted byte transcripts $(\pi^{(1)}, \dots, \pi^{(N)})$ when $\mathsf{ProveTurn}$ runs honestly (emitting $\pi^{(t)} = \bot_{0\text{B}}$ whenever $\mathrm{ok}_t = \mathsf{false}$ or a budget check fails).
+\KVProve{} satisfies \emph{multi-turn HVZK with refusal discipline} and statistical error $\varepsilon_{\mathrm{ZK}}(N)$ if there exists a PPT simulator $\mathsf{Sim}$ that, given only public architecture metadata, $\CM$, and $\{(U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \mathrm{ok}_t)\}$ (with no access to weights $W$ or intermediate activations), outputs $(\tilde{\pi}^{(1)}, \dots, \tilde{\pi}^{(N)})$ such that:
+(i)~$\tilde{\pi}^{(t)} = \bot_{0\text{B}}$ whenever $\mathrm{ok}_t = \mathsf{false}$; and
+(ii)~$\mathrm{SD}\big(\mathsf{Real}, \mathsf{Sim}\big) \le \varepsilon_{\mathrm{ZK}}(N)$.
+\emph{(Adaptive extension.)} While \texttt{ZeroKnowledge.lean} currently quantifies over a fixed request list, because per-turn trace/sumcheck/LogUp masks and LSM merge masks are sampled freshly and independently of prior turns, the hybrid argument extends directly to an adaptive decision-tree observer choosing $(U^{(t)}, Y^{(t)})$ as a function of $(\pi^{(1)}, \dots, \pi^{(t-1)})$ (matching \FlashProve{}'s \texttt{EnvF}).
+\end{definition}
+
+\subsection{Proof Sketches Mapped to Lean Theorems}
+
+\paragraph{Proof Sketch of Theorem~\ref{thm:equiv} (Bit-for-Bit Equivalence; \texttt{KVProve/Equivalence.lean}: \texttt{runTurns\_eq\_model}, \texttt{runChunk\_eq\_model}).}
+We proceed by strong induction on the turn index $t \ge 1$ with prefix length $p = (t-1)c$.
+The inductive hypothesis asserts that after $t-1$ turns, the persisted cache $(K_{\le t-1}, V_{\le t-1})$ equals the exact clamped 12-bit $(K,V)$ tensors produced by full-prefix execution of $M$ on $\tau^{(1)} \mathbin{\|} \dots \mathbin{\|} \tau^{(t-1)}$, and the latched validity flag equals the conjunction of all domain-validity predicates on positions $0 \dots p-1$.
+On Turn~$t$, every token-local operation (embedding, RMSNorm, $Q/K/V$ projections, RoPE at absolute position $p+u$, and gated FFN or MoE routing for both $E_{\mathrm{MoE}} = 0$ and $E_{\mathrm{MoE}} > 0$) depends solely on the current token and its absolute offset $p+u$, hence matches full-prefix evaluation bit-for-bit.
+Causal attention at position $p+u$ reads past positions $j < p$ exclusively through the clamped 12-bit $(K,V)$ prefix and current-turn positions $p \le j \le p+u$ through $(K^{(t)}, V^{(t)})$, so the resulting attention outputs, residual stream, logits, new clamped $(K^{(t)}, V^{(t)})$, and latched validity flag match full-prefix evaluation identically.
+
+\paragraph{Proof Sketch of Theorem~\ref{thm:multiturn-sound} (Multi-Turn Knowledge Soundness; Table~\ref{tab:soundness-modules}).}
+Suppose $\mathcal{A}^{H}$ makes the raw-byte verifier accept all $N$ turns.
+First, canonical little-endian codec injectivity (\texttt{decodeU64\_encodeU64}, \texttt{decodeF\_encodeF}, \texttt{decodeE\_encodeE}, \texttt{decodeDigest\_encodeDigest}, \texttt{decodeSuccinctTurnProof\_}\allowbreak\texttt{encodeSuccinctTurnProof}, and \texttt{decodeTurnVerdict\_}\allowbreak\texttt{encodeTurnVerdict} in \texttt{OnBytesKV.lean}/\texttt{OnBytesTurn.lean}) lifts raw-byte verification inside \FlashProve{}'s $\RomOComp$ monad to structured IOP verification.
+Second, \FlashProve{}'s weight extractor recovers a single weight table $W$ bound to $\CM$ (failing with probability $\le \varepsilon_{\mathrm{weight}}$).
+Third, we induct over turns $t = 1, \dots, N$ maintaining the invariant \texttt{SessionKVBound} that the active LSM Merkle roots bind the exact clamped $(K_{\le t-1}, V_{\le t-1})$ of $M$ on turns $1 \dots t-1$:
+at Turn~$t$, Reed--Solomon proximity (\texttt{BCHKS46RowsAt}) and Merkle binding (\texttt{MerklePure}) extract codewords for $\Ctrace^{(t)}$ and active KV blocks (\texttt{kvFold\_sound}, \texttt{kvFoldBytes\_sound});
+Schwartz--Zippel bounds over $\Ext$ discharge cross-layer sumcheck RLC ($\le \frac{L-1}{|\Ext|}$, \texttt{CrossLayerSound.lean}), virtual residual linearity ($\le \frac{v}{|\Ext|}$, \texttt{VirtualTraceSound.lean}), cross-layer KV RLC ($\le \frac{2L+LB-2}{|\Ext|}$, \texttt{M48Sound.lean}), and LSM merge re-blinding ($\le \frac{\lfloor\log_2 t\rfloor+1}{|\Ext|}$, \texttt{LSMReblindSound.lean});
+4-table pooled LogUp pole cancellation ($\le \sum_{k=1}^4 \frac{|T_k|+|S_{\mathrm{out},k}|-1}{|\Ext|}$, \texttt{M48Sound.lean}) and single-limb injectivity (\texttt{intToE\_injective\_of\_abs\_lt}) lift modular field identities to exact integer inequalities;
+and \texttt{singleTurnStepSound\_of\_primitives} certifies Turn~$t$'s exact-integer transition and policy $\mathcal{P}^{(t)}$ while advancing \texttt{SessionKVBound} to Turn~$t+1$.
+Union-bounding across all $N$ turns (\texttt{multiTurnSound\_underPolicy}, \texttt{multiTurnSoundBytes\_exact}, \texttt{multiTurnSoundBytes\_spanAdaptive}) yields $\Pr[\mathrm{forge}] \le N \cdot \varepsilon_{\mathrm{turn}} + \varepsilon_{\mathrm{weight}}$.
+
+\paragraph{Proof Sketch of Theorem~\ref{thm:multiturn-zk} (Multi-Turn Zero-Knowledge) and Proposition~\ref{prop:completeness} (Multi-Turn Completeness; \texttt{ZeroKnowledge.lean}, \texttt{LSMReblindSound.lean}, \texttt{M48Sound.lean}).}
+For Zero-Knowledge, we construct a turn-by-turn hybrid simulator $\mathsf{Sim}$ over $t = 1, \dots, N$:
+on any refused turn ($\mathrm{ok}_t = \mathsf{false}$ or budget exceeded), \texttt{refusedHandsOutNoProof} ensures $\mathsf{Real}$ and $\mathsf{Sim}$ both output $0\text{ B}$ identically (zero statistical distance);
+on each accepted turn, fresh per-turn sumcheck masks (\texttt{Blocks.SC.Prover.masked\_sc\_on}), blinded LogUp pads (\texttt{Blocks.LookupHon}), and fresh trace/KV mask rows make the linear-combination views identically distributed to uniform, while every active level-$\ell$ LSM block carries $r_\ell = (2^\ell + 2) q$ fresh uniform RS mask columns---strictly bounding its $q$ birth, $\le 2^\ell q$ active attention, and $q$ retirement openings (\texttt{reblindedLSM\_never\_exhausts\_mask\_budget}, \texttt{m47a\_reblindedBlock\_hides\_unbounded}) so \FlashProve{}'s MDS hiding lemma (\texttt{Code.Enc.Props.hides\_table}) guarantees exact column uniformity across arbitrarily large KV horizons $N \to \infty$;
+and the static weight commitment remains within its leaf-table cap $N \le R_{\mathrm{leaf}}$ (\texttt{m47a\_multiTurn\_zeroKnowledge}, \texttt{TheSixLines.lean}).
+Furthermore, our execution-trace formalization (\texttt{KVProve/GeneralSecuritySpec.lean}) proves that $r_\ell = (2^\ell + 2) q$ is \emph{exact and sharp} across arbitrary $N$-turn adaptive carry-chain traces: active level-$\ell$ blocks live for at most $2^\ell$ turns plus $q$ birth and $q$ retirement openings, while transient cascade carry blocks use only $2q \le (2^\ell + 2) q$ openings and never double-open.
+For Completeness (Proposition~\ref{prop:completeness}), by Theorem~\ref{thm:equiv} an honest incremental execution satisfies every algebraic identity and exact-integer domain invariant at every turn; the only failure events are \FlashProve{}'s per-turn approximate smallness range-check overflow under random $\{-1,0,+1\}$ linear combinations and negligible challenge collisions in $\Ext$ ($\le 2^{-40}$ per turn in the compiled ROM), giving acceptance probability $\ge 1 - N \cdot 2^{-40}$ by union bound across $N$ turns, with any rare failure safely emitting a $0\text{ B}$ refusal.
+
+\section{Operational Security, Query-Budget Accounting, and Side-Channel Scope}
+\label{app:operational}
+
+\subsection{Weight-Commitment Capacity, Birth/Retirement KV Accounting, and Rotation}
+\label{app:op-budget}
+
+In \FlashProve{}'s ZK-RS encoding (\texttt{ZeroKnowledgeBeforeHashing.lean}, \texttt{LifeNumberAt135.lean}), every weight table (anchor and leaf) has column-axis mask budget $b = 44{,}040{,}191$ ($= 42 \cdot 2^{20} - 1$), with $q_{\mathrm{off}} = 62$ offline columns, $q_{\mathrm{link,first}} = q_{\mathrm{link,copy}} = 62$ link-proof columns, and $q_{\mathrm{on}} = 64$ online columns per batch:
+\begin{align*}
+  62 + M_{\max} \cdot 62 &\le 44{,}040{,}191 \;\implies\; M_{\max} = 710{,}324 \text{ leaf tables per anchor }\CM,\\
+  62 + R_{\mathrm{leaf}} \cdot 64 &\le 44{,}040{,}191 \;\implies\; R_{\mathrm{leaf}} = 688{,}127 \text{ online batches per leaf table},
+\end{align*}
+yielding $R_{\mathrm{commit}} = M_{\max} \cdot R_{\mathrm{leaf}} = 488{,}793{,}123{,}148 \approx 4.89 \times 10^{11}$ batches per anchor $\CM$ (IOP statistical distance $< 2^{-135}$; single-leaf compiled-ROM statistical distance $\le 2^{-154}$).
+Table~\ref{tab:weight-budget} compares session capacity across proving regimes.
+Analogously to \FlashProve{}'s $q_{\mathrm{link,copy}} = 62$ leaf-birth cost, a level-$\ell$ LSM KV block in \KVProve{} incurs up to $Q_{\max}(\ell) = q_{\mathrm{birth}} + 2^\ell q + q_{\mathrm{retire}} = (2^\ell + 2) q$ openings over its life ($q$ at birth on \texttt{mergedOpening}/\texttt{newKVCommit}, up to $2^\ell q$ active attention openings, and $q$ at retirement on \texttt{leftOpening}/\texttt{rightOpening}); provisioning $r_\ell = (2^\ell + 2) q$ closes this boundary cleanly while maintaining $2^\ell + 2 \le 3 \cdot 2^\ell = O(2^\ell)$.
+
+\begin{table}[htbp]
+\centering
+\caption{Weight-commitment session capacity for an $N$-turn session (or $m$-barrier session) under \FlashProve{}'s exact anchor/leaf column budgets ($R_{\mathrm{leaf}} = 688{,}127$ batches/leaf, $M_{\max} = 710{,}324$ leaves/anchor).}
+\label{tab:weight-budget}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Capacity Metric} & \textbf{Post-hoc Single-Shot} & \textbf{\KVProve{} (Every-Turn)} & \textbf{\KVProve{} ($m$-Barrier)} \\
+\midrule
+Weight openings per $N$-turn session & $1$ & $N$ & $m$ ($m \ll N$) \\
+Unbatched ($B{=}1$) sessions / leaf table & $688{,}127$ & $\lfloor 688{,}127 / N \rfloor$ & $\lfloor 688{,}127 / m \rfloor$ \\
+Batched ($B{=}24$) sessions / leaf table & $16{,}515{,}048$ & $\lfloor 16{,}515{,}048 / N \rfloor$ & $\lfloor 16{,}515{,}048 / m \rfloor$ \\
+Full Anchor lifetime ($B{=}24$, $710{,}324$ leaves) & $1.17 \times 10^{13}$ & $1.17 \times 10^{13} / N$ & $1.17 \times 10^{13} / m$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Mid-Session Rotation Regimes.}
+(1)~\emph{Leaf-table rotation under the same anchor $\CM$ ($\mathrm{Leaf}_i \to \mathrm{Leaf}_{i+1}$):} seamless; both leaves carry public 62-column link proofs to the same anchor $\CM$, so the verifier's \texttt{SessionState} retains its anchor root and persisted KV blocks untouched.
+(2)~\emph{Full anchor rotation ($C_{M,1} \to C_{M,2}$ with fresh secret seed):} switching \texttt{weightCommitRoot} mid-session without linking $C_{M,1}$ and $C_{M,2}$ breaks soundness (allowing weight substitution at Turn~$k+1$). Operators must either reserve a draining buffer $R_{\mathrm{drain}} = S_{\mathrm{active}} \cdot N_{\max}$ to drain active sessions on $C_{M,1}$ while admitting new sessions on $C_{M,2}$, or reserve 62 columns of $C_{M,1}$'s anchor budget ($M_{\max}: 710{,}324 \to 710{,}323$) to emit a single public cross-anchor link proof $\pi_{\mathrm{link}}(C_{M,1}, C_{M,2})$ proving $W_1 = W_2$.
+
+\subsection{KV-State Rollback, Branching Agents, and Per-Turn Duty~6}
+\label{app:op-rollback}
+
+Multi-turn execution introduces three operational rollback and forking hazards beyond single-turn \FlashProve{}:
+(1)~\emph{Branching/speculative trajectories (tree-of-thought or retries):} reusing the same Turn-$t$ ZK-RS KV block across forked branches without charging \emph{every} branch's column openings against $r_\ell$ violates the MDS hiding bound; branching agents must either freshly re-blind forked KV blocks or account for all branch openings under a single monotonic budget.
+(2)~\emph{Provider snapshot rollback:} restoring a VM snapshot of \texttt{count.bin}, ChaCha20 seeds, or LSM re-blinding randomness is undetectable by the verifier and immediately leaks linear equations in weights or past KV tensors; operators must persist and \texttt{fsync} \texttt{count.bin} \emph{before} opening any columns (charging refused/aborted batches as well) and never roll back secret state.
+(3)~\emph{Client verifier-state persistence and per-turn Duty~6:} the client must durably persist $\mathrm{st}_V^{(t-1)}$ across turns (preventing a malicious provider from rolling back or splicing an earlier KV prefix), and the provider must run \texttt{cp\_verify} on every generated turn proof \emph{before} releasing it or advancing session state (\FlashProve{} Duty~6), because an unverified or corrupted proof can expose unmasked linear forms in weights or past KV tensors.
+
+\subsection{Declared Non-Hidden Side Channels and Adaptive Leakage}
+\label{app:op-sidechannels}
+
+Inheriting \FlashProve{}'s declared non-hidden leakage list (\texttt{docs/what-is-not-hidden.md}), the following observables lie outside the formal ROM zero-knowledge boundary: wall-clock proving time (which depends on MoE expert routing, batch size, PoW grinding, and failure paths), fitted quantization scales (\texttt{KL.bin}, $\approx 3\text{ KB}$), leaf-table index and service volume, batch-mate co-location (shared \texttt{SharedChain}), proof file lengths and PoW nonces, and the 1-bit \texttt{served}/\texttt{refused} outcome.
+Crucially, in \KVProve{} the LSM compaction schedule and carry depth at Turn~$t$ depend solely on the public turn index $t$ (specifically $\mathrm{popcount}(t-1)$ and the trailing-one run length of $t-1$), introducing \emph{zero} secret-dependent proof-size leakage.
+Under adaptive tool-output injection $U^{(t)}$, exact-match ($\mathrm{cap} = 0$) preserves proof-system ZK (leaving only black-box greedy replies and 1-bit membership, mitigated by front-end rate limiting per \FlashProve{} Rule~2), whereas span-adaptive \texttt{clippedGap} ($\mathrm{cap} > 0$ on prose, $\mathrm{cap} = 0$ on tool calls) confines logit-gap leakage to prose spans and requires \FlashProve{} Front-End Rule~5 (proving only provider-generated replies over deterministic, front-end-fixed span partitions $\mathcal{P}^{(t)}$).
+
+\subsection{Offset RoPE Rounding and Shape Bucketing}
+\label{app:op-proto}
+
+Two concrete CUDA/C++ prototype details warrant disclosure for production hardening:
+(1)~\emph{Dynamic offset RoPE at \texttt{posOffset > 0}:} in the current prototype (\texttt{cp\_verify.cpp}), when \texttt{posOffset > 0}, the verifier skips the \texttt{posOffset == 0} RoPE table digest check and both \texttt{cp\_prove} and \texttt{cp\_verify} recompute $\mathrm{round}(4096 \cdot \sin/\cos((t + P) \cdot \theta_0^{-2i/d_h}))$ from the commitment-bound $\theta_0$ in IEEE-754 \texttt{double}. Because \texttt{libm} rounding can differ by 1~ULP across platforms near half-integers, production cross-platform deployments should either use deterministic fixed-point / correctly-rounded trigonometry (e.g., CORE-MATH) or commit to a full-horizon RoPE table.
+(2)~\emph{Multi-tenant $B{=}8$ shape bucketing and per-request bindings:} because \FlashProve{}'s \texttt{ReqShape} fixes $(c, P)$ per batch, multi-tenant $B{=}8$ serving buckets concurrent sessions by $(P, c)$. While our homogeneous $B{=}8$ benchmark stores \texttt{kv\_first\_bind} and \texttt{kv\_out\_bind} at the prover level, multi-tenant production serving indexes \texttt{(kv\_first\_bind[r], kv\_out\_bind[r])} per request $r$ in \texttt{FirstQuery} and \texttt{SecondChain} so tenants' KV-chain bindings remain cryptographically independent (with batch-mate co-location still declared via \texttt{SharedChain}).

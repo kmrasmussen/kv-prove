@@ -1,0 +1,5 @@
+=== PHASE D1: Direct Static Single-Shot T=1024 (B=1 & B=8) ===
+CID(8b_T1024) = 55b085d05d48ee7f3d4829f33652f935de0ac659f378445857ce6ce5f5e3fd7e
+[D-T1024] B=1 | steady=5.800s/req (batch=5.80s) | vram=22.53GiB (24.20GB) | proof=11.78MiB | verify=YES (7.43s)
+[D-T1024] B=8 | steady=3.819s/req (batch=30.55s) | vram=23.79GiB (25.54GB) | proof=11.79MiB | verify=YES (7.48s)
+=== PHASE D1 COMPLETE ===

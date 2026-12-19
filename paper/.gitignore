@@ -1,0 +1,13 @@
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+!data/raw_logs/**/*.log
+*.out
+*.pdf
+!main.pdf
+*.synctex.gz
+*.toc
+sections/*.aux

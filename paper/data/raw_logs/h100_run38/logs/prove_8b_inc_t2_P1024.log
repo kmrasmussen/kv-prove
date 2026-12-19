@@ -1,0 +1,22 @@
+p258 at most 1 requests share one opening, each with its own proof file
+p258 timing not hidden: nothing is done to hide the time of a release, so a batch's time shows; empty seats are not proved, so the number of requests in a batch shows;
+p258 THIS PROGRAM WAS BUILT FOR TESTS ALONE (every build is, except prover/build.sh run without an argument): what it makes is for tests alone
+p258 measuring: the lines that begin with measure: hold each batch's times and its number of requests;
+# GPU 0000:2a:00.0 is on NUMA node 0; this thread is pinned to 104 of its CPUs
+p258 the parameter file meets the conditions for hiding that follow from it alone (their names and what each asks: blocks/frame/hiding_conditions.h) (these conditions count positions and masks; they say nothing of how a record's masks are made)
+measure: kv_in P=1024 hash=6844a2c75d8bd30644de2fc7fa2a85b7ef083f598334fac3ccea90cd39d9a00b
+setting: field degree 3; requests: fold width 128, 5 repetitions mod q; opening: fold width 168, 5 repetitions mod q; identities up to 2^28 keys; folds inside 2^17; version word 825374792; hb 128; built for tests alone
+# the parameter file allows lookup identities of up to 2^28 keys (line lidb)
+# the stream has five limbs (line xl)
+# the parameter files' digest: hp=67255c1fe36e096fa55dd1f1c3a2da545c53f3482587c8a20fcf9ea533ffb02a
+# GPU memory: 0.496 GB are in use at the start of this run, including its own CUDA context
+start-up: 1797600387.789 s since the epoch: arguments and parameter file read
+# the test on the weight table runs in this process, on 1 keeper (set up in 0.8 s)
+start-up: 1797600388.561 s since the epoch: the weight table's keepers set up
+# device NVIDIA H100 80GB HBM3, 132 SMs, max SM clock 1980 MHz, 85.0 GB
+# the layer groups' weights are kept in host memory, 13.351 GB in all, and loaded group by group; the largest group has 2.164 GB
+# weights read as blocks in 1.2 s
+start-up: 1797600390.160 s since the epoch: weights read and pinned
+# scratch memory that three steps of a layer sub-proof's run use one after the other, GB: the forward pass 0.690; the forest of the lookups 5.934 (16 trees of 2^25 keys; 2 levels made again from the keys); the steps from the norms to the gated products 0.938
+policy: a folded matrix has 10560 columns; at most 8191 are supported
+ended: cause 2 (prover/ends.h), every step of the wipe ran: 1

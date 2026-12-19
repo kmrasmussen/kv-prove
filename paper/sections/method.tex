@@ -1,0 +1,111 @@
+\section{The \KVProve{} Protocol}
+\label{sec:method}
+
+We now present \KVProve{} as a unified incremental multi-turn protocol over \FlashProve{} (Figure~\ref{fig:concept}).
+We first formalize the interactive multi-turn problem and required design goals (\S\ref{sec:method-problem}), then construct the core protocol combining minimal cross-turn state with append-only LSM re-blinding (\S\ref{sec:method-state}), layer algebraic prover and proof-size optimizations on top (\S\ref{sec:method-opt}), and conclude with a proof-of-concept agentic tool-gating integration (\S\ref{sec:method-pq}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_s0_concept.pdf}
+\caption{\textbf{\KVProve{} overview.} Instead of re-proving the entire growing context from token~$0$ on every turn, \KVProve{} carries a blinded, append-only commitment to the past $(K,V)$ prefix across turns and verifies each $c$-token turn \emph{before} executing its external tool call.}
+\label{fig:concept}
+\end{figure}
+
+\subsection{Problem Formulation and Design Goals}
+\label{sec:method-problem}
+
+An interactive agentic session consists of $N$ turns $\tau^{(1)}, \dots, \tau^{(N)}$, where each turn $\tau^{(t)} = (U^{(t)}, Y^{(t)})$ partitions its $c$-token chunk into unchecked external input tokens $U^{(t)}$ ($|U^{(t)}| \ge 1$, user prompts or tool outputs) and model-generated output tokens $Y^{(t)}$.
+External inputs $U^{(t)}$ optionally carry a signed \emph{input receipt} authenticating the turn index, argument digest, and tool output bytes outside the IOP.
+
+\paragraph{Span-Adaptive Acceptance Policies.}
+To decouple \emph{output acceptance semantics} from cryptographic binding, each turn's output $Y^{(t)}$ is governed by a policy $\mathcal{P}^{(t)}$ partitioning $Y^{(t)}$ into contiguous spans:
+(a)~\emph{exact-match} spans enforcing greedy argmax equivalence ($\mathrm{cap} = 0$), matching \FlashProve{}'s exact mode; and
+(b)~\emph{clipped-gap} spans ($\mathrm{cap} > 0$) tolerating small bounded logit discrepancies between BF16 serving and exact integer execution.
+A \emph{span-adaptive policy} assigns clipped-gap tolerance to low-risk prose while enforcing exact-match ($\mathrm{cap} = 0$) on high-stakes action delimiters (such as tool-call arguments).
+
+\paragraph{Incremental Session Interface.}
+We model \KVProve{} as a triple of algorithms $(\mathsf{Commit}, \mathsf{ProveTurn}, \mathsf{VerifyTurn})$ over an exact integer Transformer $M$:
+\begin{itemize}[leftmargin=*,nosep]
+  \item $\mathsf{Commit}(M) \to (\CM, \mathrm{st}_P^{(0)}, \mathrm{st}_V^{(0)})$ produces an offline model-weight commitment $\CM$ and initial prover/verifier session states.
+  \item $\mathsf{ProveTurn}(\mathrm{st}_P^{(t-1)}, U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}) \to (\pi^{(t)}, \mathrm{st}_P^{(t)})$ emits an online proof $\pi^{(t)}$ certifying that $Y^{(t)}$ satisfies $\mathcal{P}^{(t)}$ given prefix $\tau^{(1)}, \dots, \tau^{(t-1)}$ and $U^{(t)}$ (or an empty $0\text{ B}$ refusal on violation).
+  \item $\mathsf{VerifyTurn}(\mathrm{st}_V^{(t-1)}, U^{(t)}, Y^{(t)}, \mathcal{P}^{(t)}, \pi^{(t)}) \to (\mathsf{accept}/\mathsf{reject}, \mathrm{st}_V^{(t)})$ checks $\pi^{(t)}$ against compact state $\mathrm{st}_V^{(t-1)}$ and advances $\mathrm{st}_V^{(t)}$ only on acceptance.
+\end{itemize}
+
+\paragraph{Design Goals.}
+A practical incremental proving protocol for multi-turn agents must simultaneously satisfy four properties:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Online per-turn verifiability.} Turn~$t$ must be proved and verified immediately as a pre-action gate before external inputs $U^{(t+1)}$ arrive (in contrast to post-hoc single-shot proving, which verifies only after the session ends); any rejected turn halts execution without mutating verifier state.
+  \item \textbf{Exact statement equivalence.} Proving our incremental turn-by-turn relation over persisted cross-turn state must not weaken the proved inference claim: incremental execution must produce bit-for-bit identical logits, integer-domain validity flags, and policy verdicts to \FlashProve{}'s full-prefix specification from token~$0$ (Theorem~\ref{thm:equiv}).
+  \item \textbf{Multi-turn completeness, soundness, and unbounded KV-horizon zero-knowledge.} In the Random Oracle Model (ROM), honest executions satisfying the integer-domain validity invariants verify with probability at least $1 - N \cdot 2^{-40}$ across $N$ turns (dominated per turn by \FlashProve{}'s $\le 2^{-40}$ approximate smallness range-check overflow plus rare challenge collisions in $\Ext$, with any rare honest rejection safely emitting a $0\text{ B}$ refusal; Proposition~\ref{prop:completeness}), forged transcripts fail with negligible soundness error across all $N$ turns (Theorem~\ref{thm:multiturn-sound}), and accepted or refused proofs must reveal no intermediate activations or weights over arbitrarily large KV-cache horizons $N \to \infty$ within the static weight-commitment budget (Theorem~\ref{thm:multiturn-zk}).
+  \item \textbf{Sub-quadratic efficiency.} Per-turn committed trace width and non-attention work must scale as $\Theta(c)$ independent of prefix length, per-turn causal attention work must scale as $\Theta(Nc^2)$ (versus $\Theta(N^2c^2)$ under naive re-proving), and zero-knowledge KV masking must incur $O(1)$ amortized overhead.
+\end{enumerate}
+
+\subsection{Core Protocol: Minimal Cross-Turn State and LSM Re-Blinding}
+\label{sec:method-state}
+\label{sec:method-lsm}
+
+\paragraph{Minimal Cross-Turn State.}
+Inspection of \FlashProve{}'s exact integer Transformer semantics yields three structural invariants across turn boundaries with prefix length $p = (t-1)c$:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Token-local projections.} All linear projections depend solely on the current chunk's normalized activations and absolute RoPE positions $p + u$.
+  \item \textbf{Narrow $(K,V)$ causal boundary.} Causal attention at each layer $\ell \in \{0,\dots,L-1\}$ reads past positions $j < p$ exclusively through clamped 12-bit key--value tensors $(K_\ell, V_\ell)$ of width $d_{\mathrm{kv}} = H_{\mathrm{kv}} d_{\mathrm{head}}$, so no wide projections, RMSNorm, FFN, or MoE intermediates cross turn boundaries.
+  \item \textbf{Inductive domain validity.} The integer-domain validity invariants form a conjunction over token positions, so carrying a single latching validity flag across turns suffices inductively under a live verifier that rejects any failing turn.
+\end{enumerate}
+Consequently, incremental chunk execution over the persisted $(K, V)$ cache is bit-for-bit identical to full-prefix execution from token~$0$ across both dense GQA ($E_{\mathrm{MoE}} = 0$) and MoE ($E_{\mathrm{MoE}} > 0$) architectures, with or without RoPE (Theorem~\ref{thm:equiv}).
+
+\paragraph{Append-Only KV Commitments and Binary LSM Compaction.}
+At turn~$t$, the live verifier maintains only a compact session state $\mathrm{st}_V^{(t-1)}$: the offline weight commitment $\CM$, the 32-byte Fiat--Shamir transcript digest $\sigma^{(t-1)}$, the active compacted KV Merkle roots, and remaining query budgets.
+In $\mathsf{ProveTurn}$, the prover evaluates linear projections, RMSNorm, RoPE, and FFN/MoE strictly on the $c$ new tokens, keeps encoded past KV blocks warm in memory without re-encoding them, proves cross-turn attention $Q^{(t)} K_{\le t-1}^\top$ and $E^{(t)} V_{\le t-1}$ against the active past KV roots, commits the new block $\CKV^{(t)}$, and advances $\sigma^{(t)}$.
+Appending one KV commitment per turn would create $\Theta(t)$ active roots at turn~$t$ and $\Theta(N^2)$ total openings across $N$ turns.
+We instead organize past KV commitments into a Bentley--Saxe~\cite{bentley1980decomposable} / LSM-tree~\cite{oneil1996lsm} binary hierarchy: at turn~$t$, the number of active blocks is $\mathrm{popcount}(t-1) \le \lfloor \log_2 t \rfloor + 1$, reducing total openings across $N$ turns from $\Theta(N^2)$ to $O(N \log N)$ while avoiding the $\Theta(N^2)$ re-encoding overhead of eager single-tree merging.
+
+\paragraph{Explicit LSM Re-Blinding for Unbounded Horizons ($N \to \infty$).}
+Static multi-turn KV commitments suffer from a zero-knowledge horizon trap: a block committed at turn~$1$ may be opened $q$ times on every subsequent turn $2, \dots, N$, forcing $r_{\mathrm{KV}} \ge (N - 1) q$ static mask symbols per row---a $\Theta(N^2 q / k)$ blowup that imposes a hard Turn-1 horizon cap $N_{\max}$.
+\KVProve{} removes this cap via \emph{explicit LSM re-blinding} (detailed in Algorithm~\ref{alg:lsm-reblind}, Appendix~\ref{app:lsm-reblind}):
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Every level-$\ell$ LSM block carries $r_\ell = (2^\ell + 2) \cdot q$ fresh uniform RS mask symbols, strictly covering its $q$ birth columns (new-KV deduplication or merge output), up to $2^\ell q$ active-turn attention openings, and $q$ retirement-merge columns before the block is merged and retired.
+  \item When two level-$\ell$ blocks $(B_L, B_R)$ merge into a level-$(\ell+1)$ block $B_M$, the prover samples fresh uniform masks $r_{\ell+1} = (2^{\ell+1} + 2) q$ for $B_M$ and proves a blinded linear concatenation identity:
+  \begin{equation}
+  \label{eq:reblind}
+    \hat{p}_M + (\mu_L + \alpha \mu_R) \;=\; \mu_M + (\hat{p}_L + \alpha \hat{p}_R),
+  \end{equation}
+  where $\hat{p}_X = p_X + \mu_X$ is the masked evaluation of block $X$ at verifier challenge $\alpha \in \Ext$.
+\end{enumerate}
+Algebraically, \eqref{eq:reblind} enforces $p_M = p_L + \alpha p_R$ while leaking zero unblinded payload symbols.
+Because $2^\ell + 2 \le 3 \cdot 2^\ell$, the total mask-to-data ratio across any unbounded KV-cache horizon $N \to \infty$ remains strictly $O(1)$ ($\le 0.6\%$ at $\ell = 0$ and asymptotically $0.2\%$ in production configurations versus $99.8\%$ static blowup at $N=512$).
+
+\subsection{Prover and Proof-Size Optimizations}
+\label{sec:method-opt}
+
+Once the base incremental protocol is formally verified in Lean, we use coding agents directly to propose, implement, and stack algebraic optimizations, machine-checking both ROM security preservation and complexity bounds for each step alongside our calibrated cost model (Appendix~\ref{app:cost-model}) and GPU experiments.
+Specifically, three stacked algebraic reductions eliminate per-layer communication bottlenecks and shrink committed per-token trace width across $L$ Transformer layers:
+
+\paragraph{Virtualized Residuals and $(K,V)$ Trace Deduplication.}
+In a baseline per-turn trace commitment $\Ctrace^{(t)}$, each layer commits both its residual-stream outputs (FFN normalization input and layer output) and its newly computed $(K^{(t)}, V^{(t)})$ slices, even though $(K^{(t)}, V^{(t)})$ is already committed in $\CKV^{(t)}$.
+Because multilinear extension (MLE) evaluation is linear over $\Ext$, pointwise residual addition $\mathrm{layerOut}(x) = \mathrm{attnIn}(x) + \mathrm{attnOut}(x) + \mathrm{ffnOut}(x)$ on $\{0,1\}^v$ implies
+\begin{equation}
+\label{eq:virt-res}
+  \MLE{\mathrm{layerOut}}(r) \;=\; \MLE{\mathrm{attnIn}}(r) + \MLE{\mathrm{attnOut}}(r) + \MLE{\mathrm{ffnOut}}(r)
+\end{equation}
+at any verifier point $r \in \Ext^v$.
+The prover omits both residual-stream slices from $\Ctrace^{(t)}$ and checks \eqref{eq:virt-res} directly via Schwartz--Zippel (error $\le v / |\Ext|$).
+Simultaneously, the prover omits the duplicate $(K^{(t)}, V^{(t)})$ slices from $\Ctrace^{(t)}$ and binds Turn-$t$ attention evaluations directly to $\CKV^{(t)}$ via a cross-commitment RS opening, preventing substitution between $\Ctrace^{(t)}$ and $\CKV^{(t)}$.
+
+\paragraph{Cross-Layer Batched KV Openings and Masked Sumchecks.}
+Proving $L$ layers sequentially requires $O(L \log d)$ sumcheck rounds and $L$ independent KV PCS openings per turn, creating thousands of NVLink all-reduce barriers on multi-GPU clusters ($L = 32$--$80$).
+Using a verifier random linear combination (RLC) challenge $\gamma \in \Ext$, we fold all $L$ layers' sumcheck claims $\sum_{\ell=0}^{L-1} \gamma^\ell v_\ell$ into a \emph{single} batched masked sumcheck per turn ($O(\log d)$ rounds) and a single batched $\Ctrace^{(t)}$ opening at one query set $Q$, cutting multi-GPU synchronization barriers by $32\times$--$80\times$ (e.g., $9{,}600 \to 200$ on 400B).
+Analogously, all $2L$ new-$(K,V)$ claims and all $L \cdot B$ past-KV block claims across $B \le \lfloor \log_2 t \rfloor + 1$ active LSM blocks are folded via $\gamma_{\mathrm{KV}} \in \Ext$ into a \emph{single} cross-layer batched KV opening with one fresh mask row, cutting KV opening proof bytes by $28.65\times$--$66.25\times$ and reducing KV-open NVLink barriers from $L \cdot N$ to $N$ (Appendix~\ref{app:m48}).
+Crucially, when multiple Transformer layers share a single LSM KV stack, cross-layer batched KV opening is not merely a performance optimization: it is \emph{necessary} to keep per-turn block openings at $q$ (rather than $Lq$), preserving $O(1)$ mask overhead under the sharp level-$\ell$ budget $r_\ell = (2^\ell + 2)q$.
+
+\paragraph{Native Single-Limb $\Fp$ Packing and Global Four-Table Pooled LogUp.}
+Standard 16-bit limb decomposition splits signed activations across multiple trace columns and commits $6L$ per-layer LogUp tables.
+Because every INT8, INT16, and INT32 activation or weight satisfies $|x| < \pGold / 2$, the signed embedding $\mathrm{intToF}: (-\pGold/2, \pGold/2) \hookrightarrow \Fp$ is strictly injective with zero wraparound risk, eliminating all high-limb trace rows.
+Moreover, we pool all range and non-linear lookups across all $L$ layers into \textbf{4 canonical global tables} (16-bit range, fractional clamp, floor/shift, and exponential/SiLU; $196{,}864$ static entries total) checked via a single pole-cancellation argument per global table (Appendix~\ref{app:m48}).
+Combined with virtualized residuals, this reduces committed per-token trace elements by $47.9\%$--$48.6\%$ across 8B, 70B, and 400B models ($239{,}616 \to 124{,}928$ on 8B; $473{,}088 \to 245{,}760$ on 70B; $319{,}488 \to 164{,}352$ on 400B).
+
+\subsection{Proof-of-Concept Agentic Tool Gating}
+\label{sec:method-pq}
+
+To demonstrate how per-turn \KVProve{} proofs gate external tool calls in practice, we integrate the prover and verifier into a proof-of-concept multi-turn tool-calling agent harness.
+The harness enforces a strict pre-action execution gate---running $\mathsf{ProveTurn}$ and $\mathsf{VerifyTurn}$ on Turn~$t$ before any external tool executes, so an empty $0\text{ B}$ refusal blocks execution and leaves $\mathrm{st}_V^{(t-1)}$ unchanged---while tagging tool-call spans as exact-match ($\mathrm{cap}=0$) across BPE delimiter boundaries and exporting signed tool-input receipts for offline audit.
+Using post-quantum hash-based signatures (e.g., Merkle-WOTS+ or SLH-DSA~\cite{hulsing2013wots,nist2024fips205}) to bind the provider's model-ID manifest (associating its public key with $\CM$) and tool receipts preserves \FlashProve{}'s hash-only post-quantum assumptions; full harness and signature details are deferred to Appendix~\ref{app:harness}.

@@ -1,5 +1,7 @@
-# The paper
+# KV-Prove Paper
 
-`paper.pdf` is this release's paper: the protocol, what is proved of it in Lean and what is not, and the measurements.
+- **[`main.pdf`](main.pdf)** — Compiled KV-Prove paper PDF.
+- **[`main.tex`](main.tex)** — LaTeX source (`sections/`, `figures/`, `references.bib`, `Makefile`).
+- **Metric Provenance Audit:** Run `python3 paper/scripts/sync_metrics.py --check` from the repository root to verify all 235 metrics and LaTeX macros directly against bundled raw logs (`paper/data/raw_logs/`) and `kv-prove/KVProve/CostModel.lean`.
 
-The release claims only what the paper and the repository's other documents say.
+*(Upstream FlashProve v1's original `paper/paper.pdf` is available at [anthropics/FlashProve](https://github.com/anthropics/FlashProve/blob/main/paper/paper.pdf).)*

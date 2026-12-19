@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KV-Prove ICLR Paper — Vector Figure Gallery</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --text: #1c2833;
+    --muted: #566573;
+    --border: #dce1e6;
+    --blue: #1b6ca8;
+    --red: #c0392b;
+    --green: #1e8449;
+    --amber: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    max-width: 1080px;
+    margin: 0 auto 20px;
+    padding: 18px 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { margin: 0 0 4px; font-size: 1.35rem; }
+  header p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .pill-btn {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--blue);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+  .pill-btn:hover { opacity: 0.92; }
+  .interactive-banner {
+    max-width: 1080px;
+    margin: 0 auto 20px;
+    padding: 16px 20px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eef2ff 0%, #ecfdf5 100%);
+    border: 1.5px solid #a5b4fc;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    box-shadow: 0 2px 8px rgba(67, 56, 202, 0.08);
+  }
+  .interactive-banner-text h2 {
+    margin: 0 0 4px;
+    font-size: 1.05rem;
+    color: #1e1b4b;
+  }
+  .interactive-banner-text p {
+    margin: 0;
+    font-size: 0.86rem;
+    color: #334155;
+  }
+  .interactive-cta {
+    display: inline-block;
+    padding: 10px 16px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #4338ca 0%, #059669 100%);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.22);
+  }
+  .interactive-cta:hover { opacity: 0.93; }
+  main {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .card-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .fig-id {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .code-badge {
+    background: var(--text);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.03em;
+  }
+  .tag {
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .tag-live { background: #eafaf1; color: var(--green); border: 1px solid #a9dfbf; }
+  .tag-alt  { background: #ebf5fb; color: var(--blue);  border: 1px solid #aed6f1; }
+  .tag-new  { background: #fef9e7; color: var(--amber); border: 1px solid #f9e79f; }
+  .tag-cand { background: #eaf2f8; color: #005b96; border: 1px solid #7fb3d5; }
+  .tag-simple { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .simple-grid {
+    max-width: 1080px;
+    margin: 0 auto 28px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    gap: 20px;
+  }
+  .simple-grid .card {
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+  .simple-grid .code-badge {
+    background: #2563eb;
+  }
+  .simple-grid .preview {
+    padding: 18px;
+    min-height: 220px;
+  }
+  details.older-section {
+    max-width: 1080px;
+    margin: 26px auto 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+  details.older-section > summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: var(--muted);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  details.older-section > summary::-webkit-details-marker { display: none; }
+  details.older-section > summary::after {
+    content: "Show ▾";
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--blue);
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: #f4f9fd;
+    border: 1px solid #aed6f1;
+  }
+  details.older-section[open] > summary::after {
+    content: "Hide ▴";
+  }
+  details.older-section[open] > summary {
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-bar {
+    max-width: 1080px;
+    margin: 0 auto 12px;
+    padding: 0 2px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+  }
+  .section-bar h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: var(--text);
+  }
+  .section-bar span {
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+  .section-spacer { margin-top: 26px; }
+  .preview {
+    padding: 14px;
+    background: #fff;
+    cursor: zoom-in;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .preview img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 4px;
+  }
+  .card-body {
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  .card-body p { margin: 0 0 10px; }
+  .sync-note {
+    font-size: 0.74rem;
+    color: var(--green);
+    background: #eafaf1;
+    border: 1px solid #c3e6cb;
+    border-radius: 5px;
+    padding: 3px 7px;
+    display: inline-block;
+    margin-bottom: 10px;
+    font-weight: 500;
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .actions a {
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--blue);
+    padding: 5px 10px;
+    border: 1px solid #aed6f1;
+    border-radius: 6px;
+    background: #f4f9fd;
+  }
+  .actions a:hover { background: #e3f2fd; }
+  /* Tap-to-zoom lightbox */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 32, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 999;
+    cursor: zoom-out;
+  }
+  #lightbox.open { display: flex; }
+  #lightbox img {
+    max-width: 96vw;
+    max-height: 92vh;
+    background: #fff;
+    padding: 10px;
+    border-radius: 8px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+  }
+  footer {
+    max-width: 1080px;
+    margin: 22px auto 8px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>KV-Prove Paper — Vector Figure Gallery</h1>
+    <p>Tap any figure to zoom full-screen. Reply with IDs (e.g. <strong>"use S0, S1, S2, and S3"</strong>) to embed into <code>main.pdf</code>.</p>
+  </div>
+  <a class="pill-btn" href="../main.pdf" target="_blank">Open Compiled Paper PDF</a>
+</header>
+
+<section class="section-bar">
+  <h2>Simple Main-Result Figures (<code>S0–S3</code>)</h2>
+  <span>Minimalist, 2-second comprehension · synced to <code>paper/generated_metrics.json</code> · 0 figures embedded in <code>main.pdf</code> yet</span>
+</section>
+
+<section class="simple-grid">
+  <!-- S0 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S0</span> Protocol Overview</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s0_concept.png')">
+      <img src="fig_s0_concept.png" alt="Figure S0: Dead-Simple KV-Prove Protocol Overview" />
+    </div>
+    <div class="card-body">
+      <p>Single-row overview of incremental verifiable multi-turn inference: <code>Turn 1 (c tokens)</code> → <code>Committed (K,V) Prefix</code> → <code>Pre-Action Gate (Verify → Run Tool)</code> → <code>Turn 2 (c new tokens + Prefix)</code>.</p>
+      <div class="actions">
+        <a href="fig_s0_concept.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s0_concept.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- S1 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S1</span> Peak GPU Memory vs. Context Length</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s1_vram_scaling.png')">
+      <img src="fig_s1_vram_scaling.png" alt="Figure S1: Peak GPU Memory vs Context Length on 1x H100 80 GB" />
+    </div>
+    <div class="card-body">
+      <p>8B-scale peak VRAM on 1× H100 80 GB (<code>512 → 100k</code> tokens): Static proving crosses the <code>80 GB</code> limit at <code>4k</code> (<code>~2.2 TB</code> at <code>100k</code>), while <strong>KV-Prove (<code>c=512</code>)</strong> stays cleanly below 80 GB (<code>22.8 GB</code> at <code>1k</code> → <code>32.6 GB</code> at <code>100k</code>).</p>
+      <div class="actions">
+        <a href="fig_s1_vram_scaling.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s1_vram_scaling.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- S2 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S2</span> H100 8B Main Tradeoff (<code>B=8, T=1024</code>)</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s2_h100_main_bars.png')">
+      <img src="fig_s2_h100_main_bars.png" alt="Figure S2: H100 8B Main Tradeoff Bar Charts" />
+    </div>
+    <div class="card-body">
+      <p>100% measured H100 8B (<code>B=8, T=1024</code>): 2-turn proving time (<code>4.08 s</code> Post-hoc, <strong><code>6.25 s</code> / <code>1.53×</code> KV-Prove</strong>, <code>7.26 s</code> Naive) alongside peak GPU memory (<code>31.1 GB</code> vs. <strong><code>22.8 GB</code> / <code>−27%</code></strong>).</p>
+      <div class="actions">
+        <a href="fig_s2_h100_main_bars.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s2_h100_main_bars.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- S3 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S3</span> Per-Turn Proving Time Over a Multi-Turn Session</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s3_multiturn_speedup.png')">
+      <img src="fig_s3_multiturn_speedup.png" alt="Figure S3: Per-Turn Proving Time Over Multi-Turn Agent Session" />
+    </div>
+    <div class="card-body">
+      <p>Per-turn proving latency across <code>N = 1..32</code> turns (<code>c = 512</code>, 1× H100 8B, <code>B=8</code>): Naive re-proving OOMs 80 GB at <code>N = 8</code> and shoots to <code>104 s/req</code>, while <strong>KV-Prove</strong> stays gentle (<code>3.07 s/req</code> measured at <code>N=2</code> → <code>7.5 s/req</code> at <code>N=32</code>).</p>
+      <div class="actions">
+        <a href="fig_s3_multiturn_speedup.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s3_multiturn_speedup.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</section>
+
+<details class="older-section">
+  <summary>Older Detailed / Diagnostic Figures (<code>Figs 1A–15</code> &amp; Interactive Decks)</summary>
+
+<section class="interactive-banner">
+  <div class="interactive-banner-text">
+    <h2>Interactive Step-Through Explainer Decks (for Presentations, Videos &amp; Blog Posts)</h2>
+    <p>4 widescreen 16:9 animated vector decks with keyboard navigation, auto-play, dark/light themes, fullscreen mode &amp; live <code>generated_metrics.json</code> sync.</p>
+  </div>
+  <a class="interactive-cta" href="interactive.html">Interactive Step-Through Explainer Decks (for Presentations, Videos &amp; Blog Posts) →</a>
+</section>
+
+<section class="section-bar">
+  <h2>High-Density Analytical &amp; Diagnostic Figures (<code>Figs 11–15</code>)</h2>
+  <span>Regime map, 2D tax heatmap, Pareto frontier, stage waterfall &amp; verifier/Rust profile</span>
+</section>
+
+<main>
+  <!-- 11 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">11</span> Realistic Multi-Turn Agentic Regime Map (1× H100, 8B, B=8)</div>
+      <span class="tag tag-new">New Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig11_realistic_agentic_regime_map.png')">
+      <img src="fig11_realistic_agentic_regime_map.png" alt="Figure 11: Realistic Multi-Turn Agentic Regime Map on 1x H100 80 GB" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Calibrated to <code>CostModel.lean</code> (Run #39 &amp; Bets 6–10) + <code>generated_metrics.json</code></div>
+      <p>Honest two-panel regime map across realistic agentic horizons (<code>N = 1..100</code> turns) and chunk sizes (<code>c ∈ {64, 512, 1024, 2048}</code>) on 1× 80 GB H100 SXM5 (<code>8B-scale, B=8</code>): (a) cumulative live-gating tax vs. a hypothetical <code>∞-VRAM</code> post-hoc oracle—tiny <code>c=64</code> turns pay up to <code>11.0×</code> (OOM at <code>N=64</code>), whereas realistic reasoning turns stay tight (<code>c=512</code> peaks <code>2.08×</code> right at the <code>T=4,096</code> OOM wall <code>N=8</code> then falls to <code>1.29×</code>; <code>c=1024</code> peaks <code>1.47×</code> / OOM at <code>N=4</code>; <code>c=2048</code> peaks <code>1.19×</code> / OOM at <code>N=2</code>; Bets 6–10 keeps <code>c=512</code> at <code>≤1.30× → 1.07×</code>), anchored to our measured H100 star (<code>N=2, c=512 → 1.53×</code>); (b) per-turn proving latency to <code>64k</code> context for <code>c=512</code> (<code>4.3 vs. 14.5 s/req</code> = <code>3.4×</code> at the <code>4k</code> OOM wall; <code>20.4 vs. 1,233 s/req</code> = <code>61×</code> at <code>64k</code> while fitting cleanly inside 80 GB).</p>
+      <div class="actions">
+        <a href="fig11_realistic_agentic_regime_map.pdf" target="_blank">Vector PDF</a>
+        <a href="fig11_realistic_agentic_regime_map.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 12 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">12</span> 2D Live-Gating Tax Heatmap (<code>N × c</code>, H100 8B <code>B=8</code>)</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig12_nc_tax_heatmap.png')">
+      <img src="fig12_nc_tax_heatmap.png" alt="Figure 12: 2D Intensity Heatmap of Live-Gating Tax across N turns and c tokens/turn" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced · <code>generated_metrics.json</code> + <code>CostModel.lean</code> (Run #39)</div>
+      <p>2D intensity heatmap of <code>C_KV / C_single_infVRAM</code> across <code>N ∈ {2..100}</code> turns × <code>c ∈ {64..2048}</code> tokens/turn on 1× H100 80 GB (8B-scale, <code>B=8</code>). Bold stepped vermilion wall + diagonal hatching separates <strong>Single-Shot Fits in 80 GB</strong> (<code>T &lt; 4096</code>) from <strong>Single-Shot OOMs 80 GB</strong> (<code>T ≥ 4096</code>, 23/42 cells — only KV-Prove feasible), with star marking our measured H100 anchor <code>(N=2, c=512 → 1.53×)</code>.</p>
+      <div class="actions">
+        <a href="fig12_nc_tax_heatmap.pdf" target="_blank">Vector PDF</a>
+        <a href="fig12_nc_tax_heatmap.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 13 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">13</span> Pareto Frontier: Peak VRAM vs. Proving Time</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig13_pareto_vram_latency.png')">
+      <img src="fig13_pareto_vram_latency.png" alt="Figure 13: Pareto Scatter Plot of Peak GPU VRAM vs Per-Turn Proving Time" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">100% real measured runs · <code>paper/generated_metrics.json</code></div>
+      <p>Multi-encoding Pareto scatter plot across all real measured RTX 4090 (<code>▲</code> <code>1B</code>, <code>1.8B</code>) and 1× H100 SXM5 (<code>●</code> <code>1B</code>, <code>8B</code>, <code>B=1</code> &amp; <code>B=8</code>) runs: color = regime (<strong>KV-Prove</strong>, <strong>Naive</strong>, <strong>Single-Shot</strong>), filled vs. hollow = live pre-action gating, bubble area ∝ proof size (<code>7.3–15.6 MiB</code>), with <code>24 GB</code> &amp; <code>80 GB</code> ceilings and the refused <code>T=2048</code> (<code>status=14</code>) point highlighted.</p>
+      <div class="actions">
+        <a href="fig13_pareto_vram_latency.pdf" target="_blank">Vector PDF</a>
+        <a href="fig13_pareto_vram_latency.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 14 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">14</span> H100 8B <code>B=8</code> Prover Stage Anatomy &amp; Bets 6–10</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig14_prover_stage_waterfall.png')">
+      <img src="fig14_prover_stage_waterfall.png" alt="Figure 14: H100 8B B=8 Prover Stage Anatomy and Tax-Reduction Trajectory" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Measured Run #39 + Lean-Modeled <code>CostModel.lean</code> / <code>FusedFramePacking.lean</code></div>
+      <p>Millisecond-exact stage waterfall for <code>Inc c=512, P=512, B=8</code> (with <strong>PCIe stall = 0 ms</strong> callout) tracking <strong>Run #39 Measured</strong> (<code>3.45 s/req</code>, <code>1.53×</code>) → <strong>+ Bets 6+7+8</strong> (<code>2.46 s/req</code>, <code>1.44×</code> modeled) → <strong>+ Bet 9</strong> (<code>2.22 s/req</code>, <code>1.39×</code> modeled) → <strong>+ Bet 10</strong> (<code>17→4</code> fused framing + single-limb packing: <code>1.78 s/req</code>, <strong><code>1.25×</code></strong> modeled, breaking the <code>1.30×</code> goal).</p>
+      <div class="actions">
+        <a href="fig14_prover_stage_waterfall.pdf" target="_blank">Vector PDF</a>
+        <a href="fig14_prover_stage_waterfall.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 15 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">15</span> Client Verification Ladder &amp; Rust vs. C++ Profile</div>
+      <span class="tag tag-new">High-Density</span>
+    </div>
+    <div class="preview" onclick="zoom('fig15_verify_and_rust_profile.png')">
+      <img src="fig15_verify_and_rust_profile.png" alt="Figure 15: Client Verification T_verify Reduction Ladder and Zero-unsafe Rust vs NEON C++ Lollipop Chart" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">100% measured on 16-core ARM64 Neoverse-N1 · <code>generated_metrics.json</code></div>
+      <p>Two-panel client verification deep-dive: (a) 400B Maverick <code>T_verify</code> reduction ladder (<code>35.25 s</code> 1T → <code>17.42 s</code> PR #42 16T [<code>2.02×</code>] → <code>15.41 s</code> Bet 2 SIMD [<code>2.29×</code>]) beside 8B (<code>11.11 s</code>) and 1B (<code>2.30 s</code>); (b) log₂-ratio lollipop chart of <strong>Zero-<code>unsafe</code> Rust vs. NEON C++</strong> across all 7 kernels (<code>6.17×</code> 16T Merkle opening, <code>4.99×</code> layout parser, <code>1.46×</code> 16T <code>KVPRV002</code> LSM, <code>1.41×</code> 1T RS <code>symbol_at</code>, <code>1.25×</code> 1T LSM, <code>1.15×</code> 16T 64k Merkle build, <code>0.82×</code> 16T BLAKE2b <code>F_x2</code>).</p>
+      <div class="actions">
+        <a href="fig15_verify_and_rust_profile.pdf" target="_blank">Vector PDF</a>
+        <a href="fig15_verify_and_rust_profile.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</main>
+
+<section class="section-bar section-spacer">
+  <h2>Paper-Ready Candidates (Auto-Synced from <code>generated_metrics.json</code>)</h2>
+  <span>Figs 6–10 — pending approval, 0 figures embedded in <code>main.pdf</code></span>
+</section>
+
+<main>
+
+  <!-- 6 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">6</span> Local Agent ↔ Remote API Pre-Action Gating</div>
+      <span class="tag tag-cand">Paper Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig6_agent_api_loop.png')">
+      <img src="fig6_agent_api_loop.png" alt="Figure 6: Local Agent to Remote API Pre-Action Gating" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced pipeline · <code>generate_paper_candidates.py</code></div>
+      <p>Clean system &amp; trust boundary diagram showing the real-world OpenAI-SDK deployment: Local Agent (pinned Root CA + <code>weight_merkle_root</code> + compact KV root <code>C_KV^(t-1)</code>) ↔ Untrusted Remote Inference API (Transformer + <code>KV-Prove</code> <code>O(c)</code> trace &amp; rectangular <code>c×(P+c)</code> attention) with numbered steps (1)–(4a/4b) through the local <code>cp_verify</code> pre-action gate (gating every turn live, unlike post-hoc single-shot).</p>
+      <div class="actions">
+        <a href="fig6_agent_api_loop.pdf" target="_blank">Vector PDF</a>
+        <a href="fig6_agent_api_loop.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 7 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">7</span> Total Pre-Action "Safety Tax" Breakdown</div>
+      <span class="tag tag-cand">Paper Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig7_safety_tax_breakdown.png')">
+      <img src="fig7_safety_tax_breakdown.png" alt="Figure 7: Total Pre-Action Safety Tax vs Unverified API Inference" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
+      <p>Horizontal stacked comparison of exact measured per-turn <code>KV-Prove</code> pre-action latency across RTX 4090 <code>1B-scale</code> (<code>c=64</code>: <code>6.27 s</code>) and 1× H100 SXM5 <code>8B-scale</code> (<code>c=512</code>, <code>B=1</code>: <code>16.33 s</code>; <code>B=8</code>: <code>14.38 s</code>). Transparently shows proving + client CPU verify dominate (<code>&gt;98.6%</code>), while HTTP / PQ-PKI gating is negligible (<code>0.01 s</code>, <code>&lt;0.2%</code>).</p>
+      <div class="actions">
+        <a href="fig7_safety_tax_breakdown.pdf" target="_blank">Vector PDF</a>
+        <a href="fig7_safety_tax_breakdown.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 8 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">8</span> Measured 1× H100 SXM5 8B-Scale Three-Regime Comparison</div>
+      <span class="tag tag-cand">Paper Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig8_h100_llama8b_real.png')">
+      <img src="fig8_h100_llama8b_real.png" alt="Figure 8: Measured 1x H100 SXM5 8B-Scale Three-Regime Comparison" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
+      <p>100% measured H100 80 GB SXM5 results (Runs #37–#38) over 2 turns of <code>c=512 → T=1024</code>: (a) <strong>KV-Prove</strong> vs. <strong>Post-hoc single-shot</strong> cumulative latency (<code>6.25 vs. 4.08 s/req</code>, honest <code>1.53×</code> live-gating tax at <code>B=8</code>; <code>10.17 vs. 6.01 s</code>, <code>1.69×</code> tax at <code>B=1</code>; vs. <strong>Naive re-proving</strong> at <code>7.26 s/req</code> / <code>11.11 s</code>); (b) peak HBM3 VRAM (<code>22.82 vs. 31.14 GB</code>, <code>-26.7%</code> at <code>B=8</code>; <code>21.48 vs. 29.83 GB</code>, <code>-28.0%</code> at <code>B=1</code>).</p>
+      <div class="actions">
+        <a href="fig8_h100_llama8b_real.pdf" target="_blank">Vector PDF</a>
+        <a href="fig8_h100_llama8b_real.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 9 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">9</span> Peak GPU VRAM Feasibility Wall (512 → 100k Tokens)</div>
+      <span class="tag tag-new">New Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig9_vram_feasibility_wall.png')">
+      <img src="fig9_vram_feasibility_wall.png" alt="Figure 9: Peak GPU VRAM Feasibility Wall on 80 GB H100 SXM5" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
+      <p>Log-log 8B-scale peak HBM3 VRAM trajectory on 1× 80 GB H100 SXM5: measured full-context anchors (<code>T=512: 21.1 GB</code>, <code>T=1024: 29.8 GB</code>, <code>T=2048: 48.7 GB</code> refused <code>status=14</code>) cross the <strong>80 GB OOM wall</strong> at <code>T=4096</code> (<code>87.8 GB</code>) and explode to <code>~2.2 TB</code> at <code>T=100k</code> (<code>28×</code> over H100), while <strong>KV-Prove (<code>c=512</code>)</strong> stays cleanly below 80 GB (<code>22.8 GB</code> active witness + <code>9.8 GB</code> 12-bit KV prefix = <code>32.6 GB</code> at <code>100k</code>, <code>2.5×</code> headroom).</p>
+      <div class="actions">
+        <a href="fig9_vram_feasibility_wall.pdf" target="_blank">Vector PDF</a>
+        <a href="fig9_vram_feasibility_wall.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 10 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">10</span> Batch Scaling &amp; End-to-End <code>T_gate</code> Budget</div>
+      <span class="tag tag-new">New Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig10_tgate_and_batch_scaling.png')">
+      <img src="fig10_tgate_and_batch_scaling.png" alt="Figure 10: Batch Scaling and End-to-End Pre-Action Wait T_gate" />
+    </div>
+    <div class="card-body">
+      <div class="sync-note">Auto-synced from <code>paper/generated_metrics.json</code></div>
+      <p>Two-panel practitioner view: (a) H100 8B batching (<code>B=1</code> vs. <code>B=8</code>, <code>2×512 → T=1024</code>) shrinks both cumulative latency (<code>10.17 → 6.25 s/req</code>) and the live-gating tax (<code>1.69× → 1.53×</code>); (b) end-to-end pre-action wait <code>T_gate = T_prove + T_verify + T_wire+PKI</code> across 1B (<code>4.0 s</code>), 8B <code>B=8</code> (<code>14.2 s</code>), 8B <code>B=1</code> (<code>16.1 s</code>), and 400B (<code>26.4 s</code>), showing 16-thread CPU verify dominates (<code>58%–78%</code>), <code>T_wire+PKI</code> is <code>0.01 s</code> (<code>&lt;0.3%</code>), and Bet 2 SIMD cuts 400B verify from <code>17.42 → 15.41 s</code> (<code>2.29×</code> vs. upstream 1t).</p>
+      <div class="actions">
+        <a href="fig10_tgate_and_batch_scaling.pdf" target="_blank">Vector PDF</a>
+        <a href="fig10_tgate_and_batch_scaling.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</main>
+
+<section class="section-bar section-spacer">
+  <h2>Earlier Gallery Candidates (1A–5)</h2>
+  <span>Existing figures &amp; variations</span>
+</section>
+
+<main>
+  <!-- 1A -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">1A</span> 1B-Scale Three-Regime Scaling (Lines)</div>
+      <span class="tag tag-cand">Gallery Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig1a_scaling_lines.png')">
+      <img src="fig1a_scaling_lines.png" alt="Figure 1A: 1B-Scale Three-Regime Scaling Lines" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Side-by-side RTX 4090 <code>1B-scale</code> (<code>N=1..8</code>, <code>T=64..512</code>): (a) 3-regime cumulative proving time comparing <strong>Post-hoc single-shot</strong> (<code>4.88 s</code>, 0/8 gated), <strong>KV-Prove</strong> (<code>13.35 s</code>, honest <code>2.74×</code> / <code>+8.47 s</code> live-gating tax, 8/8 gated), and <strong>Naive re-proving</strong> (secondary online baseline, <code>24.60 s</code>, <code>1.84×</code> slower than KV-Prove); (b) peak VRAM (<code>6.98 GB</code> flat vs. <code>17.09 GB</code> for both Post-hoc single-shot &amp; Naive re-proving, <code>2.45×</code> lower, <code>-10.11 GB</code>) with 24 GB ceiling.</p>
+      <div class="actions">
+        <a href="fig1a_scaling_lines.pdf" target="_blank">Vector PDF</a>
+        <a href="fig1a_scaling_lines.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 1B -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">1B</span> Llama-1B Scaling (Grouped Bars)</div>
+      <span class="tag tag-alt">Variation B</span>
+    </div>
+    <div class="preview" onclick="zoom('fig1b_scaling_bars.png')">
+      <img src="fig1b_scaling_bars.png" alt="Figure 1B: Llama-1B Scaling Grouped Bars" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Grouped bar alternative for RTX 4090 <code>Llama-1B</code> proving time &amp; VRAM across <code>T=64..512</code> with direct speedup and VRAM-reduction ratio badges.</p>
+      <div class="actions">
+        <a href="fig1b_scaling_bars.pdf" target="_blank">Vector PDF</a>
+        <a href="fig1b_scaling_bars.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 2A -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">2A</span> Stage Anatomy (Vertical Bars)</div>
+      <span class="tag tag-alt">Variation A</span>
+    </div>
+    <div class="preview" onclick="zoom('fig2a_stage_vertical.png')">
+      <img src="fig2a_stage_vertical.png" alt="Figure 2A: Stage Breakdown Vertical" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Stacked vertical bars of Run #35 warm <code>-spool</code> stages across <code>T=64..512</code>, showing <code>closing + attention</code> growing to <code>67.7%</code> while fold &amp; PoW stay flat.</p>
+      <div class="actions">
+        <a href="fig2a_stage_vertical.pdf" target="_blank">Vector PDF</a>
+        <a href="fig2a_stage_vertical.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 2B -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">2B</span> Stage Anatomy (Horizontal Split)</div>
+      <span class="tag tag-cand">Gallery Candidate</span>
+    </div>
+    <div class="preview" onclick="zoom('fig2b_stage_horizontal.png')">
+      <img src="fig2b_stage_horizontal.png" alt="Figure 2B: Stage Breakdown Horizontal" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Compact horizontal stacked bar layout (saves vertical page space) contrasting growing per-token <code>closing + attention</code> (warm tones) against flat Shared-Chain work (cool tones).</p>
+      <div class="actions">
+        <a href="fig2b_stage_horizontal.pdf" target="_blank">Vector PDF</a>
+        <a href="fig2b_stage_horizontal.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 3 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">3</span> LSM Re-Blinding Unbounded Horizon</div>
+      <span class="tag tag-new">Method / Theory</span>
+    </div>
+    <div class="preview" onclick="zoom('fig3_lsm_reblinding.png')">
+      <img src="fig3_lsm_reblinding.png" alt="Figure 3: LSM Re-Blinding Overhead" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Log-log mask-to-data overhead across <code>N = 1..512</code> turns: static KV masking blows up to <code>99.8%</code> (<code>33.5M</code> symbols), while KV-Prove LSM re-blinding stays flat at <code>0.2%</code> (<code>511×</code> less mask).</p>
+      <div class="actions">
+        <a href="fig3_lsm_reblinding.pdf" target="_blank">Vector PDF</a>
+        <a href="fig3_lsm_reblinding.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 4 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">4</span> H100 Llama-8B Batch Pareto &amp; OOM Wall</div>
+      <span class="tag tag-new">H100 Pre-Reg Preview</span>
+    </div>
+    <div class="preview" onclick="zoom('fig4_h100_llama8b_preview.png')">
+      <img src="fig4_h100_llama8b_preview.png" alt="Figure 4: H100 Llama-8B Preview" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Pre-registered 1× H100 80 GB <code>Llama-8B</code> preview: (a) <code>-batch B=1..16</code> amortization (<code>2.31×</code> @ <code>B=8</code>) and (b) Naive hitting the <code>80 GB</code> OOM wall at <code>T=2048</code> (<code>87.5 GB</code>) vs. flat <code>12.4 GB</code> KV-Prove.</p>
+      <div class="actions">
+        <a href="fig4_h100_llama8b_preview.pdf" target="_blank">Vector PDF</a>
+        <a href="fig4_h100_llama8b_preview.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- 5 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">5</span> Multi-Turn Protocol Overview</div>
+      <span class="tag tag-new">Architecture Schematic</span>
+    </div>
+    <div class="preview" onclick="zoom('fig5_protocol_overview.png')">
+      <img src="fig5_protocol_overview.png" alt="Figure 5: Protocol Overview Schematic" loading="lazy" />
+    </div>
+    <div class="card-body">
+      <p>Clean vector schematic of the end-to-end <code>KV-Prove</code> loop: Turn <code>t-1</code> LSM KV roots → Turn <code>t</code> <code>O(c)</code> trace + rectangular <code>c×(P+c)</code> attention → <code>cp_verify</code> pre-action tool gate.</p>
+      <div class="actions">
+        <a href="fig5_protocol_overview.pdf" target="_blank">Vector PDF</a>
+        <a href="fig5_protocol_overview.png" target="_blank">High-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</main>
+</details>
+
+<div id="lightbox" onclick="this.classList.remove('open')">
+  <img id="lightbox-img" src="" alt="Zoomed figure preview" />
+</div>
+
+<footer>
+  Generated natively as TrueType vector PDFs (300+ DPI) + PNG previews from verified RTX 4090 &amp; H100 SXM5 Runs #35–#38.
+</footer>
+
+<script>
+function zoom(src) {
+  const lb = document.getElementById('lightbox');
+  document.getElementById('lightbox-img').src = src;
+  lb.classList.add('open');
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('lightbox').classList.remove('open');
+});
+</script>
+</body>
+</html>

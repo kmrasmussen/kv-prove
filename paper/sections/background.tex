@@ -1,0 +1,103 @@
+\section{Background and Related Work}
+\label{sec:background}
+
+\subsection{Preliminaries: Autoregressive Transformers and Hash-Based IOPs}
+\label{sec:bg-preliminaries}
+
+\paragraph{Autoregressive Transformers and the KV Cache.}
+A modern decoder-only Transformer generates text one token (or short chunk) at a time by passing each token's embedding through a stack of $L$ identical layers and then through a final vocabulary projection head to predict the next token.
+Inside each layer, the token representation is normalized (RMSNorm), linearly projected into \emph{query} ($Q$), \emph{key} ($K$), and \emph{value} ($V$) vectors, tagged with its sequence position via rotary positional embeddings (RoPE), and mixed with earlier tokens through \emph{causal self-attention}, followed by a position-wise feed-forward or Mixture-of-Experts (FFN/MoE) block.
+Crucially, every operation except self-attention acts independently on each token, and causal self-attention only lets a new token's query $Q$ attend to the keys $K$ and values $V$ of earlier tokens.
+Storing those past $(K, V)$ vectors across all $L$ layers forms the \emph{KV cache}: it is the sole cross-token state carried forward across turns in a multi-turn conversation or agent session, allowing each new turn to process only its new tokens rather than recomputing the entire conversation history from scratch.
+
+\paragraph{Commit-and-Prove IOPs, Sumcheck, and LogUp.}
+A hash-based Interactive Oracle Proof (IOP)~\cite{bensasson2016iop} lets a prover convince a verifier that a computation was executed faithfully on secret inputs---here, proprietary model weights and private intermediate activations---using only collision-resistant hash functions and finite-field arithmetic.
+In a \emph{commit-and-prove} workflow, the prover first commits to secret weight and activation matrices by encoding their rows as Reed--Solomon codewords and hashing the resulting columns into a Merkle tree; the succinct Merkle root binds the prover to those matrices while random blinding symbols hide their contents.
+The prover then verifies the model's linear algebra (matrix multiplications and inner products) via the \emph{multilinear sumcheck} protocol~\cite{lund1992algebraic,thaler2022proofs}, which reduces a high-dimensional sum over a Boolean hypercube to a single random-point evaluation, and proves non-linear operations (such as normalization, activations, and range checks) via \emph{LogUp} lookup arguments~\cite{habock2022logup}, which check that every intermediate value appears in a precomputed truth table.
+Applying the Fiat--Shamir transform derives the verifier's random challenges from a cryptographic hash of the transcript, turning the interaction into a short, non-interactive proof that anyone can verify without learning the weights or activations.
+
+\subsection{The \FlashProve{} Exact-Integer IOP Stack}
+\label{sec:bg-foundations}
+
+\paragraph{Exact Integer Transformer Specification (\FlashProve{}~v1, \texttt{0.16.0}).}
+Our empirical prototype and Lean formalization build directly on \FlashProve{}~v1 (\texttt{0.16.0})~\cite{flashprove2026}.
+Let $M = (s, \mathrm{tables}, W)$ denote an instance of \FlashProve{}~v1's exact integer Transformer model.
+The architecture parameters $s$ specify layer count $L$, model width $d$, query width $d_q = H_q d_{\mathrm{head}}$, key--value width $d_{\mathrm{kv}} = H_{\mathrm{kv}} d_{\mathrm{head}}$, FFN hidden width $d_{\mathrm{ff}}$, expert count $E_{\mathrm{MoE}}$ ($E_{\mathrm{MoE}} = 0$ for dense GQA~\cite{ainslie2023gqa}; $E_{\mathrm{MoE}} > 0$ for Mixture-of-Experts), vocabulary size $V$, and rotary positional embedding (RoPE) support.
+Every linear projection, RMSNorm, RoPE rotation, attention softmax, and gated FFN/MoE block is defined over exact bounded integers using fixed lookup tables ($\mathrm{tables}$) and clamped intermediate invariants.
+
+\paragraph{Fields, Hash-Based Commitments, and ZK-RS Encoding.}
+\FlashProve{} instantiates the hash-based polynomial commitment (PCS) paradigm~\cite{ames2017ligero,bensasson2018fri,golovnev2023brakedown,arnon2025whir,chiesa2026zkiopp} in the Random Oracle Model (ROM) over the 64-bit Goldilocks prime field $\Fp$ with $\pGold = 2^{64} - 2^{32} + 1$ and its cubic extension $\Ext = \Fp[X]/(X^3 - 2)$ ($|\Ext| = \pGold^3 \approx 2^{192}$).
+Matrices (weights $W$ or execution traces) are committed using BLAKE2b-256 over canonical little-endian byte serialization:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Each matrix row of $k$ field elements is augmented with $r$ uniform random \emph{mask symbols} along the column axis to ensure zero-knowledge against up to $b \le r$ column openings.
+  \item Each masked row is encoded with a rate-$\rho = \frac{1}{4}$ Reed--Solomon (RS) code, providing Johnson-radius proximity amplification~\cite{ben2020proximity,bensasson2026proximity}.
+  \item Encoded columns are hashed into salted $\Fp$-native 8-byte leaves of a BLAKE2b Merkle tree.
+  \item Opening a multilinear evaluation combines rows with a verifier challenge $\alpha \in \Ext$ plus a fresh random \emph{mask row} ($\mathrm{combinedRow} = \mathrm{maskRow} + \sum_i \alpha^i \cdot \mathrm{row}_i$) and checks $q$ random columns against the Merkle root.
+\end{enumerate}
+By the MDS property of Reed--Solomon codes, any subset of $b \le r$ opened columns is distributed uniformly over $\Fp^{S \times R}$ independently of secret weights or activations, provided total queries across openings never exceed the blinding budget $r$.
+
+\paragraph{Masked Sumcheck, LogUp, and Three Security Pillars.}
+Matrix multiplications and inner products over the Boolean hypercube $\{0,1\}^v$ are reduced via a masked multilinear sumcheck~\cite{goldwasser2015delegating}, where the prover blinds each round polynomial with a committed random mask polynomial so zero information leaks beyond the claimed sum.
+Non-linear integer operations (range bounds, integer square roots, SiLU/exponential tables, and clamping) are proved via LogUp, reducing multiset inclusion $\{a_i\} \subseteq T$ to the rational-function identity
+\begin{equation}
+\label{eq:logup}
+  \sum_{i} \frac{1}{\beta + a_i} \;=\; \sum_{j \in T} \frac{m_j}{\beta + T_j}
+\end{equation}
+evaluated at a random challenge $\beta \in \Ext$, where $m_j$ is the multiplicity of table entry $T_j$.
+In the ROM, \FlashProve{} establishes three formal properties:
+(1)~\emph{Bounded-Error Completeness}: valid executions satisfying integer-domain invariants and the acceptance policy produce accepting proofs with probability at least $1 - 2^{-40}$ per proof (dominated by approximate norm/smallness range-check overflow under random $\{-1,0,+1\}$ linear combinations and rare challenge collisions in $\Ext$);
+(2)~\emph{Soundness/Binding}: cheating provers succeed with probability bounded by explicit Schwartz--Zippel, RS proximity, and Merkle collision bounds; and
+(3)~\emph{Zero-Knowledge}: under exact-match acceptance, proofs hide weights and intermediate activations (up to declared public metadata such as architecture dimensions and public outputs), and any failed check or query-budget violation triggers an \emph{empty 0-byte refusal} so no partial proof leaks secret state.
+
+\paragraph{Concurrent Release: \FlashProve{}~2 (\texttt{0.20.0}).}
+Published concurrently on December~17, 2026~\cite{flashprove2_2026}, \FlashProve{}~2 (\texttt{0.20.0}) overhauls the static-window protocol along three axes:
+(1)~replacing integer-value traces and lookups with \emph{bit-level traces} so nonlinearities reduce to low-degree polynomials over bits;
+(2)~avoiding full Reed--Solomon encoding for the $\approx 93\%$ of determined trace bits via RRR16-inspired linear checksums ($Y = XA$) checked with random column sampling; and
+(3)~adding \emph{holographic preprocessing} (an offline indexer producing a short verification key) so online single-core verification drops from $21\text{ s}$ to $0.3$--$0.6\text{ s}$ at $1\text{k}$ tokens ($0.7$--$0.9\text{ s}$ at $128\text{k}$) in a Rust/WASM verifier whose core logic is formally translated into Lean via Aeneas.
+These upgrades yield up to $30\times$ higher static throughput ($3{,}680\text{ tok/s/H100}$ on 10-bit Fast and $2{,}900\text{ tok/s/H100}$ on 12-bit architecture-hiding Llama~4 Maverick, $3$--$7\times$ vLLM prefill) and multi-GPU long-context windows up to $128\text{k}$--$256\text{k}$ tokens ($430$--$247\text{ tok/s/H100}$ across 8$\times$H100s), alongside \texttt{FlashCard} architecture hiding (within a $2^{108}$-member class spanning Llama~4 Maverick and Nemotron~3 Super), proof of safeguards (linear probes and LLM classifiers), an exact-sum \texttt{bf16} proof-of-concept ($852\text{ tok/s/H100}$, $0.6\text{ s}$ verify), and a $16{,}000$-proof per-copy leaf cap.
+Crucially, however, \FlashProve{}~2 remains a \emph{stateless} single-window prover: because chat history must still be re-proved from token~$0$ on every turn, Anthropic reports $160$--$190\times$ vLLM serving overhead on long agent sessions~\cite{flashprove2_2026}.
+Multi-turn KV-cache reuse with LSM re-blinding therefore remains strictly orthogonal and unsolved, applying directly on top of either v1 or v2.
+
+\subsection{Related Work}
+\label{sec:bg-related}
+
+\paragraph{Single-Turn Verifiable ML and LLM Inference.}
+Early verifiable-ML systems targeted convolutional and feed-forward networks using GKR/sumcheck~\cite{liu2021zkcnn}, zk-SNARKs~\cite{lee2024vcnn}, and hybrid VOLE/MPC-in-the-head conversions~\cite{weng2021mystique,kang2022scaling}.
+General-purpose ZKML compilers such as ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch}, and zkPyTorch~\cite{xie2025zkpytorch} compile PyTorch/ONNX graphs into Halo2 or GKR-based circuits, but remain limited to sub-billion-parameter or small-LLM workloads.
+Specialized LLM provers---zkLLM~\cite{sun2024zkllm} (tlookup and zkAttn up to 13B), zkGPT~\cite{qu2025zkgpt} (optimized sumcheck/Lasso for GPT-2), DeepProve~\cite{gailly2026deepprove} (end-to-end verifiable LLM inference via GKR/lookup arguments), and \FlashProve{}~v1/v2~\cite{flashprove2026,flashprove2_2026} (hash-based IOPs scaling to 400B parameters with machine-checked Lean/Aeneas security)---substantially advance single-window throughput, yet all prove a \emph{single static prefill window}.
+Most closely related in setting is zkAgent~\cite{wang2026zkagent}, which verifies multi-step LLM agent transcripts via post-hoc single-shot proofs; however, post-hoc single-shot transcript proving cannot cryptographically gate irreversible tool calls \emph{before} execution.
+Table~\ref{tab:related} compares \KVProve{} against prior verifiable-inference systems.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of verifiable ML/LLM inference systems. $N$ denotes agent turns and $L$ denotes Transformer layers. \KVProve{} is the first post-quantum hash-based system supporting live incremental multi-turn KV-cache proving with machine-checked ROM security.}
+\label{tab:related}
+\footnotesize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.12}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l l l c c c@{}}
+\toprule
+\textbf{System} & \textbf{Proof Primitive (PQ?)} & \textbf{Max Scale} & \textbf{Live Multi-Turn KV} & \textbf{Formal Security} & \textbf{Pre-Action Gating} \\
+\midrule
+ZKML / EZKL~\cite{chen2024zkml,zkonduit2024ezkl} & Halo2 / KZG (No) & $<1\text{B}$ & No (static) & Paper & No \\
+zkLLM~\cite{sun2024zkllm} & Sumcheck + KZG (No) & 13B & No (static) & Paper & No \\
+zkGPT~\cite{qu2025zkgpt} & Sumcheck + Lasso (No) & GPT-2 & No (static) & Paper & No \\
+DeepProve~\cite{gailly2026deepprove} & GKR + Lookup (No) & 7B--70B & No (static) & Paper & No \\
+zkAgent~\cite{wang2026zkagent} & Post-hoc single-shot (No) & Small LLM & Post-hoc only & Paper & No (post-hoc) \\
+\FlashProve{}~v1/v2~\cite{flashprove2026,flashprove2_2026} & Hash-based IOP (Yes) & 400B & No (static) & Lean / Aeneas & No \\
+\textbf{\KVProve{} (ours)} & \textbf{Hash-based IOP (Yes)} & \textbf{400B-arch.}$^\dagger$ & \textbf{Yes ($\Theta(Nc)$ act.)} & \textbf{Lean} & \textbf{Yes (live)} \\
+\bottomrule
+\end{tabular}}
+\vspace{2pt}
+\raggedright\scriptsize $^\dagger$Protocol supports dense GQA and MoE architectures up to 400B parameters; empirical GPU evaluation is reported in \S\ref{sec:eval}.
+\end{table}
+
+\paragraph{Non-ZK Verification and Hardware Enclaves.}
+Lightweight inference-auditing schemes such as TOPLOC~\cite{ong2025toploc} (locality-sensitive hashing of top-$k$ activations) and DiFR~\cite{karvonen2025difr} (probabilistic verification under floating-point nondeterminism) achieve low overhead, but require the verifier to hold or re-execute the model weights and provide neither zero-knowledge nor cryptographic soundness against adaptive forgery.
+Confidential GPU execution (e.g., NVIDIA Hopper TEEs~\cite{zhu2024confidential}) protects execution with modest runtime overhead, but shifts trust entirely to hardware vendors and physical enclave attestation rather than mathematical soundness.
+\KVProve{} achieves cryptographic soundness and weight/activation zero-knowledge in the ROM with zero trusted hardware.
+
+\paragraph{Why Generic IVC/Folding Does Not Solve Growing KV-Cache Proving.}
+Incrementally verifiable computation (IVC)~\cite{valiant2008ivc} and folding schemes such as Nova~\cite{kothapalli2022nova} compress $N$ uniform steps $z_{t-1} \mapsto z_t$ into a constant-size proof when the carried state $z_t$ has fixed size.
+Autoregressive LLM inference violates this assumption: across $N$ turns and $L$ layers, causal attention at turn $t$ reads an \emph{unboundedly growing} KV cache of size $\Theta(L \cdot t \cdot c \cdot d_{\mathrm{kv}})$.
+Passing the raw cache in $z_t$ makes the step circuit grow linearly with $t$, while committing to the cache inside an IVC circuit forces recursive in-circuit verification of Merkle/PCS openings on every turn, reintroducing elliptic-curve assumptions and heavy recursion overhead.
+\KVProve{} instead persists blinded, hash-based LSM KV commitments natively outside any recursion circuit, preserving \FlashProve{}'s hash-only post-quantum assumptions.

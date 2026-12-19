@@ -4,7 +4,7 @@
 >
 > **Note on FlashProve 2 (`0.20.0`, Dec 17, 2026):** Anthropic's concurrent **FlashProve 2 (`0.20.0`, Dec 17, 2026)** release improves single-turn proving performance, but still re-proves the full chat history from scratch on every turn (incurring `160–190×` vLLM overhead on long multi-turn agents). KV-Prove's incremental KV-cache commitment and LSM re-blinding layer is strictly orthogonal to single-turn prover speedups and composes cleanly on top of them.
 >
-> **KV-Prove Paper:** Please read our KV-Prove paper on branch [`kv-prove-paper-v1`](https://github.com/kmrasmussen/kv-prove/tree/kv-prove-paper-v1) (to be merged into `paper/` before Monday's release) rather than upstream FlashProve's [`paper/paper.pdf`](paper/paper.pdf) currently in this directory.
+> **KV-Prove Paper:** Read the KV-Prove paper directly at [`paper/main.pdf`](paper/main.pdf) (LaTeX source: [`paper/main.tex`](paper/main.tex); audit all 235 paper metrics from bundled logs via `python3 paper/scripts/sync_metrics.py --check`).
 
 ## What KV-Prove Adds
 
@@ -15,7 +15,7 @@ KV-Prove extends FlashProve's exact-integer IOP stack with prefix-reusing KV-cac
 - **`crates/kv-prove-verify/`** — Zero-unsafe (`#![forbid(unsafe_code)]`), zero-dependency Rust + `wasm32` verifier core (`KVPRV002` blinded LSM verifier, subproof segments, attention shape checks, and `cp_verify_rs` CLI).
 - **`prover/` & `verifier/`** — Incremental CUDA prover (`cp_prove`), fused exact-integer decode engine (`prover/p2_fused/`), and deep-cut optimized CPU verifier (`cp_verify`) supporting full rectangular $c \times (P+c)$ attention sumchecks across turns, plus portable `sm_89` (RTX 4090) and `sm_90` (H100) builds.
 - **`blocks/`** — Multi-threaded verifier execution primitives (`blocks/parallel.h`), blinded KV/LSM primitives, and parallelized IOP/tree/chain verification routines.
-- **`paper/`** *(KV-Prove paper on branch `kv-prove-paper-v1`, to be merged into `paper/` before Monday release; existing `paper/paper.pdf` is upstream FlashProve v1's paper)* — Full LaTeX paper, figures, and benchmarks.
+- **`paper/`** — KV-Prove paper ([`paper/main.pdf`](paper/main.pdf), [`paper/main.tex`](paper/main.tex)), reproducible vector figures, raw benchmark logs, and metric provenance audit (`python3 paper/scripts/sync_metrics.py --check`).
 - **`docs/kv-prove/`** *(branch `kv-prove-docs`)* — KV-Prove architecture notes, protocol specifications, and benchmark reports.
 
 ## Quickstart
@@ -270,7 +270,7 @@ See [SUITE.md](SUITE.md).
   [Known limits](guide/known-limits.md), [Performance](guide/performance.md), [Terms](guide/terms.md).
 - **Reference:** [docs](docs/README.md), [glossary](docs/glossary.md), [protocol](docs/protocol.md),
   [format spec](docs/format/FORMAT.md), [Lean library](lean/README.md),
-  [Lean verifier](tools/lean-verify/README.md), [tests](SUITE.md), [upstream FlashProve v1 paper](paper/paper.pdf),
+  [Lean verifier](tools/lean-verify/README.md), [tests](SUITE.md), [KV-Prove paper](paper/main.pdf), [upstream FlashProve v1 paper](https://github.com/anthropics/FlashProve/blob/main/paper/paper.pdf),
   [SECURITY.md](SECURITY.md).
 - **Examples and checks:** [the stored example](examples/accepted-proof/README.md),
   [a full-size proof](examples/full-size/README.md),

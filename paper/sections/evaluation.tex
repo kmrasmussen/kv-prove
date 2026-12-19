@@ -1,0 +1,160 @@
+\section{Evaluation}
+\label{sec:eval}
+
+Our empirical evaluation benchmarks all \textbf{three proving regimes}---\KVProve{}, \emph{post-hoc single-shot} (our primary non-incremental competitor), and \emph{naive re-proving} (our secondary online baseline)---across datacenter GPUs, consumer GPUs, multi-core client CPUs, and a local tool-calling agent interacting with a remote inference API.
+
+\paragraph{Experimental Setup.}
+Our CUDA prover and C++ verifier fork extends \FlashProve{}~v1 (\texttt{0.16.0})~\cite{flashprove2026}.
+All empirical GPU benchmarks evaluate \FlashProve{}~v1's Llama-4-Maverick-derived alternating dense and mixture-of-experts (MoE, $E_{\mathrm{MoE}}{=}2$, grouped-query attention, RoPE) exact-integer Transformer architecture~\cite{flashprove2026,grattafiori2024llama3,meta2025llama4}, scaled across six model sizes: Small ($44\text{M}$, $L{=}8$, $d{=}512$, $d_{\mathrm{ff}}{=}1024$), $125\text{M}$ ($L{=}8$, $d{=}1024$, $d_{\mathrm{ff}}{=}4096$), $500\text{M}$ ($L{=}8$, $d{=}2048$, $d_{\mathrm{ff}}{=}8192$), 1B-scale ($L{=}16$, $d{=}2048$, $d_{\mathrm{ff}}{=}8192$, $E_{\mathrm{MoE}}{=}2$), 1.8B-scale ($L{=}24$, $d{=}2048$, $d_{\mathrm{ff}}{=}8192$, $E_{\mathrm{MoE}}{=}2$), and 8B-scale ($L{=}32$, $d{=}4096$, $H{=}32$, $G{=}8$, $d_h{=}128$, $d_{\mathrm{ff}}{=}16384$, $E_{\mathrm{MoE}}{=}2$).
+We use standard-form synthetic committed weights throughout; because prover and verifier runtimes depend strictly on tensor dimensions rather than weight values, synthetic commitments reproduce exact production proving costs.
+We evaluate the CUDA prover and C++ CPU verifier across three hardware tiers:
+(1)~a single datacenter NVIDIA H100~80\,GB~SXM5 (Hopper) using the full 228\,KiB dynamic shared memory per block;
+(2)~a consumer NVIDIA RTX~4090 (24\,GB VRAM, Ada Lovelace), compiled with a compact 96\,KiB shared-memory profile that preserves bit-for-bit identical proof bytes, Merkle roots, and verifier verdicts relative to Hopper (full consumer-GPU evaluation in Appendix~\ref{app:rtx4090}; complete 13-kernel portability audit in Appendix~\ref{app:sm89}); and
+(3)~multi-core CPU hosts (a 16-core ARM64 client host and the H100 host CPU) for single-threaded and 16-thread proof verification and agentic harness benchmarks.
+All cryptographic runs enforce \FlashProve{}'s 128-bit per-round security target (including 20--28 bits of PoW; 126.2-bit whole-proof bound in \FlashProve{}, see \S\ref{sec:security}) with native INT8 Tensor Core matrix multiplication enabled uniformly across sequence lengths.
+
+\paragraph{Implementation Scope Note.}
+To maintain strict separation between formally verified protocol guarantees, repository-implemented C++/CUDA components, and GPU-benchmarked binaries, we distinguish three artifacts:
+(i)~our \emph{formally verified Lean protocol} (\S\ref{sec:method}--\ref{sec:security}), which models and proves end-to-end ZK-RS KV commitments with $0\text{ B}$ clear activations, explicit LSM re-blinding ($r_\ell = (2^\ell+2)q$), cross-layer batched KV openings and masked sumchecks, virtualized residuals, and 4-table pooled LogUp;
+(ii)~our \emph{GPU-benchmarked CUDA/C++ rectangular-attention binary} (\S\ref{sec:eval-h100}, Appendix~\ref{app:rtx4090}), which ran under the \texttt{KVPRV001} clear-prefix checkpoint format (persisting BLAKE2b-256-hashed 16-bit integer prefix $(K,V)$ checkpoints, evaluating the prefix multilinear extension directly inside the C++ verifier, and binding the output checkpoint digest in the second transcript chain); and
+(iii)~the full \emph{blinded ZK-RS KV commitment and binary LSM re-blinding format} (\texttt{KVPRV002}: $0\text{ B}$ clear KV, $r_\ell = (2^\ell+2)q$, and algebraic output-checkpoint binding), which is now implemented and unit-tested in our C++ verifier and prover codebase (10/10 frame tests, 5/5 adversarial tamper rejections), with GPU timing benchmarks planned next, while cross-layer batching and 4-table pooled LogUp remain Lean-verified protocol optimizations not yet ported into the CUDA binary (see Limitation~4 in \S\ref{sec:discussion} and Appendix~\ref{app:operational}).
+
+\subsection{8B-Scale Evaluation on H100}
+\label{sec:eval-h100}
+
+\paragraph{Question.}
+At 8B scale on an 80\,GB H100, how much does larger chunking ($c{=}512$) and concurrent batching ($B{=}8$) narrow \KVProve{}'s cumulative tax against \emph{post-hoc single-shot}, and what happens when session length crosses single-window ceilings?
+
+\paragraph{Experimental Design.}
+We benchmark standard-form 8B-scale ($L{=}32$, $d{=}4096$, $H{=}32$, $G{=}8$, $d_h{=}128$, $d_{\mathrm{ff}}{=}16384$, $E_{\mathrm{MoE}}{=}2$; 128-bit per-round security target with PoW, 126.2-bit whole-proof bound) natively on a single NVIDIA H100~80\,GB~SXM5 using Hopper's full 228\,KiB dynamic shared memory.
+We evaluate all three proving regimes over a 2-turn session of $c{=}512$ tokens reaching $T{=}1024$ at batch sizes $B \in \{1, 8\}$ in warm persistent mode (where $B{=}8$ groups concurrent requests sharing the same $(P, c)$ shape via standard bucketed batching, and multi-tenant production serving maintains independent per-request input/output KV-chain bindings; see Appendix~\ref{app:operational}):
+(1)~\emph{post-hoc single-shot} proving the concatenated $T{=}1024$ transcript once at session end;
+(2)~\KVProve{} chaining Turn~1 ($P{=}0 \to 512$) into Turn~2 ($P{=}512 \to 1024$) under a single weight commitment, alongside the 3-vector adversarial tamper suite at $c{=}512, P{=}512$; and
+(3)~\emph{naive re-proving} (secondary online baseline) proving $T{=}512$ on Turn~1 and re-proving $T{=}1024$ on Turn~2.
+We also probe a longer horizon ($T{=}2048$, equivalent to 4 turns of $c{=}512$) under \emph{post-hoc single-shot} and run a cross-GPU 1B-scale sweep ($T \in \{256, 512\}, B \in \{1, 8\}$) on the same H100~SXM5.
+Every generated proof is verified by the 16-thread C++ CPU verifier.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Three-Regime Comparison on 1$\times$ NVIDIA H100~80\,GB~SXM5 (8B-scale, 128-bit per-round target with PoW):} 2-turn session ($2 \times c{=}512 \to T{=}1024$) in warm persistent mode across $B \in \{8, 1\}$, longer-horizon single-shot ceiling probe at $T{=}2048$, and 3-vector adversarial soundness at $c{=}512, P{=}512$. $^{*}$Refused by \FlashProve{}'s standard-form rotary-table ceiling ($\ell_T \le 10$, status~14).}
+\label{tab:h100-llama8b}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l r r r r r r c@{}}
+\toprule
+\textbf{Regime (8B-scale)} & \textbf{Batch $B$} & \textbf{Cumulative Prove} & \textbf{Per-Turn (Turn 2)} & \textbf{Peak VRAM} & \textbf{Proof (MiB)} & \textbf{Verify 16t (s)} & \textbf{Live Gating} \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{2-Turn Session ($2 \times c{=}512 \to T{=}1024$, warm persistent):}} \\
+Post-hoc single-shot ($T{=}1024$) & 8 & \textbf{\mHOneEightBFullBEight\,s/req} ($1.00\times$) & \mHOneEightBFullBEight\,s/req (at end) & \mHOneEightBFullVramBEight\,GB & \mHOneEightBFullProofBEight & \mHOneEightBFullVerifyBEight & No (0/2) \\
+\textbf{\KVProve{} (ours)} & 8 & \mHOneEightBIncCumBEight\,s/req ($\mHOneEightBTaxBEight\times$ tax) & \textbf{\mHOneEightBIncBEight\,s/req} & \textbf{\mHOneEightBIncVramBEight\,GB} ($-\mHOneEightBVramSavePctBEight\%$) & \textbf{\mHOneEightBIncProofBEight} & \textbf{\mHOneEightBIncVerifyBEight} & \textbf{Yes (2/2)} \\
+Naive re-proving (2nd) & 8 & \mHOneEightBNaiveCumBEight\,s/req ($\mHOneEightBNaiveRatioBEight\times$) & \mHOneEightBFullBEight\,s/req & \mHOneEightBFullVramBEight\,GB & \mHOneEightBFullProofBEight & \mHOneEightBFullVerifyBEight & Yes (2/2) \\
+\midrule
+Post-hoc single-shot ($T{=}1024$) & 1 & \textbf{\mHOneEightBFullBOne\,s} ($1.00\times$) & \mHOneEightBFullBOne\,s (at end) & \mHOneEightBFullVramBOne\,GB & \mHOneEightBFullProofBOne & \mHOneEightBFullVerifyBOne & No (0/2) \\
+\textbf{\KVProve{} (ours)} & 1 & \mHOneEightBIncCumBOne\,s ($\mHOneEightBTaxBOne\times$ tax) & \textbf{\mHOneEightBIncBOne\,s} & \textbf{\mHOneEightBIncVramBOne\,GB} ($-\mHOneEightBVramSavePctBOne\%$) & \textbf{\mHOneEightBIncProofBOne} & \textbf{\mHOneEightBIncVerifyBOne} & \textbf{Yes (2/2)} \\
+Naive re-proving (2nd) & 1 & \mHOneEightBNaiveCumBOne\,s ($\mHOneEightBNaiveRatioBOne\times$) & \mHOneEightBFullBOne\,s & \mHOneEightBFullVramBOne\,GB & \mHOneEightBFullProofBOne & \mHOneEightBFullVerifyBOne & Yes (2/2) \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Longer Horizon ($T{=}2048$, 4 turns of $c{=}512$):}} \\
+Post-hoc single-shot ($T{=}2048$) & 1 & \mHOneEightBTTwoKProve\,s (Refused$^{*}$) & --- & \mHOneEightBTTwoKVram\,GB ($\mHOneEightBTTwoKVramRatio\times$) & \mHOneEightBTTwoKProof & \mHOneEightBTTwoKVerify & No (status~14) \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Adversarial Soundness Suite (8B-scale, $c{=}512, P{=}512$, 16-thread C++ verifier):}} \\
+\multicolumn{7}{@{}l}{\quad 1.\ Prefix-$K$ tamper (1-bit flip in $K_{\mathrm{prefix}}$ after checkpoint binding; linear claim mismatch)} & \textbf{Rejected} \\
+\multicolumn{7}{@{}l}{\quad 2.\ Output-$O$ tamper (1-bit flip in $O_{\mathrm{new}}$ across both commitments; linear claim mismatch)} & \textbf{Rejected} \\
+\multicolumn{7}{@{}l}{\quad 3.\ Checkpoint tamper (1-bit flip in serialized KV checkpoint; BLAKE2b-256 digest mismatch)} & \textbf{Rejected} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Results and Takeaway.}
+Table~\ref{tab:h100-llama8b} and Figures~\ref{fig:p1-hero}--\ref{fig:p2-tax} show that realistic agentic turn chunks ($c{=}512$) and concurrent batching ($B{=}8$) substantially narrow \KVProve{}'s cumulative proving-time tax against \emph{post-hoc single-shot}.
+At $B{=}8$, \emph{post-hoc single-shot} proves the concatenated $T{=}1024$ transcript in $\mHOneEightBFullBEight\text{ s/req}$ ($\mHOneEightBFullVramBEight\text{ GB}$ peak VRAM, $\mHOneEightBFullProofBEight\text{ MiB}$ proof, $\mHOneEightBFullVerifyBEight\text{ s}$ 16-thread verify) with $0/2$ live pre-action gates.
+\KVProve{} sums Turn~1 ($\mHOneEightBTFiveTwelveBEight\text{ s/req}$) and Turn~2 ($\mHOneEightBIncBEight\text{ s/req}$) for \textbf{$\mHOneEightBIncCumBEight\text{ s/req}$ cumulative}---a \textbf{$\mHOneEightBTaxBEight\times$ cumulative tax ($+\mHOneEightBTaxDeltaBEight\text{ s/req}$)} over post-hoc single-shot (down from $\mRTXOneBTax\times$ for tiny $c{=}64$ chunks on RTX~4090, Appendix~\ref{app:rtx4090}).
+At $B{=}1$, the cumulative tax is \textbf{$\mHOneEightBTaxBOne\times$ ($+\mHOneEightBTaxDeltaBOne\text{ s}$, $\mHOneEightBIncCumBOne\text{ s}$ vs.\ $\mHOneEightBFullBOne\text{ s}$)}, showing that batching from $B{=}1$ to $B{=}8$ amortizes the shared weight-table opening and cuts Turn-2 proving time by $\mHOneEightBBatchCutPct\%$ ($\mHOneEightBIncBOne \to \mHOneEightBIncBEight\text{ s/req}$) for only $+\mHOneEightBBatchVramDelta\text{ GB}$ of HBM3.
+In return for this tax, \KVProve{} delivers \textbf{2/2 turns gated live before action}, cuts peak HBM3 VRAM by \textbf{$\mHOneEightBVramSavePctBEight\%$ at $B{=}8$ ($\mHOneEightBIncVramBEight$ vs.\ $\mHOneEightBFullVramBEight\text{ GB}$, $-\mHOneEightBVramSaveGbBEight\text{ GB}$)} and \textbf{$\mHOneEightBVramSavePctBOne\%$ at $B{=}1$ ($\mHOneEightBIncVramBOne$ vs.\ $\mHOneEightBFullVramBOne\text{ GB}$, $-\mHOneEightBVramSaveGbBOne\text{ GB}$)}, reduces per-turn proof size ($\mHOneEightBIncProofBEight$ vs.\ $\mHOneEightBFullProofBEight\text{ MiB}$), and accelerates 16-thread verification by $\mHOneEightBVerifySpeedupBEight\times$ ($\mHOneEightBIncVerifyBEight\text{ s}$ vs.\ $\mHOneEightBFullVerifyBEight\text{ s}$).
+Against the secondary online baseline (\emph{naive re-proving}: $\mHOneEightBNaiveCumBEight\text{ s/req}$ at $B{=}8$, $\mHOneEightBNaiveCumBOne\text{ s}$ at $B{=}1$), \KVProve{} is $\mHOneEightBTurnTwoSpeedupBEight\times$ faster on Turn~2 ($\mHOneEightBIncBEight$ vs.\ $\mHOneEightBFullBEight\text{ s/req}$) and $\mHOneEightBIncVsNaiveCumBEight\times$ faster cumulatively over 2 turns.
+All honest incremental runs pass verification at \FlashProve{}'s 128-bit per-round security target with cryptographic hash-chain continuity across turns, and \textbf{$3/3$ adversarial tamper attacks} at 8B scale are rejected.
+
+\paragraph{8-Turn Chained Long-Context Serving ($512 \to 4{,}096$ Tokens).}
+To test multi-turn scaling directly past single-shot ceilings without extrapolation, we chain 8 consecutive $c{=}512$ turns ($P{=}0 \to 3{,}584$, cumulative context $512 \to 4{,}096$ tokens) on our optimized serving build (which cuts per-turn proving latency by $\mRunFortyBetsGainPct\%$ at $c{=}512, P{=}512, B{=}8$ over our unoptimized baseline) across both $B{=}8$ and $B{=}1$ (Table~\ref{tab:h100-run40}, Figures~\ref{fig:p1-hero}--\ref{fig:p2-tax}).
+All $27/27$ verified proofs across $B{=}1$ ($8/8$), $B{=}8$ ($16/16$), and same-build static $T{=}1024$ controls ($3/3$) return \texttt{YES}.
+At $B{=}8$, per-turn proving time rises gently from $\mRunFortyBEightTOne\text{ s/req}$ at Turn~1 ($512$ tokens) to $\mRunFortyBEightTEight\text{ s/req}$ at Turn~8 ($4{,}096$ tokens; $\mRunFortyBEightCumEight\text{ s/req}$ cumulative), while peak HBM3 VRAM stays at $\mRunFortyBEightVramTOne\text{ GB}$ (Turns~1--2), $\mRunFortyBEightVramTFour\text{ GB}$ (Turns~3--4), and $\mRunFortyBEightVramTEight\text{ GB}$ (Turns~5--8, stepping only at power-of-two attention-table sizes).
+At $B{=}1$, Turn~8 finishes in $\mRunFortyBOneTEight\text{ s}$ and $\mRunFortyBOneVramTEight\text{ GB}$ peak VRAM with chained BLAKE2b-256 checkpoints growing linearly from $64$ to $512\text{ MiB}$.
+Against the identical serving build's static $T{=}1024$ control ($\mRunFortyStaticTTenBEight\text{ s/req}$, $\mRunFortyStaticTTenVramBEight\text{ GB}$ at $B{=}8$), \KVProve{} pays a measured $\mRunFortyBEightTaxTwo\times$ cumulative live-gating tax at Turn~2 ($\mRunFortyBEightCumTwo$ vs.\ $\mRunFortyStaticTTenBEight\text{ s/req}$) while saving $\mRunFortyBEightVramSaveTwoPct\%$ VRAM ($\mRunFortyBEightVramTTwo$ vs.\ $\mRunFortyStaticTTenVramBEight\text{ GB}$) and beating naive re-proving ($\mRunFortyBEightNaiveCumTwo\text{ s/req}$, $\mRunFortyBEightNaiveTaxTwo\times$).
+By contrast, single-GPU \emph{post-hoc single-shot} hits hard walls past $T{=}1024$: at $T{=}2048$ (4 turns of $c{=}512$) it is refused by \FlashProve{}~v1's rotary-table ceiling ($\ell_T \le 10$, status~14) while burning $\mHOneEightBTTwoKVram\text{ GB}$ peak VRAM ($\mHOneEightBTTwoKProve\text{ s}$ prove, $\mHOneEightBTTwoKVerify\text{ s}$ verify), and at $T{=}4096$ (8 turns) static plan-array generation is directly refused with \texttt{NO: forest-keys} while the measured static VRAM curve ($\mHOneEightBTFiveTwelveVramBOne \to \mHOneEightBFullVramBOneShort \to \mHOneEightBTTwoKVramShort\text{ GB}$) crosses the 80\,GB H100 limit ($\approx 88\text{ GB}$; consistent with \FlashProve{}~2 requiring 8$\times$H100 sharding for long static contexts~\cite{flashprove2_2026}).
+\KVProve{}'s own ceiling on this unmodified \FlashProve{}~v1 parameter file appears at Turn~9 ($P{=}4{,}096$, $4{,}608$ tokens), where the prover halts cleanly at \texttt{lidb=28} ($2^{28}$ lookup-identity key limit under $c{=}512$).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Measured 8-Turn Chained Serving Benchmark on 1$\times$ H100~80\,GB (8B-scale, $c{=}512$, 128-bit target):} consecutive turns $512 \to 4{,}096$ tokens on the serving build ($27/27$ verified \texttt{YES}). Same-build static single-shot at $T{=}1024$: $\mRunFortyStaticTTenBEight\text{ s/req}$, $\mRunFortyStaticTTenVramBEight\text{ GB}$ ($B{=}8$) and $\mRunFortyStaticTTenBOne\text{ s}$, $\mRunFortyStaticTTenVramBOne\text{ GB}$ ($B{=}1$); static $T{=}4096$ fails with \texttt{NO: forest-keys} and $>80\text{ GB}$ VRAM.}
+\label{tab:h100-run40}
+\footnotesize\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}c r r r r r r r r c@{}}
+\toprule
+\textbf{Turn} & \textbf{Prefix $P$} & \textbf{Cum.\ Ctx} & \textbf{$B{=}8$ Turn (s/req)} & \textbf{$B{=}8$ Cum.\ (s/req)} & \textbf{$B{=}8$ VRAM (GB)} & \textbf{$B{=}1$ Turn (s)} & \textbf{$B{=}1$ VRAM (GB)} & \textbf{Proof (MiB)} & \textbf{Verify 16t (s)} \\
+\midrule
+1 & $0$     & $512$   & \mRunFortyBEightTOne   & \mRunFortyBEightCumOne   & \mRunFortyBEightVramTOne   & \mRunFortyBOneTOne   & \mRunFortyBOneVramTOne   & \mRunFortyBEightProofTOne   & \mRunFortyBEightVerifyTOne \\
+2 & $512$   & $1{,}024$ & \mRunFortyBEightTTwo   & \mRunFortyBEightCumTwo   & \mRunFortyBEightVramTTwo   & \mRunFortyBOneTTwo   & \mRunFortyBOneVramTTwo   & \mRunFortyBEightProofTTwo   & \mRunFortyBEightVerifyTTwo \\
+3 & $1{,}024$ & $1{,}536$ & \mRunFortyBEightTThree & \mRunFortyBEightCumThree & \mRunFortyBEightVramTThree & \mRunFortyBOneTThree & \mRunFortyBOneVramTThree & \mRunFortyBEightProofTThree & \mRunFortyBEightVerifyTThree \\
+4 & $1{,}536$ & $2{,}048$ & \mRunFortyBEightTFour  & \mRunFortyBEightCumFour  & \mRunFortyBEightVramTFour  & \mRunFortyBOneTFour  & \mRunFortyBOneVramTFour  & \mRunFortyBEightProofTFour  & \mRunFortyBEightVerifyTFour \\
+5 & $2{,}048$ & $2{,}560$ & \mRunFortyBEightTFive  & \mRunFortyBEightCumFive  & \mRunFortyBEightVramTFive  & \mRunFortyBOneTFive  & \mRunFortyBOneVramTFive  & \mRunFortyBEightProofTFive  & \mRunFortyBEightVerifyTFive \\
+6 & $2{,}560$ & $3{,}072$ & \mRunFortyBEightTSix   & \mRunFortyBEightCumSix   & \mRunFortyBEightVramTSix   & \mRunFortyBOneTSix   & \mRunFortyBOneVramTSix   & \mRunFortyBEightProofTSix   & \mRunFortyBEightVerifyTSix \\
+7 & $3{,}072$ & $3{,}584$ & \mRunFortyBEightTSeven & \mRunFortyBEightCumSeven & \mRunFortyBEightVramTSeven & \mRunFortyBOneTSeven & \mRunFortyBOneVramTSeven & \mRunFortyBEightProofTSeven & \mRunFortyBEightVerifyTSeven \\
+8 & $3{,}584$ & $4{,}096$ & \textbf{\mRunFortyBEightTEight} & \textbf{\mRunFortyBEightCumEight} & \textbf{\mRunFortyBEightVramTEight} & \textbf{\mRunFortyBOneTEight} & \textbf{\mRunFortyBOneVramTEight} & \mRunFortyBEightProofTEight & \mRunFortyBEightVerifyTEight \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Cross-GPU 1B-scale sweeps on the H100~SXM5 further highlight the impact of HBM3 bandwidth and Hopper's 228\,KiB shared memory: at $T{=}256, B{=}8$, H100 reaches \textbf{sub-second $\mHOneOneBTTwoFiveSixBEight\text{ s/req}$} ($\mHOneOneBTTwoFiveSixBOne\text{ s}$ at $B{=}1$, $\mHOneOneBTTwoFiveSixVramBOne$--$\mHOneOneBTTwoFiveSixVramBEight\text{ GB}$ VRAM, $\mHOneOneBTTwoFiveSixVerifyBEight\text{ s}$ 16-thread verify); at $T{=}512, B{=}8$, H100 reaches \textbf{$\mHOneOneBTFiveTwelveBEight\text{ s/req}$} ($\mHOneOneBTFiveTwelveBOne\text{ s}$ at $B{=}1$, $\mHOneOneBTFiveTwelveVramBEight\text{ GB}$ VRAM, $\mHOneOneBTFiveTwelveVerifyBEight\text{ s}$ verify)---\textbf{$\mHOneVsRTXOneBTFiveTwelveSpeedup\times$ faster} than RTX~4090 $B{=}1$ ($\mRTXOneBFullSec\text{ s}$), driven by a $\mHOneVsRTXOneBClosingSpeedup\times$ speedup in layer closing ($\mHOneOneBTFiveTwelveClosingMs$ vs.\ $\mRTXOneBTFiveTwelveClosingMs\text{ ms}$) and $\mHOneVsRTXOneBAttnSpeedup\times$ speedup in attention proving ($\mHOneOneBTFiveTwelveAttnMs$ vs.\ $\mRTXOneBTFiveTwelveAttnMs\text{ ms}$).
+
+\paragraph{Consumer-GPU Replication (RTX~4090, 1B-Scale).}
+To verify portability to consumer hardware, we repeat our three-regime and rectangular-attention sweep on a 24\,GB NVIDIA RTX~4090 at 1B-scale over 8 turns of tiny $c{=}64$ chunks ($T{=}512$; full tables and stage profiling in Appendix~\ref{app:rtx4090}).
+Warm persistent \KVProve{} reproduces the exact same three-regime ordering, paying a $\mRTXOneBTax\times$ cumulative live-gating tax ($+\mRTXOneBTaxDelta\text{ s}$) for tiny $c{=}64$ chunks in exchange for 8/8 live pre-action gates, $\mRTXOneBVramRatio\times$ lower peak VRAM ($\mRTXOneBIncVram$ vs.\ $\mRTXOneBFullVram\text{ GB}$), $\mRTXOneBProofRatio\times$ smaller proofs, and $\mRTXOneBPerTurnSpeedup\times$ faster per-turn proving than naive re-proving ($\mRTXOneBCumVsNaiveSpeedup\times$ cumulatively).
+End-to-end rectangular $c \times (P{+}c)$ attention proofs pass $9/9$ honest runs across $P{=}0 \to 192$ ($+\mRTXRectOneBAttnDelta\text{ ms}$ attention, $+\mRTXRectOneBVramDeltaMb\text{ MB}$ VRAM) and reject $3/3$ single-bit adversarial tampering attacks.
+
+\subsection{Client Verification and Pre-Action Safety Tax}
+\label{sec:eval-verify}
+
+\paragraph{Question.}
+If a practitioner runs a local tool-calling agent against a remote inference API instead of calling an unverified API and executing tools immediately, how much total pre-action latency does cryptographic verification actually add?
+
+\paragraph{Experimental Design.}
+When a local agent gates tool execution on a cryptographic proof from a remote provider, the total added pre-action wait time decomposes into three additive legs:
+\begin{equation}
+\label{eq:safety-tax}
+T_{\mathrm{gate}} \;=\; T_{\mathrm{prove}}\;\text{(Server GPU)} \;+\; T_{\mathrm{verify}}\;\text{(Client CPU)} \;+\; T_{\mathrm{wire+PKI}}\;\text{(HTTP + PQ receipt)}.
+\end{equation}
+We did not run a live remote H100 behind the HTTP server in a single networked experiment; instead, we measure each leg directly and compose them additively in Table~\ref{tab:tgate-budget} (excluding WAN round-trip time for downloading the $7$--$19\text{ MiB}$ proof, which depends on client bandwidth):
+(1)~$T_{\mathrm{prove}}$ comes directly from our H100~SXM5 and RTX~4090 prover measurements (\S\ref{sec:eval-h100}, Appendix~\ref{app:rtx4090}, plus \FlashProve{}~v1's published 1$\times$H100 400B $B{=}24$ benchmark~\cite{flashprove2026});
+(2)~$T_{\mathrm{verify}}$ comes from benchmarking our parallelized 16-thread C++ verifier on our 16-core ARM64 client host against real 1B-scale, 8B-scale, and 400B-parameter ($18.8\text{ MB}$) proofs, verifying identical cryptographic hash counts and tamper-rejection verdicts; and
+(3)~$T_{\mathrm{wire+PKI}}$ comes from running our proof-of-concept FastAPI server and official \texttt{openai} Python SDK client live over localhost HTTP, authenticated by a two-tier post-quantum hash-based CA chain and coupled to the compiled reference session verifier, across six end-to-end scenarios and a 6-vector adversarial HTTP tampering suite.
+
+\begin{table}[t]
+\centering
+\caption{End-to-end pre-action gating latency budget $T_{\mathrm{gate}} = T_{\mathrm{prove}} + T_{\mathrm{verify}} + T_{\mathrm{wire+PKI}}$ per turn, composed additively from measured GPU proving, 16-thread ARM64 CPU verification, and live localhost FastAPI/OpenAI-SDK + PQ-PKI harness timings (WAN proof transfer excluded).}
+\label{tab:tgate-budget}
+\small
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l r r r r l@{}}
+\toprule
+\textbf{Deployment Target} & \textbf{$T_{\mathrm{prove}}$ (GPU)} & \textbf{$T_{\mathrm{verify}}$ (16t CPU)} & \textbf{$T_{\mathrm{wire+PKI}}$} & \textbf{Total $T_{\mathrm{gate}}$} & \textbf{Dominant Leg} \\
+\midrule
+1B-scale (RTX~4090, $c{=}64$, $B{=}1$) & \mRTXOneBIncSecShort\,s & \mVerifyOneBSixteenT\,s & \mTWirePki\,s & \textbf{$\approx$ \mTGateOneB\,s} & Client CPU verify (\mTGateOneBVerifyPct\%) \\
+8B-scale (1$\times$H100, $c{=}512$, $B{=}8$) & \mHOneEightBIncBEightShort\,s & \mHOneEightBIncVerifyBEight\,s & \mTWirePki\,s & \textbf{$\approx$ \mTGateEightBBEight\,s} & Client CPU verify (\mTGateEightBBEightVerifyPct\%) \\
+8B-scale (1$\times$H100, $c{=}512$, $B{=}1$) & \mHOneEightBIncBOneShort\,s & \mHOneEightBIncVerifyBOne\,s & \mTWirePki\,s & \textbf{$\approx$ \mTGateEightBBOne\,s} & Client CPU verify (\mTGateEightBBOneVerifyPct\%) \\
+400B Maverick (1$\times$H100, $B{=}24$)$^{\dagger}$ & \mProveFourHundredB\,s & \mVerifyFourHundredBDeep\,s & \mTWirePki\,s & \textbf{$\approx$ \mTGateFourHundredBDeep\,s} & Client CPU verify (\mTGateFourHundredBDeepVerifyPct\%) \\
+\bottomrule
+\multicolumn{6}{@{}l}{\footnotesize $^{\dagger}$400B $T_{\mathrm{prove}}$ ($9.206\text{ s}$) from \FlashProve{}~v1 (\texttt{0.16.0}) 1$\times$H100 $B{=}24$ benchmark~\cite{flashprove2026}; $T_{\mathrm{verify}}$ measured directly on our 16-core ARM64 host (deep-cut C++).}
+\end{tabular}}
+\end{table}
+
+\paragraph{Results and Takeaway.}
+Table~\ref{tab:tgate-budget} surfaces the central practical finding for tool-calling agents on \FlashProve{}~v1: \textbf{pre-action gating adds $\approx \mTGateOneB\text{ s}$/turn at 1B scale, $\approx \mTGateEightBBEight$--$\mTGateEightBBOne\text{ s}$/turn at 8B scale, and $\approx \mTGateFourHundredBDeep\text{ s}$/turn at 400B scale}---and across every v1 configuration, \textbf{client-side CPU verification ($\mTGateFourHundredBDeepVerifyPct\%$--$\mTGateEightBBEightVerifyPct\%$ of $T_{\mathrm{gate}}$) remains slower than GPU proving}, whereas HTTP transport and post-quantum PKI are negligible ($<0.3\%$).
+Specifically, on \FlashProve{}~v1's non-holographic 400B Maverick proof ($18.8\text{ MB}$), parallelizing the C++ verifier across 16 ARM64 cores cuts verification from $35.25\text{ s}$ (upstream 1t) to $\mVerifyFourHundredBSixteenT\text{ s}$ (16t parallel; $2.02\times$ end-to-end, $5.87\times$ on IOPP finalization); adding 2-way NEON / 4-way AVX2 multi-buffer BLAKE2b SIMD with sharded hash accounting and parallel subproof checks lowers it to $\mVerifyFourHundredBSimd\text{ s}$ ($\mVerifyFourHundredBSimdSpeedup\times$); and our deep-cut zero-protocol-change optimizer (lock-free thread-pool completion, flat open-addressed Merkle tables, zero-allocation Horner/layout parsing, L1-tiled smallness folding, and parallel accounting) pushes 16-thread 400B verification down to \textbf{$\mVerifyFourHundredBDeep\text{ s}$} (\textbf{$\mVerifyFourHundredBDeepSpeedup\times$ total speedup vs.\ upstream v1}, $\mVerifyFourHundredBDeepVsSimd\times$ over SIMD-only; exact $\mBetTwoExactHashes$-hash parity, $71/71$ unit tests passing, $12/12$ single-bit tamper flips rejected), lowering 400B v1 $T_{\mathrm{gate}}$ from $\mTGateFourHundredB\text{ s}$ to $\mTGateFourHundredBDeep\text{ s}$ while incremental 16-thread verification runs in $\approx \mVerifyOneBSixteenT\text{ s}$ (1B) and $\mHOneEightBIncVerifyBOne$--$\mHOneEightBIncVerifyBEight\text{ s}$ (8B).
+In addition, our zero-\texttt{unsafe}, \texttt{no\_std}-compatible Rust and WebAssembly (\texttt{wasm32}) verifier prototype for v1 (21/21 passing differential tests; Appendix~\ref{app:artifact}) outperforms NEON-accelerated C++ on Reed--Solomon evaluation ($1.41\times$ at 1t, $1.34\times$ at 16t), 64k-leaf Merkle tree construction ($1.15\times$ at 16t), compressed Merkle opening ($6.17\times$ at 16t), and proof-frame layout parsing ($4.99\times$ at 1t).
+Crucially, however, the concurrent work \FlashProve{}~2 (\texttt{0.20.0}) demonstrates that holographic preprocessing removes v1's linear model-description scan altogether, dropping single-core 400B verification to \textbf{$0.3$--$0.6\text{ s}$ at $1\text{k}$ tokens ($0.7$--$0.9\text{ s}$ at $128\text{k}$)} in an Aeneas-verified Rust/WASM verifier~\cite{flashprove2_2026}.
+Pairing \KVProve{}'s orthogonal incremental KV-cache layer with \FlashProve{}~2's holographic verifier therefore eliminates the client-side $T_{\mathrm{verify}}$ bottleneck completely.
+In the live localhost HTTP harness, the one-time two-tier post-quantum CA-chain handshake takes $34.5\text{ ms}$, steady-state per-turn HTTP transport, receipt signing, and pre-action tool gating add only \textbf{$8.9$--$12.0\text{ ms/turn}$}, and the harness blocks \textbf{$6/6$ HTTP tampering attacks} with zero unauthorized tool executions while passing all six end-to-end protocol scenarios (honest 5-turn session, tampered tool arguments refused with an empty 0-byte proof, 3 forged-receipt vectors, BPE split-token delimiter safety, provider manifest authentication, and offline public-key audit-bundle verification).
+
+Combining all three terms in Equation~\eqref{eq:safety-tax}, for an 8B-scale incremental turn at $c{=}512, P{=}512, B{=}8$ on H100~SXM5, total pre-action verification adds $T_{\mathrm{gate}} = \mHOneEightBIncBEight + \mHOneEightBIncVerifyBEight + \mTWirePki \approx \mTGateEightBBEightExact\text{ s}$ on top of $\mHOneEightBIncFwdBEight\text{ s}$ unverified forward execution (and $\approx \mTGateOneB\text{ s}$ on 1B-scale with 16-thread verification).
+Crucially, API transport and post-quantum receipt gating are negligible ($<0.2\%$); on \FlashProve{}~v1, the remaining safety tax is dominated by client CPU verification ($\mTGateEightBBEightVerifyPct\%$ at 8B-scale $B{=}8$) and GPU proving ($\mTGateEightBBEightProvePct\%$), making holographic verification (\`a la \FlashProve{}~2~\cite{flashprove2_2026}) and asynchronous overlap with read-only tool execution the primary levers for further latency reduction.
