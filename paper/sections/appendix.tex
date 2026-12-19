@@ -21,7 +21,7 @@ Machine-checked 3-pillar ROM security & \texttt{kv-prove-soundness/Soundness/} (
 CUDA$\leftrightarrow$Lean differential suite & \texttt{prover/tests/cuda\_lean\_diff\_vectors.cu} $\leftrightarrow$ \texttt{KVProve/DiffTest.lean} (52/52 checks, 7 categories on L4) \\
 Post-quantum signature \& agent harness & \texttt{kv-prove/harness/} (\texttt{pq\_hash\_sig}, \texttt{ProviderManifest}, \texttt{InputReceipt}, \texttt{SpanPolicy}, \texttt{session\_bundle.json}) \\
 Reference CUDA prover / CPU verifier & \texttt{prover/} (\texttt{cp\_prove} / \texttt{cp\_verify}; \texttt{-DFP\_COMPACT\_SMEM\_96K}), \texttt{blocks/frame/kv\_blinded\_commit.h} \& \texttt{kv\_lsm\_reblind.h} (\texttt{KVPRV002}, 10/10 tests, 5/5 tamper rejections) \\
-Zero-\texttt{unsafe} Rust / \texttt{wasm32} verifier & \texttt{crates/kv-prove-verify/} (\texttt{field.rs}, \texttt{blake2b.rs}, \texttt{merkle.rs}, \texttt{iop.rs}, \texttt{opening.rs}, \texttt{chain.rs}, \texttt{frame.rs}, \texttt{wasm.rs}; Phases~1--2B, 21/21 tests) \\
+Zero-\texttt{unsafe} Rust / \texttt{wasm32} verifier & \texttt{crates/kv-prove-verify/} (\texttt{field.rs}, \texttt{blake2b.rs}, \texttt{merkle.rs}, \texttt{iop.rs}, \texttt{opening.rs}, \texttt{chain.rs}, \texttt{frame.rs}, \texttt{wasm.rs}; 21/21 differential tests) \\
 8-layer RTX~4090 benchmark targets & \texttt{target\_small\_f2\_roomy} (exact-match) and \texttt{target\_small\_f2\_gap} (clipped-gap) \\
 \bottomrule
 \end{tabularx}
@@ -54,7 +54,7 @@ Zero-\texttt{unsafe} Rust / \texttt{wasm32} verifier & \texttt{crates/kv-prove-v
 Our CUDA$\leftrightarrow$Lean differential test suite executes on an NVIDIA L4 (\texttt{sm\_89}) GPU and archives 52/52 compile-time Lean \texttt{decide} checks across 7 categories (Goldilocks $\Fp$ arithmetic, $\Ext$ multiplication/folding, 16-element MLE, sumcheck round-0 polynomial, BLAKE2b-256 transcript hashing, 16-leaf Merkle trees, and 5 negative 1-bit tamper controls) with zero bit divergence.
 During formalization of \texttt{MultiTurnSound.lean}, attempting to discharge \texttt{singleTurnStepSound\_of\_primitives} revealed that an early prototype verifier checked argmax policy compliance on raw \texttt{Int} logits while the final-head sumcheck bound logits only modulo $\pGold$; adding mandatory $(-\pGold/2, \pGold/2)$ range checks and proving \texttt{intToE\_injective\_of\_abs\_lt} closed the wraparound vector (base \FlashProve{} is unaffected because its Second Chain range-checks all tensors).
 
-\section{Consumer-GPU Evaluation (NVIDIA RTX~4090, 1B-Scale)}
+\section{Consumer-GPU Evaluation on RTX~4090}
 \label{app:rtx4090}
 
 This appendix reports our full consumer-GPU evaluation on a single 24\,GB NVIDIA RTX~4090 (Ada Lovelace, compiled with the bit-exact 96\,KiB compact shared-memory profile audited in Appendix~\ref{app:sm89}), complementing the datacenter H100~SXM5 8B-scale evaluation in \S\ref{sec:eval-h100}.
@@ -223,7 +223,7 @@ Every session executes four cryptographically linked phases:
 (3)~Pre-action verification of Turn $t$ before dispatching any sandboxed tool (\texttt{file\_search}, \texttt{calculator}, \texttt{kv\_store\_get/put}), blocking execution on \texttt{refusedEmpty}; and
 (4)~Signing of $\InputReceipt$ binding \texttt{(turn\_id, args\_hash, result\_bytes)} into Turn $t+1$ and exporting \texttt{session\_bundle.json} for offline third-party public-key auditing.
 
-\section{Complete 13-Site Ada Lovelace (\texttt{sm\_89}) SMEM Audit}
+\section{Ada Lovelace Shared-Memory Portability Audit}
 \label{app:sm89}
 
 Table~\ref{tab:sm89-audit} lists all 13 \texttt{cudaFuncAttribute\-MaxDynamic\-SharedMemorySize} opt-in sites audited in \texttt{prover/} under \texttt{-DFP\_COMPACT\_SMEM\_96K}, confirming that every kernel stays strictly $\le 96\text{ KiB}$ ($98{,}304\text{ B}$) with $\ge 3\text{ KiB}$ headroom below Ada Lovelace's $99\text{ KiB}$ hardware ceiling while leaving the default Hopper (\texttt{sm\_90a}) binary completely unchanged.
@@ -360,7 +360,7 @@ Inheriting \FlashProve{}'s declared non-hidden leakage list (\texttt{docs/what-i
 Crucially, in \KVProve{} the LSM compaction schedule and carry depth at Turn~$t$ depend solely on the public turn index $t$ (specifically $\mathrm{popcount}(t-1)$ and the trailing-one run length of $t-1$), introducing \emph{zero} secret-dependent proof-size leakage.
 Under adaptive tool-output injection $U^{(t)}$, exact-match ($\mathrm{cap} = 0$) preserves proof-system ZK (leaving only black-box greedy replies and 1-bit membership, mitigated by front-end rate limiting per \FlashProve{} Rule~2), whereas span-adaptive \texttt{clippedGap} ($\mathrm{cap} > 0$ on prose, $\mathrm{cap} = 0$ on tool calls) confines logit-gap leakage to prose spans and requires \FlashProve{} Front-End Rule~5 (proving only provider-generated replies over deterministic, front-end-fixed span partitions $\mathcal{P}^{(t)}$).
 
-\subsection{Prototype Engineering Notes: Offset RoPE Rounding and $B{=}8$ Shape Bucketing}
+\subsection{Offset RoPE Rounding and Shape Bucketing}
 \label{app:op-proto}
 
 Two concrete CUDA/C++ prototype details warrant disclosure for production hardening:

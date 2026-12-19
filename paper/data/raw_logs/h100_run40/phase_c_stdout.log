@@ -1,0 +1,19 @@
+=== PHASE C: Batched B=8 Incremental (c=512, Turns 1..8 + Turn 16) ===
+[C-T01] B=8 ctx= 512 P=   0 | steady=3.008s/req (batch=24.06s) | vram=18.42GiB (19.78GB) | proof=10.67MiB
+[C-T02] B=8 ctx=1024 P= 512 | steady=3.143s/req (batch=25.14s) | vram=18.73GiB (20.11GB) | proof=10.97MiB
+[C-T03] B=8 ctx=1536 P=1024 | steady=3.400s/req (batch=27.20s) | vram=23.21GiB (24.92GB) | proof=11.41MiB
+[C-T04] B=8 ctx=2048 P=1536 | steady=3.421s/req (batch=27.37s) | vram=23.28GiB (24.99GB) | proof=11.39MiB
+[C-T05] B=8 ctx=2560 P=2048 | steady=3.880s/req (batch=31.04s) | vram=31.93GiB (34.28GB) | proof=12.20MiB
+[C-T06] B=8 ctx=3072 P=2560 | steady=3.829s/req (batch=30.63s) | vram=31.80GiB (34.14GB) | proof=12.21MiB
+[C-T07] B=8 ctx=3584 P=3072 | steady=3.856s/req (batch=30.85s) | vram=31.87GiB (34.22GB) | proof=12.20MiB
+[C-T08] B=8 ctx=4096 P=3584 | steady=3.877s/req (batch=31.01s) | vram=31.94GiB (34.30GB) | proof=12.20MiB
+[SKIP] phaseC_B8_t16_P7680_ctx8192: missing /dev/shm/run40/ckpts/ckpt_t15.bin
+  [VER] phaseC_B8_t01_P0_ctx512: 2/2 YES (wall=7.27s, req=7.241s)
+  [VER] phaseC_B8_t02_P512_ctx1024: 2/2 YES (wall=8.60s, req=8.402s)
+  [VER] phaseC_B8_t03_P1024_ctx1536: 2/2 YES (wall=10.38s, req=9.981s)
+  [VER] phaseC_B8_t04_P1536_ctx2048: 2/2 YES (wall=11.66s, req=11.084s)
+  [VER] phaseC_B8_t05_P2048_ctx2560: 2/2 YES (wall=13.34s, req=12.598s)
+  [VER] phaseC_B8_t06_P2560_ctx3072: 2/2 YES (wall=14.72s, req=13.809s)
+  [VER] phaseC_B8_t07_P3072_ctx3584: 2/2 YES (wall=16.02s, req=14.931s)
+  [VER] phaseC_B8_t08_P3584_ctx4096: 2/2 YES (wall=17.16s, req=15.885s)
+=== PHASE C COMPLETE ===

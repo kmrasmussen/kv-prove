@@ -1,0 +1,35 @@
+=== PHASE B: 16-Turn Chained Incremental KV-Prove (c=512, B=1, 512..8192) ===
+CID(8b_T512) = 925247fe15b632b1ae3754233491c77e3502c0cda6105b1705b4a449860102d4
+[B-T01] ctx= 512 P=   0 | steady=5.170s/req | vram=17.17GiB (18.44GB) | proof=10.67MiB | ckpt=64MiB | verify=YES (7.31s)
+[B-T02] ctx=1024 P= 512 | steady=5.426s/req | vram=17.54GiB (18.83GB) | proof=10.96MiB | ckpt=128MiB | verifying async...
+[B-T03] ctx=1536 P=1024 | steady=5.924s/req | vram=21.92GiB (23.54GB) | proof=11.41MiB | ckpt=192MiB | verifying async...
+[B-T04] ctx=2048 P=1536 | steady=6.155s/req | vram=22.00GiB (23.62GB) | proof=11.40MiB | ckpt=256MiB | verifying async...
+[B-T05] ctx=2560 P=2048 | steady=6.931s/req | vram=30.48GiB (32.73GB) | proof=12.21MiB | ckpt=320MiB | verifying async...
+[B-T06] ctx=3072 P=2560 | steady=7.009s/req | vram=30.55GiB (32.80GB) | proof=12.20MiB | ckpt=384MiB | verifying async...
+[B-T07] ctx=3584 P=3072 | steady=7.501s/req | vram=30.62GiB (32.88GB) | proof=12.20MiB | ckpt=448MiB | verifying async...
+[B-T08] ctx=4096 P=3584 | steady=7.912s/req | vram=30.69GiB (32.96GB) | proof=12.20MiB | ckpt=512MiB | verifying async...
+[ERR] phaseB_t09_P4096_ctx4608: rc=1 wall=7.55s peak_vram=11.04 GiB
+p258 at most 1 requests share one opening, each with its own proof file
+p258 timing not hidden: nothing is done to hide the time of a release, so a batch's time shows; empty seats are not proved, so the number of requests in a batch shows;
+# GPU 0000:db:00.0 is on NUMA node 1; this thread is pinned to 112 of its CPUs
+p258 the parameter file meets the conditions for hiding that follow from it alone (their names and what each asks: blocks/frame/hiding_conditions.h) (these conditions count positions and masks; they say nothing of how a record's masks are made)
+setting: field degree 3; requests: fold width 128, 5 repetitions mod q; opening: fold width 168, 5 repetitions mod q; identities up to 2^28 keys; folds inside 2^17; version word 825374792; hb 128; a serving build
+# the parameter file allows lookup identities of up to 2^28 keys (line lidb)
+# the stream has five limbs (line xl)
+# the parameter files' digest: hp=67255c1fe36e096fa55dd1f1c3a2da545c53f3482587c8a20fcf9ea533ffb02a
+# GPU memory: 0.496 GB are in use at the start of this run, including its own CUDA context
+measure: kv_in P=4096 hash=d03c77916cee011f791475c1ddf73fca7c4cb21ba72875cbae31ad16af0ccda6
+start-up: arguments and parameter file read
+# the test on the weight table runs in this process, on 1 keeper (set up in 1.0 s)
+start-up: the weight table's keepers set up
+p258 closed: the program reads its secrets now. From here on it prints only the fixed lines listed in prover/docs/closed_front.md; prover/docs/ends-in-short.md explains the name in the last line
+p258 end 1
+[STOP] Phase B failed at Turn 9 (P=4096, ctx=4608)!
+  [VER] phaseB_t02_P512_ctx1024: YES (wall=8.68s, req=8.451s)
+  [VER] phaseB_t03_P1024_ctx1536: YES (wall=10.34s, req=9.917s)
+  [VER] phaseB_t04_P1536_ctx2048: YES (wall=11.69s, req=11.118s)
+  [VER] phaseB_t05_P2048_ctx2560: YES (wall=13.33s, req=12.577s)
+  [VER] phaseB_t06_P2560_ctx3072: YES (wall=14.77s, req=13.838s)
+  [VER] phaseB_t07_P3072_ctx3584: YES (wall=15.87s, req=14.756s)
+  [VER] phaseB_t08_P3584_ctx4096: YES (wall=17.21s, req=15.927s)
+=== PHASE B COMPLETE ===

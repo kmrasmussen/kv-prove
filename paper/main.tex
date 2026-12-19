@@ -79,7 +79,7 @@
 \title{KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference}
 
 \author{Kasper Munk Rasmussen \\
-\normalfont \url{https://kmrasmussen.github.io}
+\normalfont Independent (\href{https://kmrasmussen.github.io}{kmrasmussen.github.io})
 }
 
 \iclrfinalcopy
@@ -92,21 +92,30 @@
 \input{sections/abstract}
 
 \begin{figure}[!hb]
+\vspace{-0.4em}
 \centering
 \includegraphics[width=\textwidth]{figures/fig_p1_hero.pdf}
-\vspace{-0.5em}
-\caption{\textbf{Main H100~80\,GB scaling results (8B-scale, $c{=}512$).} \textbf{(a)}~Peak GPU memory from $512$ to $100\text{k}$ tokens: dots are direct H100 measurements (static $T \in \{512, 1024, 2048\}$: $21.1, 29.8, 48.7\text{ GB}$; \KVProve{} $T{=}1024$: $22.8\text{ GB}$); curves show the H100-calibrated memory model (static crosses $80\text{ GB}$ at $4\text{k}$, \KVProve{} stays at $32.6\text{ GB}$ at $100\text{k}$). \textbf{(b)}~Per-turn proving time over $N{=}1\dots 32$ turns ($B{=}8$, Run~\#39 calibrated cost model anchored at measured $N{=}2$, $3.07\text{ s/req}$): naive re-proving OOMs $80\text{ GB}$ at $N{=}8$ (dashed) and hits $104\text{ s/req}$ at $N{=}32$, vs.\ $7.5\text{ s/req}$ for \KVProve{}.}
+\vspace{-0.7em}
+\caption{\textbf{Measured 8-turn H100~80\,GB scaling (8B-scale, $c{=}512$ tokens/turn, $512 \to 4{,}096$ tokens).} Solid lines connect directly measured H100 points; dotted lines show H100-calibrated curves past static limits ($\times$: fails at $4\text{k}$ with \texttt{NO: forest-keys} and $>80\text{ GB}$). \textbf{(a)}~Peak VRAM: \KVProve{} ($B{=}8$) finishes $8/8$ turns at $\mRunFortyBEightVramTOne$--$\mRunFortyBEightVramTEight\text{ GB}$ ($27/27$ \texttt{YES}); static ($B{=}1$) climbs $\mHOneEightBTFiveTwelveVramBOne \to \mHOneEightBFullVramBOneShort \to \mHOneEightBTTwoKVramShort\text{ GB}$ (refused at $2\text{k}$, $\ell_T{>}10$) past $80\text{ GB}$ (same-build static $1\text{k}$, $B{=}8$: $\mRunFortyStaticTTenVramBEight$ vs.\ $\mRunFortyBEightVramTTwo\text{ GB}$, $-\mRunFortyBEightVramSaveTwoPct\%$). \textbf{(b)}~Cumulative time ($B{=}8$): \KVProve{} reaches $4\text{k}$ in $\mRunFortyBEightCumEight\text{ s/req}$ ($\mRunFortyBEightTaxTwo\times$ tax vs.\ single-shot at $1\text{k}$), beating naive re-proving by Turn~2 ($\mRunFortyBEightCumTwo$ vs.\ $\mRunFortyBEightNaiveCumTwo\text{ s/req}$).}
 \label{fig:p1-hero}
 \end{figure}
 
 \clearpage
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_p2_tax_and_turn.pdf}
+\vspace{-0.6em}
+\caption{\textbf{Per-turn cost and live-gating tax across 8 turns on 1$\times$ H100~80\,GB (8B-scale, $B{=}8$, $c{=}512$).} Solid segments connect directly measured H100 points; dotted segments show the H100-calibrated single-shot model past $1\text{k}$. \textbf{(a)}~Per-turn time stays nearly flat for \KVProve{} ($\mRunFortyBEightTOne \to \mRunFortyBEightTEight\text{ s/req}$ across $512 \to 4{,}096$ tokens), whereas naive re-proving rises quadratically and fails at $4\text{k}$. \textbf{(b)}~Cumulative ratio $C / C_{\mathrm{single}}$: \KVProve{} pays a measured $\mRunFortyBEightTaxTwo\times$ live-gating tax at $1\text{k}$ and stays bounded ($\approx 1.6\times$--$2.1\times$) across $4\text{k}$, whereas naive re-proving climbs past $4\times$.}
+\label{fig:p2-tax}
+\end{figure}
+
 \begingroup
 \setcounter{tocdepth}{2}
 \setlength{\parskip}{0pt}
 \renewcommand{\baselinestretch}{0.82}\footnotesize
 \tableofcontents
 \endgroup
-\vspace{0.6em}
+\vspace{0.5em}
 
 \input{sections/introduction}
 \input{sections/background}
@@ -120,8 +129,8 @@
 This project was conducted through a fully agent-driven workflow orchestrated in Google Antigravity using Gemini~4 Neon (with parallel background subagents running across isolated git worktrees, a remote Lean verification host, and rented RunPod NVIDIA L4, RTX~4090, and H100 pods over SSH).
 Concretely:
 \begin{itemize}[leftmargin=*,nosep]
-  \item \textbf{Human author:} Set the research direction, threat model, project scope, GPU budget, and editorial standards; continuously steered the coordinator agent via chat and voice dictation, reviewed pull requests and compiled PDF drafts line by line, rejected unsupported claims or weak framing, and takes full responsibility for all contents of the paper.
-  \item \textbf{LLM agents (Gemini~4 Neon in Antigravity):} Wrote all Lean specifications and security/cost-model proofs (\texttt{kv-prove/} and \texttt{kv-prove-soundness/}), all CUDA/C++ incremental prover and multi-threaded verifier changes (\texttt{prover/}, \texttt{verifier/}, \texttt{blocks/}), all FastAPI/OpenAI harness and GPU benchmark scripts, the literature verification, the Matplotlib figures, and the LaTeX manuscript text.
+  \item \textbf{Human author:} Set the research direction, threat model, project scope, GPU budget, and editorial standards; continuously steered the coordinator agent via chat and voice dictation, reviewed pull request summaries and merge decisions, read and audited the compiled PDF drafts line by line, rejected unsupported claims or weak framing, and takes full responsibility for all contents of the paper.
+  \item \textbf{LLM agents (Gemini~4 Neon in Antigravity):} Wrote all Lean specifications and security/cost-model proofs (\texttt{kv-prove/} and \texttt{kv-prove-soundness/}), all CUDA/C++ incremental prover and multi-threaded verifier changes (\texttt{prover/}, \texttt{verifier/}, \texttt{blocks/}, \texttt{crates/kv-prove-verify/}), all FastAPI/OpenAI harness and GPU benchmark scripts, the literature verification, the Matplotlib figures, and the LaTeX manuscript text.
 \end{itemize}
 No agent output was accepted on trust: every theorem is mechanically verified by Lean's kernel, every prover/verifier modification is tested against honest and adversarial tamper inputs on real GPUs with raw logs committed to the repository, and every bibliography entry is verified against its primary source.
 

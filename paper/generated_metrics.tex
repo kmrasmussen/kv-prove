@@ -133,3 +133,77 @@
 \newcommand{\mVerifyFourHundredBDeepVsSimd}{1.53}% bet11_verify_400b_vs_bet2_speedup [x] <- derived(bet2_opt_16t / bet11_16t)
 \newcommand{\mTGateFourHundredBDeep}{19.3}% tgate_400b_bet11_s [s] <- derived(prove_400b + bet11_16t + t_wire)
 \newcommand{\mTGateFourHundredBDeepVerifyPct}{52}% tgate_400b_bet11_verify_pct [%] <- derived(100 * bet11_16t / tgate_400b_bet11)
+\newcommand{\mRunFortyBEightTOne}{3.01}% run40_b8_t1_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:367
+\newcommand{\mRunFortyBEightVramTOne}{19.8}% run40_b8_t1_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:371
+\newcommand{\mRunFortyBEightProofTOne}{10.67}% run40_b8_t1_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:373
+\newcommand{\mRunFortyBEightVerifyTOne}{7.27}% run40_b8_t1_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:401
+\newcommand{\mRunFortyBEightCumOne}{3.01}% run40_b8_cum1_s [s/req] <- derived(sum(run40_b8_t1..t1))
+\newcommand{\mRunFortyBEightTTwo}{3.14}% run40_b8_t2_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:436
+\newcommand{\mRunFortyBEightVramTTwo}{20.1}% run40_b8_t2_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:440
+\newcommand{\mRunFortyBEightProofTTwo}{10.97}% run40_b8_t2_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:442
+\newcommand{\mRunFortyBEightVerifyTTwo}{8.60}% run40_b8_t2_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:470
+\newcommand{\mRunFortyBEightCumTwo}{6.15}% run40_b8_cum2_s [s/req] <- derived(sum(run40_b8_t1..t2))
+\newcommand{\mRunFortyBEightTThree}{3.40}% run40_b8_t3_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:505
+\newcommand{\mRunFortyBEightVramTThree}{24.9}% run40_b8_t3_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:509
+\newcommand{\mRunFortyBEightProofTThree}{11.41}% run40_b8_t3_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:511
+\newcommand{\mRunFortyBEightVerifyTThree}{10.38}% run40_b8_t3_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:539
+\newcommand{\mRunFortyBEightCumThree}{9.55}% run40_b8_cum3_s [s/req] <- derived(sum(run40_b8_t1..t3))
+\newcommand{\mRunFortyBEightTFour}{3.42}% run40_b8_t4_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:574
+\newcommand{\mRunFortyBEightVramTFour}{25.0}% run40_b8_t4_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:578
+\newcommand{\mRunFortyBEightProofTFour}{11.39}% run40_b8_t4_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:580
+\newcommand{\mRunFortyBEightVerifyTFour}{11.66}% run40_b8_t4_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:608
+\newcommand{\mRunFortyBEightCumFour}{12.97}% run40_b8_cum4_s [s/req] <- derived(sum(run40_b8_t1..t4))
+\newcommand{\mRunFortyBEightTFive}{3.88}% run40_b8_t5_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:643
+\newcommand{\mRunFortyBEightVramTFive}{34.3}% run40_b8_t5_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:647
+\newcommand{\mRunFortyBEightProofTFive}{12.20}% run40_b8_t5_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:649
+\newcommand{\mRunFortyBEightVerifyTFive}{13.34}% run40_b8_t5_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:677
+\newcommand{\mRunFortyBEightCumFive}{16.85}% run40_b8_cum5_s [s/req] <- derived(sum(run40_b8_t1..t5))
+\newcommand{\mRunFortyBEightTSix}{3.83}% run40_b8_t6_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:712
+\newcommand{\mRunFortyBEightVramTSix}{34.1}% run40_b8_t6_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:716
+\newcommand{\mRunFortyBEightProofTSix}{12.21}% run40_b8_t6_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:718
+\newcommand{\mRunFortyBEightVerifyTSix}{14.72}% run40_b8_t6_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:746
+\newcommand{\mRunFortyBEightCumSix}{20.68}% run40_b8_cum6_s [s/req] <- derived(sum(run40_b8_t1..t6))
+\newcommand{\mRunFortyBEightTSeven}{3.86}% run40_b8_t7_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:781
+\newcommand{\mRunFortyBEightVramTSeven}{34.2}% run40_b8_t7_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:785
+\newcommand{\mRunFortyBEightProofTSeven}{12.20}% run40_b8_t7_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:787
+\newcommand{\mRunFortyBEightVerifyTSeven}{16.02}% run40_b8_t7_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:815
+\newcommand{\mRunFortyBEightCumSeven}{24.54}% run40_b8_cum7_s [s/req] <- derived(sum(run40_b8_t1..t7))
+\newcommand{\mRunFortyBEightTEight}{3.88}% run40_b8_t8_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:850
+\newcommand{\mRunFortyBEightVramTEight}{34.3}% run40_b8_t8_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:854
+\newcommand{\mRunFortyBEightProofTEight}{12.20}% run40_b8_t8_proof_mib [MiB] <- paper/data/raw_logs/h100_run40/run40_results.json:856
+\newcommand{\mRunFortyBEightVerifyTEight}{17.16}% run40_b8_t8_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:884
+\newcommand{\mRunFortyBEightCumEight}{28.41}% run40_b8_cum8_s [s/req] <- derived(sum(run40_b8_t1..t8))
+\newcommand{\mRunFortyBOneTOne}{5.17}% run40_b1_t1_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:14
+\newcommand{\mRunFortyBOneVramTOne}{18.4}% run40_b1_t1_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:18
+\newcommand{\mRunFortyBOneCumOne}{5.17}% run40_b1_cum1_s [s] <- derived(sum(run40_b1_t1..t1))
+\newcommand{\mRunFortyBOneTTwo}{5.43}% run40_b1_t2_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:55
+\newcommand{\mRunFortyBOneVramTTwo}{18.8}% run40_b1_t2_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:59
+\newcommand{\mRunFortyBOneCumTwo}{10.60}% run40_b1_cum2_s [s] <- derived(sum(run40_b1_t1..t2))
+\newcommand{\mRunFortyBOneTThree}{5.92}% run40_b1_t3_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:96
+\newcommand{\mRunFortyBOneVramTThree}{23.5}% run40_b1_t3_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:100
+\newcommand{\mRunFortyBOneCumThree}{16.52}% run40_b1_cum3_s [s] <- derived(sum(run40_b1_t1..t3))
+\newcommand{\mRunFortyBOneTFour}{6.15}% run40_b1_t4_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:137
+\newcommand{\mRunFortyBOneVramTFour}{23.6}% run40_b1_t4_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:141
+\newcommand{\mRunFortyBOneCumFour}{22.67}% run40_b1_cum4_s [s] <- derived(sum(run40_b1_t1..t4))
+\newcommand{\mRunFortyBOneTFive}{6.93}% run40_b1_t5_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:178
+\newcommand{\mRunFortyBOneVramTFive}{32.7}% run40_b1_t5_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:182
+\newcommand{\mRunFortyBOneCumFive}{29.61}% run40_b1_cum5_s [s] <- derived(sum(run40_b1_t1..t5))
+\newcommand{\mRunFortyBOneTSix}{7.01}% run40_b1_t6_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:219
+\newcommand{\mRunFortyBOneVramTSix}{32.8}% run40_b1_t6_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:223
+\newcommand{\mRunFortyBOneCumSix}{36.61}% run40_b1_cum6_s [s] <- derived(sum(run40_b1_t1..t6))
+\newcommand{\mRunFortyBOneTSeven}{7.50}% run40_b1_t7_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:260
+\newcommand{\mRunFortyBOneVramTSeven}{32.9}% run40_b1_t7_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:264
+\newcommand{\mRunFortyBOneCumSeven}{44.12}% run40_b1_cum7_s [s] <- derived(sum(run40_b1_t1..t7))
+\newcommand{\mRunFortyBOneTEight}{7.91}% run40_b1_t8_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:301
+\newcommand{\mRunFortyBOneVramTEight}{33.0}% run40_b1_t8_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:305
+\newcommand{\mRunFortyBOneCumEight}{52.03}% run40_b1_cum8_s [s] <- derived(sum(run40_b1_t1..t8))
+\newcommand{\mRunFortyStaticTTenBOne}{5.80}% run40_static_t1024_b1_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:921
+\newcommand{\mRunFortyStaticTTenVramBOne}{24.2}% run40_static_t1024_b1_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:925
+\newcommand{\mRunFortyStaticTTenBEight}{3.82}% run40_static_t1024_b8_s [s/req] <- paper/data/raw_logs/h100_run40/run40_results.json:966
+\newcommand{\mRunFortyStaticTTenVramBEight}{25.5}% run40_static_t1024_b8_vram_gb [GB] <- paper/data/raw_logs/h100_run40/run40_results.json:970
+\newcommand{\mRunFortyStaticTTenVerifyBEight}{7.48}% run40_static_t1024_b8_verify_s [s] <- paper/data/raw_logs/h100_run40/run40_results.json:999
+\newcommand{\mRunFortyBEightTaxTwo}{1.61}% run40_b8_tax2 [x] <- derived(run40_b8_cum2_s / run40_static_t1024_b8_s)
+\newcommand{\mRunFortyBEightVramSaveTwoPct}{21.3}% run40_b8_vram_save2_pct [%] <- derived((1 - run40_b8_t2_vram_gb / run40_static_t1024_b8_vram_gb) * 100)
+\newcommand{\mRunFortyBEightNaiveCumTwo}{6.83}% run40_b8_naive_cum2_s [s/req] <- derived(run40_b8_t1_s + run40_static_t1024_b8_s)
+\newcommand{\mRunFortyBEightNaiveTaxTwo}{1.79}% run40_b8_naive_tax2 [x] <- derived(run40_b8_naive_cum2_s / run40_static_t1024_b8_s)
+\newcommand{\mRunFortyBetsGainPct}{10.3}% run40_b8_bets_gain_pct [%] <- derived((1 - run40_b8_t2_s / run39_inc_b8_base_s) * 100)

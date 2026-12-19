@@ -33,6 +33,7 @@ RAW_LOGS_DIR = PAPER_DIR / "data" / "raw_logs"
 H100_RUN37_DIR = RAW_LOGS_DIR / "h100_run37"
 H100_RUN38_DIR = RAW_LOGS_DIR / "h100_run38"
 H100_RUN39_DIR = RAW_LOGS_DIR / "h100_run39"
+H100_RUN40_DIR = RAW_LOGS_DIR / "h100_run40"
 
 DOCS_CANDIDATES = [
     RAW_LOGS_DIR / "docs_kv_prove",
@@ -201,6 +202,21 @@ def parse_regex_in_file(path: Path, pattern: str, group: int = 1) -> Tuple[float
     return parse_regex_in_lines(
         path.read_text(encoding="utf-8").splitlines(), rel_path(path), pattern, group=group
     )
+
+
+def find_json_field_line(lines: List[str], src_label: str, block_key: str, field_key: str) -> str:
+    """Locate the exact line number of `field_key` inside the JSON object keyed by `block_key`."""
+    block_pat = f'"{block_key}":'
+    field_pat = f'"{field_key}":'
+    in_block = False
+    for line_no, line in enumerate(lines, start=1):
+        if not in_block:
+            if block_pat in line:
+                in_block = True
+        else:
+            if field_pat in line:
+                return f"{src_label}:{line_no}"
+    return f"{src_label}:1"
 
 
 # ---------------------------------------------------------------------------
@@ -1039,6 +1055,216 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
         "{:.0f}",
     )
 
+    # =========================================================================
+    # 7. H100 SXM5 Run #40 — 8-Turn Chained Long-Context Serving (512 -> 4,096)
+    # =========================================================================
+    r40_json = H100_RUN40_DIR / "run40_results.json"
+    if r40_json.exists():
+        r40_text = r40_json.read_text(encoding="utf-8")
+        r40_lines = r40_text.splitlines()
+        r40_label = rel_path(r40_json)
+        r40 = json.loads(r40_text)
+
+        word_nums = {
+            1: "One", 2: "Two", 3: "Three", 4: "Four",
+            5: "Five", 6: "Six", 7: "Seven", 8: "Eight",
+        }
+
+        b8_turns = [
+            (1, "phaseC_B8_t01_P0_ctx512"),
+            (2, "phaseC_B8_t02_P512_ctx1024"),
+            (3, "phaseC_B8_t03_P1024_ctx1536"),
+            (4, "phaseC_B8_t04_P1536_ctx2048"),
+            (5, "phaseC_B8_t05_P2048_ctx2560"),
+            (6, "phaseC_B8_t06_P2560_ctx3072"),
+            (7, "phaseC_B8_t07_P3072_ctx3584"),
+            (8, "phaseC_B8_t08_P3584_ctx4096"),
+        ]
+        b1_turns = [
+            (1, "phaseB_t01_P0_ctx512"),
+            (2, "phaseB_t02_P512_ctx1024"),
+            (3, "phaseB_t03_P1024_ctx1536"),
+            (4, "phaseB_t04_P1536_ctx2048"),
+            (5, "phaseB_t05_P2048_ctx2560"),
+            (6, "phaseB_t06_P2560_ctx3072"),
+            (7, "phaseB_t07_P3072_ctx3584"),
+            (8, "phaseB_t08_P3584_ctx4096"),
+        ]
+
+        cum_b8 = 0.0
+        cum_b8_keys: List[str] = []
+        for t_idx, blk in b8_turns:
+            rec = r40["phase_c"][blk]
+            w = word_nums[t_idx]
+            s_val = float(rec["steady_s_per_req"])
+            v_val = float(rec["peak_vram_gb"])
+            p_val = float(rec["proof_mib"])
+            ver_val = float(rec["verify"]["verify_wall_s"])
+            src_s = find_json_field_line(r40_lines, r40_label, blk, "steady_s_per_req")
+            src_v = find_json_field_line(r40_lines, r40_label, blk, "peak_vram_gb")
+            src_p = find_json_field_line(r40_lines, r40_label, blk, "proof_mib")
+            src_ver = find_json_field_line(r40_lines, r40_label, blk, "verify_wall_s")
+
+            k_s = f"run40_b8_t{t_idx}_s"
+            add_raw(k_s, s_val, src_s, "s/req", f"mRunFortyBEightT{w}", "{:.2f}")
+            add_raw(f"run40_b8_t{t_idx}_vram_gb", v_val, src_v, "GB", f"mRunFortyBEightVramT{w}", "{:.1f}")
+            add_raw(f"run40_b8_t{t_idx}_proof_mib", p_val, src_p, "MiB", f"mRunFortyBEightProofT{w}", "{:.2f}")
+            add_raw(f"run40_b8_t{t_idx}_verify_s", ver_val, src_ver, "s", f"mRunFortyBEightVerifyT{w}", "{:.2f}")
+
+            cum_b8 += s_val
+            cum_b8_keys.append(k_s)
+            add_derived(
+                f"run40_b8_cum{t_idx}_s",
+                cum_b8,
+                list(cum_b8_keys),
+                f"sum(run40_b8_t1..t{t_idx})",
+                "s/req",
+                f"mRunFortyBEightCum{w}",
+                "{:.2f}",
+            )
+
+        cum_b1 = 0.0
+        cum_b1_keys: List[str] = []
+        for t_idx, blk in b1_turns:
+            rec = r40["phase_b"][blk]
+            w = word_nums[t_idx]
+            s_val = float(rec["steady_s_per_req"])
+            v_val = float(rec["peak_vram_gb"])
+            p_val = float(rec["proof_mib"])
+            ver_val = float(rec["verify"]["verify_wall_s"])
+            src_s = find_json_field_line(r40_lines, r40_label, blk, "steady_s_per_req")
+            src_v = find_json_field_line(r40_lines, r40_label, blk, "peak_vram_gb")
+            src_p = find_json_field_line(r40_lines, r40_label, blk, "proof_mib")
+            src_ver = find_json_field_line(r40_lines, r40_label, blk, "verify_wall_s")
+
+            k_s = f"run40_b1_t{t_idx}_s"
+            add_raw(k_s, s_val, src_s, "s", f"mRunFortyBOneT{w}", "{:.2f}")
+            add_raw(f"run40_b1_t{t_idx}_vram_gb", v_val, src_v, "GB", f"mRunFortyBOneVramT{w}", "{:.1f}")
+            add_raw(f"run40_b1_t{t_idx}_proof_mib", p_val, src_p, "MiB")
+            add_raw(f"run40_b1_t{t_idx}_verify_s", ver_val, src_ver, "s")
+
+            cum_b1 += s_val
+            cum_b1_keys.append(k_s)
+            add_derived(
+                f"run40_b1_cum{t_idx}_s",
+                cum_b1,
+                list(cum_b1_keys),
+                f"sum(run40_b1_t1..t{t_idx})",
+                "s",
+                f"mRunFortyBOneCum{w}",
+                "{:.2f}",
+            )
+
+        # Phase D: Static Single-Shot T=1024 on exact same serving build
+        d_b1 = r40["phase_d"]["phaseD_static_T1024_B1"]
+        d_b8 = r40["phase_d"]["phaseD_static_T1024_B8"]
+        r40_stat_b1_s = add_raw(
+            "run40_static_t1024_b1_s",
+            float(d_b1["steady_s_per_req"]),
+            find_json_field_line(r40_lines, r40_label, "phaseD_static_T1024_B1", "steady_s_per_req"),
+            "s",
+            "mRunFortyStaticTTenBOne",
+            "{:.2f}",
+        )
+        add_raw(
+            "run40_static_t1024_b1_vram_gb",
+            float(d_b1["peak_vram_gb"]),
+            find_json_field_line(r40_lines, r40_label, "phaseD_static_T1024_B1", "peak_vram_gb"),
+            "GB",
+            "mRunFortyStaticTTenVramBOne",
+            "{:.1f}",
+        )
+        r40_stat_b8_s = add_raw(
+            "run40_static_t1024_b8_s",
+            float(d_b8["steady_s_per_req"]),
+            find_json_field_line(r40_lines, r40_label, "phaseD_static_T1024_B8", "steady_s_per_req"),
+            "s/req",
+            "mRunFortyStaticTTenBEight",
+            "{:.2f}",
+        )
+        r40_stat_b8_vram = add_raw(
+            "run40_static_t1024_b8_vram_gb",
+            float(d_b8["peak_vram_gb"]),
+            find_json_field_line(r40_lines, r40_label, "phaseD_static_T1024_B8", "peak_vram_gb"),
+            "GB",
+            "mRunFortyStaticTTenVramBEight",
+            "{:.1f}",
+        )
+        add_raw(
+            "run40_static_t1024_b8_verify_s",
+            float(d_b8["verify"]["verify_wall_s"]),
+            find_json_field_line(r40_lines, r40_label, "phaseD_static_T1024_B8", "verify_wall_s"),
+            "s",
+            "mRunFortyStaticTTenVerifyBEight",
+            "{:.2f}",
+        )
+
+        # Derived Run #40 2-turn tax, VRAM saving, and naive baseline on identical serving build
+        r40_cum2_b8 = metrics["run40_b8_cum2_s"].value
+        r40_t1_b8 = metrics["run40_b8_t1_s"].value
+        r40_t2_b8 = metrics["run40_b8_t2_s"].value
+        r40_t2_vram_b8 = metrics["run40_b8_t2_vram_gb"].value
+
+        add_derived(
+            "run40_b8_tax2",
+            r40_cum2_b8 / r40_stat_b8_s,
+            ["run40_b8_cum2_s", "run40_static_t1024_b8_s"],
+            "run40_b8_cum2_s / run40_static_t1024_b8_s",
+            "x",
+            "mRunFortyBEightTaxTwo",
+            "{:.2f}",
+        )
+        add_derived(
+            "run40_b8_vram_save2_pct",
+            (1.0 - r40_t2_vram_b8 / r40_stat_b8_vram) * 100.0,
+            ["run40_b8_t2_vram_gb", "run40_static_t1024_b8_vram_gb"],
+            "(1 - run40_b8_t2_vram_gb / run40_static_t1024_b8_vram_gb) * 100",
+            "%",
+            "mRunFortyBEightVramSaveTwoPct",
+            "{:.1f}",
+        )
+        r40_naive_cum2_b8 = add_derived(
+            "run40_b8_naive_cum2_s",
+            r40_t1_b8 + r40_stat_b8_s,
+            ["run40_b8_t1_s", "run40_static_t1024_b8_s"],
+            "run40_b8_t1_s + run40_static_t1024_b8_s",
+            "s/req",
+            "mRunFortyBEightNaiveCumTwo",
+            "{:.2f}",
+        )
+        add_derived(
+            "run40_b8_naive_tax2",
+            r40_naive_cum2_b8 / r40_stat_b8_s,
+            ["run40_b8_naive_cum2_s", "run40_static_t1024_b8_s"],
+            "run40_b8_naive_cum2_s / run40_static_t1024_b8_s",
+            "x",
+            "mRunFortyBEightNaiveTaxTwo",
+            "{:.2f}",
+        )
+
+        # Live Bets 6-10 serving gain vs Run #39 baseline (c=512, P=512, B=8)
+        r39_json = H100_RUN39_DIR / "run39_results.json"
+        if r39_json.exists():
+            r39_text = r39_json.read_text(encoding="utf-8")
+            r39_lines = r39_text.splitlines()
+            r39 = json.loads(r39_text)
+            r39_inc_b8_ms = float(r39["inc_b8_base"]["steady"]["ms_per_req"])
+            r39_inc_b8_s = add_raw(
+                "run39_inc_b8_base_s",
+                r39_inc_b8_ms / 1000.0,
+                find_json_field_line(r39_lines, rel_path(r39_json), "inc_b8_base", "ms_per_req"),
+                "s/req",
+            )
+            add_derived(
+                "run40_b8_bets_gain_pct",
+                (1.0 - r40_t2_b8 / r39_inc_b8_s) * 100.0,
+                ["run40_b8_t2_s", "run39_inc_b8_base_s"],
+                "(1 - run40_b8_t2_s / run39_inc_b8_base_s) * 100",
+                "%",
+                "mRunFortyBetsGainPct",
+                "{:.1f}",
+            )
+
     # Optional Run #39 hook (if future logs appear in paper/data/raw_logs/h100_run39/logs/)
     r39_logs = H100_RUN39_DIR / "logs"
     if r39_logs.exists():
@@ -1062,12 +1288,31 @@ def validate_macro_name(name: str) -> None:
 
 
 def emit_json(metrics: Dict[str, MetricRecord], out_path: Path) -> None:
-    payload = {
+    run40_series: Dict[str, Any] = {}
+    if "run40_b8_t1_s" in metrics:
+        turns = list(range(1, 9))
+        run40_series = {
+            "turns": turns,
+            "cum_ctx": [t * 512 for t in turns],
+            "b8_turn_s": [round(metrics[f"run40_b8_t{t}_s"].value, 4) for t in turns],
+            "b8_cum_s": [round(metrics[f"run40_b8_cum{t}_s"].value, 4) for t in turns],
+            "b8_vram_gb": [round(metrics[f"run40_b8_t{t}_vram_gb"].value, 2) for t in turns],
+            "b8_proof_mib": [round(metrics[f"run40_b8_t{t}_proof_mib"].value, 3) for t in turns],
+            "b8_verify_s": [round(metrics[f"run40_b8_t{t}_verify_s"].value, 3) for t in turns],
+            "b1_turn_s": [round(metrics[f"run40_b1_t{t}_s"].value, 4) for t in turns],
+            "b1_cum_s": [round(metrics[f"run40_b1_cum{t}_s"].value, 4) for t in turns],
+            "b1_vram_gb": [round(metrics[f"run40_b1_t{t}_vram_gb"].value, 2) for t in turns],
+            "b1_proof_mib": [round(metrics[f"run40_b1_t{t}_proof_mib"].value, 3) for t in turns],
+            "b1_verify_s": [round(metrics[f"run40_b1_t{t}_verify_s"].value, 3) for t in turns],
+        }
+    payload: Dict[str, Any] = {
         "schema_version": 1,
         "generator": "paper/scripts/sync_metrics.py",
         "metric_count": len(metrics),
         "metrics": {k: v.to_dict() for k, v in metrics.items()},
     }
+    if run40_series:
+        payload["run40_series"] = run40_series
     out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 

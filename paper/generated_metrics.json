@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generator": "paper/scripts/sync_metrics.py",
-  "metric_count": 144,
+  "metric_count": 235,
   "metrics": {
     "h100_8b_t512_b1_prove_s": {
       "value": 5.094,
@@ -1258,6 +1258,872 @@
       ],
       "formula": "100 * bet11_16t / tgate_400b_bet11",
       "tex_macro": "mTGateFourHundredBDeepVerifyPct"
+    },
+    "run40_b8_t1_s": {
+      "value": 3.0077,
+      "formatted": "3.01",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:367",
+      "tex_macro": "mRunFortyBEightTOne"
+    },
+    "run40_b8_t1_vram_gb": {
+      "value": 19.78,
+      "formatted": "19.8",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:371",
+      "tex_macro": "mRunFortyBEightVramTOne"
+    },
+    "run40_b8_t1_proof_mib": {
+      "value": 10.671,
+      "formatted": "10.67",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:373",
+      "tex_macro": "mRunFortyBEightProofTOne"
+    },
+    "run40_b8_t1_verify_s": {
+      "value": 7.271,
+      "formatted": "7.27",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:401",
+      "tex_macro": "mRunFortyBEightVerifyTOne"
+    },
+    "run40_b8_cum1_s": {
+      "value": 3.0077,
+      "formatted": "3.01",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s"
+      ],
+      "formula": "sum(run40_b8_t1..t1)",
+      "tex_macro": "mRunFortyBEightCumOne"
+    },
+    "run40_b8_t2_s": {
+      "value": 3.1427,
+      "formatted": "3.14",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:436",
+      "tex_macro": "mRunFortyBEightTTwo"
+    },
+    "run40_b8_t2_vram_gb": {
+      "value": 20.11,
+      "formatted": "20.1",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:440",
+      "tex_macro": "mRunFortyBEightVramTTwo"
+    },
+    "run40_b8_t2_proof_mib": {
+      "value": 10.972,
+      "formatted": "10.97",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:442",
+      "tex_macro": "mRunFortyBEightProofTTwo"
+    },
+    "run40_b8_t2_verify_s": {
+      "value": 8.604,
+      "formatted": "8.60",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:470",
+      "tex_macro": "mRunFortyBEightVerifyTTwo"
+    },
+    "run40_b8_cum2_s": {
+      "value": 6.150399999999999,
+      "formatted": "6.15",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s"
+      ],
+      "formula": "sum(run40_b8_t1..t2)",
+      "tex_macro": "mRunFortyBEightCumTwo"
+    },
+    "run40_b8_t3_s": {
+      "value": 3.4001,
+      "formatted": "3.40",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:505",
+      "tex_macro": "mRunFortyBEightTThree"
+    },
+    "run40_b8_t3_vram_gb": {
+      "value": 24.92,
+      "formatted": "24.9",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:509",
+      "tex_macro": "mRunFortyBEightVramTThree"
+    },
+    "run40_b8_t3_proof_mib": {
+      "value": 11.409,
+      "formatted": "11.41",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:511",
+      "tex_macro": "mRunFortyBEightProofTThree"
+    },
+    "run40_b8_t3_verify_s": {
+      "value": 10.376,
+      "formatted": "10.38",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:539",
+      "tex_macro": "mRunFortyBEightVerifyTThree"
+    },
+    "run40_b8_cum3_s": {
+      "value": 9.5505,
+      "formatted": "9.55",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s"
+      ],
+      "formula": "sum(run40_b8_t1..t3)",
+      "tex_macro": "mRunFortyBEightCumThree"
+    },
+    "run40_b8_t4_s": {
+      "value": 3.4213,
+      "formatted": "3.42",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:574",
+      "tex_macro": "mRunFortyBEightTFour"
+    },
+    "run40_b8_t4_vram_gb": {
+      "value": 24.99,
+      "formatted": "25.0",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:578",
+      "tex_macro": "mRunFortyBEightVramTFour"
+    },
+    "run40_b8_t4_proof_mib": {
+      "value": 11.394,
+      "formatted": "11.39",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:580",
+      "tex_macro": "mRunFortyBEightProofTFour"
+    },
+    "run40_b8_t4_verify_s": {
+      "value": 11.658,
+      "formatted": "11.66",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:608",
+      "tex_macro": "mRunFortyBEightVerifyTFour"
+    },
+    "run40_b8_cum4_s": {
+      "value": 12.9718,
+      "formatted": "12.97",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s"
+      ],
+      "formula": "sum(run40_b8_t1..t4)",
+      "tex_macro": "mRunFortyBEightCumFour"
+    },
+    "run40_b8_t5_s": {
+      "value": 3.8804,
+      "formatted": "3.88",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:643",
+      "tex_macro": "mRunFortyBEightTFive"
+    },
+    "run40_b8_t5_vram_gb": {
+      "value": 34.28,
+      "formatted": "34.3",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:647",
+      "tex_macro": "mRunFortyBEightVramTFive"
+    },
+    "run40_b8_t5_proof_mib": {
+      "value": 12.202,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:649",
+      "tex_macro": "mRunFortyBEightProofTFive"
+    },
+    "run40_b8_t5_verify_s": {
+      "value": 13.342,
+      "formatted": "13.34",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:677",
+      "tex_macro": "mRunFortyBEightVerifyTFive"
+    },
+    "run40_b8_cum5_s": {
+      "value": 16.8522,
+      "formatted": "16.85",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s"
+      ],
+      "formula": "sum(run40_b8_t1..t5)",
+      "tex_macro": "mRunFortyBEightCumFive"
+    },
+    "run40_b8_t6_s": {
+      "value": 3.8289,
+      "formatted": "3.83",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:712",
+      "tex_macro": "mRunFortyBEightTSix"
+    },
+    "run40_b8_t6_vram_gb": {
+      "value": 34.14,
+      "formatted": "34.1",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:716",
+      "tex_macro": "mRunFortyBEightVramTSix"
+    },
+    "run40_b8_t6_proof_mib": {
+      "value": 12.205,
+      "formatted": "12.21",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:718",
+      "tex_macro": "mRunFortyBEightProofTSix"
+    },
+    "run40_b8_t6_verify_s": {
+      "value": 14.722,
+      "formatted": "14.72",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:746",
+      "tex_macro": "mRunFortyBEightVerifyTSix"
+    },
+    "run40_b8_cum6_s": {
+      "value": 20.6811,
+      "formatted": "20.68",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s",
+        "run40_b8_t6_s"
+      ],
+      "formula": "sum(run40_b8_t1..t6)",
+      "tex_macro": "mRunFortyBEightCumSix"
+    },
+    "run40_b8_t7_s": {
+      "value": 3.8562,
+      "formatted": "3.86",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:781",
+      "tex_macro": "mRunFortyBEightTSeven"
+    },
+    "run40_b8_t7_vram_gb": {
+      "value": 34.22,
+      "formatted": "34.2",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:785",
+      "tex_macro": "mRunFortyBEightVramTSeven"
+    },
+    "run40_b8_t7_proof_mib": {
+      "value": 12.201,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:787",
+      "tex_macro": "mRunFortyBEightProofTSeven"
+    },
+    "run40_b8_t7_verify_s": {
+      "value": 16.02,
+      "formatted": "16.02",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:815",
+      "tex_macro": "mRunFortyBEightVerifyTSeven"
+    },
+    "run40_b8_cum7_s": {
+      "value": 24.537300000000002,
+      "formatted": "24.54",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s",
+        "run40_b8_t6_s",
+        "run40_b8_t7_s"
+      ],
+      "formula": "sum(run40_b8_t1..t7)",
+      "tex_macro": "mRunFortyBEightCumSeven"
+    },
+    "run40_b8_t8_s": {
+      "value": 3.8765,
+      "formatted": "3.88",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:850",
+      "tex_macro": "mRunFortyBEightTEight"
+    },
+    "run40_b8_t8_vram_gb": {
+      "value": 34.3,
+      "formatted": "34.3",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:854",
+      "tex_macro": "mRunFortyBEightVramTEight"
+    },
+    "run40_b8_t8_proof_mib": {
+      "value": 12.202,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:856",
+      "tex_macro": "mRunFortyBEightProofTEight"
+    },
+    "run40_b8_t8_verify_s": {
+      "value": 17.161,
+      "formatted": "17.16",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:884",
+      "tex_macro": "mRunFortyBEightVerifyTEight"
+    },
+    "run40_b8_cum8_s": {
+      "value": 28.413800000000002,
+      "formatted": "28.41",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_b8_t2_s",
+        "run40_b8_t3_s",
+        "run40_b8_t4_s",
+        "run40_b8_t5_s",
+        "run40_b8_t6_s",
+        "run40_b8_t7_s",
+        "run40_b8_t8_s"
+      ],
+      "formula": "sum(run40_b8_t1..t8)",
+      "tex_macro": "mRunFortyBEightCumEight"
+    },
+    "run40_b1_t1_s": {
+      "value": 5.1704,
+      "formatted": "5.17",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:14",
+      "tex_macro": "mRunFortyBOneTOne"
+    },
+    "run40_b1_t1_vram_gb": {
+      "value": 18.44,
+      "formatted": "18.4",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:18",
+      "tex_macro": "mRunFortyBOneVramTOne"
+    },
+    "run40_b1_t1_proof_mib": {
+      "value": 10.669,
+      "formatted": "10.67",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:20"
+    },
+    "run40_b1_t1_verify_s": {
+      "value": 7.314,
+      "formatted": "7.31",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:38"
+    },
+    "run40_b1_cum1_s": {
+      "value": 5.1704,
+      "formatted": "5.17",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s"
+      ],
+      "formula": "sum(run40_b1_t1..t1)",
+      "tex_macro": "mRunFortyBOneCumOne"
+    },
+    "run40_b1_t2_s": {
+      "value": 5.4257,
+      "formatted": "5.43",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:55",
+      "tex_macro": "mRunFortyBOneTTwo"
+    },
+    "run40_b1_t2_vram_gb": {
+      "value": 18.83,
+      "formatted": "18.8",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:59",
+      "tex_macro": "mRunFortyBOneVramTTwo"
+    },
+    "run40_b1_t2_proof_mib": {
+      "value": 10.955,
+      "formatted": "10.96",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:61"
+    },
+    "run40_b1_t2_verify_s": {
+      "value": 8.677,
+      "formatted": "8.68",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:79"
+    },
+    "run40_b1_cum2_s": {
+      "value": 10.5961,
+      "formatted": "10.60",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s"
+      ],
+      "formula": "sum(run40_b1_t1..t2)",
+      "tex_macro": "mRunFortyBOneCumTwo"
+    },
+    "run40_b1_t3_s": {
+      "value": 5.9236,
+      "formatted": "5.92",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:96",
+      "tex_macro": "mRunFortyBOneTThree"
+    },
+    "run40_b1_t3_vram_gb": {
+      "value": 23.54,
+      "formatted": "23.5",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:100",
+      "tex_macro": "mRunFortyBOneVramTThree"
+    },
+    "run40_b1_t3_proof_mib": {
+      "value": 11.406,
+      "formatted": "11.41",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:102"
+    },
+    "run40_b1_t3_verify_s": {
+      "value": 10.337,
+      "formatted": "10.34",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:120"
+    },
+    "run40_b1_cum3_s": {
+      "value": 16.5197,
+      "formatted": "16.52",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s"
+      ],
+      "formula": "sum(run40_b1_t1..t3)",
+      "tex_macro": "mRunFortyBOneCumThree"
+    },
+    "run40_b1_t4_s": {
+      "value": 6.1546,
+      "formatted": "6.15",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:137",
+      "tex_macro": "mRunFortyBOneTFour"
+    },
+    "run40_b1_t4_vram_gb": {
+      "value": 23.62,
+      "formatted": "23.6",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:141",
+      "tex_macro": "mRunFortyBOneVramTFour"
+    },
+    "run40_b1_t4_proof_mib": {
+      "value": 11.4,
+      "formatted": "11.40",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:143"
+    },
+    "run40_b1_t4_verify_s": {
+      "value": 11.687,
+      "formatted": "11.69",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:161"
+    },
+    "run40_b1_cum4_s": {
+      "value": 22.674300000000002,
+      "formatted": "22.67",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s"
+      ],
+      "formula": "sum(run40_b1_t1..t4)",
+      "tex_macro": "mRunFortyBOneCumFour"
+    },
+    "run40_b1_t5_s": {
+      "value": 6.931,
+      "formatted": "6.93",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:178",
+      "tex_macro": "mRunFortyBOneTFive"
+    },
+    "run40_b1_t5_vram_gb": {
+      "value": 32.73,
+      "formatted": "32.7",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:182",
+      "tex_macro": "mRunFortyBOneVramTFive"
+    },
+    "run40_b1_t5_proof_mib": {
+      "value": 12.212,
+      "formatted": "12.21",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:184"
+    },
+    "run40_b1_t5_verify_s": {
+      "value": 13.332,
+      "formatted": "13.33",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:202"
+    },
+    "run40_b1_cum5_s": {
+      "value": 29.605300000000003,
+      "formatted": "29.61",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s"
+      ],
+      "formula": "sum(run40_b1_t1..t5)",
+      "tex_macro": "mRunFortyBOneCumFive"
+    },
+    "run40_b1_t6_s": {
+      "value": 7.009,
+      "formatted": "7.01",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:219",
+      "tex_macro": "mRunFortyBOneTSix"
+    },
+    "run40_b1_t6_vram_gb": {
+      "value": 32.8,
+      "formatted": "32.8",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:223",
+      "tex_macro": "mRunFortyBOneVramTSix"
+    },
+    "run40_b1_t6_proof_mib": {
+      "value": 12.199,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:225"
+    },
+    "run40_b1_t6_verify_s": {
+      "value": 14.772,
+      "formatted": "14.77",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:243"
+    },
+    "run40_b1_cum6_s": {
+      "value": 36.6143,
+      "formatted": "36.61",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s",
+        "run40_b1_t6_s"
+      ],
+      "formula": "sum(run40_b1_t1..t6)",
+      "tex_macro": "mRunFortyBOneCumSix"
+    },
+    "run40_b1_t7_s": {
+      "value": 7.5011,
+      "formatted": "7.50",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:260",
+      "tex_macro": "mRunFortyBOneTSeven"
+    },
+    "run40_b1_t7_vram_gb": {
+      "value": 32.88,
+      "formatted": "32.9",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:264",
+      "tex_macro": "mRunFortyBOneVramTSeven"
+    },
+    "run40_b1_t7_proof_mib": {
+      "value": 12.197,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:266"
+    },
+    "run40_b1_t7_verify_s": {
+      "value": 15.869,
+      "formatted": "15.87",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:284"
+    },
+    "run40_b1_cum7_s": {
+      "value": 44.1154,
+      "formatted": "44.12",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s",
+        "run40_b1_t6_s",
+        "run40_b1_t7_s"
+      ],
+      "formula": "sum(run40_b1_t1..t7)",
+      "tex_macro": "mRunFortyBOneCumSeven"
+    },
+    "run40_b1_t8_s": {
+      "value": 7.9123,
+      "formatted": "7.91",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:301",
+      "tex_macro": "mRunFortyBOneTEight"
+    },
+    "run40_b1_t8_vram_gb": {
+      "value": 32.96,
+      "formatted": "33.0",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:305",
+      "tex_macro": "mRunFortyBOneVramTEight"
+    },
+    "run40_b1_t8_proof_mib": {
+      "value": 12.204,
+      "formatted": "12.20",
+      "unit": "MiB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:307"
+    },
+    "run40_b1_t8_verify_s": {
+      "value": 17.21,
+      "formatted": "17.21",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:325"
+    },
+    "run40_b1_cum8_s": {
+      "value": 52.0277,
+      "formatted": "52.03",
+      "unit": "s",
+      "derived_from": [
+        "run40_b1_t1_s",
+        "run40_b1_t2_s",
+        "run40_b1_t3_s",
+        "run40_b1_t4_s",
+        "run40_b1_t5_s",
+        "run40_b1_t6_s",
+        "run40_b1_t7_s",
+        "run40_b1_t8_s"
+      ],
+      "formula": "sum(run40_b1_t1..t8)",
+      "tex_macro": "mRunFortyBOneCumEight"
+    },
+    "run40_static_t1024_b1_s": {
+      "value": 5.8002,
+      "formatted": "5.80",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:921",
+      "tex_macro": "mRunFortyStaticTTenBOne"
+    },
+    "run40_static_t1024_b1_vram_gb": {
+      "value": 24.2,
+      "formatted": "24.2",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:925",
+      "tex_macro": "mRunFortyStaticTTenVramBOne"
+    },
+    "run40_static_t1024_b8_s": {
+      "value": 3.8188,
+      "formatted": "3.82",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:966",
+      "tex_macro": "mRunFortyStaticTTenBEight"
+    },
+    "run40_static_t1024_b8_vram_gb": {
+      "value": 25.54,
+      "formatted": "25.5",
+      "unit": "GB",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:970",
+      "tex_macro": "mRunFortyStaticTTenVramBEight"
+    },
+    "run40_static_t1024_b8_verify_s": {
+      "value": 7.478,
+      "formatted": "7.48",
+      "unit": "s",
+      "source": "paper/data/raw_logs/h100_run40/run40_results.json:999",
+      "tex_macro": "mRunFortyStaticTTenVerifyBEight"
+    },
+    "run40_b8_tax2": {
+      "value": 1.6105582905624802,
+      "formatted": "1.61",
+      "unit": "x",
+      "derived_from": [
+        "run40_b8_cum2_s",
+        "run40_static_t1024_b8_s"
+      ],
+      "formula": "run40_b8_cum2_s / run40_static_t1024_b8_s",
+      "tex_macro": "mRunFortyBEightTaxTwo"
+    },
+    "run40_b8_vram_save2_pct": {
+      "value": 21.260767423649174,
+      "formatted": "21.3",
+      "unit": "%",
+      "derived_from": [
+        "run40_b8_t2_vram_gb",
+        "run40_static_t1024_b8_vram_gb"
+      ],
+      "formula": "(1 - run40_b8_t2_vram_gb / run40_static_t1024_b8_vram_gb) * 100",
+      "tex_macro": "mRunFortyBEightVramSaveTwoPct"
+    },
+    "run40_b8_naive_cum2_s": {
+      "value": 6.826499999999999,
+      "formatted": "6.83",
+      "unit": "s/req",
+      "derived_from": [
+        "run40_b8_t1_s",
+        "run40_static_t1024_b8_s"
+      ],
+      "formula": "run40_b8_t1_s + run40_static_t1024_b8_s",
+      "tex_macro": "mRunFortyBEightNaiveCumTwo"
+    },
+    "run40_b8_naive_tax2": {
+      "value": 1.7876034356342305,
+      "formatted": "1.79",
+      "unit": "x",
+      "derived_from": [
+        "run40_b8_naive_cum2_s",
+        "run40_static_t1024_b8_s"
+      ],
+      "formula": "run40_b8_naive_cum2_s / run40_static_t1024_b8_s",
+      "tex_macro": "mRunFortyBEightNaiveTaxTwo"
+    },
+    "run39_inc_b8_base_s": {
+      "value": 3.50525,
+      "formatted": "3.51",
+      "unit": "s/req",
+      "source": "paper/data/raw_logs/h100_run39/run39_results.json:631"
+    },
+    "run40_b8_bets_gain_pct": {
+      "value": 10.343056843306474,
+      "formatted": "10.3",
+      "unit": "%",
+      "derived_from": [
+        "run40_b8_t2_s",
+        "run39_inc_b8_base_s"
+      ],
+      "formula": "(1 - run40_b8_t2_s / run39_inc_b8_base_s) * 100",
+      "tex_macro": "mRunFortyBetsGainPct"
     }
+  },
+  "run40_series": {
+    "turns": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "cum_ctx": [
+      512,
+      1024,
+      1536,
+      2048,
+      2560,
+      3072,
+      3584,
+      4096
+    ],
+    "b8_turn_s": [
+      3.0077,
+      3.1427,
+      3.4001,
+      3.4213,
+      3.8804,
+      3.8289,
+      3.8562,
+      3.8765
+    ],
+    "b8_cum_s": [
+      3.0077,
+      6.1504,
+      9.5505,
+      12.9718,
+      16.8522,
+      20.6811,
+      24.5373,
+      28.4138
+    ],
+    "b8_vram_gb": [
+      19.78,
+      20.11,
+      24.92,
+      24.99,
+      34.28,
+      34.14,
+      34.22,
+      34.3
+    ],
+    "b8_proof_mib": [
+      10.671,
+      10.972,
+      11.409,
+      11.394,
+      12.202,
+      12.205,
+      12.201,
+      12.202
+    ],
+    "b8_verify_s": [
+      7.271,
+      8.604,
+      10.376,
+      11.658,
+      13.342,
+      14.722,
+      16.02,
+      17.161
+    ],
+    "b1_turn_s": [
+      5.1704,
+      5.4257,
+      5.9236,
+      6.1546,
+      6.931,
+      7.009,
+      7.5011,
+      7.9123
+    ],
+    "b1_cum_s": [
+      5.1704,
+      10.5961,
+      16.5197,
+      22.6743,
+      29.6053,
+      36.6143,
+      44.1154,
+      52.0277
+    ],
+    "b1_vram_gb": [
+      18.44,
+      18.83,
+      23.54,
+      23.62,
+      32.73,
+      32.8,
+      32.88,
+      32.96
+    ],
+    "b1_proof_mib": [
+      10.669,
+      10.955,
+      11.406,
+      11.4,
+      12.212,
+      12.199,
+      12.197,
+      12.204
+    ],
+    "b1_verify_s": [
+      7.314,
+      8.677,
+      10.337,
+      11.687,
+      13.332,
+      14.772,
+      15.869,
+      17.21
+    ]
   }
 }
