@@ -59,6 +59,10 @@ A milestone is not dispatchable until the owner and the lead have reviewed its f
 - **Zero-knowledge target:** FlashProve 2's fastest spec, with secret weights. It reveals shape and fitted settings, as FlashProve 1 also revealed shape. Hidden architecture is out of scope.
 - **Real scale:** one H100 with a small real model (owner, 2026-12-19). This needs FlashProve 2's pipeline to run below its supported 8-card size.
 - **What makes it noteworthy:** a measured flat tax, plus a working secure prototype.
+- **Objective function:** minimize GPU proving cost first, then verification time. Report both per turn and cumulative, in all three regimes. Besides the proving tax, we report a **verification tax**: incremental's cumulative verification time and bytes relative to post-hoc single-shot, with naive re-proving alongside. FlashProve 2 has optimized verification heavily, and we should at least keep that. Batching is used wherever it lowers cost.
+- **Model for real scale:** the smallest real model FlashProve 2 supports that fits one H100, a small MoE model preferred, since MoE changes the per-token cost the KV costs are compared against. Fall back to synthetic weights of a real shape.
+- **Lean stays on:** it proves the correctness chain (committed KV = true KV across a session, then the protocol enforcing the export and merge rules).
+- **Process:** each milestone's spec is refined with the owner in Q&A rounds before dispatch.
 
 - FlashProve 2 is the base. No version without zero knowledge.
 - Merging and batching are part of the design.
