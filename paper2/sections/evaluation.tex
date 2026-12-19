@@ -1,88 +1,74 @@
-\section{Implementation}\label{sec:implementation}
+\section{Implementation and evaluation}\label{sec:evaluation}
 
-The prototype adds the construction of \S\ref{sec:construction} to \FP{} 0.20.0 (commit \texttt{c0b9013}) on its CPU prover.
-It is a spike: about 250 changed lines in 12 files of \FP{}'s planner, integer function, CPU prover and Rust verifier, and a session driver of about 550 lines (\path{spike/session.py}); Appendix~\ref{app:artifact} maps each part to its files.
-It is not published.
-Every claim in this section is about that code; it is not a claim about \FP{}.
+\subsection{Prototype}\label{sec:implementation}
 
-\paragraph{What the code does.}
+We implemented the construction on \FP{} 0.20.0's CPU prover~\cite{fp2source}, with its toy integer model.
+The prototype changes \FP{}'s planner, integer transformer, CPU prover and verifier in about 250 lines, and adds a session driver that plays provider and client.
 \begin{itemize}
-\item \textbf{Turn record.} The planner reads a turn's record: the row offset $R$ (a multiple of 32), the text position $P$, the number of text rows $c$, the past stacks with their descriptions, the stack to export, and the session's (card, slot).
-  The planner refuses offsets not aligned to 32 positions and sessions past 8{,}191 positions.
-\item \textbf{Semantics (\S\ref{sec:semantics}).} The rotary tables are taken from position $P$, and the first-token substitution applies only at the session's position $0$.
-\item \textbf{Export (\S\ref{sec:export}).} For every layer, one rule $C_t[k] - \mathrm{mask}\cdot k = 0$, and one for $v$, over all rows of all cards and slots.
-  The mask is public: $1$ on the session's text rows, $0$ on question and pad rows and on vacant slots.
-\item \textbf{Read (\S\ref{sec:read}).} The attention's tile axis gains, for each own query span, one tile per past stack and key span.
-  Scores, totals and mixes are sums of the own term and one term per past stack.
-  Past non-text rows are hidden through the \texttt{later} plane.
-\item \textbf{Stack kind.} A \texttt{kv<t>} stack is a tree of its own, laid like the weights, in a running fold of its own.
-  Its header key holds its description and layout digest; that key enters its ID, its sample, its tie's transcript and the batch's statement, and leaves the model's ID unchanged.
-\item \textbf{Setup and tie.} Each stack follows \FP{}'s flow: first table, copy, and the tie alone as its one-time proof, as for the twin's root \fp{spec/PROTOCOL.md:161}.
-\item \textbf{Prover and verifier.} The CPU prover and the Rust verifier accept \texttt{kv<t>} stacks and header keys.
-\item \textbf{Driver.} A turn is planned; the model's setup is done once per session and reused; a \emph{witness pass} runs the prover with a placeholder stack until every layer's $k$ and $v$ are written; $C_t$ is written from those rows and committed; then the batch is proved.
-  The client checks that the tie's frame is the description it expects, verifies the tie, checks that the batch reads each past stack under the frame it accepted, and verifies the batch with its own stored heads of the past stacks.
-  A toy read counter enforces $R_{\max} = 64$.
+\item \textbf{Commitments.} A KV commitment is a new kind of stack with its own Merkle tree and its own batched opening. It follows \FP{}'s flow: first table, copy, and a tie as its one-time proof, as \FP{} does for the second commitment of a twin. Its description, carrying the nonce, chain hash, prefix length and turn length, enters its ID and the batch's transcript, and leaves the model's ID unchanged.
+\item \textbf{Export.} For every layer, one rule for keys and one for values, as in~\eqref{eq:export}, over all rows of all slots, with a public mask that is $1$ on the session's text rows.
+\item \textbf{Read.} The attention's tiles gain, for each query span of the turn, one tile per past commitment and key span; scores, softmax totals and outputs sum the turn's own term and one term per past commitment. Past non-text rows are hidden by \FP{}'s within-tile masks.
+\item \textbf{Semantics.} Rotary angles start at $P_t$, and the first-token rule applies only at the session's position $0$. The planner refuses offsets not aligned to 32 positions and sessions past 8{,}191 positions.
+\item \textbf{Client.} The client checks that the tie's description is the one it expects, verifies the tie, checks that the batch reads each past commitment under the description it accepted, and verifies the batch using its own stored statements of past commitments.
+\item \textbf{Witness.} Before committing $C_t$, the prover runs the batch once to obtain the turn's keys and values; it then commits $C_t$ and proves the batch.
 \end{itemize}
 
-\paragraph{Deviations from \S\ref{sec:construction}.}
-\begin{itemize}
-\item \textbf{Alignment.} Option one of \S\ref{sec:semantics}(c): each turn takes 64 rows, of which 61 are text (57 of prompt, 4 of reply), and the safeguard's 3-token question takes the rest. Text positions are $P_t = 61(t-1)$; row offsets are $64(t-1)$.
-\item \textbf{Chain.} The description holds the nonce, the turn, $P_t$, $c_t$ and a chain hash $\Hash(D_{t-1} \| \mathrm{root}(C_{t-1}) \| x_t)$. It hashes the stack's root instead of its ID, and the prompt only: the toy's replies are fixed.
-\item \textbf{Position 0.} Turn 1's stack holds row $0$: the export mask covers all text rows. Theorem \texttt{blockKV\_zero} shows that row is a function of the weights alone, so the construction does not export it; the prototype does.
-\item \textbf{Start token.} Each turn's prompt begins with the start token, which \FP{} checks at a request's start; the joined text used for comparison has it again at each turn's start.
-\item \textbf{Toy settings.} The prover runs with test keys and the verifier in toy mode; it reports batches as \texttt{YES TOY UNCERTIFIED}. The toy model's head is zero, so all logits are equal and every greedy reply token is $0$.
-\item \textbf{One session per batch}, in card 0, slot 0, as in v1.
-\end{itemize}
+\paragraph{Differences from \S\ref{sec:construction}.}
+Each turn takes 64 rows: 61 of text (57 of prompt, 4 of reply) and 3 for the safeguard's question.
+The chain hashes the previous commitment's Merkle root and the prompt, instead of its ID and the whole segment; the toy's replies are fixed.
+Turn 1's commitment includes row $0$, which the construction leaves out (Lemma~\ref{lem:rowzero}).
+Each turn's prompt starts with the start token, so the joined text used for comparison repeats it at each turn's start.
+The toy runs with test keys and the verifier's toy mode, and the read counter is not durable.
+The toy model has four layers and synthetic weights, and its output head is zero, so every reply token is $0$.
 
 \paragraph{Host.}
-The proving host is an x86-64 laptop with 14 cores and 30\,GB of RAM.
-\FP{}'s CPU route needs AVX2 and about 24\,GB of RAM \fp{README.md:66-71}.
-The model is \FP{}'s toy integer model (\texttt{"ten"}, four layers, two cards of two slots, 64 positions a slot) with synthetic weights.
+An x86-64 laptop with 14 cores and 30\,GB of RAM, which meets \FP{}'s requirements for its CPU route~\cite{fp2source}.
 
-\section{Evaluation}\label{sec:evaluation}
+\subsection{Method}
 
-Every number in this section is \tagmeas{} and comes from a raw log committed with the paper, through \path{scripts/sync_metrics.py} (Appendix~\ref{app:artifact}).
-All runs are single runs, at toy scale, on the host of \S\ref{sec:implementation}.
-Times are wall-clock seconds taken by the driver around each prover or verifier call.
+Every number in this section is \tagmeas{}.
+Each comes from a raw log committed with the paper, through a script that writes one macro per value with its source (Appendix~\ref{app:artifact}).
+All runs are single runs at toy scale; times are wall-clock seconds around each prover or verifier call.
 Toy results say nothing about full-size cost.
 
-\subsection{E1: bit-equality with plain FlashProve~2}\label{sec:e1}
+\subsection{Bit-equality with plain FlashProve~2}\label{sec:e1}
 
-For turn $t$, the driver proves plain \FP{} on the joined text of turns $1..t$ as one request, and compares, bit for bit, every per-token tensor that both programs' calls write, at turn $t$'s 64 rows of the session's slot.
-These are, for each of the four layers, $q$, $k$, $v$, the attention's mix and output, the MLP's output, and the norms' inputs and features, plus the final norm and the logits.
+For turn $t$, we prove plain \FP{} on the joined text of turns $1..t$ as one request, and compare, bit for bit, every per-token tensor that both programs write at turn $t$'s rows: for each layer the queries, keys, values, attention mix and output, MLP output and norms, then the final norm and the logits.
 \begin{itemize}
-\item Turn 1 against plain 1: \mCompareCountOne{} tensors compared, \mCompareResultOne{}.
-\item Turn 2 against plain 2: \mCompareCountTwo{} tensors compared, \mCompareResultTwo{}.
-  The safeguard's logits, which are request-level and not the model's output, \mCompareSafeguardTwo{}; this is the declared difference of \S\ref{sec:semantics}, and they are not counted.
+\item Turn 1 against plain \FP{} on turn 1: \mCompareCountOne{} tensors, \mCompareResultOne{}.
+\item Turn 2 against plain \FP{} on turns 1--2: \mCompareCountTwo{} tensors, \mCompareResultTwo{}. The safeguard's logits, which describe the request rather than the model's output, differ, as declared in \S\ref{sec:semantics}.
 \end{itemize}
-The toy's head is zero, so its logits are trivially equal; the evidence is in the per-layer tensors.
-Turn 3 has not been compared (plain 3 was not run).
-This test goes through the circuit's witness, so it checks the prototype's semantics, not only the Lean model's (Lemma~\ref{lem:equiv}).
+Because the toy's head is zero, logit equality alone would be trivial; the evidence is the per-layer tensors.
+The comparison runs through the circuit's witness, so it tests the prototype's semantics, not only the Lean model of Lemma~\ref{lem:equiv}.
+Turn 3 was not compared.
 
-\subsection{E2: tamper tests}\label{sec:e2}
+\subsection{Tamper tests}\label{sec:e2}
 
-Each test must end in a rejection by the client.
-\begin{center}
-\small
-\begin{tabular}{@{}p{0.52\linewidth}p{0.14\linewidth}p{0.24\linewidth}@{}}
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}p{0.6\linewidth}p{0.1\linewidth}p{0.22\linewidth}@{}}
 \toprule
 Tamper & Expected & Result \\
 \midrule
-Flip one $k$ entry of turn 1's stack (export rule fails) & reject & \mTamperFlipK{} \\
-Nonzero row in a vacant slot of turn 1's stack & reject & \mTamperPad{} \\
-Turn 2 reads $C_1'$ (one entry changed, set up and tied anew) & reject & \mTamperWrongCOne{} \\
-Stacks of turns 1 and 2 swapped at turn 3 & reject & \mTamperSwapped{} \\
-One flipped byte in batch proof, turn 1 / turn 2 & reject & \mTamperByteBatchOne{} / \mTamperByteBatchTwo{} \\
-One flipped byte in tie proof, turn 1 / turn 2 & reject & \mTamperByteTieOne{} / \mTamperByteTieTwo{} \\
-Stack from another session ($\sigma$ or $\chi$ mismatch) & reject & \pending{driver error, rerun (lane S1)} \\
-Prove with the export rule removed & reject & \pending{not run (lane S1)} \\
+One key entry of turn 1's commitment changed (export rule fails) & reject & \mTamperFlipK{} \\
+A nonzero row in a vacant slot of turn 1's commitment & reject & \mTamperPad{} \\
+Turn 2 reads $C_1'$, with one entry changed, committed and tied anew & reject & \mTamperWrongCOne{} \\
+Commitments of turns 1 and 2 swapped at turn 3 & reject & \mTamperSwapped{} \\
+One flipped byte in the batch proof, turn 1 / turn 2 & reject & \mTamperByteBatchOne{} / \mTamperByteBatchTwo{} \\
+One flipped byte in the tie, turn 1 / turn 2 & reject & \mTamperByteTieOne{} / \mTamperByteTieTwo{} \\
+A commitment from another session & reject & \pend \\
+A proof made without the export rule & reject & \pend \\
 \bottomrule
 \end{tabular}
-\end{center}
-\mTampersRejected{} of the \mTampersRun{} tests that ran to completion were rejected.
-For $C_1'$, the driver also checked the same proof against a client that holds $C_1'$'s head: it accepts, so the rejection comes from the binding to $C_1$, not from a broken proof.
+\caption{\tagmeas: tamper tests; each must end in a rejection by the client.}
+\label{tab:e2}
+\end{table}
 
-\subsection{E3: per-turn cost, incremental against re-proving}\label{sec:e3}
+Table~\ref{tab:e2} lists the tests: \mTampersRejected{} of the \mTampersRun{} that ran were rejected.
+For $C_1'$, the same proof is accepted by a client that holds $C_1'$'s statement, so the rejection comes from the binding to $C_1$, not from a malformed proof.
+\pending{the two remaining tamper tests.}
+
+\subsection{Per-turn cost}\label{sec:e3}
 
 \begin{table}[t]
 \centering\small
@@ -90,23 +76,23 @@ For $C_1'$, the driver also checked the same proof against a client that holds $
 \toprule
  & \multicolumn{4}{c}{Incremental (this paper)} & \multicolumn{3}{c}{\FP{} re-proving the joined text} \\
 \cmidrule(lr){2-5}\cmidrule(lr){6-8}
-Turn $t$ & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) & proof (MB) \\
+Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) & proof (MB) \\
 \midrule
 1 & \mIncProveOne & \mIncVerifyOne & \mIncProofOne & \mIncTieOne & \mPlainProveOne & \mPlainVerifyOne & \mPlainProofOne \\
 2 & \mIncProveTwo & \mIncVerifyTwo & \mIncProofTwo & \mIncTieTwo & \mPlainProveTwo & \mPlainVerifyTwo & \mPlainProofTwo \\
 3 & \mIncProveThree & \mIncVerifyThree & \mIncProofThree & \mIncTieThree & \pend & \pend & \pend \\
 \midrule
-Sum, turns 1--2 & \mIncCumBoth & & & & \mPlainCumBoth & & \\
+Turns 1--2 & \mIncCumBoth & & & & \mPlainCumBoth & & \\
 \bottomrule
 \end{tabular}
-\caption{\tagmeas{}: one toy session, single runs. ``Prove'' is the batch proof only. The incremental turn also pays a witness pass (\mIncWitnessOne, \mIncWitnessTwo{} and \mIncWitnessThree{}\,s) and the stack's setup and tie (\mIncCommitKvOne, \mIncCommitKvTwo{} and \mIncCommitKvThree{}\,s); the model's one-time setup (\mCommitModelFirst\,s) is paid once per session. ``Verify'' is the client's whole check, including the tie and the model's one-time proofs.}
+\caption{\tagmeas: one toy session, single runs. ``Prove'' is the batch proof. The incremental turn also pays the witness run (\mIncWitnessOne, \mIncWitnessTwo{} and \mIncWitnessThree{}\,s) and the commitment's setup and tie (\mIncCommitKvOne, \mIncCommitKvTwo{} and \mIncCommitKvThree{}\,s); the model's one-time setup (\mCommitModelFirst\,s) is paid once. ``Verify'' is the client's whole check, including the tie.}
 \label{tab:e3}
 \end{table}
 
 Table~\ref{tab:e3} gives the measurements.
-Proof sizes stay near 2\,MB in both regimes, and every check takes about 0.3\,s.
+Proof sizes stay near 2\,MB in both regimes, the tie adds about \mIncTieOne\,kB per turn, and every check takes about \mIncVerifyOne\,s.
 Over turns 1--2, plain \FP{} took $\mCumRatioBoth\times$ the incremental prove time.
-At this scale this says little: the toy's turn is 64 rows, so a turn's own work is small next to \FP{}'s fixed costs per batch ($\kappa$ in \S\ref{sec:terms}).
-The turn-3 witness pass (\mIncWitnessThree\,s) is much shorter than turns 1--2's; we have not explained it and do not use it.
-The prototype's witness pass runs the prover until every $k, v$ is written, so it costs about one extra pass; a prover that commits $C_t$ inside the batch would not pay it.
-\pending{lane S1: plain turn 3 and longer sessions ($N > 3$); repeated runs for variance.}
+At this scale that says little: a turn is 64 rows, and \FP{}'s fixed work per batch, about \mCalIncIntercept\,s (\S\ref{sec:calibration}), dominates both regimes.
+The witness run costs about one more pass of the prover; a prover that commits $C_t$ from the rows it computes would not pay it (\S\ref{sec:scale}).
+The third turn's witness run was much shorter than the first two; we have not explained this and do not use the figure.
+\pending{plain \FP{} on turns 1--3, and sessions longer than three turns.}

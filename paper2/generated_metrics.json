@@ -355,5 +355,341 @@
   "unit": "",
   "source": "data/raw_logs/thinkpad_s2/compare2.txt:2",
   "formula": null
+ },
+ "mCalIncIntercept": {
+  "value": 159.3,
+  "formatted": "159",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.inc_intercept_s",
+  "formula": null
+ },
+ "mCalRho": {
+  "value": 0.20624999999999982,
+  "formatted": "0.21",
+  "unit": "s/token",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.rho_s_per_prefix_token",
+  "formula": null
+ },
+ "mCalPlainIntercept": {
+  "value": 135.5,
+  "formatted": "136",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.plain_intercept_s",
+  "formula": null
+ },
+ "mCalKappa": {
+  "value": 0.4624999999999999,
+  "formatted": "0.46",
+  "unit": "s/position",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.kappa_s_per_key_position",
+  "formula": null
+ },
+ "mCalPredIncOne": {
+  "value": 159.3,
+  "formatted": "159",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[0].pred",
+  "formula": null
+ },
+ "mCalErrIncOne": {
+  "value": -0.4374999999999929,
+  "formatted": "-0.4",
+  "unit": "%",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[0].err_pct",
+  "formula": null
+ },
+ "mCalPredIncTwo": {
+  "value": 171.88125,
+  "formatted": "172",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[1].pred",
+  "formula": null
+ },
+ "mCalErrIncTwo": {
+  "value": -0.12710633352701917,
+  "formatted": "-0.1",
+  "unit": "%",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[1].err_pct",
+  "formula": null
+ },
+ "mCalPredIncThree": {
+  "value": 184.46249999999998,
+  "formatted": "184",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[2].pred",
+  "formula": null
+ },
+ "mCalErrIncThree": {
+  "value": -9.88641914997558,
+  "formatted": "-9.9",
+  "unit": "%",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[2].err_pct",
+  "formula": null
+ },
+ "mCalPredPlainOne": {
+  "value": 165.1,
+  "formatted": "165",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[3].pred",
+  "formula": null
+ },
+ "mCalErrPlainOne": {
+  "value": -0.6020469596628537,
+  "formatted": "-0.6",
+  "unit": "%",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[3].err_pct",
+  "formula": null
+ },
+ "mCalPredPlainTwo": {
+  "value": 194.7,
+  "formatted": "195",
+  "unit": "s",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[4].pred",
+  "formula": null
+ },
+ "mCalErrPlainTwo": {
+  "value": -1.0670731707317187,
+  "formatted": "-1.1",
+  "unit": "%",
+  "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[4].err_pct",
+  "formula": null
+ },
+ "mProjAIncLow": {
+  "value": 0.04263187684549945,
+  "formatted": "0.043",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.inc_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAReproveLow": {
+  "value": 1.5130326413623985,
+  "formatted": "1.5",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.reprove_model_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAPosthocLow": {
+  "value": 0.0411817173220946,
+  "formatted": "0.041",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.posthoc_model",
+  "formula": "H100-s / 3600"
+ },
+ "mProjACrossLow": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[0].levels.low.first_cheaper_turn",
+  "formula": "0-indexed + 1"
+ },
+ "mProjAStacksLow": {
+  "value": 4.95,
+  "formatted": "5",
+  "unit": "H100-s",
+  "source": "data/costmodel/projection.json#results[0].levels.low.kv_total.stacks",
+  "formula": null
+ },
+ "mProjAIncCentral": {
+  "value": 0.06879387507028822,
+  "formatted": "0.069",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.inc_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAReproveCentral": {
+  "value": 2.1705680098295828,
+  "formatted": "2.2",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.reprove_model_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAPosthocCentral": {
+  "value": 0.05420221966797943,
+  "formatted": "0.054",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.posthoc_model",
+  "formula": "H100-s / 3600"
+ },
+ "mProjACrossCentral": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[0].levels.central.first_cheaper_turn",
+  "formula": "0-indexed + 1"
+ },
+ "mProjAStacksCentral": {
+  "value": 49.5,
+  "formatted": "50",
+  "unit": "H100-s",
+  "source": "data/costmodel/projection.json#results[0].levels.central.kv_total.stacks",
+  "formula": null
+ },
+ "mProjAIncHigh": {
+  "value": 1.4345887985252468,
+  "formatted": "1.435",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.inc_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAReproveHigh": {
+  "value": 2.1705680098295828,
+  "formatted": "2.2",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.reprove_model_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAPosthocHigh": {
+  "value": 0.05420221966797943,
+  "formatted": "0.054",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.posthoc_model",
+  "formula": "H100-s / 3600"
+ },
+ "mProjACrossHigh": {
+  "value": 24,
+  "formatted": "24",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[0].levels.high.first_cheaper_turn",
+  "formula": "0-indexed + 1"
+ },
+ "mProjAStacksHigh": {
+  "value": 4950.0,
+  "formatted": "4,950",
+  "unit": "H100-s",
+  "source": "data/costmodel/projection.json#results[0].levels.high.kv_total.stacks",
+  "formula": null
+ },
+ "mProjAReproveFP": {
+  "value": 4.054772078944738,
+  "formatted": "4.1",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].reprove_fp2.padded.total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjAPosthocFP": {
+  "value": 0.084671834625323,
+  "formatted": "0.085",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].posthoc_fp2.padded",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBIncLow": {
+  "value": 0.15189284410844606,
+  "formatted": "0.152",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.inc_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBReproveLow": {
+  "value": 5.326983681999122,
+  "formatted": "5.3",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.reprove_model_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBPosthocLow": {
+  "value": 0.15036752506163636,
+  "formatted": "0.150",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.posthoc_model",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBCrossLow": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[1].levels.low.first_cheaper_turn",
+  "formula": "0-indexed + 1"
+ },
+ "mProjBStacksLow": {
+  "value": 4.95,
+  "formatted": "5",
+  "unit": "H100-s",
+  "source": "data/costmodel/projection.json#results[1].levels.low.kv_total.stacks",
+  "formula": null
+ },
+ "mProjBIncCentral": {
+  "value": 0.1918418405580236,
+  "formatted": "0.192",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.inc_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBReproveCentral": {
+  "value": 6.6420544189334905,
+  "formatted": "6.6",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.reprove_model_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBPosthocCentral": {
+  "value": 0.17640852975340604,
+  "formatted": "0.176",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.posthoc_model",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBCrossCentral": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[1].levels.central.first_cheaper_turn",
+  "formula": "0-indexed + 1"
+ },
+ "mProjBStacksCentral": {
+  "value": 49.5,
+  "formatted": "50",
+  "unit": "H100-s",
+  "source": "data/costmodel/projection.json#results[1].levels.central.kv_total.stacks",
+  "formula": null
+ },
+ "mProjBIncHigh": {
+  "value": 1.5621816874679406,
+  "formatted": "1.562",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.inc_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBReproveHigh": {
+  "value": 6.6420544189334905,
+  "formatted": "6.6",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.reprove_model_total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBPosthocHigh": {
+  "value": 0.17640852975340604,
+  "formatted": "0.176",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.posthoc_model",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBCrossHigh": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[1].levels.high.first_cheaper_turn",
+  "formula": "0-indexed + 1"
+ },
+ "mProjBStacksHigh": {
+  "value": 4950.0,
+  "formatted": "4,950",
+  "unit": "H100-s",
+  "source": "data/costmodel/projection.json#results[1].levels.high.kv_total.stacks",
+  "formula": null
+ },
+ "mProjBReproveFP": {
+  "value": 13.644673919424921,
+  "formatted": "13.6",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].reprove_fp2.padded.total",
+  "formula": "H100-s / 3600"
+ },
+ "mProjBPosthocFP": {
+  "value": 0.29480881691408006,
+  "formatted": "0.295",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].posthoc_fp2.padded",
+  "formula": "H100-s / 3600"
  }
 }

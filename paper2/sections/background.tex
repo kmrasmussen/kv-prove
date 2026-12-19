@@ -1,71 +1,61 @@
-\section{Background: what FlashProve 2 provides}\label{sec:background}
+\section{Background: what FlashProve~2 provides}\label{sec:background}
 
 This section summarizes only what the construction uses.
-\FP{}'s own documents are the authority.
+\FP{}'s release post~\cite{flashprove2_2026} and its repository~\cite{fp2source}, in particular its protocol specification and its security argument, are the authority; we refer to the repository at version 0.20.0.
 
-\paragraph{Field, relation and batches.}
-Proofs work over $\F$ with $p = 2^{128} - 9\cdot 2^{32} + 1$ \fp{spec/PROTOCOL.md:5}.
-For weights $w$ of the function's format, $(w;\ \text{request}, \text{score}, \text{bits})$ is in the relation $\Rfp$ ``if the key lists score and temperature, the reply's gaps under $F_w$ keep within the score \ldots, and the bits are the safeguards''' \fp{spec/PROTOCOL.md:30}.
-``Only $G = 0$ fixes a reply'' \fp{spec/LIMITS.md:25}; other scores bound a reply's distance from the model's.
-A proof covers a batch.
-A single request ``takes a whole batch, with filler'' and ``still reads all weights'' \fp{guide/performance.md:35}.
+\paragraph{Relation and batches.}
+Proofs work over a prime field $\F$ with $p = 2^{128} - 9\cdot 2^{32} + 1$.
+The function is an integer transformer: every layer is specified in integer arithmetic, so the provider's computation and the proof's agree exactly.
+A statement says that a reply is within a \emph{score} $G$ of the model's computation on the request; only $G = 0$ fixes the reply, while other scores bound its distance from the model's~\cite{fp2source}.
+Safeguard bits, computed by a second committed model, ride along.
+A proof covers a batch; a single request takes a whole batch with filler and still reads all the weights~\cite{fp2source}.
 
 \paragraph{One running claim.}
-``The verifier keeps one running claim over $p$. Constraints are batched in under fresh challenges'' \fp{spec/PROTOCOL.md:10}.
-Sum-checks push terms toward the inputs.
-A term ends either on committed words, which are \emph{opened}, or on a table of bits, which closes in a \emph{stage} \fp{spec/PROTOCOL.md:10}.
-Opening brings terms on an oracle to the form (weights on rows) $\times$ (one weight $b$ on columns) \fp{spec/PROTOCOL.md:47}.
+The verifier keeps one running claim over $\F$, into which constraints are batched under fresh challenges.
+Sum-checks~\cite{thaler2022proofs} push terms toward the inputs.
+A term ends either on committed rows, which are opened, or on a table of bits, which is closed in a \emph{stage}.
 
 \paragraph{Three kinds of object.}
 \begin{itemize}
-\item A \emph{stack} is an oracle over $p$: rows of a Reed--Solomon code, each with encoding randomness, under a Merkle root, with every row's values at $m$ points outside the domain (its \emph{answers}) \fp{spec/PROTOCOL.md:43}.
-  A row's last random coefficients, its \emph{pad}, belong to the message; ``the other coefficients hide opened columns'' \fp{spec/PROTOCOL.md:45}.
-  Stacks hold the weights and the safeguards and persist across proofs.
-\item A \emph{binary root} holds 64 rows of a Reed--Solomon code over $\mathrm{GF}(2^{64})$; it ``has no pad'' \fp{spec/PROTOCOL.md:54}.
-\item A \emph{prescribed} table has own constraints that read only tensors fixed before it, and at most one setting meets them \fp{spec/PROTOCOL.md:27}.
-  It is bound by syndromes $Y' = X\mathbf{A}' + d'$ of a sparse parity-check matrix, in the style of Reingold, Rothblum and Rothblum~\cite{rrr2016} (credited in \fp{CREDITS.md:33}).
-  ``At most one matrix has the syndromes $Y'$ and is within $e$ places of the reference. It is the decoded matrix'' \fp{spec/PROTOCOL.md:76}.
-  ``No term reaches a table after its step 3 but those of the stage's own tests'' \fp{spec/PROTOCOL.md:88}.
+\item A \emph{stack} is a Merkle-committed interleaved Reed--Solomon codeword over $\F$, with encoding randomness and a pad of random coefficients per row, in the line of code-based commitments~\cite{ames2017ligero,golovnev2023brakedown} with zero-knowledge proximity tests~\cite{chiesa2026zkiopp}.
+  The randomness hides opened columns.
+  Stacks hold the weights and the safeguard model, and persist across proofs.
+\item A \emph{binary root} commits rows of a Reed--Solomon code over $\mathrm{GF}(2^{64})$, without a pad.
+\item A \emph{prescribed} table is one whose own constraints read only tensors fixed before it and admit at most one solution.
+  It is bound by syndromes of a sparse parity-check matrix, in the style of Reingold, Rothblum and Rothblum~\cite{rrr2016}: at most one matrix has the committed syndromes and is close to the reference, and the stage's argument shows it is the reference.
+  No term reaches a table after the stage that closes it.
 \end{itemize}
-In the integer functions, $q$, $k$ and $v$ are prescribed \fp{functions/ints/FUNCTION.md:121,128}.
-So within one batch the keys and values of all tokens are bound by syndromes, and they cannot be reopened in a later proof.
+In the integer transformer, the queries, keys and values are prescribed tables.
+So within one batch, the keys and values of all tokens are bound by syndromes, and they cannot be reopened in a later proof.
 
-\paragraph{Commitments: first table, copy, tie, link, twin.}
-``A commitment has two stacks. The first table has its format proved once. A copy, the same entries under fresh randomness and pads, serves batches, each of which uses up $t$ random coefficients a row. The protocol parameters bound their number, which only the provider can count'' \fp{spec/PROTOCOL.md:147}.
-The \emph{tie} proves that copy and first table agree \fp{spec/PROTOCOL.md:147}.
-The commitment's ID is $\Hash(\text{description} \mid \text{the first table's inner digest}\ldots)$, where the inner digest hashes root, sample, answers and salt \fp{spec/MACHINE.md:66}.
-A \emph{link} is ``the tie alone, for a later copy'' \fp{spec/PROTOCOL.md:159}.
-A \emph{twin} gives the same weights another commitment and proves the rows equal \fp{spec/PROTOCOL.md:161}.
-The batch head contains ``the strings that name both commitments and their copies'' \fp{spec/PROTOCOL.md:115}.
-``A batch assumes both commitments' formats, their copies' ties and the index's value'' \fp{spec/SECURITY.md:18}.
+\paragraph{Commitments.}
+A commitment has two stacks.
+The \emph{first table} has its format proved once, by a one-time proof.
+A \emph{copy} holds the same entries under fresh randomness and pads and serves batches; a \emph{tie} proves that copy and first table agree.
+A commitment's ID hashes its description and the first table's digest.
+Later copies get their own ties, and a \emph{twin} gives the same rows another commitment and proves them equal.
+A batch's transcript absorbs the commitments it names before any challenge, and a batch \emph{assumes} its commitments' formats and its copies' ties: each is the conclusion of another proof~\cite{fp2source}.
 
-The prover keeps, per secret stack and on disk before a proof leaves, a count of shown values ($t$ for an open, $2$ for a save or tie), ``at most tails $-$ r'' \fp{spec/MACHINE.md:77}.
-``A commitment's encoding randomness is safe only while its count is true'' \fp{spec/LIMITS.md:57}.
-A copy of the weights serves about 16{,}000 batches \fp{guide/performance.md:37}.
+Each batch that opens a copy reveals its rows at fresh points, and a row's randomness covers only a bounded number of such points.
+So a copy has a finite budget of batches, which the provider must count durably before a proof leaves; a copy of the weights serves about 16{,}000 batches~\cite{fp2source}.
 
 \paragraph{What is proved.}
-\FP{} states its theorems in Lean.
-A tensor extractor ``sees a digest and a query log, and returns tensors or nothing'' \fp{lean-spec/Statements/Core.lean:33-35}.
-The adaptive soundness error at $n$ hash queries is $n/2^{128} + 2^{-115} + 32(m+1)(m+2)/2^{256}$ with $m = n + 2^{56}$ \fp{lean-spec/Statements/Core.lean:44-49}, with a further term for several commitments \fp{lean-spec/Statements/Core.lean:36-42}.
-The statement layer has exactly two secrets, model and constraints: \texttt{verify} takes two commitments \fp{lean-spec/Statements/Notion.lean:51} and \texttt{SecretKind} has two cases \fp{lean-spec/Statements/Specs.lean:70}.
-No proof creates a commitment: commitments come only from \texttt{commitModel} and \texttt{commitConstraints} \fp{lean-spec/Statements/Notion.lean:72-76}.
-On paper, ``the oracle proof has perfect zero knowledge while a copy's randomness lasts, but for exact constraints, where it is within $2^{-180}$'' \fp{spec/PROTOCOL.md:188}.
-Cross-proof consistency of a commitment's value rests on its structure: ``All programs read all rows of a first table, and of a copy, in one code and at one share, so all proofs see one value'' \fp{spec/SECURITY.md:196}.
+\FP{} states its theorems in Lean~\cite{moura2021lean4}.
+A tensor extractor sees a digest and the prover's query log and returns tensors; the adaptive soundness error at $n$ hash queries is about $n/2^{128} + 2^{-115}$, with a further term for several commitments~\cite{fp2source}.
+The statement layer has exactly two secrets, the model and the safeguard model, and no proof creates a commitment.
+On paper, the oracle proof has perfect zero knowledge while a copy's randomness lasts, except for exact constraints, where it is within $2^{-180}$.
+Cross-proof consistency of a commitment rests on its structure: every program reads all rows of a first table and of a copy in one code, so all proofs see one value~\cite{fp2source}.
 
 \paragraph{Integer attention.}
-Four rules in the integer function depend on position.
-\begin{itemize}
-\item ``Only the request's first token has $k$ and $v$ of its own'' \fp{functions/ints/FUNCTION.md:76}; these are weights, ``which act as a secret prefix'' \fp{functions/ints/FUNCTION.md:163}.
-\item ``A rotary layer sees its own chunk, and counts positions from the chunk's start'' \fp{functions/ints/FUNCTION.md:76}.
-\item A global layer scales queries by $\mathrm{warmth}[(\mathrm{position}+1) \operatorname{div} \mathrm{chunk}]$ \fp{functions/ints/FUNCTION.md:77}.
-\item ``The rows of the request's first chunk take all their keys as one segment'' \fp{functions/ints/FUNCTION.md:78}.
-\end{itemize}
-Short ten-bit keys take at most 8{,}191 positions \fp{spec/LIMITS.md:85}.
-``A row reads only earlier rows, so \ldots\ its logits don't depend on the key's length, the slot or the padding'' \fp{spec/LONG.md:16}.
+Four rules of the integer transformer depend on position.
+The first token's key and value are weights, which act as a secret prefix.
+Rotary layers count positions from the start of their chunk.
+Global layers scale queries by a temperature indexed by position.
+The rows of the first chunk take all their keys as one segment.
+Keys of the short kind allow at most 8{,}191 positions.
+A row reads only earlier rows, so its logits do not depend on the key's length, the slot or the padding~\cite{fp2source}.
 
-\paragraph{Nested chats.}
-\FP{} has an in-batch layout for chats: a request may ``share its first $h$ spans with the request before it in the slot'' \fp{spec/ENDS.md:146}.
-``No later turn sees the spans of a turn's end and question'' \fp{spec/ENDS.md:152}.
-``Only toys have this layout \ldots\ neither run/ nor Lean knows it'' \fp{spec/ENDS.md:144}.
+\paragraph{Chats within one batch.}
+\FP{} has an in-batch layout for chats, in which a request may share its first spans with the request before it in the same slot, and no later turn sees the spans of a turn's end and question.
+Only toy configurations use this layout, and neither the full-size prover nor the Lean development knows it~\cite{fp2source}.
 We take its visibility rules as the specification of what a later turn sees.
-

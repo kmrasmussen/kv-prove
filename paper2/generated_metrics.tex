@@ -51,3 +51,51 @@
 \newcommand{\mCompareCountTwo}{39}% [tensors] <- data/raw_logs/thinkpad_s2/compare2.txt:41
 \newcommand{\mCompareResultTwo}{all bit-equal}% [] <- data/raw_logs/thinkpad_s2/compare2.txt:41
 \newcommand{\mCompareSafeguardTwo}{differs}% [] <- data/raw_logs/thinkpad_s2/compare2.txt:2
+\newcommand{\mCalIncIntercept}{159}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.inc_intercept_s
+\newcommand{\mCalRho}{0.21}% [s/token] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.rho_s_per_prefix_token
+\newcommand{\mCalPlainIntercept}{136}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.plain_intercept_s
+\newcommand{\mCalKappa}{0.46}% [s/position] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].fitted.kappa_s_per_key_position
+\newcommand{\mCalPredIncOne}{159}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[0].pred
+\newcommand{\mCalErrIncOne}{-0.4}% [%] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[0].err_pct
+\newcommand{\mCalPredIncTwo}{172}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[1].pred
+\newcommand{\mCalErrIncTwo}{-0.1}% [%] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[1].err_pct
+\newcommand{\mCalPredIncThree}{184}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[2].pred
+\newcommand{\mCalErrIncThree}{-9.9}% [%] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[2].err_pct
+\newcommand{\mCalPredPlainOne}{165}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[3].pred
+\newcommand{\mCalErrPlainOne}{-0.6}% [%] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[3].err_pct
+\newcommand{\mCalPredPlainTwo}{195}% [s] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[4].pred
+\newcommand{\mCalErrPlainTwo}{-1.1}% [%] <- data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[4].err_pct
+\newcommand{\mProjAIncLow}{0.043}% [H100-h] <- data/costmodel/projection.json#results[0].levels.low.inc_total
+\newcommand{\mProjAReproveLow}{1.5}% [H100-h] <- data/costmodel/projection.json#results[0].levels.low.reprove_model_total
+\newcommand{\mProjAPosthocLow}{0.041}% [H100-h] <- data/costmodel/projection.json#results[0].levels.low.posthoc_model
+\newcommand{\mProjACrossLow}{2}% [turn] <- data/costmodel/projection.json#results[0].levels.low.first_cheaper_turn
+\newcommand{\mProjAStacksLow}{5}% [H100-s] <- data/costmodel/projection.json#results[0].levels.low.kv_total.stacks
+\newcommand{\mProjAIncCentral}{0.069}% [H100-h] <- data/costmodel/projection.json#results[0].levels.central.inc_total
+\newcommand{\mProjAReproveCentral}{2.2}% [H100-h] <- data/costmodel/projection.json#results[0].levels.central.reprove_model_total
+\newcommand{\mProjAPosthocCentral}{0.054}% [H100-h] <- data/costmodel/projection.json#results[0].levels.central.posthoc_model
+\newcommand{\mProjACrossCentral}{2}% [turn] <- data/costmodel/projection.json#results[0].levels.central.first_cheaper_turn
+\newcommand{\mProjAStacksCentral}{50}% [H100-s] <- data/costmodel/projection.json#results[0].levels.central.kv_total.stacks
+\newcommand{\mProjAIncHigh}{1.435}% [H100-h] <- data/costmodel/projection.json#results[0].levels.high.inc_total
+\newcommand{\mProjAReproveHigh}{2.2}% [H100-h] <- data/costmodel/projection.json#results[0].levels.high.reprove_model_total
+\newcommand{\mProjAPosthocHigh}{0.054}% [H100-h] <- data/costmodel/projection.json#results[0].levels.high.posthoc_model
+\newcommand{\mProjACrossHigh}{24}% [turn] <- data/costmodel/projection.json#results[0].levels.high.first_cheaper_turn
+\newcommand{\mProjAStacksHigh}{4,950}% [H100-s] <- data/costmodel/projection.json#results[0].levels.high.kv_total.stacks
+\newcommand{\mProjAReproveFP}{4.1}% [H100-h] <- data/costmodel/projection.json#results[0].reprove_fp2.padded.total
+\newcommand{\mProjAPosthocFP}{0.085}% [H100-h] <- data/costmodel/projection.json#results[0].posthoc_fp2.padded
+\newcommand{\mProjBIncLow}{0.152}% [H100-h] <- data/costmodel/projection.json#results[1].levels.low.inc_total
+\newcommand{\mProjBReproveLow}{5.3}% [H100-h] <- data/costmodel/projection.json#results[1].levels.low.reprove_model_total
+\newcommand{\mProjBPosthocLow}{0.150}% [H100-h] <- data/costmodel/projection.json#results[1].levels.low.posthoc_model
+\newcommand{\mProjBCrossLow}{2}% [turn] <- data/costmodel/projection.json#results[1].levels.low.first_cheaper_turn
+\newcommand{\mProjBStacksLow}{5}% [H100-s] <- data/costmodel/projection.json#results[1].levels.low.kv_total.stacks
+\newcommand{\mProjBIncCentral}{0.192}% [H100-h] <- data/costmodel/projection.json#results[1].levels.central.inc_total
+\newcommand{\mProjBReproveCentral}{6.6}% [H100-h] <- data/costmodel/projection.json#results[1].levels.central.reprove_model_total
+\newcommand{\mProjBPosthocCentral}{0.176}% [H100-h] <- data/costmodel/projection.json#results[1].levels.central.posthoc_model
+\newcommand{\mProjBCrossCentral}{2}% [turn] <- data/costmodel/projection.json#results[1].levels.central.first_cheaper_turn
+\newcommand{\mProjBStacksCentral}{50}% [H100-s] <- data/costmodel/projection.json#results[1].levels.central.kv_total.stacks
+\newcommand{\mProjBIncHigh}{1.562}% [H100-h] <- data/costmodel/projection.json#results[1].levels.high.inc_total
+\newcommand{\mProjBReproveHigh}{6.6}% [H100-h] <- data/costmodel/projection.json#results[1].levels.high.reprove_model_total
+\newcommand{\mProjBPosthocHigh}{0.176}% [H100-h] <- data/costmodel/projection.json#results[1].levels.high.posthoc_model
+\newcommand{\mProjBCrossHigh}{2}% [turn] <- data/costmodel/projection.json#results[1].levels.high.first_cheaper_turn
+\newcommand{\mProjBStacksHigh}{4,950}% [H100-s] <- data/costmodel/projection.json#results[1].levels.high.kv_total.stacks
+\newcommand{\mProjBReproveFP}{13.6}% [H100-h] <- data/costmodel/projection.json#results[1].reprove_fp2.padded.total
+\newcommand{\mProjBPosthocFP}{0.295}% [H100-h] <- data/costmodel/projection.json#results[1].posthoc_fp2.padded

@@ -1,0 +1,599 @@
+{
+ "label": "PROJECTION (model x fitted published FP2 rates x assumed KV constants)",
+ "results": [
+  {
+   "spec": "fastest",
+   "scenario": "A: 100 turns x 1,000 tokens",
+   "total_tokens": 100000.0,
+   "units": {
+    "a_short": 0.00025845595534508125,
+    "a_long": 0.0007271940397969354,
+    "b": 2.448147255028098e-08,
+    "resid_long": {
+     "1024": 1.729643531627342,
+     "2048": 1.3997582338747874,
+     "4096": 0.943360840790465,
+     "8192": 0.3487962991216331,
+     "16384": -0.04440874122493432,
+     "32768": 0.03240431501926788,
+     "65536": 0.03235524181605198,
+     "131072": 0.002598348203022738,
+     "262144": -0.027797662891021147
+    }
+   },
+   "levels": {
+    "low": {
+     "a": 0.00025845595534508125,
+     "e": 2.5845595534508125e-06,
+     "f": 2.448147255028098e-09,
+     "g": 0.001,
+     "inc_total": 153.474756643798,
+     "kv_total": {
+      "export": 0.2584559553450812,
+      "read": 0.012118328912389086,
+      "stacks": 4.95
+     },
+     "reprove_model_total": 5446.917508904635,
+     "posthoc_model": 148.25418235954055,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 0.7949999999999999,
+     "ver_session": 54.75,
+     "bytes_turn_last_MB": 5.08
+    },
+    "central": {
+     "a": 0.0007271940397969354,
+     "e": 2.9087761591877417e-05,
+     "f": 2.448147255028098e-08,
+     "g": 0.01,
+     "inc_total": 247.6579502530376,
+     "kv_total": {
+      "export": 2.9087761591877417,
+      "read": 0.12118328912389086,
+      "stacks": 49.5
+     },
+     "reprove_model_total": 7814.044835386499,
+     "posthoc_model": 195.12799080472595,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 2.28,
+     "ver_session": 129.0,
+     "bytes_turn_last_MB": 30.7
+    },
+    "high": {
+     "a": 0.0007271940397969354,
+     "e": 0.00018179850994923385,
+     "f": 2.448147255028098e-07,
+     "g": 1.0,
+     "inc_total": 5164.519674690889,
+     "kv_total": {
+      "export": 18.179850994923385,
+      "read": 1.2118328912389085,
+      "stacks": 4950.0
+     },
+     "reprove_model_total": 7814.044835386499,
+     "posthoc_model": 195.12799080472595,
+     "first_cheaper_turn": 23,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 10.200000000000001,
+     "ver_session": 525.0,
+     "bytes_turn_last_MB": 102.3
+    }
+   },
+   "reprove_fp2": {
+    "padded": {
+     "total": 14597.179484201057,
+     "feasible_turns": 100
+    },
+    "packed": {
+     "total": 9696.521070434228,
+     "feasible_turns": 100
+    }
+   },
+   "posthoc_fp2": {
+    "padded": 304.8186046511628,
+    "packed": 232.5581395348837
+   }
+  },
+  {
+   "spec": "fastest",
+   "scenario": "B: 100 turns x 2,000 tokens",
+   "total_tokens": 200000.0,
+   "units": {
+    "a_short": 0.00025845595534508125,
+    "a_long": 0.0007271940397969354,
+    "b": 2.448147255028098e-08,
+    "resid_long": {
+     "1024": 1.729643531627342,
+     "2048": 1.3997582338747874,
+     "4096": 0.943360840790465,
+     "8192": 0.3487962991216331,
+     "16384": -0.04440874122493432,
+     "32768": 0.03240431501926788,
+     "65536": 0.03235524181605198,
+     "131072": 0.002598348203022738,
+     "262144": -0.027797662891021147
+    }
+   },
+   "levels": {
+    "low": {
+     "a": 0.00025845595534508125,
+     "e": 2.5845595534508125e-06,
+     "f": 2.448147255028098e-09,
+     "g": 0.001,
+     "inc_total": 546.8142387904059,
+     "kv_total": {
+      "export": 0.5169119106901624,
+      "read": 0.02423665782477817,
+      "stacks": 4.95
+     },
+     "reprove_model_total": 19177.14125519684,
+     "posthoc_model": 541.3230902218909,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 0.7949999999999999,
+     "ver_session": 54.75,
+     "bytes_turn_last_MB": 5.08
+    },
+    "central": {
+     "a": 0.0007271940397969354,
+     "e": 2.9087761591877417e-05,
+     "f": 2.448147255028098e-08,
+     "g": 0.01,
+     "inc_total": 690.630626008885,
+     "kv_total": {
+      "export": 5.817552318375483,
+      "read": 0.2423665782477817,
+      "stacks": 49.5
+     },
+     "reprove_model_total": 23911.395908160564,
+     "posthoc_model": 635.0707071122617,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 2.28,
+     "ver_session": 129.0,
+     "bytes_turn_last_MB": 30.7
+    },
+    "high": {
+     "a": 0.0007271940397969354,
+     "e": 0.00018179850994923385,
+     "f": 2.448147255028098e-07,
+     "g": 1.0,
+     "inc_total": 5623.854074884586,
+     "kv_total": {
+      "export": 36.35970198984677,
+      "read": 2.423665782477817,
+      "stacks": 4950.0
+     },
+     "reprove_model_total": 23911.395908160564,
+     "posthoc_model": 635.0707071122617,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 3,
+     "ver_turn_last": 10.200000000000001,
+     "ver_session": 525.0,
+     "bytes_turn_last_MB": 102.3
+    }
+   },
+   "reprove_fp2": {
+    "padded": {
+     "total": 49120.826109929716,
+     "feasible_turns": 100
+    },
+    "packed": {
+     "total": 32484.5595086861,
+     "feasible_turns": 100
+    }
+   },
+   "posthoc_fp2": {
+    "padded": 1061.3117408906883,
+    "packed": 809.7165991902834
+   }
+  },
+  {
+   "spec": "fastest",
+   "scenario": "C: agent, 20,000-token first turn then 99 x 800",
+   "total_tokens": 99200.0,
+   "units": {
+    "a_short": 0.00025845595534508125,
+    "a_long": 0.0007271940397969354,
+    "b": 2.448147255028098e-08,
+    "resid_long": {
+     "1024": 1.729643531627342,
+     "2048": 1.3997582338747874,
+     "4096": 0.943360840790465,
+     "8192": 0.3487962991216331,
+     "16384": -0.04440874122493432,
+     "32768": 0.03240431501926788,
+     "65536": 0.03235524181605198,
+     "131072": 0.002598348203022738,
+     "262144": -0.027797662891021147
+    }
+   },
+   "levels": {
+    "low": {
+     "a": 0.00025845595534508125,
+     "e": 2.5845595534508125e-06,
+     "f": 2.448147255028098e-09,
+     "g": 0.001,
+     "inc_total": 151.31746047900367,
+     "kv_total": {
+      "export": 0.2563883077023206,
+      "read": 0.014348101432268678,
+      "stacks": 4.95
+     },
+     "reprove_model_total": 6541.34980943588,
+     "posthoc_model": 146.09672406986905,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 0.7949999999999999,
+     "ver_session": 54.75,
+     "bytes_turn_last_MB": 5.08
+    },
+    "central": {
+     "a": 0.0007271940397969354,
+     "e": 2.9087761591877417e-05,
+     "f": 2.448147255028098e-08,
+     "g": 0.01,
+     "inc_total": 245.12452901172992,
+     "kv_total": {
+      "export": 2.88550594991424,
+      "read": 0.14348101432268676,
+      "stacks": 49.5
+     },
+     "reprove_model_total": 9335.028792768931,
+     "posthoc_model": 192.59554204749298,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 2.28,
+     "ver_session": 129.0,
+     "bytes_turn_last_MB": 30.7
+    },
+    "high": {
+     "a": 0.0007271940397969354,
+     "e": 0.00018179850994923385,
+     "f": 2.448147255028098e-07,
+     "g": 1.0,
+     "inc_total": 5162.064764377684,
+     "kv_total": {
+      "export": 18.034412186963998,
+      "read": 1.4348101432268676,
+      "stacks": 4950.0
+     },
+     "reprove_model_total": 9335.028792768931,
+     "posthoc_model": 192.59554204749298,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 10.200000000000001,
+     "ver_session": 525.0,
+     "bytes_turn_last_MB": 102.3
+    }
+   },
+   "reprove_fp2": {
+    "padded": {
+     "total": 17660.89753491196,
+     "feasible_turns": 100
+    },
+    "packed": {
+     "total": 11658.792956891317,
+     "feasible_turns": 100
+    }
+   },
+   "posthoc_fp2": {
+    "padded": 304.8186046511628,
+    "packed": 230.69767441860466
+   }
+  },
+  {
+   "spec": "hidden",
+   "scenario": "A: 100 turns x 1,000 tokens",
+   "total_tokens": 100000.0,
+   "units": {
+    "a_short": 0.00033899143906693664,
+    "a_long": 0.0010096780316033404,
+    "b": 3.047510246063912e-08,
+    "resid_long": {
+     "1024": 1.8913361909526585,
+     "4096": 1.026280867298584,
+     "8192": 0.47487507548335306,
+     "16384": -0.04163822022227193,
+     "32768": 0.036681177986471525,
+     "65536": 0.034275234691168555,
+     "131072": -0.03478202353117976
+    }
+   },
+   "levels": {
+    "low": {
+     "a": 0.00033899143906693664,
+     "e": 3.3899143906693663e-06,
+     "f": 3.0475102460639124e-09,
+     "g": 0.001,
+     "inc_total": 191.58025657979726,
+     "kv_total": {
+      "export": 0.33899143906693663,
+      "read": 0.015085175718016366,
+      "stacks": 4.95
+     },
+     "reprove_model_total": 6867.609175700367,
+     "posthoc_model": 186.27617996501232,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 0.7949999999999999,
+     "ver_session": 54.75,
+     "bytes_turn_last_MB": 5.08
+    },
+    "central": {
+     "a": 0.0010096780316033404,
+     "e": 4.0387121264133614e-05,
+     "f": 3.047510246063912e-08,
+     "g": 0.01,
+     "inc_total": 307.0344031022462,
+     "kv_total": {
+      "export": 4.038712126413362,
+      "read": 0.15085175718016364,
+      "stacks": 49.5
+     },
+     "reprove_model_total": 10254.576468009205,
+     "posthoc_model": 253.34483921865268,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 2.28,
+     "ver_session": 129.0,
+     "bytes_turn_last_MB": 30.7
+    },
+    "high": {
+     "a": 0.0010096780316033404,
+     "e": 0.0002524195079008351,
+     "f": 3.0475102460639124e-07,
+     "g": 1.0,
+     "inc_total": 5230.095307580538,
+     "kv_total": {
+      "export": 25.241950790083507,
+      "read": 1.5085175718016366,
+      "stacks": 4950.0
+     },
+     "reprove_model_total": 10254.576468009205,
+     "posthoc_model": 253.34483921865268,
+     "first_cheaper_turn": 4,
+     "all_later_cheaper": true,
+     "crossover_turn": 27,
+     "crossover_session": 55,
+     "ver_turn_last": 10.200000000000001,
+     "ver_session": 525.0,
+     "bytes_turn_last_MB": 102.3
+    }
+   },
+   "reprove_fp2": {
+    "padded": {
+     "total": 19458.196880851847,
+     "feasible_turns": 100
+    },
+    "packed": {
+     "total": 12916.769419042914,
+     "feasible_turns": 100
+    }
+   },
+   "posthoc_fp2": {
+    "padded": 408.3239875389408,
+    "packed": 311.52647975077883
+   }
+  },
+  {
+   "spec": "hidden",
+   "scenario": "B: 100 turns x 2,000 tokens",
+   "total_tokens": 200000.0,
+   "units": {
+    "a_short": 0.00033899143906693664,
+    "a_long": 0.0010096780316033404,
+    "b": 3.047510246063912e-08,
+    "resid_long": {
+     "1024": 1.8913361909526585,
+     "4096": 1.026280867298584,
+     "8192": 0.47487507548335306,
+     "16384": -0.04163822022227193,
+     "32768": 0.036681177986471525,
+     "65536": 0.034275234691168555,
+     "131072": -0.03478202353117976
+    }
+   },
+   "levels": {
+    "low": {
+     "a": 0.00033899143906693664,
+     "e": 3.3899143906693663e-06,
+     "f": 3.0475102460639124e-09,
+     "g": 0.001,
+     "inc_total": 682.9615377659857,
+     "kv_total": {
+      "export": 0.6779828781338733,
+      "read": 0.030170351436032732,
+      "stacks": 4.95
+     },
+     "reprove_model_total": 24046.46926895798,
+     "posthoc_model": 677.3033845364158,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 0.7949999999999999,
+     "ver_session": 54.75,
+     "bytes_turn_last_MB": 5.08
+    },
+    "central": {
+     "a": 0.0010096780316033404,
+     "e": 4.0387121264133614e-05,
+     "f": 3.047510246063912e-08,
+     "g": 0.01,
+     "inc_total": 869.3198308108836,
+     "kv_total": {
+      "export": 8.077424252826724,
+      "read": 0.3017035143603273,
+      "stacks": 49.5
+     },
+     "reprove_model_total": 30820.40385357566,
+     "posthoc_model": 811.4407030436965,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 2.28,
+     "ver_session": 129.0,
+     "bytes_turn_last_MB": 30.7
+    },
+    "high": {
+     "a": 0.0010096780316033404,
+     "e": 0.0002524195079008351,
+     "f": 3.0475102460639124e-07,
+     "g": 1.0,
+     "inc_total": 5814.941639767467,
+     "kv_total": {
+      "export": 50.483901580167014,
+      "read": 3.017035143603273,
+      "stacks": 4950.0
+     },
+     "reprove_model_total": 30820.40385357566,
+     "posthoc_model": 811.4407030436965,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": 1,
+     "crossover_session": 2,
+     "ver_turn_last": 10.200000000000001,
+     "ver_session": 525.0,
+     "bytes_turn_last_MB": 102.3
+    }
+   },
+   "reprove_fp2": {
+    "padded": {
+     "total": null,
+     "feasible_turns": 65
+    },
+    "packed": {
+     "total": null,
+     "feasible_turns": 65
+    }
+   },
+   "posthoc_fp2": {
+    "padded": null,
+    "packed": null
+   }
+  },
+  {
+   "spec": "hidden",
+   "scenario": "C: agent, 20,000-token first turn then 99 x 800",
+   "total_tokens": 99200.0,
+   "units": {
+    "a_short": 0.00033899143906693664,
+    "a_long": 0.0010096780316033404,
+    "b": 3.047510246063912e-08,
+    "resid_long": {
+     "1024": 1.8913361909526585,
+     "4096": 1.026280867298584,
+     "8192": 0.47487507548335306,
+     "16384": -0.04163822022227193,
+     "32768": 0.036681177986471525,
+     "65536": 0.034275234691168555,
+     "131072": -0.03478202353117976
+    }
+   },
+   "levels": {
+    "low": {
+     "a": 0.00033899143906693664,
+     "e": 3.3899143906693663e-06,
+     "f": 3.0475102460639124e-09,
+     "g": 0.001,
+     "inc_total": 188.8808588152586,
+     "kv_total": {
+      "export": 0.33627950755440117,
+      "read": 0.017860848050131377,
+      "stacks": 4.95
+     },
+     "reprove_model_total": 8245.689922483949,
+     "posthoc_model": 183.57671845965405,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 0.7949999999999999,
+     "ver_session": 54.75,
+     "bytes_turn_last_MB": 5.08
+    },
+    "central": {
+     "a": 0.0010096780316033404,
+     "e": 4.0387121264133614e-05,
+     "f": 3.047510246063912e-08,
+     "g": 0.01,
+     "inc_total": 303.79383934916865,
+     "kv_total": {
+      "export": 4.006402429402055,
+      "read": 0.17860848050131375,
+      "stacks": 49.5
+     },
+     "reprove_model_total": 12242.982014000916,
+     "posthoc_model": 250.1088284392653,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 2.28,
+     "ver_session": 129.0,
+     "bytes_turn_last_MB": 30.7
+    },
+    "high": {
+     "a": 0.0010096780316033404,
+     "e": 0.0002524195079008351,
+     "f": 3.0475102460639124e-07,
+     "g": 1.0,
+     "inc_total": 5226.9349284280415,
+     "kv_total": {
+      "export": 25.04001518376284,
+      "read": 1.7860848050131377,
+      "stacks": 4950.0
+     },
+     "reprove_model_total": 12242.982014000916,
+     "posthoc_model": 250.1088284392653,
+     "first_cheaper_turn": 1,
+     "all_later_cheaper": true,
+     "crossover_turn": null,
+     "crossover_session": null,
+     "ver_turn_last": 10.200000000000001,
+     "ver_session": 525.0,
+     "bytes_turn_last_MB": 102.3
+    }
+   },
+   "reprove_fp2": {
+    "padded": {
+     "total": 23538.516340024144,
+     "feasible_turns": 100
+    },
+    "packed": {
+     "total": 15528.586069706544,
+     "feasible_turns": 100
+    }
+   },
+   "posthoc_fp2": {
+    "padded": 408.3239875389408,
+    "packed": 309.0342679127726
+   }
+  }
+ ]
+}

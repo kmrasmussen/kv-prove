@@ -1,114 +1,140 @@
 \section{Cost model}\label{sec:costmodel}
 
 This section counts the work that the proofs cover.
-It is a model, not a measurement.
-Calibration against the prototype (\S\ref{sec:calibration}) and the projection to full size (\S\ref{sec:projection}) are labelled as such.
+Its statements are about the model (\tagmodel); \S\ref{sec:calibration} compares the model with the prototype's measurements, and \S\ref{sec:projection} applies it at full size (\tagproj).
 
-\subsection{Model terms}\label{sec:terms}
+\subsection{Terms and regimes}\label{sec:terms}
 
-Take a session of $N$ turns of $c$ tokens each, so turn $t$ has $P_t = (t-1)c$.
-Let $L$ be the number of layers and $d_{kv}$ the width of $k$ (and of $v$) per layer.
-The model has five unit costs and one fixed cost:
-\begin{itemize}
-\item $a$ per token of token-local trace: projections, MLP and the rest, which scale with the parameters read per token;
-\item $b$ per query--key pair of attention;
-\item $e$ per new token whose $2Ld_{kv}$ key and value entries are exported, encoded, hashed and tied;
-\item $f$ per prefix token whose entries are read (folded) by one turn;
-\item $g$ per KV stack that the verifier checks in one turn (its head, its opening and its Merkle paths);
-\item $\kappa$ per batch: \FP{}'s fixed costs, which a single request pays in full, since it ``takes a whole batch, with filler'' \fp{guide/performance.md:35}.
-\end{itemize}
-$b$, $e/c$-scaled terms and $f$ are all $\Theta(Ld_{kv})$ per token or pair, up to the heads' grouping; $a$ is much larger for any real model.
-We count a causal triangle of $n$ tokens as $n^2/2$ pairs.
-
-\subsection{Three regimes}\label{sec:regimes}
-
-\paragraph{Re-proving (\FP{} today).}
-Turn $t$ proves all $tc$ tokens as one request: $\kappa + a\,tc + b\,(tc)^2/2$.
-Over the session:
-\[
-  T_{\mathrm{re}} = N\kappa + a\,c\,\frac{N(N+1)}{2} + b\,c^2\,\frac{N(N+1)(2N+1)}{12}
-  = \Theta(N^2c)\ \text{trace} + \Theta(N^3c^2)\ \text{attention}.
-\]
-
-\paragraph{Incremental (this paper).}
-Turn $t$ proves its $c$ tokens with attention over the prefix, exports them, and reads the prefix:
-$\kappa + a\,c + b\,(c\,P_t + c^2/2) + e\,c + f\,P_t$.
-Over the session:
-\[
-  T_{\mathrm{inc}} = N\kappa + a\,Nc + b\,\frac{N^2c^2}{2} + e\,Nc + f\,c\,\frac{N(N-1)}{2}.
-\]
-The verifier checks $t$ stacks in turn $t$ (one it receives, $t-1$ it reads), so $g\,N(N+1)/2$ over the session.
-
-\paragraph{One post-hoc proof.}
-One proof of the whole transcript after the session, as in~\cite{wang2026zkagent}: $T_{\mathrm{post}} = \kappa + a\,Nc + b\,(Nc)^2/2$.
-It cannot gate an action, since no turn is proved before the session ends.
+A session has $N$ turns; turn $t$ appends $c_t$ tokens to a prefix of $P_t = c_1 + \dots + c_{t-1}$.
+Write $\triangle(n) = n(n+1)/2$ for the number of query--key pairs of a causal triangle of $n$ tokens.
+The model has six unit costs:
+$F$ per batch (\FP{}'s fixed costs, which a single request pays in full~\cite{fp2source});
+$a$ per token of token-local trace (projections, MLP, norms);
+$b$ per query--key pair of attention;
+$e$ per new token whose keys and values are exported;
+$f$ per prefix token whose keys and values one turn reads;
+and $g$ per KV commitment that one turn reads.
+The verifier costs $V_0$ per proof plus $v$ per KV commitment.
+For a model with $L$ layers and key width $d_{kv}$, $b$, $e$ and $f$ are all $\Theta(Ld_{kv})$; $a$ is much larger for any real model.
 
 \begin{table}[t]
-\centering\small
+\centering\footnotesize
 \begin{tabular}{@{}llll@{}}
 \toprule
-Per session ($N$ turns of $c$ tokens) & Re-proving & Incremental & Post-hoc \\
+Turn $t$ costs & Incremental & Re-proving & Post-hoc (once) \\
 \midrule
-Token-local trace (tokens) & $c\,N(N+1)/2$ & $Nc$ & $Nc$ \\
-Attention (query--key pairs) & $c^2 N(N+1)(2N+1)/12$ & $c^2N^2/2$ & $c^2N^2/2$ \\
-KV export (tokens) & --- & $Nc$ & --- \\
-KV read (prefix tokens, summed over turns) & --- & $cN(N-1)/2$ & --- \\
-Batches (fixed cost $\kappa$) & $N$ & $N$ & $1$ \\
-KV stacks checked by the verifier & --- & $N(N+1)/2$; $O(N\log N)$ with merges & --- \\
+Fixed per batch & $F$ & $F$ & $F$, once \\
+Token-local trace & $a\,c_t$ & $a\,(P_t + c_t)$ & $a\,P_{N+1}$ \\
+Attention & $b\,(c_tP_t + \triangle(c_t))$ & $b\,\triangle(P_t + c_t)$ & $b\,\triangle(P_{N+1})$ \\
+KV terms & $e\,c_t + f\,P_t + g\,(t-1)$ & --- & --- \\
+Verifier & $V_0 + v\,(t-1)$ & $V_0$ & $V_0$, once \\
 Gates each action & yes & yes & no \\
 \bottomrule
 \end{tabular}
-\caption{The cost model's terms per session, in the units of \S\ref{sec:terms}. These are counts of proved work, not times.}
+\caption{\tagmodel: the terms of the cost model. Post-hoc is one proof of the whole transcript after the session.}
 \label{tab:costs}
 \end{table}
 
+Table~\ref{tab:costs} gives the three regimes.
+Re-proving pays, at turn $t$, for every token and pair of the history; a post-hoc proof pays once, but gates nothing.
+
 \subsection{Properties of the model}\label{sec:modelprops}
 
-\begin{proposition}[Savings over re-proving]\label{prop:ratios}
-In the model, the trace term of $T_{\mathrm{re}}$ is $(N+1)/2$ times that of $T_{\mathrm{inc}}$, and the attention term is $(N+1)(2N+1)/(6N)$ times.
+The following statements are proved in Lean for natural-number unit costs and arbitrary turn lengths, without unproved steps.
+They are statements about the model, not about the prover.
+
+\begin{proposition}[Incremental attention is post-hoc attention]\label{prop:telescope}
+For any turn lengths, $\sum_{t=1}^N \big(c_tP_t + \triangle(c_t)\big) = \triangle(P_{N+1})$.
 \end{proposition}
-\begin{proof}
-Trace: $c\,N(N+1)/2$ against $Nc$.
-Attention: $\sum_{t=1}^{N} (tc)^2/2 = c^2N(N+1)(2N+1)/12$ against $\sum_{t=1}^N c^2(t-1) + c^2/2 = c^2N^2/2$.
-\end{proof}
-The attention ratio is $1$ at $N = 1$, $3.85$ at $N = 10$ and $33.8$ at $N = 100$; it grows as about $N/3$.
-The trace ratio is $5.5$ at $N = 10$.
+So incremental proofs prove exactly the token-local trace and the attention of one proof of the whole session.
 
-\begin{proposition}[Incremental attention is post-hoc attention]\label{prop:posthoc}
-In the model, $T_{\mathrm{inc}} - T_{\mathrm{post}} = (N-1)\kappa + e\,Nc + f\,c\,N(N-1)/2$.
+\begin{proposition}[The price of gating]\label{prop:tax}
+$T_{\mathrm{inc}} = T_{\mathrm{post}} + (N-1)F + \sum_{t=1}^N \big(e\,c_t + f\,P_t + g\,(t-1)\big)$.
+Hence $T_{\mathrm{post}} \leq T_{\mathrm{inc}}$, strictly when $N \geq 2$ and $F > 0$.
 \end{proposition}
-\begin{proof}
-The trace terms are both $a\,Nc$, and the attention terms are both $b\,c^2N^2/2$.
-\end{proof}
-So gating every turn costs, over one proof after the session, only the per-batch fixed costs, the export, and the reads.
-The read term grows with $P_t$, like attention, but per prefix token rather than per pair: its session total is about a $f/(bc)$ fraction of the attention term.
+The difference has three parts: one fixed cost per turn, the export, and the reads.
 
-\pending{further theorems about the model, from lane CM: e.g.\ the break-even $N$ against re-proving once $\kappa$, $e$ and $f$ are counted; the effect of uneven turn lengths; and the effect of merges on $g$.}
+\begin{proposition}[Exact per-turn crossover]\label{prop:crossover}
+Turn $t$ costs less incrementally than by re-proving if and only if
+$e\,c_t + f\,P_t + g\,(t-1) < a\,P_t + b\,\triangle(P_t)$.
+The first turn costs exactly $e\,c_1$ more.
+For constant turn length $c$ and $D = a c - f c - g > 0$, turn $t$ is cheaper once $e\,c < (t-1)D$, and a whole session is cheaper once $2e\,c < (N-1)D$.
+\end{proposition}
+The left side grows linearly in the prefix and the right side quadratically, so after the first few turns the incremental turn is cheaper whenever reading a prefix token costs less than re-proving it.
 
-\paragraph{Verifier, proof and client state.}
-Turn $t$ names $t$ KV stacks in its head and opens $t-1$ of them, each in its own Merkle tree.
-So the verifier's work and the proof's size beyond plain \FP{} grow as $O(t)$ per turn, and $O(N^2)$ per session.
-The client verifies one tie per turn and keeps $O(t)$ digests.
-A \emph{merge}, an append twin proving $C_{\mathrm{merged}} = C_a \| C_b$, would bound the number of live stacks by $O(\log t)$ in the manner of Bentley and Saxe~\cite{bentley1980decomposable} and LSM trees~\cite{oneil1996lsm} (\S\ref{sec:scale}).
+\begin{proposition}[Savings for constant turn length]\label{prop:ratios}
+With $c_t = c$, re-proving proves $(N+1)/2$ times the token-local trace of incremental proofs, and $R$ times the attention, where
+\[
+  \frac{(N+1)(2N+1)}{6N} \;\leq\; R \;\leq\; \Big(1 + \frac{1}{2c}\Big)\frac{(N+1)(2N+1)}{6N}.
+\]
+\end{proposition}
+The attention ratio is about $N/3$: it is $1$ at $N = 1$, about $3.85$ at $N = 10$ and about $33.8$ at $N = 100$.
+For constant turn length, the KV terms sum to $N e c + (fc + g)N(N-1)/2$, and the verifier's work to $N V_0 + v N(N-1)/2$: both grow quadratically in $N$ unless commitments are merged (\S\ref{sec:scale}).
+Finally, the read term never exceeds the prefix attention of a turn when $f \leq b\,k$ for some $k \leq c_t$.
 
-\paragraph{Budget cost.}
-Each KV row carries $t\,(R_{\max}+1)$ spare coefficients (\S\ref{sec:budget}), so the stored size of a stack grows linearly in $R_{\max}$, and $R_{\max} \geq N$.
+\subsection{Calibration on the prototype}\label{sec:calibration}
 
-\paragraph{Batch economics.}
-An incremental turn of one session in one batch pays $\kappa$ for a whole batch.
-The savings above turn into time savings only when $\kappa$ is small next to the turn's work, or when turns of many sessions share a batch (\S\ref{sec:scale}).
-
-\subsection{Calibration}\label{sec:calibration}
-
-\emph{Method.} Fit the unit costs of \S\ref{sec:terms} by least squares on prove times of some toy turns, predict the prove times of the other turns and of plain \FP{} runs, and report the relative error of each prediction.
-The data available now are three incremental turns and two plain runs of one toy session (\S\ref{sec:e3}).
-That is too few to fit five unit costs.
-\pending{lane CM: fitted unit costs with their fit set; predictions and measured times for held-out turns; relative error per prediction.}
+\emph{This calibration is preliminary.}
+We fit the model to the prototype's prove times (\S\ref{sec:evaluation}) on one run and predict a second run of the same session shape.
+At toy scale the model reduces to two lines: an incremental turn costs $F + \rho P_t$, and plain \FP{} on a key of $n$ positions costs $F' + \kappa n$.
+Fitted on the first run (two incremental turns and two plain runs, turns of 64 tokens), the intercept is $F \approx \mCalIncIntercept$\,s, $\rho = \mCalRho$\,s per prefix token, $F' \approx \mCalPlainIntercept$\,s and $\kappa = \mCalKappa$\,s per key position (\tagmeas{} inputs, fitted).
+\begin{center}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Second run (turns of 61 tokens) & predicted (s) & error \\
+\midrule
+Incremental turn 1 ($P = 0$) & \mCalPredIncOne & $\mCalErrIncOne\%$ \\
+Incremental turn 2 ($P = 61$) & \mCalPredIncTwo & $\mCalErrIncTwo\%$ \\
+Incremental turn 3 ($P = 122$) & \mCalPredIncThree & $\mCalErrIncThree\%$ \\
+Plain, key of 64 positions & \mCalPredPlainOne & $\mCalErrPlainOne\%$ \\
+Plain, key of 128 positions & \mCalPredPlainTwo & $\mCalErrPlainTwo\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The errors are small within the fitted range and about $10\%$ for turn 3, which lies outside it; turn 3's increment over turn 2 is larger than turn 2's over turn 1, and three turns cannot tell whether this is a term growing with $t$, nonlinearity in $P$, or noise.
+The fit says little about the model's terms.
+The intercept, about \mCalIncIntercept\,s, is \FP{}'s fixed work per batch and dominates every toy turn.
+With constant turn length, $\rho$ lumps prefix attention, reads and the per-commitment term together, and two key lengths cannot separate trace from attention in $\kappa$.
+Separating them needs longer sessions and a second turn length.
+\pending{longer toy sessions ($N > 3$, two turn lengths) to separate the terms; repeated runs for variance.}
 
 \subsection{Projection to full size}\label{sec:projection}
 
 \emph{This subsection is a projection from the model, not a measurement.}
-\FP{} has proved batches of Llama 4 Maverick at full size \fp{guide/your-model.md:35}.
-\pending{lane CM: unit costs at Maverick scale, with the source of each (\FP{}'s published full-size figures, or scaling from the toy fit, stated as such); projected $T_{\mathrm{re}}$, $T_{\mathrm{inc}}$ and $T_{\mathrm{post}}$ for chosen $(N, c)$; the uncertainty of each projected figure.}
-Lemma~\ref{lem:equiv} is mechanized for \FP{}'s integer transformer scheme; whether \FP{}'s Maverick specification falls under that scheme is not checked here.
+The construction has run only at toy scale.
+We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns.
+The assumptions are:
+\begin{enumerate}
+\item \textbf{Cross-session batching.} Turns share full batches, so $F$ is amortized as in \FP{}'s published throughput. The construction as described serves one session per batch (\S\ref{sec:scale}).
+\item \textbf{A full-size successor.} The sessions have $10^5$ to $2\cdot 10^5$ tokens, past the 8{,}191-position limit of the construction's keys; the projection is for a successor that uses \FP{}'s long keys.
+\item \textbf{Trace and attention} ($a$, $b$) are fitted to \FP{}'s published full-size throughput for its fastest Maverick variant at keys from 1K to 256K positions~\cite{fp2source}. One line fits keys of 16K and more within $4\%$, but not shorter keys, so $a$ is bracketed between the short-key and the long-key rate.
+\item \textbf{KV constants} are assumed, not measured: export $e \in \{0.01, 0.04, 0.25\}\cdot a$, reads $f \in \{0.1, 1, 10\}\cdot b$, and $g \in \{0.001, 0.01, 1\}$ H100-seconds per commitment read per turn (low, central, high).
+\end{enumerate}
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lccc@{\hspace{1.5em}}ccc@{}}
+\toprule
+ & \multicolumn{3}{c}{100 turns $\times$ 1{,}000 tokens} & \multicolumn{3}{c}{100 turns $\times$ 2{,}000 tokens} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+H100-hours per session & low & central & high & low & central & high \\
+\midrule
+Incremental (this paper) & \mProjAIncLow & \mProjAIncCentral & \mProjAIncHigh & \mProjBIncLow & \mProjBIncCentral & \mProjBIncHigh \\
+Re-proving each turn & \mProjAReproveLow & \mProjAReproveCentral & \mProjAReproveHigh & \mProjBReproveLow & \mProjBReproveCentral & \mProjBReproveHigh \\
+Post-hoc, once & \mProjAPosthocLow & \mProjAPosthocCentral & \mProjAPosthocHigh & \mProjBPosthocLow & \mProjBPosthocCentral & \mProjBPosthocHigh \\
+First turn cheaper than re-proving & \mProjACrossLow & \mProjACrossCentral & \mProjACrossHigh & \mProjBCrossLow & \mProjBCrossCentral & \mProjBCrossHigh \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{From \FP{}'s published per-key rates directly, padded to the key:}} \\
+Re-proving each turn & \multicolumn{3}{c}{\mProjAReproveFP} & \multicolumn{3}{c}{\mProjBReproveFP} \\
+Post-hoc, once & \multicolumn{3}{c}{\mProjAPosthocFP} & \multicolumn{3}{c}{\mProjBPosthocFP} \\
+\bottomrule
+\end{tabular}
+\caption{\tagproj: the model at Maverick scale, \FP{}'s fastest variant, under the assumptions listed in \S\ref{sec:projection}. Re-proving and post-hoc do not depend on the KV constants; their low column uses the short-key trace rate.}
+\label{tab:projection}
+\end{table}
 
+Table~\ref{tab:projection} gives the projection.
+Under these assumptions, incremental proofs cost close to one post-hoc proof at the low and central levels, and more than an order of magnitude less than re-proving.
+At the high level the per-commitment term dominates: $g = 1$\,s per commitment read gives \mProjAStacksHigh{} H100-seconds over a session, quadratic in $N$, which is what merging commitments would remove.
+The quadratic growth of the verifier's work is the other cost of not merging.
+These figures are only as good as the assumed KV constants, which the prototype does not yet constrain.

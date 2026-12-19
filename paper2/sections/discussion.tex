@@ -1,13 +1,12 @@
 \section{Engineering at scale}\label{sec:scale}
 
-This section is future work.
-Nothing in it is implemented or measured.
+This section describes future work; none of it is implemented or measured.
 \begin{itemize}
-\item \textbf{GPU path.} The prototype runs on \FP{}'s CPU prover. \FP{}'s full-size route needs eight H100s and about 2\,TB of host memory \fp{README.md:66-71}. The export rule and the prefix read are ordinary batch rules and openings, so the GPU prover needs the same new stack kind, fold and tiles, but no new kind of argument.
-\item \textbf{Committing inside the batch.} The prototype's witness pass runs the prover once to learn a turn's $k$ and $v$ before committing $C_t$. A prover that writes $C_t$'s first table from the rows it computes, before the export rule's challenges, would avoid that extra pass.
-\item \textbf{Cross-session batching.} One request takes a whole batch with filler \fp{guide/performance.md:35}, so a single session's turn pays the batch's fixed costs. Turns of many sessions in one batch, each with its own stacks, nonces and read counters, are needed before the model's savings appear as time.
-\item \textbf{Merges.} An append twin that proves $C_{\mathrm{merged}} = C_a \| C_b$ would keep $O(\log t)$ live stacks per session, in the manner of Bentley and Saxe~\cite{bentley1980decomposable} and LSM trees~\cite{oneil1996lsm}. Each entry would then be re-committed $O(\log N)$ times. \FP{}'s twins prove equality of rows, not append, so this is a new proof kind.
-\item \textbf{Shape families.} Each $(P_t, c_t)$ shape is its own program and key; at full size each index takes about 70\,GB of the provider's disk \fp{spec/LIMITS.md:63}. A small family of padded shapes is needed.
+\item \textbf{GPU prover.} \FP{}'s full-size route needs eight H100s and about 2\,TB of host memory~\cite{fp2source}. The export rule and the prefix read are ordinary batch constraints and openings, so a GPU prover needs the same new commitment kind and attention tiles, but no new kind of argument.
+\item \textbf{Committing inside the batch.} The prototype runs the prover once to learn a turn's keys and values before committing $C_t$. A prover that writes $C_t$ from the rows it computes, before the export rule's challenges are drawn, avoids that pass.
+\item \textbf{Cross-session batching.} A single request pays for a whole batch~\cite{fp2source}, so a lone turn pays $F$ in full. Turns of many sessions in one batch, each with its own commitments, nonce and read counters, are needed before the model's savings appear as time; the projection of \S\ref{sec:projection} assumes this.
+\item \textbf{Merges.} An append proof $C_{\mathrm{merged}} = C_a \| C_b$ would keep $O(\log t)$ live commitments per session, in the manner of Bentley and Saxe~\cite{bentley1980decomposable} and LSM trees~\cite{oneil1996lsm}, and turn the quadratic per-commitment and verifier terms of \S\ref{sec:modelprops} into $O(N\log N)$. A merged commitment also starts a fresh read budget. \FP{}'s twins prove equality of rows, not append, so this is a new proof.
+\item \textbf{Long keys and shape families.} Each $(P_t, c_t)$ shape is its own program and key, and at full size a key's index takes about 70\,GB of the provider's disk~\cite{fp2source}. A small family of padded shapes, and \FP{}'s long-key attention for sessions past 8{,}191 positions, are needed for real sessions.
 \end{itemize}
 
 \section{Related work}\label{sec:related}
@@ -17,35 +16,31 @@ zkCNN~\cite{liu2021zkcnn}, vCNN~\cite{lee2024vcnn} and Mystique~\cite{weng2021my
 Kang et al.~\cite{kang2022scaling}, ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch} and zkPyTorch~\cite{xie2025zkpytorch} compile models to proof systems.
 zkLLM~\cite{sun2024zkllm}, zkGPT~\cite{qu2025zkgpt} and DeepProve~\cite{gailly2026deepprove} prove LLM inference.
 FlashProve~\cite{flashprove2026} and \FP{}~\cite{flashprove2_2026} prove inference at the scale of production models with hash-based arguments, and \FP{} names the re-proving of chat history as a cost of real traffic.
-We build on \FP{} and do not compete with it: our construction adds a layer to its protocol.
-The Hollow-LLM attack~\cite{gong2026hollowllm} concerns committed weights that are computationally trivial; our scheme does not change what the model commitment means, so it inherits that limit.
+We build on \FP{} rather than compete with it: the construction adds a layer to its protocol.
+The Hollow-LLM attack~\cite{gong2026hollowllm} concerns committed weights that are computationally trivial; the construction does not change what the model commitment means, so it inherits that limit.
 
 \paragraph{Agents.}
-zkAgent~\cite{wang2026zkagent} proves an agent's execution with one-shot transcript proofs.
-We target proofs per turn, checked before an action.
+zkAgent~\cite{wang2026zkagent} proves an agent's execution with one proof over the transcript.
+We target a proof per turn, checked before an action.
 
 \paragraph{Other ways to check inference.}
 TOPLOC~\cite{ong2025toploc} and DiFR~\cite{karvonen2025difr} check inference without cryptographic proofs, and \FP{}'s score is a DiFR-style bound~\cite{flashprove2_2026}.
 Confidential computing on GPUs~\cite{zhu2024confidential} relies on trusted hardware.
 
 \paragraph{Proof systems.}
-\FP{} is built on interactive oracle proofs~\cite{bensasson2016iop}, Reed--Solomon proximity tests~\cite{bensasson2018fri,arnon2025whir}, code-based commitments in the line of Ligero and Brakedown~\cite{ames2017ligero,golovnev2023brakedown}, zero-knowledge IOPPs for constrained interleaved codes~\cite{chiesa2026zkiopp} (cited by \fp{spec/PROTOCOL.md:45}), and syndrome-based batch verification~\cite{rrr2016}.
-Thaler's text~\cite{thaler2022proofs} covers the sum-check background.
+\FP{} builds on interactive oracle proofs~\cite{bensasson2016iop}, Reed--Solomon proximity tests~\cite{bensasson2018fri,arnon2025whir}, code-based commitments in the line of Ligero and Brakedown~\cite{ames2017ligero,golovnev2023brakedown}, zero-knowledge proximity tests for constrained interleaved codes~\cite{chiesa2026zkiopp}, and syndrome-based batch verification~\cite{rrr2016}; Thaler's text~\cite{thaler2022proofs} covers the sum-check background.
 Incrementally verifiable computation~\cite{valiant2008ivc} and folding schemes such as Nova~\cite{kothapalli2022nova} handle growing computations by recursion.
-We do not use recursion: each turn is one proof, and the state carried between turns is a list of commitments.
+We use no recursion: each turn is one proof, and the state carried between turns is a list of commitments.
 
-\section{Limitations and future work}\label{sec:limits}
+\section{Limitations}\label{sec:limits}
 
 \begin{itemize}
-\item \textbf{Toy scale.} The prototype runs on \FP{}'s CPU toy route. Full-size runs need eight H100s and about 2\,TB of host memory \fp{README.md:66-71}. We make no claim about full-size cost.
-\item \textbf{Conditional theorems.} Theorems~\ref{thm:sound} and~\ref{thm:zk} rest on \ref{as:extract} and \ref{as:sim}, and on Lemma~\ref{lem:equiv}. The lemma is mechanized at the level of evaluation, for the integer transformer only; that the turn circuits compute \texttt{evalTurn} is not yet proved. The theorems themselves are on paper. The turn programs are not kept by Lean, so \FP{}'s published theorems do not apply to them.
-\item \textbf{Linear growth per turn.} With no merges, the verifier's work, the proof's size and the client's state grow linearly in the number of turns. Merges by an append twin would bring this to $O(\log t)$; they need a new proof kind.
-\item \textbf{Bounded sessions.} The read budget bounds a session's length and its number of forks. Renewing a KV copy is future work.
-\item \textbf{No cross-session batching.} One session per batch pays for a whole batch. Batching the turns of many sessions into one proof is needed before the savings of \S\ref{sec:costmodel} appear as time.
-\item \textbf{Short keys only.} v1 stays within 8{,}191 positions. Long modes use other attention arguments \fp{spec/LONG.md:5-14} and are not covered.
-\item \textbf{Per-shape keys.} Each $(P_t, c_t)$ shape is its own program and key. At full size each index takes about 70\,GB of the provider's disk \fp{spec/LIMITS.md:63}. A bounded family of shapes, with padding, is needed.
-\item \textbf{Prototype deviations.} The prototype exports turn 1's row $0$, hashes the stack's root and the prompt into its chain rather than the ID and the whole segment, and runs with test keys in toy mode (\S\ref{sec:implementation}).
+\item \textbf{Toy scale.} The prototype runs on \FP{}'s CPU prover with a four-layer toy model. We make no claim about full-size cost; \S\ref{sec:projection} is a projection under stated assumptions.
+\item \textbf{Conditional theorems.} Theorems~\ref{thm:sound} and~\ref{thm:zk} rest on \ref{as:extract} and \ref{as:sim}. Lemma~\ref{lem:equiv} is mechanized for evaluation in the integer transformer scheme; that the turn circuits compute that evaluation is not yet proved. The theorems are on paper, and the turn programs are not covered by \FP{}'s Lean development.
+\item \textbf{Quadratic per-commitment terms.} Without merges, the verifier's work, the proof's size and the client's state grow linearly per turn, and quadratically per session.
+\item \textbf{Bounded sessions.} The read budget bounds a session's length and its number of forks, and the key bounds it to 8{,}191 positions. Renewing a KV copy is future work.
+\item \textbf{One session per batch.} Each turn pays \FP{}'s fixed cost per batch in full.
 \item \textbf{Declared differences.} Score noise is indexed per request, and safeguard bits are per turn (\S\ref{sec:semantics}).
+\item \textbf{Prototype differences} from the construction, listed in \S\ref{sec:implementation}.
 \end{itemize}
-One further direction: a serving engine already holds the KV cache, so the export could be fused with serving. We have not studied it.
-
+A serving engine already holds the KV cache, so the export could be fused with serving; we have not studied it.

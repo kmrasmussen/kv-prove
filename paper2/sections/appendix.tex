@@ -1,89 +1,78 @@
-\section{Artifact and implementation mapping}\label{app:artifact}
+\section{Artifact}\label{app:artifact}
 
 \paragraph{Sources.}
-The \FP{} source tree is version 0.20.0 at commit \texttt{c0b9013}~\cite{fp2source}.
-The prototype is a local branch on that commit; it is not published.
-The mechanized lemma is one file, \path{KL/TurnEquiv.lean}, added to a copy of \FP{}'s \path{lean/} tree at the same commit (Lean \texttt{v4.33.1}, Mathlib as pinned by \FP{}).
+\FP{} is used at version 0.20.0, commit \texttt{c0b9013}~\cite{fp2source}.
+The mechanized lemmas of \S\ref{sec:equiv} are one Lean file added to a copy of \FP{}'s Lean development at that commit; no file of \FP{} was changed.
+The propositions of \S\ref{sec:modelprops} are a separate Lean development of the cost model.
 
 \paragraph{Numbers.}
-The raw logs of the toy session are in \path{paper2/data/raw_logs/thinkpad_s2/}: the driver's logs (\path{s2.log}, \path{s2-tamper.log}), its measurement records (\path{times.jsonl}) and its bit-equality reports (\path{compare1.txt}, \path{compare2.txt}).
-\path{paper2/scripts/sync_metrics.py} reads them and writes \path{generated_metrics.tex}, one macro per value with its \texttt{file:line} source in a comment, and \path{generated_metrics.json}, the same ledger.
-No measured number in this paper is typed by hand.
-The logs of an earlier run (\path{s1-*.log}) are kept for the record; in that run the client rejected turn 2 because the driver gave the batch another frame for $C_1$, which was fixed before the run reported here.
+The raw logs of the prototype runs are committed with the paper.
+A script reads them and writes one \LaTeX{} macro per value, with its source line in a comment, together with a machine-readable ledger; the calibration and projection of \S\ref{sec:calibration}--\ref{sec:projection} are read the same way from the cost model's outputs.
+No measured or projected number in the paper is typed by hand.
 
 \begin{table}[h]
 \centering\small
-\begin{tabular}{@{}p{0.30\linewidth}p{0.62\linewidth}@{}}
+\begin{tabular}{@{}p{0.36\linewidth}p{0.58\linewidth}@{}}
 \toprule
-Construction element & Where \\
+Paper & Repository \\
 \midrule
-Turn record, alignment and length checks & \path{functions/ints/session.py} (new) \\
-Rotary angles from $P$; first token only at position 0 (\S\ref{sec:semantics}(a),(b)) & \path{functions/ints/rules.py} (\texttt{\_\_init\_\_}, \texttt{make\_axes}); \path{functions/ints/model.py} \\
-Export rule over all rows (\S\ref{sec:export}) & \path{functions/ints/rules.py} (\texttt{project}); mask in \path{functions/ints/session.py} \\
-Prefix read: past tiles, hidden non-text rows (\S\ref{sec:read}) & \path{functions/ints/rules.py} (\texttt{session\_axes}, \texttt{weigh}, \texttt{attend}); \path{functions/ints/model.py} (\texttt{attend}) \\
-KV stack kind and its running fold & \path{plan/commitments.py} \\
-Description and ID (\S\ref{sec:commit}) & \path{plan/function.py} \\
-Setup, copy and tie & \path{plan/common.py}, \path{plan/link.py}; driver \texttt{kv\_programs} \\
-Prover and verifier support & \path{cpu/commit.cpp}; \path{verifier/src/stacks.rs}, \path{verifier/src/main.rs} \\
-Audit of the shared last round & \path{plan/audit/messages.py} \\
-Client checks and read counter (\S\ref{sec:client}, \S\ref{sec:budget}) & \path{spike/session.py} (\texttt{verify}, \texttt{turn}) \\
 Lemma~\ref{lem:equiv} & \path{KL/TurnEquiv.lean}: \texttt{evalTurn}, \texttt{evalTurn\_eq}, \texttt{tap\_eq\_turnTap}, \texttt{run\_eq\_turn} \\
-Row $0$ is text-independent & \path{KL/TurnEquiv.lean}: \texttt{blockKV\_zero} \\
-Turn-relative positions fail & \path{KL/TurnEquiv.lean}: \texttt{relative\_key\_zero} \\
+Lemma~\ref{lem:rowzero} & \path{KL/TurnEquiv.lean}: \texttt{blockKV\_zero} \\
+Proposition~\ref{prop:relative} & \path{KL/TurnEquiv.lean}: \texttt{relative\_key\_zero} \\
+Propositions~\ref{prop:telescope}--\ref{prop:ratios} & \path{costmodel/lean/KVCost/Session.lean}: \texttt{attn\_telescope}, \texttt{inc\_eq\_postHoc\_add\_tax}, \texttt{inc\_turn\_lt\_reprove\_iff}, \texttt{first\_turn}, \texttt{const\_turn\_crossover}, \texttt{const\_session\_crossover}, \texttt{trace\_ratio\_const}, \texttt{attn\_ratio\_lower}, \texttt{attn\_ratio\_upper}, \texttt{kv\_session\_const}, \texttt{ver\_session\_const}, \texttt{read\_le\_prefix\_attn} \\
+Export rule, prefix read, semantics (\S\ref{sec:export}--\ref{sec:semantics}) & prototype: \path{functions/ints/rules.py}, \path{functions/ints/model.py}, \path{functions/ints/session.py} \\
+KV commitment kind, description and tie (\S\ref{sec:commit}) & prototype: \path{plan/commitments.py}, \path{plan/function.py}, \path{plan/common.py}, \path{plan/link.py}, \path{cpu/commit.cpp}, \path{verifier/src/stacks.rs} \\
+Client and read counter (\S\ref{sec:client}, \S\ref{sec:budget}) & prototype: \path{spike/session.py} \\
+Tables~\ref{tab:e2}, \ref{tab:e3}; \S\ref{sec:e1} & \path{paper2/data/raw_logs/}, via \path{paper2/scripts/sync_metrics.py} \\
+\S\ref{sec:calibration}, Table~\ref{tab:projection} & \path{costmodel/calibrate.py}, \path{costmodel/project.py}; copies in \path{paper2/data/costmodel/} \\
 \bottomrule
 \end{tabular}
-\caption{Where each part of the construction lives. Paths without a prefix are in the prototype's copy of the \FP{} tree.}
+\caption{Where each result lives.}
 \label{tab:artifact}
 \end{table}
 
-\section{Formal statements and their status}\label{app:formal}
-
-Table~\ref{tab:formal} lists each statement of \S\ref{sec:security}, how it is established, and, where one exists, its Lean declaration.
+\section{Statements and their status}\label{app:formal}
 
 \begin{table}[h]
 \centering\small
-\begin{tabular}{@{}p{0.32\linewidth}p{0.24\linewidth}p{0.36\linewidth}@{}}
+\begin{tabular}{@{}p{0.42\linewidth}p{0.24\linewidth}p{0.26\linewidth}@{}}
 \toprule
-Statement & Status & Lean / next step \\
+Statement & Status & Next step \\
 \midrule
-Definitions~\ref{def:sound}, \ref{def:zk} (multi-turn soundness and ZK) & on paper & not formalized \\
-\ref{as:extract} (extraction for KV stacks) & assumed & KV stacks in \FP{}'s statement layer; extractor and uniqueness \\
-\ref{as:sim} (joint simulation with KV stacks) & assumed & hiding of KV stacks within the read budget \\
-Export binding, eq.~\eqref{eq:export} & paper argument & part of the circuit link below \\
-Lemma~\ref{lem:equiv} (prefix-relative equivalence) & \textbf{mechanized} (eval level, \texttt{int\_transformer}) & \texttt{evalTurn\_eq}, \texttt{run\_eq\_turn}; axioms \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound} \\
-Row $0$ never exported & \textbf{mechanized} (eval level) & \texttt{blockKV\_zero} \\
-Turn-relative semantics is wrong & \textbf{mechanized} (eval level) & \texttt{relative\_key\_zero} \\
-Turn circuits compute \texttt{evalTurn} & open (in progress) & link \FP{}'s circuit semantics to \texttt{evalTurn} \\
-Theorems~\ref{thm:sound}, \ref{thm:zk} (session composition) & on paper, conditional & Lean, with the assumptions as hypotheses \\
-Turn programs kept by Lean & no (toy keys) & keys kept per shape \\
+Multi-turn soundness and zero knowledge (Definitions~\ref{def:sound}, \ref{def:zk}) & on paper & formalize \\
+Extraction for KV commitments (\ref{as:extract}) & assumed & extractor and uniqueness for a third commitment kind \\
+Joint simulation with KV commitments (\ref{as:sim}) & assumed & hiding within the read budget \\
+Export binding, eq.~\eqref{eq:export} & paper argument & with the circuit link \\
+Prefix-relative equivalence (Lemma~\ref{lem:equiv}) & mechanized, for evaluation & --- \\
+Position 0 is text-independent (Lemma~\ref{lem:rowzero}) & mechanized, for evaluation & --- \\
+Turn-relative semantics is wrong (Proposition~\ref{prop:relative}) & mechanized, for evaluation & --- \\
+Turn circuits compute the turn's evaluation & open & link circuit semantics to evaluation \\
+Session soundness and zero knowledge (Theorems~\ref{thm:sound}, \ref{thm:zk}) & on paper, conditional & formalize with \ref{as:extract}, \ref{as:sim} as hypotheses \\
+Cost model properties (Propositions~\ref{prop:telescope}--\ref{prop:ratios}) & mechanized, about the model & --- \\
 \bottomrule
 \end{tabular}
-\caption{What is proved where. ``Mechanized'' means checked by Lean's kernel with no \texttt{sorry}.}
+\caption{What is proved where. ``Mechanized'' means checked by Lean's kernel with no unproved step.}
 \label{tab:formal}
 \end{table}
 
 \section{Operational security}\label{app:opsec}
 
 \paragraph{Read budget.}
-Each batch that reads $C_s$ opens its copy at $t$ fresh positions, and a copy's rows have $\mathrm{tails} - r$ spare coefficients \fp{spec/MACHINE.md:77}.
-In \FP{} the provider chooses which batches read the weights.
-Here the client chooses which stacks a turn reads, so forks, retries and edited follow-ups drive the count.
-The provider declares $R_{\max}$ reads per copy, sizes tails so that $t(R_{\max}+1) \leq \mathrm{tails} - r$, keeps a durable counter per copy written before a proof leaves, and refuses a read past $R_{\max}$ (\S\ref{sec:budget}).
-The prototype keeps a toy counter with $R_{\max} = 64$ in the driver; it is not durable.
+A KV copy's randomness covers a bounded number of openings, and the client, not the provider, decides how often a prefix is read.
+The provider therefore declares $R_{\max}$, sizes each copy for $R_{\max} + 1$ openings, writes its read counter durably before a proof leaves, and refuses reads past the budget (\S\ref{sec:budget}).
+A counter that is rolled back, or a copy restored from a backup, would let openings repeat beyond what the randomness covers; the counter has to be treated like \FP{}'s own counts for its weight copies~\cite{fp2source}.
 
 \paragraph{Session isolation.}
-A stack holds functions of one user's text.
-The provider reads a stack only for the session that owns it, and the client rejects a stack whose description does not carry its nonce and chain.
+A KV commitment holds functions of one user's text.
+The provider reads it only for the session that owns it, and the client rejects a commitment whose description does not carry its nonce and chain.
 These are rules of the provider and the client, not consequences of the proofs.
 
 \paragraph{Keys.}
-Each $(P_t, c_t)$ shape is its own program and verifier key.
-Keys must come from public parameters or the client, never from the provider: ``A false key passes any proof'' \fp{spec/LIMITS.md:10}.
+Every turn shape has its own verifier key, and the client must take it from public parameters or derive it itself; a false key passes any proof~\cite{fp2source}.
 
-\paragraph{Refusal and rollback.}
-A turn that cannot be served ends the session; a new session proves its history as one request.
-The stacks of a batch that was given up are never read.
-A refusal reveals one bit, which we count as public output.
+\paragraph{Refusal.}
+A turn that cannot be served ends the session; a new session proves its history as one request, and the commitments of an abandoned batch are never read.
+A refusal reveals one bit, counted as public output.
 
-\paragraph{What is not covered.}
-Timing, the rate of given-up batches and anything outside the protocol are not covered by Theorem~\ref{thm:zk}; \FP{} notes that a given-up batch shows, and that its bound on hiding does not count it \fp{spec/LIMITS.md:52}.
+\paragraph{Side channels.}
+Timing, the rate of abandoned batches, and anything outside the protocol are not covered by Theorem~\ref{thm:zk}.
