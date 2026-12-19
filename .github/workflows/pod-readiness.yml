@@ -21,16 +21,20 @@ on:
         description: "Branch or commit that holds the pod scripts"
         default: "ops/h100-s1"
         type: string
+      series_ref:
+        description: "Branch or commit that holds the series folder (default: the ref the run starts on)"
+        default: ""
+        type: string
       keys:
-        description: "S1_KEYS for the session: test (B2b driver, --test-keys) or real (int/s1 build, int/s1-drv driver)"
-        default: "test"
+        description: "S1_KEYS: test or real (default: pod_ref's s1-run.env, else test)"
+        default: ""
         type: string
       reps:
         description: "S1_REPS (the runbook uses 2)"
         default: "2"
         type: string
       build_run:
-        description: "build-fp2-gpu.yml run id to use (default: the newest successful run with this series' tree)"
+        description: "build-fp2-gpu.yml run id (default: S1_RUN_ID of s1-run.env, else the newest successful run with this series' tree)"
         default: ""
         type: string
       exec_max_t:
@@ -57,7 +61,8 @@ jobs:
       SERIES_DIR: ${{ inputs.series || 'fp2-ext/patches/gpu-B2b' }}
       POD_SCRIPT: ${{ inputs.pod_script || 'fp2-ext/pod/pod-session1.sh' }}
       GATE_POD_REF: ${{ inputs.pod_ref || 'ops/h100-s1' }}
-      GATE_KEYS: ${{ inputs.keys || 'test' }}
+      GATE_KEYS: ${{ inputs.keys }}
+      SERIES_REF: ${{ inputs.series_ref }}
       GATE_REPS: ${{ inputs.reps || '2' }}
       GATE_EXEC_MAX_T: ${{ inputs.exec_max_t || '1' }}
       GATE_REF: ${{ github.ref_name }}
@@ -80,6 +85,12 @@ jobs:
         with:
           path: kv
       - uses: actions/checkout@v4
+        if: env.SERIES_REF != ''
+        with:
+          ref: ${{ env.SERIES_REF }}
+          path: seriesref
+          sparse-checkout: fp2-ext/patches
+      - uses: actions/checkout@v4
         with:
           ref: ${{ env.GATE_POD_REF }}
           path: podref
@@ -91,7 +102,8 @@ jobs:
           echo "pod scripts: $GATE_POD_REF @ $(git -C podref rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
           export GATE_POD_REF="$GATE_POD_REF@$(git -C podref rev-parse --short=12 HEAD)"
           rc=0
-          bash kv/fp2-ext/gate/run-gate.sh "kv/$SERIES_DIR" "podref/$(dirname "$POD_SCRIPT")" "$(basename "$POD_SCRIPT")" "${{ inputs.build_run }}" || rc=$?
+          base=kv; [ -z "$SERIES_REF" ] || base=seriesref
+          bash kv/fp2-ext/gate/run-gate.sh "$base/$SERIES_DIR" "podref/$(dirname "$POD_SCRIPT")" "$(basename "$POD_SCRIPT")" "${{ inputs.build_run }}" || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
       - name: Summary
         if: always()

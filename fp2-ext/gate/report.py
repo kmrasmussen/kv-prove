@@ -91,6 +91,9 @@ if reached_session:
         (r"^session 1 run", "NOTE"), (r"^DRY RUN: .*passed", "PASS"),
         (r"^A: NOT RUN", "NOTE"), (r"^A t\d: NO-GO \(no comparison reached", "MOCK"),
         (r"^B: SKIPPED in test-key mode", "NOTE"), (r"^B: incremental lane ran under real keys", "NOTE"),
+        (r"^DRY RUN \(GPU mocked\): .*passed", "PASS"), (r"^DRY RUN .*FAILED", "FAIL"),
+        (r"^PLANNING: ", "FAIL"), (r"^ROOT CHECK: ", "NOTE"),
+        (r"^EQ: ", "MOCK"),  # in the rehearsal the GPU proofs are CPU-made or absent: an EQ line here says nothing of the GPU
         (r"^STOP: ", "FAIL"),
     ]
     for v in (out / "verdicts.txt").read_text().splitlines() if (out / "verdicts.txt").exists() else []:

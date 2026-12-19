@@ -15,7 +15,7 @@ GATE=${GATE:-/gate}
 DEADLINE=${GATE_DEADLINE_MIN:-38}
 MAXT=${GATE_EXEC_MAX_T:-1}
 REPS=${GATE_REPS:-2}
-KEYS=${GATE_KEYS:-test}
+GATE_KEYS_INPUT=${GATE_KEYS:-}; KEYS=${GATE_KEYS:-test}
 REPO=${GITHUB_REPOSITORY:-kmrasmussen/kv-prove}
 mkdir -p "$GATE/report"
 H=$GATE/harness.jsonl; : > "$H"
@@ -24,9 +24,16 @@ note() {  # note STEP STATUS DETAIL
   python3 -c 'import json,sys; print(json.dumps({"step": sys.argv[1], "status": sys.argv[2], "detail": sys.argv[3]}))' "$1" "$2" "$3" >> "$H"
   say "$1: $2 $3"
 }
-report() { python3 "$HERE/report.py" "$GATE" "$SERIES_DIR" "$POD_DIR/$SCRIPT"; exit $?; }
+report() { export GATE_KEYS=$KEYS; python3 "$HERE/report.py" "$GATE" "$SERIES_DIR" "$POD_DIR/$SCRIPT"; exit $?; }
 
-note inputs INFO "series=${SERIES_DIR#"$PWD"/} script=$SCRIPT pod_dir=${POD_DIR#"$PWD"/} build_run=${BUILD_RUN:-auto} keys=$KEYS reps=$REPS exec_max_t=$MAXT deadline=${DEADLINE}m"
+PINNED=""
+if [ -f "$POD_DIR/s1-run.env" ]; then  # the pod lane pins the session's build run and settings here
+  PINNED=$(sed -n 's/^S1_RUN_ID=//p' "$POD_DIR/s1-run.env")
+  [ -n "${GATE_KEYS_INPUT:-}" ] || KEYS=$(sed -n 's/^S1_KEYS=//p' "$POD_DIR/s1-run.env")
+  KEYS=${KEYS:-test}
+fi
+if [ -n "$PINNED" ] && [ -z "$BUILD_RUN" ]; then BUILD_RUN=$PINNED; fi
+note inputs INFO "series=${SERIES_DIR#"$PWD"/} script=$SCRIPT pod_dir=${POD_DIR#"$PWD"/} build_run=${BUILD_RUN:-auto}${PINNED:+ (s1-run.env pins $PINNED)} keys=$KEYS reps=$REPS exec_max_t=$MAXT deadline=${DEADLINE}m"
 [ -f "$POD_DIR/$SCRIPT" ] || { note script FAIL "no $SCRIPT in $POD_DIR"; report; }
 
 # 1. The build: reuse the run whose manifest has this series' tree; else start one (no waiting) -------------------------
@@ -36,7 +43,9 @@ if [ -z "$RUN" ]; then
   why=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["reason"])' "$GATE/build.json")
   busy=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/actions/workflows/build-fp2-gpu.yml/runs?per_page=20" \
     | python3 -c 'import json,sys; print(" ".join(f"{r[\"id\"]}({r[\"head_branch\"]},{r[\"status\"]})" for r in json.load(sys.stdin)["workflow_runs"] if r["status"] in ("queued","in_progress","waiting","pending")))')
-  if [ -n "$busy" ]; then
+  if [ -n "$BUILD_RUN" ]; then
+    note build FAIL "$why. The run named (${PINNED:+pinned by s1-run.env: }$BUILD_RUN) is not a build of this series, so the session would push other binaries."
+  elif [ -n "$busy" ]; then
     note build FAIL "$why. Build runs still going: $busy. Re-run the gate when one has finished (it is reused if it is this series)."
   elif [ -n "${GATE_REF:-}" ] && curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
       "https://api.github.com/repos/$REPO/actions/workflows/build-fp2-gpu.yml/dispatches" \
@@ -59,7 +68,7 @@ fi
 
 # 3. Pod side, as root: pod-root-setup.sh (user tester; /dev/shm/kv -> ~tester/kv when /dev/shm is noexec, as on the pod)
 PODS=$GATE/pod; rm -rf "$PODS"; mkdir -p "$PODS"
-find "$POD_DIR" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' \) -exec cp {} "$PODS/" \;
+find "$POD_DIR" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' -o -name '*.env' \) -exec cp {} "$PODS/" \;
 chmod -R a+rX "$PODS" "$FETCH"; chmod a+x "$GATE"
 if [ -f "$PODS/pod-root-setup.sh" ]; then
   if bash "$PODS/pod-root-setup.sh" > "$GATE/root-setup.log" 2>&1; then note root-setup PASS "$(tail -1 "$GATE/root-setup.log"); /dev/shm/kv -> $(realpath /dev/shm/kv)"
@@ -82,22 +91,33 @@ if [ -f "$PODS/precompute.sh" ]; then
   fi
   pkill -KILL -u tester 2> /dev/null; find "$REALKV" -mindepth 1 -delete   # the pod starts empty
 else
-  note precompute INFO "no precompute.sh beside $SCRIPT: the pod installs its venv and plans itself"
+  # s1-venv.yml's recipe: the run's lock (fp2-python), wheels only, at the pod's path /home/tester/kv/venv, tarred
+  t0=$(date +%s)
+  if su - tester -c "set -e; python3.12 -m venv $REALKV/venv && $REALKV/venv/bin/pip install -q --no-cache-dir --require-hashes --only-binary=:all: -r $FETCH/fp2/pod/requirements-pod.txt \
+      && $REALKV/venv/bin/python -c 'import numpy, torch; print(\"venv ok\", numpy.__version__, torch.__version__)' && cd $REALKV && tar -czf venv.tar.gz venv && sha256sum venv.tar.gz > venv.tar.gz.sha256" > "$GATE/precompute.log" 2>&1; then
+    mv "$REALKV/venv.tar.gz" "$REALKV/venv.tar.gz.sha256" "$PRE/"
+    note venv PASS "venv tarball as s1-venv.yml makes it, in $(( $(date +%s) - t0 )) s: $(tail -1 "$GATE/precompute.log"); $(stat -c %s "$PRE/venv.tar.gz") B (artifact pod-pre)"
+  else
+    note venv FAIL "venv from the run's lock: $(tail -3 "$GATE/precompute.log" | tr '\n' ' ')"; report
+  fi
+  find "$REALKV" -mindepth 1 -delete
 fi
 
 # 5. Push: what push-to-pod.sh copies (artifacts, manifest, run.json, artifacts.json, PRE's files, the session scripts) -----
 pushed=1
+exec 3>&2 2>> "$GATE/push.log"
 cp -r "$FETCH/artifacts" "$FETCH/manifest" "$FETCH/run.json" "$FETCH/artifacts.json" "$KV/" || pushed=0
 for f in "$PRE"/*; do [ -e "$f" ] || continue; ln -f "$f" "$KV/" 2> /dev/null || cp "$f" "$KV/" || pushed=0; done   # same disk: a hard link, not 5 GB more
-cp "$PODS"/*.sh "$PODS"/*.py "$KV/" || pushed=0
+cp "$PODS"/* "$KV/" || pushed=0
 chown -R tester: "$REALKV" || pushed=0
-[ -f "$KV/$SCRIPT" ] || pushed=0
-[ $pushed = 1 ] || { note push FAIL "copying to $KV failed: $(df -h "$REALKV" | tail -1)"; report; }
+[ -f "$KV/$SCRIPT" ] || { pushed=0; echo "no $KV/$SCRIPT; $KV: $(ls -la "$KV"/ | head -20 | tr '\n' ' '); PODS: $(ls "$PODS" | tr '\n' ' ')" >&2; }
+exec 2>&3 3>&-
+[ $pushed = 1 ] || { note push FAIL "copying to $KV failed: $(tail -c 1500 "$GATE/push.log" | tr '\n' ' ') | $(df -h "$REALKV" | tail -1)"; report; }
 note disk INFO "$(df -h "$REALKV" | tail -1)"
 note push PASS "copied the run's artifacts, manifest, run.json, artifacts.json, $(ls "$PRE" | wc -l) precompute files and the pod scripts to $KV"
 
 # 6. The session script's dry run (the pod lane's gate contract): exit 0 and "DRY RUN: ... passed" ---------------------------
-as_tester "cd $KV && env S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=$REPS bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
+as_tester "cd $KV && env S1_DRYRUN=1 S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN" > "$GATE/dry.out" 2>&1; rc=$?
 if [ $rc = 0 ] && grep -q 'DRY RUN: .*passed' "$KV/out/verdicts.txt"; then note dry-run PASS "S1_DRYRUN=1 $SCRIPT: $(grep 'DRY RUN' "$KV/out/verdicts.txt" | tail -1)"
 else note dry-run FAIL "S1_DRYRUN=1 $SCRIPT exit $rc: $(grep -E 'STOP|FAILED' "$KV/out/verdicts.txt" "$KV/out/s1.log" 2> /dev/null | tail -2 | tr '\n' ' ')"; fi
 mv "$KV/out" "$GATE/out-dry"; rm -f /dev/shm/out-s1.tgz
@@ -117,7 +137,7 @@ note mocks INFO "nvidia-smi (H100, driver ${GATE_MOCK_DRIVER:-580.95.05}), libcu
 say "GPU-mode rehearsal: $SCRIPT $RUN as tester (deadline ${DEADLINE} min)"
 start=$(date +%s)
 timeout -k 60 "${DEADLINE}m" su - tester -c "cd $KV && env PATH=/opt/gate/bin:\$PATH PYTHONPATH=/opt/gate/py GATE_MOCK=/opt/gate/py/mock_prove.py \
-  GATE_GPU_PROVERS=$PROVERS GATE_LOG=$GATE/calls.jsonl GATE_DIR=$GATE GATE_EXEC_MAX_T=$MAXT S1_KEYS=$KEYS S1_REPS=$REPS bash $SCRIPT $RUN > $GATE/session.out 2>&1 < /dev/null"
+  GATE_GPU_PROVERS=$PROVERS GATE_LOG=$GATE/calls.jsonl GATE_DIR=$GATE GATE_EXEC_MAX_T=$MAXT S1_KEYS=$KEYS S1_REPS=1 S1_TURNS=${GATE_TURNS:-2} S1_PLAN_WORKERS=4 bash $SCRIPT $RUN > $GATE/session.out 2>&1 < /dev/null"
 rc=$?
 pkill -KILL -u tester 2> /dev/null
 secs=$(( $(date +%s) - start ))
