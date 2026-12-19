@@ -2,7 +2,7 @@
   title        = {{FlashProve}: Hash-Based Proofs of {LLM} Inference at 400 Billion Parameters},
   author       = {{Anthropic PBC}},
   year         = {2026},
-  howpublished = {Open-source research artifact (v0.16.0, November 2026), technical paper, and Lean~4 formalization},
+  howpublished = {Open-source research artifact (v0.16.0, tagged October 30, 2026), technical paper (\texttt{paper/paper.pdf} at tag v0.16.0), and Lean~4 formalization},
   note         = {Developed in collaboration with Alessandro Chiesa, Giacomo Fenzi, and Guy Weissenberg},
   url          = {https://github.com/anthropics/FlashProve}
 }
@@ -31,7 +31,9 @@
   title     = {{zkLLM}: Zero Knowledge Proofs for Large Language Models},
   author    = {Sun, Haochen and Li, Jason and Zhang, Hongyang},
   booktitle = {Proceedings of the 2024 ACM SIGSAC Conference on Computer and Communications Security (CCS)},
+  pages     = {4405--4419},
   year      = {2024},
+  doi       = {10.1145/3658644.3670334},
   note      = {arXiv:2404.16109},
   url       = {https://arxiv.org/abs/2404.16109}
 }
@@ -39,8 +41,10 @@
 @inproceedings{gailly2026deepprove,
   title     = {{DeepProve}: Verifiable End-to-End Large Language Model Inference},
   author    = {Gailly, Nicolas and Hishon-Rezaizadeh, Ismael and Liu, Tianyi and Mainardi, Nicholas and Papadopoulos, Dimitrios and Papamanthou, Charalampos and Pappas, Christodoulos and Srinivasan, Shravan and Youell, Zack and Zhang, Yupeng},
-  booktitle = {Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS)},
+  booktitle = {Proceedings of the 2026 ACM SIGSAC Conference on Computer and Communications Security (CCS)},
+  pages     = {5463--5477},
   year      = {2026},
+  doi       = {10.1145/3830454.3832622},
   note      = {Cryptology ePrint Archive, Paper 2026/1112; Lagrange Labs},
   url       = {https://eprint.iacr.org/2026/1112}
 }
@@ -78,12 +82,15 @@
   url          = {https://eprint.iacr.org/2025/535}
 }
 
-@misc{wang2026zkagent,
-  title        = {{zkAgent}: Verifiable {LLM} Agent Execution via One-Shot Transcript Proofs},
-  author       = {Wang, Lizheng and Lou, Hancheng and Li, Chongrong and Yu, Yu and Hu, Yuncong},
-  howpublished = {Cryptology ePrint Archive, Paper 2026/199},
-  year         = {2026},
-  url          = {https://eprint.iacr.org/2026/199}
+@inproceedings{wang2026zkagent,
+  title     = {{zkAgent}: Verifiable {LLM} Agent Execution via One-Shot Transcript Proofs},
+  author    = {Wang, Lizheng and Lou, Hancheng and Li, Chongrong and Yu, Yu and Hu, Yuncong},
+  booktitle = {Proceedings of the 2026 ACM SIGSAC Conference on Computer and Communications Security (CCS)},
+  pages     = {5493--5507},
+  year      = {2026},
+  doi       = {10.1145/3830454.3846564},
+  note      = {Cryptology ePrint Archive, Paper 2026/199},
+  url       = {https://eprint.iacr.org/2026/199}
 }
 
 @misc{zkonduit2024ezkl,
@@ -210,7 +217,7 @@
 
 @inproceedings{golovnev2023brakedown,
   title     = {{Brakedown}: Linear-Time and Field-Agnostic {SNARKs} for {R1CS}},
-  author    = {Golovnev, Aleksandr and Lee, Jonathan and Setty, Srinath and Thaler, Justin and Wahby, Riad S.},
+  author    = {Golovnev, Alexander and Lee, Jonathan and Setty, Srinath and Thaler, Justin and Wahby, Riad S.},
   booktitle = {Advances in Cryptology -- CRYPTO 2023},
   year      = {2023},
   url       = {https://eprint.iacr.org/2021/1043}
@@ -238,6 +245,8 @@
   booktitle = {Proceedings of the 58th Annual ACM Symposium on Theory of Computing (STOC)},
   pages     = {1157--1167},
   year      = {2026},
+  doi       = {10.1145/3798129.3800827},
+  note      = {Cryptology ePrint Archive, Paper 2025/2055},
   url       = {https://eprint.iacr.org/2025/2055}
 }
 
@@ -369,26 +378,27 @@
 }
 
 @misc{tracelab2026,
-  title        = {{TraceLab}: Empirical Telemetry of Autonomous Coding Agents},
-  author       = {{TraceLab Authors}},
+  title        = {{TraceLab}: Characterizing Coding Agent Workloads for {LLM} Serving},
+  author       = {Zhu, Kan and Jacob, Mathew and Ma, Chenxi and Pan, Yi and Wang, Stephanie and Krishnamurthy, Arvind and Kasikci, Baris},
   year         = {2026},
   howpublished = {arXiv:2606.30560},
   url          = {https://arxiv.org/abs/2606.30560}
 }
 
 @misc{cpucentric2025,
-  title        = {{CPU}-Centric Agentic {AI}: Profiling Tool-Execution Bottlenecks},
-  author       = {{Georgia Tech and Intel Research}},
+  title        = {Towards Understanding, Analyzing, and Optimizing Agentic {AI} Execution: A {CPU}-Centric Perspective},
+  author       = {Raj, Ritik and Kundu, Souvik and Vohra, Ishita and Wang, Hong and Krishna, Tushar},
   year         = {2025},
   howpublished = {arXiv:2511.00739},
   url          = {https://arxiv.org/abs/2511.00739}
 }
 
-@misc{openhands2024,
+@inproceedings{openhands2024,
   title        = {{OpenHands}: An Open Platform for {AI} Software Developers as Generalist Agents},
   author       = {Wang, Xingyao and Li, Boxuan and Song, Yufan and Xu, Frank F. and Tang, Xiangru and Zhuge, Mingchen and Pan, Jiayi and Song, Yueqi and Li, Bowen and Singh, Jaskirat and Tran, Hoang H. and Li, Fuqiang and Ma, Ren and Zheng, Mingzhang and Qian, Bill and Shao, Yanjun and Muennighoff, Niklas and Zhang, Yizhe and Hui, Binyuan and Lin, Junyang and Brennan, Robert and Peng, Hao and Ji, Heng and Neubig, Graham},
-  year         = {2024},
-  howpublished = {arXiv:2407.16741},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2025},
+  note         = {arXiv:2407.16741},
   url          = {https://arxiv.org/abs/2407.16741}
 }
 
@@ -396,7 +406,9 @@
   title         = {{Hollow-LLM} Attack: Computationally Trivial Weights in Zero-Knowledge Verification of {LLM} Inference},
   author        = {Gong, Chen and Liu, Beijie and Li, Mengyuan},
   booktitle     = {2026 IEEE Symposium on Security and Privacy (SP)},
+  pages         = {4339--4355},
   year          = {2026},
+  doi           = {10.1109/SP63933.2026.00258},
   eprint        = {2607.28884},
   archivePrefix = {arXiv},
   primaryClass  = {cs.CR},
@@ -404,8 +416,8 @@
 }
 
 @misc{arklib2025,
-  title        = {{ArkLib}: Formally Verified Cryptographic Arguments in {Lean 4}},
-  author       = {Dao, Quang and Tuma, Devon and Sorensen, Derek and others},
+  title        = {{ArkLib}: Formally Verified Arguments of Knowledge},
+  author       = {{ArkLib Contributors}},
   year         = {2025},
   howpublished = {Open-source Lean~4 library, Verified-zkEVM},
   url          = {https://github.com/Verified-zkEVM/ArkLib}
@@ -413,7 +425,7 @@
 
 @misc{tuma2026vcvio,
   title        = {{VCVio}: Verified Cryptography in {Lean} via Oracle Effects and Handlers},
-  author       = {Tuma, Devon and Dao, Quang and Waters, Brent and Hicks, Michael and Hopper, Nicholas},
+  author       = {Tuma, Devon and Dao, Quang and Waters, James and Hicks, Alexander and Hopper, Nicholas},
   year         = {2026},
   howpublished = {Cryptology ePrint Archive, Paper 2026/899},
   url          = {https://eprint.iacr.org/2026/899}
