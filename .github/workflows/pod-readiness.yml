@@ -71,11 +71,11 @@ jobs:
       # binutils (the libcuda stand-in), git (checkout) and procps (pgrep). Everything else the session needs it installs itself.
       - name: Image (Ubuntu 24.04, glibc 2.39, Python 3.12)
         run: |
-          set -euo pipefail
+          set -eu +o pipefail   # `| head` below would end the step with SIGPIPE (141) under pipefail
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq
           apt-get install -y --no-install-recommends -qq python3 curl ca-certificates git procps gcc libc6-dev binutils util-linux xz-utils file
-          ldd --version | head -1; python3 --version; nproc; free -g | head -2; df -h / | tail -1; mount | grep ' /dev/shm '
+          ldd --version | head -1; python3 --version; nproc; free -g | head -2; df -h / | tail -1; mount | grep ' /dev/shm ' || true
       - uses: actions/checkout@v4
         with:
           path: kv
