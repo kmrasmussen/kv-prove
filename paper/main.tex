@@ -96,7 +96,7 @@
 \centering
 \includegraphics[width=\textwidth]{figures/fig_p1_hero.pdf}
 \vspace{-0.7em}
-\caption{\textbf{Measured 8-turn H100~80\,GB scaling (8B-scale, $c{=}512$ tokens/turn, $512 \to 4{,}096$ tokens).} Solid lines connect directly measured H100 points; dotted lines show H100-calibrated curves past static limits ($\times$: fails at $4\text{k}$ with \texttt{NO: forest-keys} and $>80\text{ GB}$). \textbf{(a)}~Peak VRAM: \KVProve{} ($B{=}8$) finishes $8/8$ turns at $\mRunFortyBEightVramTOne$--$\mRunFortyBEightVramTEight\text{ GB}$ ($27/27$ \texttt{YES}); static ($B{=}1$) climbs $\mHOneEightBTFiveTwelveVramBOne \to \mHOneEightBFullVramBOneShort \to \mHOneEightBTTwoKVramShort\text{ GB}$ (refused at $2\text{k}$, $\ell_T{>}10$) past $80\text{ GB}$ (same-build static $1\text{k}$, $B{=}8$: $\mRunFortyStaticTTenVramBEight$ vs.\ $\mRunFortyBEightVramTTwo\text{ GB}$, $-\mRunFortyBEightVramSaveTwoPct\%$). \textbf{(b)}~Cumulative time ($B{=}8$): \KVProve{} reaches $4\text{k}$ in $\mRunFortyBEightCumEight\text{ s/req}$ ($\mRunFortyBEightTaxTwo\times$ tax vs.\ single-shot at $1\text{k}$), beating naive re-proving by Turn~2 ($\mRunFortyBEightCumTwo$ vs.\ $\mRunFortyBEightNaiveCumTwo\text{ s/req}$).}
+\caption{\textbf{Measured 8-turn scaling on 1$\times$ H100~80\,GB (8B-scale, $c{=}512$ tokens/turn).} Solid lines connect directly measured H100 points; dotted lines show the H100-calibrated model past static proving's limits (refused at $2\text{k}$, fails at $4\text{k}$). \textbf{(a)}~\KVProve{} completes all 8 turns ($4\text{k}$ cumulative tokens) within $\mRunFortyBEightVramTEight\text{ GB}$ VRAM, well below the $80\text{ GB}$ limit. \textbf{(b)}~Cumulative proving time ($B{=}8$): \KVProve{} pays a $\mRunFortyBEightTaxTwo\times$ live-gating tax vs.\ post-hoc single-shot at $1\text{k}$ while beating naive re-proving from Turn~2 onward.}
 \label{fig:p1-hero}
 \end{figure}
 
@@ -105,7 +105,7 @@
 \centering
 \includegraphics[width=\textwidth]{figures/fig_p2_tax_and_turn.pdf}
 \vspace{-0.6em}
-\caption{\textbf{Per-turn cost and live-gating tax across 8 turns on 1$\times$ H100~80\,GB (8B-scale, $B{=}8$, $c{=}512$).} Solid segments connect directly measured H100 points; dotted segments show the H100-calibrated single-shot model past $1\text{k}$. \textbf{(a)}~Per-turn time stays nearly flat for \KVProve{} ($\mRunFortyBEightTOne \to \mRunFortyBEightTEight\text{ s/req}$ across $512 \to 4{,}096$ tokens), whereas naive re-proving rises quadratically and fails at $4\text{k}$. \textbf{(b)}~Cumulative ratio $C / C_{\mathrm{single}}$: \KVProve{} pays a measured $\mRunFortyBEightTaxTwo\times$ live-gating tax at $1\text{k}$ and stays bounded ($\approx 1.6\times$--$2.1\times$) across $4\text{k}$, whereas naive re-proving climbs past $4\times$.}
+\caption{\textbf{Per-turn cost and live-gating tax across 8 turns on 1$\times$ H100~80\,GB (8B-scale, $B{=}8$, $c{=}512$).} Solid lines connect directly measured H100 points; dotted lines use the calibrated single-shot model past $1\text{k}$. \textbf{(a)}~Per-turn proving time stays nearly flat for \KVProve{} ($\mRunFortyBEightTOne$--$\mRunFortyBEightTEight\text{ s/req}$). \textbf{(b)}~The cumulative tax $C / C_{\mathrm{single}}$ stays bounded ($\approx 1.6\times$--$2.1\times$) while naive re-proving climbs past $4\times$.}
 \label{fig:p2-tax}
 \end{figure}
 
