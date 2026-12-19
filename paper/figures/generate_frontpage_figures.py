@@ -153,7 +153,7 @@ def make_fig_p1(d: dict) -> None:
     ax1.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
     ax1.text(
         9.82, 99.5,
-        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        "Single-Shot infeasible (1k cap / >80 GB)",
         ha="right", va="top", fontsize=6.5, color=C_SLATE,
     )
     ax1.axhline(80.0, color=C_SLATE, lw=1.1, ls="--", alpha=0.85, zorder=2)
@@ -176,7 +176,7 @@ def make_fig_p1(d: dict) -> None:
     )
     ax1.text(
         3.78, d["stat_vram_meas_y"][2] + 3.5,
-        "Refused\n($\\ell_T\\!>\\!10$)",
+        "Refused\n(1k cap)",
         ha="right", va="bottom", fontsize=6.9, color=C_RED, linespacing=1.05,
     )
     ax1.text(
@@ -218,7 +218,7 @@ def make_fig_p1(d: dict) -> None:
     ax2.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
     ax2.text(
         9.95, 70.5,
-        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        "Single-Shot infeasible (1k cap / >80 GB)",
         ha="right", va="top", fontsize=6.5, color=C_SLATE,
     )
 
@@ -318,7 +318,7 @@ def make_fig_p2(d: dict) -> None:
     ax1.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
     ax1.text(
         9.82, 16.9,
-        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        "Single-Shot infeasible (1k cap / >80 GB)",
         ha="right", va="top", fontsize=6.5, color=C_SLATE,
     )
 
@@ -377,7 +377,7 @@ def make_fig_p2(d: dict) -> None:
     ax2.axvline(2.0, color="#cbd5e1", lw=0.9, ls="--", zorder=1)
     ax2.text(
         9.82, 4.82,
-        "Single-Shot infeasible ($\\ell_T\\!>\\!10$ / $>\\!80$ GB)",
+        "Single-Shot infeasible (1k cap / >80 GB)",
         ha="right", va="top", fontsize=6.8, color=C_SLATE,
     )
 
