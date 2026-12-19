@@ -500,31 +500,27 @@ private theorem runTurns_sim_sd {Proof : Type} (prover : MultiTurnProver Proof)
       _ ≤ εTurnZK + (rest.length : ℝ≥0∞) * εTurnZK := add_le_add hLeft hRight
       _ = ((rest.length : ℝ≥0∞) + 1) * εTurnZK := by rw [add_mul, one_mul, add_comm]
 
-/-- **Theorem 4 (`multiTurn_zeroKnowledge` — Multi-Turn Composition HVZK, Pillar 3 Top-Level):**
-    Composing:
-    1. Single-turn masked HVZK (`maskedSumcheck_and_logup_hvzk` + blinded trace PCS +
-       padded OOD samples, with per-turn simulation error `≤ εTurnZK`),
-    2. Cross-turn past-KV block hiding (`kvBlock_hides_across_turns`, under column-axis mask
-       budget `(pp.maxTurns - 1) * pp.numQueries ≤ pp.kvMaskBudget`),
-    3. Offline weight-table hiding (under leaf-table budget `pp.maxTurns ≤ pp.maxLeafBatches`,
-       with weight commitment simulation error `≤ εWeightZK`), and
-    4. Refusal discipline (`refusedTurn_handsOutNoProof`: refused turns emit `noTurnProof`),
-    across Turns `1 .. N` (`N ≤ pp.maxTurns`) via sequential hybrid composition yields full
-    multi-turn Honest-Verifier Zero-Knowledge (`MultiTurnHVZK`) with explicit additive error
-    bound `εZK = (pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK`.
-    Completes Milestone 4a's 3-pillar security parity with FlashProve's
-    `VerifiableInference.CompleteSoundZeroKnowledgeOn`. -/
+/-- **Theorem 4 (`multiTurn_zeroKnowledge` — conditional multi-turn HVZK composition):**
+    A sequential hybrid argument: *if* a per-turn simulator exists with per-turn statistical
+    distance `≤ εTurnZK` (`hPerTurnSim`), and the weight-commitment root can be simulated with
+    error `≤ εWeightZK` (`hRootSim`), then any `N ≤ pp.maxTurns`-turn session view is simulable
+    with error `(pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK` (`MultiTurnHVZK`).
+
+    What this theorem does and does not establish:
+    - `hPerTurnSim` is an **assumption**. No per-turn simulator is constructed for any KV-Prove
+      prover in this repository; single-turn HVZK, past-KV block hiding
+      (`kvBlock_hides_across_turns`) and refusal discipline are *not* invoked by this proof.
+      Refused turns are covered only because `hPerTurnSim` quantifies over both outcome bits.
+    - `hRootSim` is trivially satisfiable (take `simRoot := fun pp => PMF.pure pp.weightCommit.root`,
+      which gives distance `0`), so it carries no content.
+    - Earlier versions also took `hKVBudget : (pp.maxTurns - 1) * pp.numQueries ≤ pp.kvMaskBudget`,
+      `hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches` and a refusal hypothesis `hRefused`. The proof
+      never used them, so they were removed: the mask/leaf budgets play no role in this theorem.
+    See `KNOWN-ISSUES.md` at the repository root. -/
 theorem multiTurn_zeroKnowledge
     {Proof : Type} (prover : MultiTurnProver Proof)
     (pp : MultiTurnPublicParams)
     (εTurnZK εWeightZK : ℝ≥0∞)
-    (hKVBudget : (pp.maxTurns - 1) * pp.numQueries ≤ pp.kvMaskBudget)
-    (hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches)
-    (hRefused :
-      ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-        (past : Array Nat) (req : PublicTurnRequest),
-        ¬ TurnAdmissible pp.settings pp.tables M st kv past req →
-        prover.proveTurn pp M st kv past req = PMF.pure noTurnProof)
     (hPerTurnSim :
       ∃ simTurn : MultiTurnPublicParams → PublicTurnRequest → TurnOutcome →
           PMF (TurnProofOutput Proof),

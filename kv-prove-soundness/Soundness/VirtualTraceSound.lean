@@ -963,18 +963,14 @@ theorem m47b_refusedTurn_handsOutNoProof (v : KVProve.TurnVerdictM47b) :
     3. Multi-turn past-KV & cross-commitment `(K, V)` block hiding (`kvBlock_hides_across_turns`), and
     4. Refusal discipline (`m47b_refusedTurn_handsOutNoProof` / `refusedTurn_handsOutNoProof`),
     into full `MultiTurnHVZK` for any M4.7b prover emitting `KVProve.VirtualTurnProofM47b` with
-    additive statistical-distance bound `(pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK`. -/
+    additive statistical-distance bound `(pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK`.
+    This is a direct instantiation of the conditional composition theorem
+    `multiTurn_zeroKnowledge`: the components listed above are **not** used by the proof;
+    the per-turn bound is the assumption `hPerTurnSim` (see `KNOWN-ISSUES.md`). -/
 theorem m47b_multiTurn_zeroKnowledge
     (prover : MultiTurnProver KVProve.VirtualTurnProofM47b)
     (pp : MultiTurnPublicParams)
     (εTurnZK εWeightZK : ℝ≥0∞)
-    (hKVBudget : (pp.maxTurns - 1) * pp.numQueries ≤ pp.kvMaskBudget)
-    (hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches)
-    (hRefused :
-      ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-        (past : Array Nat) (req : PublicTurnRequest),
-        ¬ TurnAdmissible pp.settings pp.tables M st kv past req →
-        prover.proveTurn pp M st kv past req = PMF.pure noTurnProof)
     (hPerTurnSim :
       ∃ simTurn : MultiTurnPublicParams → PublicTurnRequest → TurnOutcome →
           PMF (TurnProofOutput KVProve.VirtualTurnProofM47b),
@@ -993,8 +989,7 @@ theorem m47b_multiTurn_zeroKnowledge
             (pmfEventProb (PMF.pure pp.weightCommit.root))
             (pmfEventProb (simRoot pp)) ≤ εWeightZK) :
     MultiTurnHVZK prover pp ((pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK) :=
-  multiTurn_zeroKnowledge prover pp εTurnZK εWeightZK hKVBudget hLeafBudget hRefused
-    hPerTurnSim hRootSim
+  multiTurn_zeroKnowledge prover pp εTurnZK εWeightZK hPerTurnSim hRootSim
 
 /-! ## Section 4: End-to-End `OnBytes` Binary Codecs & `Rom.OComp` Verifier for M4.7b -/
 

@@ -1,24 +1,28 @@
 # KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference
 
+> **Status.** The incremental KV-Prove work is being rebuilt on FlashProve 2 (`0.20.0`). The code in this repository is the earlier version built on FlashProve `0.16`. Its zero-knowledge KV layer (`KVPRV002`, LSM re-blinding) has known soundness and hiding bugs; see [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
+
 > **Attribution & Fork Notice:** This repository (`kmrasmussen/kv-prove`) forks [Anthropic's open-source FlashProve v1 (`0.16.0-rc.26`, Nov 2026)](https://github.com/anthropics/FlashProve) (Apache 2.0). KV-Prove preserves FlashProve's original attribution, [LICENSE](LICENSE), [NOTICE](NOTICE), and core prover, verifier, and Lean 4 foundation while extending it for incremental multi-turn inference. See the [original FlashProve documentation](#flashprove-upstream) below.
 >
-> **Note on FlashProve 2 (`0.20.0`, Dec 17, 2026):** Anthropic's concurrent **FlashProve 2 (`0.20.0`, Dec 17, 2026)** release improves single-turn proving performance, but still re-proves the full chat history from scratch on every turn (incurring `160–190×` vLLM overhead on long multi-turn agents). KV-Prove's incremental KV-cache commitment and LSM re-blinding layer is strictly orthogonal to single-turn prover speedups and composes cleanly on top of them.
+> **Note on FlashProve 2 (`0.20.0`, Dec 17, 2026):** Nothing in this repository is built on FlashProve 2. A rebuild of the incremental KV-cache layer on FlashProve 2 is in progress.
 >
-> **KV-Prove Paper:** Read the KV-Prove paper directly at [`paper/main.pdf`](paper/main.pdf) (LaTeX source: [`paper/main.tex`](paper/main.tex); audit all 235 paper metrics from bundled logs via `python3 paper/scripts/sync_metrics.py --check`).
+> **KV-Prove Paper:** The paper draft at [`paper/main.pdf`](paper/main.pdf) (LaTeX source: [`paper/main.tex`](paper/main.tex)) is under revision; its security claims and some of its numbers should not be treated as authoritative. `python3 paper/scripts/sync_metrics.py --check` checks that the metrics in the draft match the bundled logs.
 
 ## What KV-Prove Adds
 
-KV-Prove extends FlashProve's exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings so multi-turn agentic LLM inference can be proved incrementally ($\Theta(c)$ trace, $\Theta(N c^2)$ attention, and $O(1)$ mask overhead per turn) rather than re-proving the full context from scratch.
+KV-Prove extends FlashProve's exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings, aiming to prove multi-turn LLM inference incrementally: each turn pays a token-local cost of $\Theta(c)$ for its $c$ new tokens instead of $\Theta(\text{prefix})$, plus attention of the new tokens over the committed prefix, rather than re-proving the full context from scratch. The zero-knowledge part of this (`KVPRV002`, LSM re-blinding) has known soundness and hiding bugs; see [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 - **`kv-prove/`** — Lean 4 protocol specification, calibrated cost-model theorems, Python agentic pre-action tool-gating harness (`kv-prove/harness/`), wire protocol tests, and interactive UI (`kv-prove/ui/`).
-- **`kv-prove-soundness/`** — Formal Lean 4 soundness, completeness, zero-knowledge (`LSMReblindSound`), and bit-for-bit prefix-equivalence proofs building on FlashProve's `lean/` library.
-- **`crates/kv-prove-verify/`** — Zero-unsafe (`#![forbid(unsafe_code)]`), zero-dependency Rust + `wasm32` verifier core (`KVPRV002` blinded LSM verifier, subproof segments, attention shape checks, and `cp_verify_rs` CLI).
-- **`prover/` & `verifier/`** — Incremental CUDA prover (`cp_prove`), fused exact-integer decode engine (`prover/p2_fused/`), and deep-cut optimized CPU verifier (`cp_verify`) supporting full rectangular $c \times (P+c)$ attention sumchecks across turns, plus portable `sm_89` (RTX 4090) and `sm_90` (H100) builds.
-- **`blocks/`** — Multi-threaded verifier execution primitives (`blocks/parallel.h`), blinded KV/LSM primitives, and parallelized IOP/tree/chain verification routines.
-- **`paper/`** — KV-Prove paper ([`paper/main.pdf`](paper/main.pdf), [`paper/main.tex`](paper/main.tex)), reproducible vector figures, raw benchmark logs, and metric provenance audit (`python3 paper/scripts/sync_metrics.py --check`).
+- **`kv-prove-soundness/`** — Lean 4 proofs building on FlashProve's `lean/` library. The multi-turn soundness and zero-knowledge theorems are conditional compositions over per-turn guarantees that are assumed as hypotheses, and the LSM merge lemmas are not connected to the verifier ([KNOWN-ISSUES.md](KNOWN-ISSUES.md), items 1 and 3). The incremental-equals-full-recompute equivalence (`runTurns_eq_model`) does not rely on such hypotheses.
+- **`crates/kv-prove-verify/`** — Zero-unsafe (`#![forbid(unsafe_code)]`), zero-dependency Rust + `wasm32` verifier core (`KVPRV002` blinded LSM verifier, subproof segments, attention shape checks, and `cp_verify_rs` CLI). Experimental: `KVPRV002` must not be relied on for zero-knowledge or for soundness of the KV-cache merge ([KNOWN-ISSUES.md](KNOWN-ISSUES.md)).
+- **`prover/` & `verifier/`** — Incremental CUDA prover (`cp_prove`), fused exact-integer decode engine (`prover/p2_fused/`), and CPU verifier (`cp_verify`) with rectangular $c \times (P+c)$ attention sumchecks across turns, plus `sm_89` (RTX 4090) and `sm_90` (H100) builds. The incremental path includes the `KVPRV002` code and is not a working zero-knowledge prover/verifier; see [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
+- **`blocks/`** — Multi-threaded verifier execution primitives (`blocks/parallel.h`), blinded KV/LSM primitives (affected by [KNOWN-ISSUES.md](KNOWN-ISSUES.md), item 1), and parallelized IOP/tree/chain verification routines.
+- **`paper/`** — KV-Prove paper draft, under revision ([`paper/main.pdf`](paper/main.pdf), [`paper/main.tex`](paper/main.tex)), vector figures, raw benchmark logs, and a metric consistency check (`python3 paper/scripts/sync_metrics.py --check`).
 - **`docs/kv-prove/`** *(branch `kv-prove-docs`)* — KV-Prove architecture notes, protocol specifications, and benchmark reports.
 
 ## Quickstart
+
+These steps build and test the code in this repository. Passing tests do not mean the incremental prover and verifier are zero-knowledge or sound for the KV-cache merge; see [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 ### 1. Build Lean 4 formal protocol & cost-model proofs (`kv-prove/`)
 
@@ -26,7 +30,7 @@ KV-Prove extends FlashProve's exact-integer IOP stack with prefix-reusing KV-cac
 cd kv-prove && lake build
 ```
 
-### 2. Build Lean 4 formal soundness & LSM re-blinding proofs (`kv-prove-soundness/`)
+### 2. Build the Lean 4 soundness library (`kv-prove-soundness/`)
 
 ```sh
 cd kv-prove-soundness && lake build
