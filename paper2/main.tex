@@ -98,7 +98,7 @@
 \centering
 \includegraphics[width=\textwidth]{figures/fig_front.pdf}
 \vspace{-0.7em}
-\caption{\textbf{(a)~\tagmodel: proved attention per session} (\S\ref{sec:costmodel}), in units of $c^2$ query--key pairs, for $N$ turns of $c$ tokens. Re-proving the history each turn grows as $N^3$, $33.8\times$ incremental at $N = 100$; incremental proofs and one post-hoc proof both prove $c^2N^2/2$, but only incremental proofs gate each turn. \textbf{(b)~\tagmeas: one toy session on \FP{}'s CPU prover} (\S\ref{sec:evaluation}), single runs on a 14-core laptop: prove time of each turn's incremental batch, and of plain \FP{} proving the joined text up to that turn. Plain turn~3 was not run. At this scale fixed costs dominate, so these times say nothing about full-size cost.}
+\caption{\textbf{(a)~\tagmodel: proved attention per session} (\S\ref{sec:costmodel}), in units of $c^2$ query--key pairs, for $N$ turns of $c$ tokens. Cumulatively, naive re-proving grows as $N^3$, $33.8\times$ incremental at $N = 100$; incremental and post-hoc single-shot both prove $c^2N^2/2$, but only incremental gates each turn. \textbf{(b)~\tagmeas: one toy session on \FP{}'s CPU prover} (\S\ref{sec:evaluation}), single runs on a 14-core laptop: prove time per turn of incremental, and of naive re-proving (plain \FP{} on the joined text up to that turn). Plain turn~3 was not run. At this scale fixed costs dominate, so these times say nothing about full-size cost.}
 \label{fig:front}
 \end{figure}}{}
 

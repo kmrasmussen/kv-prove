@@ -244,6 +244,20 @@
   "source": null,
   "formula": "mPlainCumBoth / mIncCumBoth"
  },
+ "mTaxMeasTwo": {
+  "value": 1.6875,
+  "formatted": "1.69",
+  "unit": "x",
+  "source": null,
+  "formula": "mIncCumBoth / mPlainProveTwo (cumulative incremental over post-hoc single-shot, N=2)"
+ },
+ "mTaxGapTwo": {
+  "value": 135.3,
+  "formatted": "135",
+  "unit": "s",
+  "source": null,
+  "formula": "mIncCumBoth - mPlainProveTwo"
+ },
  "mTampersRun": {
   "value": 8,
   "formatted": "8",
@@ -482,6 +496,20 @@
   "source": "data/costmodel/projection.json#results[0].levels.low.first_cheaper_turn",
   "formula": "0-indexed + 1"
  },
+ "mProjATaxLow": {
+  "value": 1.0352136729039907,
+  "formatted": "1.04",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.low",
+  "formula": "inc_total / posthoc_model"
+ },
+ "mProjASpeedLow": {
+  "value": 35.49064111921983,
+  "formatted": "35",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.low",
+  "formula": "reprove_model_total / inc_total"
+ },
  "mProjAStacksLow": {
   "value": 4.95,
   "formatted": "5",
@@ -517,6 +545,20 @@
   "source": "data/costmodel/projection.json#results[0].levels.central.first_cheaper_turn",
   "formula": "0-indexed + 1"
  },
+ "mProjATaxCentral": {
+  "value": 1.2692077094202283,
+  "formatted": "1.27",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.central",
+  "formula": "inc_total / posthoc_model"
+ },
+ "mProjASpeedCentral": {
+  "value": 31.551762531357124,
+  "formatted": "32",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.central",
+  "formula": "reprove_model_total / inc_total"
+ },
  "mProjAStacksCentral": {
   "value": 49.5,
   "formatted": "50",
@@ -551,6 +593,20 @@
   "unit": "turn",
   "source": "data/costmodel/projection.json#results[0].levels.high.first_cheaper_turn",
   "formula": "0-indexed + 1"
+ },
+ "mProjATaxHigh": {
+  "value": 26.46734409241816,
+  "formatted": "26",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.high",
+  "formula": "inc_total / posthoc_model"
+ },
+ "mProjASpeedHigh": {
+  "value": 1.513024507134672,
+  "formatted": "1.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.high",
+  "formula": "reprove_model_total / inc_total"
  },
  "mProjAStacksHigh": {
   "value": 4950.0,
@@ -601,6 +657,20 @@
   "source": "data/costmodel/projection.json#results[1].levels.low.first_cheaper_turn",
   "formula": "0-indexed + 1"
  },
+ "mProjBTaxLow": {
+  "value": 1.0101439392992901,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.low",
+  "formula": "inc_total / posthoc_model"
+ },
+ "mProjBSpeedLow": {
+  "value": 35.07066915012695,
+  "formatted": "35",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.low",
+  "formula": "reprove_model_total / inc_total"
+ },
  "mProjBStacksLow": {
   "value": 4.95,
   "formatted": "5",
@@ -636,6 +706,20 @@
   "source": "data/costmodel/projection.json#results[1].levels.central.first_cheaper_turn",
   "formula": "0-indexed + 1"
  },
+ "mProjBTaxCentral": {
+  "value": 1.0874861937015807,
+  "formatted": "1.09",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.central",
+  "formula": "inc_total / posthoc_model"
+ },
+ "mProjBSpeedCentral": {
+  "value": 34.622553659896546,
+  "formatted": "35",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.central",
+  "formula": "reprove_model_total / inc_total"
+ },
  "mProjBStacksCentral": {
   "value": 49.5,
   "formatted": "50",
@@ -670,6 +754,20 @@
   "unit": "turn",
   "source": "data/costmodel/projection.json#results[1].levels.high.first_cheaper_turn",
   "formula": "0-indexed + 1"
+ },
+ "mProjBTaxHigh": {
+  "value": 8.855477054605283,
+  "formatted": "8.86",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.high",
+  "formula": "inc_total / posthoc_model"
+ },
+ "mProjBSpeedHigh": {
+  "value": 4.251781001030202,
+  "formatted": "4.3",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.high",
+  "formula": "reprove_model_total / inc_total"
  },
  "mProjBStacksHigh": {
   "value": 4950.0,

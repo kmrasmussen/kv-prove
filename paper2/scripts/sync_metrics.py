@@ -68,6 +68,9 @@ def times():
     put("mIncCumBoth", ci, "s", "{:.0f}", None, f"sum of incremental prove over turns {both}")
     put("mPlainCumBoth", cp, "s", "{:.0f}", None, f"sum of plain prove over turns {both}")
     put("mCumRatioBoth", cp / ci, "x", "{:.2f}", None, "mPlainCumBoth / mIncCumBoth")
+    # plain FP2 on the joined text of turns 1..2 is a post-hoc single-shot proof of the 2-turn session
+    put("mTaxMeasTwo", ci / plain[2]["prove"], "x", "{:.2f}", None, "mIncCumBoth / mPlainProveTwo (cumulative incremental over post-hoc single-shot, N=2)")
+    put("mTaxGapTwo", ci - plain[2]["prove"], "s", "{:.0f}", None, "mIncCumBoth - mPlainProveTwo")
     tampers = [(n, r) for n, r in rows if r["what"] == "tamper"]
     put("mTampersRun", len(tampers), "tests", "{}", rel(path), "count of 'tamper' records")
     put("mTampersRejected", sum(r["rejected"] for _, r in tampers), "tests", "{}", rel(path), "count with rejected=true")
@@ -127,6 +130,8 @@ def projection():
             put(f"mProj{S}Reprove{L}", hours(v["reprove_model_total"]), "H100-h", "{:.1f}", src(f"levels.{lvl}.reprove_model_total"), "H100-s / 3600")
             put(f"mProj{S}Posthoc{L}", hours(v["posthoc_model"]), "H100-h", "{:.3f}", src(f"levels.{lvl}.posthoc_model"), "H100-s / 3600")
             put(f"mProj{S}Cross{L}", v["first_cheaper_turn"] + 1, "turn", "{}", src(f"levels.{lvl}.first_cheaper_turn"), "0-indexed + 1")
+            put(f"mProj{S}Tax{L}", v["inc_total"] / v["posthoc_model"], "x", "{:.2f}" if v["inc_total"] / v["posthoc_model"] < 10 else "{:.0f}", src(f"levels.{lvl}"), "inc_total / posthoc_model")
+            put(f"mProj{S}Speed{L}", v["reprove_model_total"] / v["inc_total"], "x", "{:.0f}" if v["reprove_model_total"] / v["inc_total"] >= 10 else "{:.1f}", src(f"levels.{lvl}"), "reprove_model_total / inc_total")
             put(f"mProj{S}Stacks{L}", v["kv_total"]["stacks"], "H100-s", "{:,.0f}", src(f"levels.{lvl}.kv_total.stacks"))
         put(f"mProj{S}ReproveFP", hours(r["reprove_fp2"]["padded"]["total"]), "H100-h", "{:.1f}", src("reprove_fp2.padded.total"), "H100-s / 3600")
         put(f"mProj{S}PosthocFP", hours(r["posthoc_fp2"]["padded"]), "H100-h", "{:.3f}", src("posthoc_fp2.padded"), "H100-s / 3600")

@@ -21,7 +21,7 @@ For a model with $L$ layers and key width $d_{kv}$, $b$, $e$ and $f$ are all $\T
 \centering\footnotesize
 \begin{tabular}{@{}llll@{}}
 \toprule
-Turn $t$ costs & Incremental & Re-proving & Post-hoc (once) \\
+Cost of turn $t$ & Incremental & Naive re-proving & Post-hoc single-shot \\
 \midrule
 Fixed per batch & $F$ & $F$ & $F$, once \\
 Token-local trace & $a\,c_t$ & $a\,(P_t + c_t)$ & $a\,P_{N+1}$ \\
@@ -31,31 +31,34 @@ Verifier & $V_0 + v\,(t-1)$ & $V_0$ & $V_0$, once \\
 Gates each action & yes & yes & no \\
 \bottomrule
 \end{tabular}
-\caption{\tagmodel: the terms of the cost model. Post-hoc is one proof of the whole transcript after the session.}
+\caption{\tagmodel: the terms of the cost model, per turn. Post-hoc single-shot is one proof of the whole transcript after the session, so its terms are paid once.}
 \label{tab:costs}
 \end{table}
 
 Table~\ref{tab:costs} gives the three regimes.
-Re-proving pays, at turn $t$, for every token and pair of the history; a post-hoc proof pays once, but gates nothing.
+Naive re-proving pays, at turn $t$, for every token and pair of the history; post-hoc single-shot pays once, but gates nothing. We write $T_{\mathrm{inc}}$, $T_{\mathrm{re}}$ and $T_{\mathrm{post}}$ for the cumulative cost of a session, and call $T_{\mathrm{inc}}/T_{\mathrm{post}}$ the \emph{tax} of gating every turn.
 
 \subsection{Properties of the model}\label{sec:modelprops}
 
 The following statements are proved in Lean for natural-number unit costs and arbitrary turn lengths, without unproved steps.
 They are statements about the model, not about the prover.
 
-\begin{proposition}[Incremental attention is post-hoc attention]\label{prop:telescope}
+\begin{proposition}[Incremental proves the attention of post-hoc single-shot]\label{prop:telescope}
 For any turn lengths, $\sum_{t=1}^N \big(c_tP_t + \triangle(c_t)\big) = \triangle(P_{N+1})$.
 \end{proposition}
-So incremental proofs prove exactly the token-local trace and the attention of one proof of the whole session.
+So, cumulatively, incremental proves exactly the token-local trace and the attention of post-hoc single-shot.
 
 \begin{proposition}[The price of gating]\label{prop:tax}
 $T_{\mathrm{inc}} = T_{\mathrm{post}} + (N-1)F + \sum_{t=1}^N \big(e\,c_t + f\,P_t + g\,(t-1)\big)$.
 Hence $T_{\mathrm{post}} \leq T_{\mathrm{inc}}$, strictly when $N \geq 2$ and $F > 0$.
 \end{proposition}
-The difference has three parts: one fixed cost per turn, the export, and the reads.
+The tax has two sources, and the model makes the conditions for it to be small explicit.
+The first is $(N-1)F$, one per-batch overhead per extra turn; it is small when turns of many sessions share batches, so that $F$ is amortized as in \FP{}'s own throughput figures.
+The second is the KV terms; among them, $g\,(t-1)$ per turn sums to $g\,N(N-1)/2$, which is small only if the number of commitments a turn reads is kept to $O(\log t)$ by merging them (\S\ref{sec:scale}).
+Neither cross-session batching nor merging is implemented yet.
 
 \begin{proposition}[Exact per-turn crossover]\label{prop:crossover}
-Turn $t$ costs less incrementally than by re-proving if and only if
+Turn $t$ costs less under incremental than under naive re-proving if and only if
 $e\,c_t + f\,P_t + g\,(t-1) < a\,P_t + b\,\triangle(P_t)$.
 The first turn costs exactly $e\,c_1$ more.
 For constant turn length $c$ and $D = a c - f c - g > 0$, turn $t$ is cheaper once $e\,c < (t-1)D$, and a whole session is cheaper once $2e\,c < (N-1)D$.
@@ -63,7 +66,7 @@ For constant turn length $c$ and $D = a c - f c - g > 0$, turn $t$ is cheaper on
 The left side grows linearly in the prefix and the right side quadratically, so after the first few turns the incremental turn is cheaper whenever reading a prefix token costs less than re-proving it.
 
 \begin{proposition}[Savings for constant turn length]\label{prop:ratios}
-With $c_t = c$, re-proving proves $(N+1)/2$ times the token-local trace of incremental proofs, and $R$ times the attention, where
+With $c_t = c$, naive re-proving cumulatively proves $(N+1)/2$ times the token-local trace of incremental, and $R$ times the attention, where
 \[
   \frac{(N+1)(2N+1)}{6N} \;\leq\; R \;\leq\; \Big(1 + \frac{1}{2c}\Big)\frac{(N+1)(2N+1)}{6N}.
 \]
@@ -117,24 +120,27 @@ The assumptions are:
 \toprule
  & \multicolumn{3}{c}{100 turns $\times$ 1{,}000 tokens} & \multicolumn{3}{c}{100 turns $\times$ 2{,}000 tokens} \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}
-H100-hours per session & low & central & high & low & central & high \\
+Cumulative H100-hours & low & central & high & low & central & high \\
 \midrule
 Incremental (this paper) & \mProjAIncLow & \mProjAIncCentral & \mProjAIncHigh & \mProjBIncLow & \mProjBIncCentral & \mProjBIncHigh \\
-Re-proving each turn & \mProjAReproveLow & \mProjAReproveCentral & \mProjAReproveHigh & \mProjBReproveLow & \mProjBReproveCentral & \mProjBReproveHigh \\
-Post-hoc, once & \mProjAPosthocLow & \mProjAPosthocCentral & \mProjAPosthocHigh & \mProjBPosthocLow & \mProjBPosthocCentral & \mProjBPosthocHigh \\
-First turn cheaper than re-proving & \mProjACrossLow & \mProjACrossCentral & \mProjACrossHigh & \mProjBCrossLow & \mProjBCrossCentral & \mProjBCrossHigh \\
+Naive re-proving & \mProjAReproveLow & \mProjAReproveCentral & \mProjAReproveHigh & \mProjBReproveLow & \mProjBReproveCentral & \mProjBReproveHigh \\
+Post-hoc single-shot & \mProjAPosthocLow & \mProjAPosthocCentral & \mProjAPosthocHigh & \mProjBPosthocLow & \mProjBPosthocCentral & \mProjBPosthocHigh \\
+\midrule
+Tax: incremental / post-hoc single-shot & $\mProjATaxLow\times$ & $\mProjATaxCentral\times$ & $\mProjATaxHigh\times$ & $\mProjBTaxLow\times$ & $\mProjBTaxCentral\times$ & $\mProjBTaxHigh\times$ \\
+Naive re-proving / incremental & $\mProjASpeedLow\times$ & $\mProjASpeedCentral\times$ & $\mProjASpeedHigh\times$ & $\mProjBSpeedLow\times$ & $\mProjBSpeedCentral\times$ & $\mProjBSpeedHigh\times$ \\
+First turn where incremental is cheaper than naive re-proving & \mProjACrossLow & \mProjACrossCentral & \mProjACrossHigh & \mProjBCrossLow & \mProjBCrossCentral & \mProjBCrossHigh \\
 \midrule
 \multicolumn{7}{@{}l}{\emph{From \FP{}'s published per-key rates directly, padded to the key:}} \\
-Re-proving each turn & \multicolumn{3}{c}{\mProjAReproveFP} & \multicolumn{3}{c}{\mProjBReproveFP} \\
-Post-hoc, once & \multicolumn{3}{c}{\mProjAPosthocFP} & \multicolumn{3}{c}{\mProjBPosthocFP} \\
+Naive re-proving & \multicolumn{3}{c}{\mProjAReproveFP} & \multicolumn{3}{c}{\mProjBReproveFP} \\
+Post-hoc single-shot & \multicolumn{3}{c}{\mProjAPosthocFP} & \multicolumn{3}{c}{\mProjBPosthocFP} \\
 \bottomrule
 \end{tabular}
-\caption{\tagproj: the model at Maverick scale, \FP{}'s fastest variant, under the assumptions listed in \S\ref{sec:projection}. Re-proving and post-hoc do not depend on the KV constants; their low column uses the short-key trace rate.}
+\caption{\tagproj: the model at Maverick scale, \FP{}'s fastest variant, under the assumptions listed in \S\ref{sec:projection}. All costs are cumulative over the session. Naive re-proving and post-hoc single-shot do not depend on the KV constants; their low column uses the short-key trace rate.}
 \label{tab:projection}
 \end{table}
 
 Table~\ref{tab:projection} gives the projection.
-Under these assumptions, incremental proofs cost close to one post-hoc proof at the low and central levels, and more than an order of magnitude less than re-proving.
-At the high level the per-commitment term dominates: $g = 1$\,s per commitment read gives \mProjAStacksHigh{} H100-seconds over a session, quadratic in $N$, which is what merging commitments would remove.
+Under these assumptions, the cumulative tax of incremental over post-hoc single-shot is $\mProjATaxLow\times$--$\mProjATaxCentral\times$ for 1{,}000-token turns and $\mProjBTaxLow\times$--$\mProjBTaxCentral\times$ for 2{,}000-token turns at the low and central levels, and incremental is $\mProjASpeedCentral\times$--$\mProjBSpeedCentral\times$ cheaper than naive re-proving.
+The high level is the case without merging and with a large per-commitment cost: $g = 1$\,s per commitment read gives \mProjAStacksHigh{} H100-seconds over a session, quadratic in $N$, and a tax of $\mProjATaxHigh\times$ and $\mProjBTaxHigh\times$; merging commitments is what would remove this term.
 The quadratic growth of the verifier's work is the other cost of not merging.
 These figures are only as good as the assumed KV constants, which the prototype does not yet constrain.

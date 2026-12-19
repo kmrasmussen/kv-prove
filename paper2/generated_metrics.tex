@@ -35,6 +35,8 @@
 \newcommand{\mIncCumBoth}{332}% [s] <- derived(sum of incremental prove over turns [1, 2])
 \newcommand{\mPlainCumBoth}{363}% [s] <- derived(sum of plain prove over turns [1, 2])
 \newcommand{\mCumRatioBoth}{1.09}% [x] <- derived(mPlainCumBoth / mIncCumBoth)
+\newcommand{\mTaxMeasTwo}{1.69}% [x] <- derived(mIncCumBoth / mPlainProveTwo (cumulative incremental over post-hoc single-shot, N=2))
+\newcommand{\mTaxGapTwo}{135}% [s] <- derived(mIncCumBoth - mPlainProveTwo)
 \newcommand{\mTampersRun}{8}% [tests] <- data/raw_logs/thinkpad_s2/times.jsonl
 \newcommand{\mTampersRejected}{8}% [tests] <- data/raw_logs/thinkpad_s2/times.jsonl
 \newcommand{\mTamperByteBatchOne}{rejected}% [] <- data/raw_logs/thinkpad_s2/times.jsonl:19
@@ -69,16 +71,22 @@
 \newcommand{\mProjAReproveLow}{1.5}% [H100-h] <- data/costmodel/projection.json#results[0].levels.low.reprove_model_total
 \newcommand{\mProjAPosthocLow}{0.041}% [H100-h] <- data/costmodel/projection.json#results[0].levels.low.posthoc_model
 \newcommand{\mProjACrossLow}{2}% [turn] <- data/costmodel/projection.json#results[0].levels.low.first_cheaper_turn
+\newcommand{\mProjATaxLow}{1.04}% [x] <- data/costmodel/projection.json#results[0].levels.low
+\newcommand{\mProjASpeedLow}{35}% [x] <- data/costmodel/projection.json#results[0].levels.low
 \newcommand{\mProjAStacksLow}{5}% [H100-s] <- data/costmodel/projection.json#results[0].levels.low.kv_total.stacks
 \newcommand{\mProjAIncCentral}{0.069}% [H100-h] <- data/costmodel/projection.json#results[0].levels.central.inc_total
 \newcommand{\mProjAReproveCentral}{2.2}% [H100-h] <- data/costmodel/projection.json#results[0].levels.central.reprove_model_total
 \newcommand{\mProjAPosthocCentral}{0.054}% [H100-h] <- data/costmodel/projection.json#results[0].levels.central.posthoc_model
 \newcommand{\mProjACrossCentral}{2}% [turn] <- data/costmodel/projection.json#results[0].levels.central.first_cheaper_turn
+\newcommand{\mProjATaxCentral}{1.27}% [x] <- data/costmodel/projection.json#results[0].levels.central
+\newcommand{\mProjASpeedCentral}{32}% [x] <- data/costmodel/projection.json#results[0].levels.central
 \newcommand{\mProjAStacksCentral}{50}% [H100-s] <- data/costmodel/projection.json#results[0].levels.central.kv_total.stacks
 \newcommand{\mProjAIncHigh}{1.435}% [H100-h] <- data/costmodel/projection.json#results[0].levels.high.inc_total
 \newcommand{\mProjAReproveHigh}{2.2}% [H100-h] <- data/costmodel/projection.json#results[0].levels.high.reprove_model_total
 \newcommand{\mProjAPosthocHigh}{0.054}% [H100-h] <- data/costmodel/projection.json#results[0].levels.high.posthoc_model
 \newcommand{\mProjACrossHigh}{24}% [turn] <- data/costmodel/projection.json#results[0].levels.high.first_cheaper_turn
+\newcommand{\mProjATaxHigh}{26}% [x] <- data/costmodel/projection.json#results[0].levels.high
+\newcommand{\mProjASpeedHigh}{1.5}% [x] <- data/costmodel/projection.json#results[0].levels.high
 \newcommand{\mProjAStacksHigh}{4,950}% [H100-s] <- data/costmodel/projection.json#results[0].levels.high.kv_total.stacks
 \newcommand{\mProjAReproveFP}{4.1}% [H100-h] <- data/costmodel/projection.json#results[0].reprove_fp2.padded.total
 \newcommand{\mProjAPosthocFP}{0.085}% [H100-h] <- data/costmodel/projection.json#results[0].posthoc_fp2.padded
@@ -86,16 +94,22 @@
 \newcommand{\mProjBReproveLow}{5.3}% [H100-h] <- data/costmodel/projection.json#results[1].levels.low.reprove_model_total
 \newcommand{\mProjBPosthocLow}{0.150}% [H100-h] <- data/costmodel/projection.json#results[1].levels.low.posthoc_model
 \newcommand{\mProjBCrossLow}{2}% [turn] <- data/costmodel/projection.json#results[1].levels.low.first_cheaper_turn
+\newcommand{\mProjBTaxLow}{1.01}% [x] <- data/costmodel/projection.json#results[1].levels.low
+\newcommand{\mProjBSpeedLow}{35}% [x] <- data/costmodel/projection.json#results[1].levels.low
 \newcommand{\mProjBStacksLow}{5}% [H100-s] <- data/costmodel/projection.json#results[1].levels.low.kv_total.stacks
 \newcommand{\mProjBIncCentral}{0.192}% [H100-h] <- data/costmodel/projection.json#results[1].levels.central.inc_total
 \newcommand{\mProjBReproveCentral}{6.6}% [H100-h] <- data/costmodel/projection.json#results[1].levels.central.reprove_model_total
 \newcommand{\mProjBPosthocCentral}{0.176}% [H100-h] <- data/costmodel/projection.json#results[1].levels.central.posthoc_model
 \newcommand{\mProjBCrossCentral}{2}% [turn] <- data/costmodel/projection.json#results[1].levels.central.first_cheaper_turn
+\newcommand{\mProjBTaxCentral}{1.09}% [x] <- data/costmodel/projection.json#results[1].levels.central
+\newcommand{\mProjBSpeedCentral}{35}% [x] <- data/costmodel/projection.json#results[1].levels.central
 \newcommand{\mProjBStacksCentral}{50}% [H100-s] <- data/costmodel/projection.json#results[1].levels.central.kv_total.stacks
 \newcommand{\mProjBIncHigh}{1.562}% [H100-h] <- data/costmodel/projection.json#results[1].levels.high.inc_total
 \newcommand{\mProjBReproveHigh}{6.6}% [H100-h] <- data/costmodel/projection.json#results[1].levels.high.reprove_model_total
 \newcommand{\mProjBPosthocHigh}{0.176}% [H100-h] <- data/costmodel/projection.json#results[1].levels.high.posthoc_model
 \newcommand{\mProjBCrossHigh}{2}% [turn] <- data/costmodel/projection.json#results[1].levels.high.first_cheaper_turn
+\newcommand{\mProjBTaxHigh}{8.86}% [x] <- data/costmodel/projection.json#results[1].levels.high
+\newcommand{\mProjBSpeedHigh}{4.3}% [x] <- data/costmodel/projection.json#results[1].levels.high
 \newcommand{\mProjBStacksHigh}{4,950}% [H100-s] <- data/costmodel/projection.json#results[1].levels.high.kv_total.stacks
 \newcommand{\mProjBReproveFP}{13.6}% [H100-h] <- data/costmodel/projection.json#results[1].reprove_fp2.padded.total
 \newcommand{\mProjBPosthocFP}{0.295}% [H100-h] <- data/costmodel/projection.json#results[1].posthoc_fp2.padded

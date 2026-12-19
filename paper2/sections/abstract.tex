@@ -6,7 +6,10 @@ Each turn exports the keys and values of its new tokens into a commitment of the
 Later turns read these commitments through FlashProve~2's opening machinery, so no key or value is sent in the clear.
 We define multi-turn soundness and zero knowledge in the random oracle model, and prove both on paper, conditional on two stated assumptions: that FlashProve~2's extraction and its joint simulator extend to the new commitments.
 The semantic step of the soundness proof is mechanized: in FlashProve~2's own Lean model of its integer transformer, evaluating a turn at absolute positions against the prefix's keys and values gives the same activations, logits, keys and values as evaluating the joined text.
-In a cost model, over $N$ turns, the proved token-local work falls by a factor $(N+1)/2$ and the proved attention by $(N+1)(2N+1)/(6N) \approx N/3$, so that incremental proofs prove as much attention as one proof of the whole session.
+We compare three regimes in a cost model: post-hoc single-shot, which proves the whole session once at the end and gates nothing; naive re-proving, which proves the whole history at every turn, as FlashProve~2 does today; and incremental, our construction.
+We prove in the model that the cumulative cost of incremental equals that of post-hoc single-shot plus one per-batch overhead per extra turn plus the cost of exporting and reading keys and values, and that both prove exactly the same attention.
+This difference, the tax of gating every turn, stays small when per-batch overhead is amortized by batching turns of many sessions together and when the reads stay cheap by merging KV commitments; neither is implemented yet.
+Against naive re-proving, incremental proves $(N+1)/2$ times less token-local work and about $N/3$ times less attention over $N$ turns.
 A toy-scale prototype on FlashProve~2's CPU prover proves and verifies a three-turn session, matches plain FlashProve~2 on the joined text bit for bit in every per-token tensor compared, and rejects every tamper test that was run.
-Its timings are single runs at toy scale and say nothing about full-size cost.
+Its timings are single runs at toy scale, dominated by per-batch overhead, and say nothing about full-size cost.
 \end{abstract}

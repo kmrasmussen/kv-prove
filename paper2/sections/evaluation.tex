@@ -74,7 +74,7 @@ For $C_1'$, the same proof is accepted by a client that holds $C_1'$'s statement
 \centering\small
 \begin{tabular}{@{}rccccccc@{}}
 \toprule
- & \multicolumn{4}{c}{Incremental (this paper)} & \multicolumn{3}{c}{\FP{} re-proving the joined text} \\
+ & \multicolumn{4}{c}{Incremental} & \multicolumn{3}{c}{Naive re-proving (\FP{} on the joined text)} \\
 \cmidrule(lr){2-5}\cmidrule(lr){6-8}
 Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) & proof (MB) \\
 \midrule
@@ -82,17 +82,19 @@ Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) &
 2 & \mIncProveTwo & \mIncVerifyTwo & \mIncProofTwo & \mIncTieTwo & \mPlainProveTwo & \mPlainVerifyTwo & \mPlainProofTwo \\
 3 & \mIncProveThree & \mIncVerifyThree & \mIncProofThree & \mIncTieThree & \pend & \pend & \pend \\
 \midrule
-Turns 1--2 & \mIncCumBoth & & & & \mPlainCumBoth & & \\
+Cumulative, turns 1--2 & \mIncCumBoth & & & & \mPlainCumBoth & & \\
 \bottomrule
 \end{tabular}
-\caption{\tagmeas: one toy session, single runs. ``Prove'' is the batch proof. The incremental turn also pays the witness run (\mIncWitnessOne, \mIncWitnessTwo{} and \mIncWitnessThree{}\,s) and the commitment's setup and tie (\mIncCommitKvOne, \mIncCommitKvTwo{} and \mIncCommitKvThree{}\,s); the model's one-time setup (\mCommitModelFirst\,s) is paid once. ``Verify'' is the client's whole check, including the tie.}
+\caption{\tagmeas: one toy session, single runs, per turn unless marked cumulative. ``Prove'' is the batch proof. The incremental turn also pays the witness run (\mIncWitnessOne, \mIncWitnessTwo{} and \mIncWitnessThree{}\,s) and the commitment's setup and tie (\mIncCommitKvOne, \mIncCommitKvTwo{} and \mIncCommitKvThree{}\,s); the model's one-time setup (\mCommitModelFirst\,s) is paid once. ``Verify'' is the client's whole check, including the tie.}
 \label{tab:e3}
 \end{table}
 
 Table~\ref{tab:e3} gives the measurements.
 Proof sizes stay near 2\,MB in both regimes, the tie adds about \mIncTieOne\,kB per turn, and every check takes about \mIncVerifyOne\,s.
-Over turns 1--2, plain \FP{} took $\mCumRatioBoth\times$ the incremental prove time.
-At this scale that says little: a turn is 64 rows, and \FP{}'s fixed work per batch, about \mCalIncIntercept\,s (\S\ref{sec:calibration}), dominates both regimes.
+Plain \FP{} on the joined text of turns 1--2 is also the post-hoc single-shot proof of that two-turn session, so the table measures all three regimes for $N = 2$.
+Cumulatively over two turns, naive re-proving took $\mCumRatioBoth\times$ the prove time of incremental, and incremental took $\mTaxMeasTwo\times$ that of post-hoc single-shot: a measured tax of \mTaxGapTwo\,s.
+The model attributes the tax to one extra per-batch overhead $F$ plus the KV terms (Proposition~\ref{prop:tax}), and at toy scale $F$, about \mCalIncIntercept\,s (\S\ref{sec:calibration}), dominates every turn; the measured tax is of that size.
+At this scale the figures say nothing about full-size cost, where cross-session batching would amortize $F$.
 The witness run costs about one more pass of the prover; a prover that commits $C_t$ from the rows it computes would not pay it (\S\ref{sec:scale}).
 The third turn's witness run was much shorter than the first two; we have not explained this and do not use the figure.
 \pending{plain \FP{} on turns 1--3, and sessions longer than three turns.}
