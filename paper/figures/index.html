@@ -139,6 +139,63 @@
   .tag-alt  { background: #ebf5fb; color: var(--blue);  border: 1px solid #aed6f1; }
   .tag-new  { background: #fef9e7; color: var(--amber); border: 1px solid #f9e79f; }
   .tag-cand { background: #eaf2f8; color: #005b96; border: 1px solid #7fb3d5; }
+  .tag-simple { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .simple-grid {
+    max-width: 1080px;
+    margin: 0 auto 28px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    gap: 20px;
+  }
+  .simple-grid .card {
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+  .simple-grid .code-badge {
+    background: #2563eb;
+  }
+  .simple-grid .preview {
+    padding: 18px;
+    min-height: 220px;
+  }
+  details.older-section {
+    max-width: 1080px;
+    margin: 26px auto 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+  details.older-section > summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: var(--muted);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  details.older-section > summary::-webkit-details-marker { display: none; }
+  details.older-section > summary::after {
+    content: "Show ▾";
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--blue);
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: #f4f9fd;
+    border: 1px solid #aed6f1;
+  }
+  details.older-section[open] > summary::after {
+    content: "Hide ▴";
+  }
+  details.older-section[open] > summary {
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
   .section-bar {
     max-width: 1080px;
     margin: 0 auto 12px;
@@ -244,10 +301,92 @@
 <header>
   <div>
     <h1>KV-Prove Paper — Vector Figure Gallery</h1>
-    <p>Tap any figure to zoom full-screen. Reply with IDs (e.g. <strong>"use 1A, 2B, 3, and 5"</strong>) to swap into <code>main.pdf</code>.</p>
+    <p>Tap any figure to zoom full-screen. Reply with IDs (e.g. <strong>"use S0, S1, S2, and S3"</strong>) to embed into <code>main.pdf</code>.</p>
   </div>
   <a class="pill-btn" href="../main.pdf" target="_blank">Open Compiled Paper PDF</a>
 </header>
+
+<section class="section-bar">
+  <h2>Simple Main-Result Figures (<code>S0–S3</code>)</h2>
+  <span>Minimalist, 2-second comprehension · synced to <code>paper/generated_metrics.json</code> · 0 figures embedded in <code>main.pdf</code> yet</span>
+</section>
+
+<section class="simple-grid">
+  <!-- S0 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S0</span> Protocol Overview</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s0_concept.png')">
+      <img src="fig_s0_concept.png" alt="Figure S0: Dead-Simple KV-Prove Protocol Overview" />
+    </div>
+    <div class="card-body">
+      <p>Single-row overview of incremental verifiable multi-turn inference: <code>Turn 1 (c tokens)</code> → <code>Committed (K,V) Prefix</code> → <code>Pre-Action Gate (Verify → Run Tool)</code> → <code>Turn 2 (c new tokens + Prefix)</code>.</p>
+      <div class="actions">
+        <a href="fig_s0_concept.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s0_concept.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- S1 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S1</span> Peak GPU Memory vs. Context Length</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s1_vram_scaling.png')">
+      <img src="fig_s1_vram_scaling.png" alt="Figure S1: Peak GPU Memory vs Context Length on 1x H100 80 GB" />
+    </div>
+    <div class="card-body">
+      <p>8B-scale peak VRAM on 1× H100 80 GB (<code>512 → 100k</code> tokens): Static proving crosses the <code>80 GB</code> limit at <code>4k</code> (<code>~2.2 TB</code> at <code>100k</code>), while <strong>KV-Prove (<code>c=512</code>)</strong> stays cleanly below 80 GB (<code>22.8 GB</code> at <code>1k</code> → <code>32.6 GB</code> at <code>100k</code>).</p>
+      <div class="actions">
+        <a href="fig_s1_vram_scaling.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s1_vram_scaling.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- S2 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S2</span> H100 8B Main Tradeoff (<code>B=8, T=1024</code>)</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s2_h100_main_bars.png')">
+      <img src="fig_s2_h100_main_bars.png" alt="Figure S2: H100 8B Main Tradeoff Bar Charts" />
+    </div>
+    <div class="card-body">
+      <p>100% measured H100 8B (<code>B=8, T=1024</code>): 2-turn proving time (<code>4.08 s</code> Post-hoc, <strong><code>6.25 s</code> / <code>1.53×</code> KV-Prove</strong>, <code>7.26 s</code> Naive) alongside peak GPU memory (<code>31.1 GB</code> vs. <strong><code>22.8 GB</code> / <code>−27%</code></strong>).</p>
+      <div class="actions">
+        <a href="fig_s2_h100_main_bars.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s2_h100_main_bars.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+
+  <!-- S3 -->
+  <article class="card">
+    <div class="card-head">
+      <div class="fig-id"><span class="code-badge">S3</span> Per-Turn Proving Time Over a Multi-Turn Session</div>
+      <span class="tag tag-simple">Simple Main Set</span>
+    </div>
+    <div class="preview" onclick="zoom('fig_s3_multiturn_speedup.png')">
+      <img src="fig_s3_multiturn_speedup.png" alt="Figure S3: Per-Turn Proving Time Over Multi-Turn Agent Session" />
+    </div>
+    <div class="card-body">
+      <p>Per-turn proving latency across <code>N = 1..32</code> turns (<code>c = 512</code>, 1× H100 8B, <code>B=8</code>): Naive re-proving OOMs 80 GB at <code>N = 8</code> and shoots to <code>104 s/req</code>, while <strong>KV-Prove</strong> stays gentle (<code>3.07 s/req</code> measured at <code>N=2</code> → <code>7.5 s/req</code> at <code>N=32</code>).</p>
+      <div class="actions">
+        <a href="fig_s3_multiturn_speedup.pdf" target="_blank">Vector PDF</a>
+        <a href="fig_s3_multiturn_speedup.png" target="_blank">300-DPI PNG</a>
+      </div>
+    </div>
+  </article>
+</section>
+
+<details class="older-section">
+  <summary>Older Detailed / Diagnostic Figures (<code>Figs 1A–15</code> &amp; Interactive Decks)</summary>
 
 <section class="interactive-banner">
   <div class="interactive-banner-text">
@@ -594,6 +733,7 @@
     </div>
   </article>
 </main>
+</details>
 
 <div id="lightbox" onclick="this.classList.remove('open')">
   <img id="lightbox-img" src="" alt="Zoomed figure preview" />
