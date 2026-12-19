@@ -62,5 +62,6 @@ for d in */; do
 done
 for d in */; do (cd "$DEST/fp2" && sha256sum --quiet -c "$DEST/artifacts/${d%/}/${d%/}.files.sha256") || fail "unpacked ${d%/}"; done
 echo "OK: run $RUN verified; tree at $DEST/fp2"
-ls -l "$DEST/fp2/build/prove" "$DEST/fp2/build-testing/prove" "$DEST/fp2/cpu/prove" \
-  "$DEST/fp2/client/target/release/road" "$DEST/fp2/verifier/target/release/verifier" "$DEST/fp2/proved/out/fv" "$DEST/fp2/pod/requirements-pod.txt"
+for f in build/prove build-testing/prove cpu/prove client/target/release/road verifier/target/release/verifier proved/out/fv pod/requirements-pod.txt; do
+  [ -e "$DEST/fp2/$f" ] && ls -l "$DEST/fp2/$f" || echo "(not in this run: $f)"
+done
