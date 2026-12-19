@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
-# H100 session 1: FlashProve 2 GPU bring-up for KV-Prove (B2b) and the verdict series. Runs ON THE POD as an ordinary
-# user (never root: AGENTS.md); the root part is pod-root-setup.sh. Builds NOTHING: every binary is from one CI run of
-# build-fp2-gpu.yml, pushed to /dev/shm/kv by push-to-pod.sh (no GitHub token on the pod).
+# H100 session 1, simple form (owner): rsync the CI build and the venv tarball; plan everything on the pod's cores at the
+# start, in parallel; the GPU proves everything (k sessions a batch in every regime, n reps, plus the k = 1 ablation); the
+# clients check; results tarred every 2 minutes. Runs ON THE POD as user tester (never root: pod-root-setup.sh does the
+# root part). Builds NOTHING.
 #
-#   bash /dev/shm/kv/pod-session1.sh RUN_ID           (as tester; S1_REPS=2 for a second, reverse-order rep)
-#   S1_DRYRUN=1 bash pod-session1.sh RUN_ID           x86 host: the steps that need no GPU
+#   bash /dev/shm/kv/pod-session1.sh RUN_ID                  the session (S1_K=4 S1_REPS=3 S1_TURNS=8 S1_KEYS=real by default)
+#   S1_DRYRUN=1 S1_TURNS=2 S1_REPS=1 bash pod-session1.sh RUN_ID   the gate: every CPU step for real, GPU calls mocked
 #
-# Phases (out/s1.log, out/verdicts.txt, out/steps.jsonl, out/provenance/):
-#   0 preflight + provenance   1 verify the run's artifacts   2 Python 3.12 venv from the CI lock (wheels only)
-#   3 GPU prover libraries     4 test A's CPU half (k3: 3-turn session, test keys, CI cpu/prove) in the background,
-#   unless k3.tar was pushed   5 preplan plain 1..8 (CPU, parallel)   6 the series, interleaved n1,i1,n2,i2,..,n8,i8
-#   (n = naive = plain t; i = incremental turn t) on the GPU, test keys; between items, test A's GPU half runs as soon as
-#   k3 is ready (so GPU work never overlaps); if A fails, incremental turns stop and naive goes on
-#   7 test B: SKIPPED without RK-11   8 summary table   9 /dev/shm/out-s1.tgz
+# Expects in /dev/shm/kv (push-to-pod.sh): run.json, artifacts/, manifest/ of one build-fp2-gpu.yml run, venv.tar.gz(.sha256)
+# of s1-venv.yml, and these scripts. Out: /dev/shm/kv/out (s1.log, verdicts.txt, steps.jsonl, rows, summary.md, gpu-busy,
+# provenance/) and /dev/shm/out-s1.tgz.
 set -uo pipefail
 export LC_ALL=C
 
@@ -43,7 +40,7 @@ step() {
 finish() {
   say "packing /dev/shm/out-s1.tgz"
   ( cd /dev/shm && tar czf out-s1.tgz --ignore-failed-read kv/out kv/run.json kv/manifest \
-      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl kv/g*/eq.jsonl kv/g*/pre-turns.json kv/out/gpu-busy.jsonl 2> /dev/null) \
+      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl kv/g*/eq.jsonl kv/g*/pre-turns.json 2> /dev/null) \
       $(ls -d kv/k3/provider/*/t*/plan/0/dump/log kv/k3/provider/*/t*/plan/0/dump/trace kv/k3/provider/t*/plan/0/dump/log 2> /dev/null) ) \
     && ls -l /dev/shm/out-s1.tgz && sha256sum /dev/shm/out-s1.tgz
 }
@@ -152,63 +149,49 @@ libs || die "GPU prover's libraries"
 cd "$TREE"
 export FP2_GPUS=1 FP2_GPU_PROVER=build/prove FP2_GPU_TEST_PROVER=build-testing/prove
 
-# 4. Precomputed inputs (precompute.sh): plain plans of both reps, test A's CPU half; unpacked if pushed --------------------
-if [ -f "$KV/pre-s1.tar" ] && [ ! -f "$KV/.pre-unpacked" ]; then
-  (cd "$KV" && sha256sum -c pre-s1.tar.sha256 && tar -xf pre-s1.tar && touch .pre-unpacked) || die "pre-s1.tar corrupt"
-  python3 - "$KV" << 'PY' || die "pre-s1 is from another tree"
-import json, sys, pathlib
-d = pathlib.Path(sys.argv[1]); m = json.loads((d / "manifest/MANIFEST.json").read_text()); p = json.loads((d / "pre-s1.json").read_text())
-assert p["fp2_tree"] == m["series"]["tree"], (p["fp2_tree"], m["series"]["tree"])
-print("pre-s1:", p["made"], "keys", p["keys"], "contents", p["contents"])
-PY
-fi
-KEYS=${S1_KEYS:-test}; TURNS=${S1_TURNS:-8}
-# EQ (lead's decision (a)): CPU replay tensors on the pod's spare cores, on the GPU runs' inputs; real-key mode only
-if [ "$KEYS" = real ] && [ -z "${S1_EQ_CMD+x}" ]; then
-  # eq.py compares one session's turn with its plain run: with k > 1, on the k = 1 ablation folders (batched EQ: EQ lane)
-  if [ "$S1_K" -gt 1 ]; then eqi=$KV/gIa eqn=$KV/gNa; else eqi=$KV/gI1 eqn=$KV/gN1; fi
+# 4. Settings -------------------------------------------------------------------------------------------------------------
+KEYS=${S1_KEYS:-real}; TURNS=${S1_TURNS:-8}; K=$S1_K
+export S1_PLANNED_AHEAD=1 S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl S1_PLAN_WORKERS=${S1_PLAN_WORKERS:-16}
+[ "$DRY" = 1 ] && export S1_MOCK_GPU=1   # the gate: all CPU work for real, every GPU call mocked
+if [ "$KEYS" = real ] && [ -z "${S1_EQ_CMD+x}" ] && [ "$DRY" != 1 ]; then
+  # EQ (decision (a)): CPU replay tensors of the k = 1 runs (eq.py compares one session's turn with its plain run)
+  if [ "$K" -gt 1 ]; then eqi=$KV/gIa eqn=$KV/gNa; else eqi=$KV/gI1 eqn=$KV/gN1; fi
   S1_EQ_CMD="python3 $HERE/eqhook.py $eqi $eqn $(seq -s' ' 1 $(( TURNS < 8 ? TURNS : 8 )))"
 fi
-export S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl
+# Folders: batched reps gN<rep>/gI<rep> at k = K; the ablation gNa/gIa at k = 1 (with K = 1 the reps are k = 1 themselves)
+if [ "$K" -gt 1 ]; then ones=(a); [ "${S1_ABLATION:-1}" = 1 ] || ones=(); else ones=($(seq 1 "$REPS")); fi
 
-if [ "$DRY" = 1 ]; then
-  step dry-series-import python3 -c "import runpy; runpy.run_path('$HERE/series.py', run_name='not_main'); print('series.py imports ok, keys $KEYS, k $S1_K (batch driver interface present)' if $S1_K > 1 else 'series.py imports ok, keys $KEYS, k 1')" \
-    || die "series.py with k=$S1_K: the batch driver (S1_BATCH_DRIVER) is missing or lacks the interface (series.py header)"
-  for d in "$KV"/gN1 "$KV"/gI1 $([ "$S1_K" -gt 1 ] && [ "${S1_ABLATION:-1}" = 1 ] && echo "$KV/gNa"); do
-    [ -d "$d" ] || die "dry run: precomputed $d missing (precompute.sh)"; done
-  verdict "DRY RUN: preflight, verify, python, libraries, pre-s1 passed; GPU parts not run"
-  finish; exit 0
-fi
-
-# Results leave continuously: a tarball every 2 minutes, so a stopped pod loses at most 2 minutes of rows
+# Results leave continuously: a tarball every 2 minutes
 ( while sleep 120; do finish > /dev/null 2>&1; done ) & TARLOOP=$!
 T0=$(date +%s)
 
-# 5. Test A (test-key mode, B2b driver): kernel equality vs the CPU, before the series, under the GPU lock -----------------
-if [ "$KEYS" = test ] && ls "$KV"/k3/provider/*/t3/plan/0/batch.cpu.proof "$KV"/k3/provider/t3/plan/0/batch.cpu.proof > /dev/null 2>&1; then
-  good=1
-  for t in 1 2 3; do
-    step "A-kernel-t$t" flock "$S1_GPU_LOCK" python3 spike/b2/gpu_session.py kernel "$KV/k3" "$t" > "$OUT/A-t$t.log" 2>&1
-    line=$(grep "gpu kernel test, turn $t: .* attention outputs" "$OUT/A-t$t.log" | tail -1)
-    case "$line" in
-      *"ALL EQUAL; proof SAME"*) verdict "A t$t: GO (outputs ALL EQUAL, proof SAME) | $line" ;;
-      *"ALL EQUAL; proof differs"*) verdict "A t$t: GO-KERNEL (outputs equal; proof differs: B2b's kv test-key slot) | $line" ;;
-      "") verdict "A t$t: NO-GO (no comparison reached; A-t$t.log)"; good=0 ;;
-      *) verdict "A t$t: NO-GO (outputs differ) | $line"; good=0 ;;
-    esac
+# 5. ALL CPU planning, now, in parallel on the pod's cores; the GPU lanes start at once and wait only for what they need --
+plan_all() {
+  local pids=()
+  for r in "${ones[@]}"; do   # k = 1: plain shapes 1..8; the incremental chain (skeletons, chain, finals)
+    S1_K=1 python3 "$HERE/series.py" preplan "$KV/gN$r" $(seq 1 8) > "$OUT/plan-gN$r.log" 2>&1 & pids+=($!)
+    if [ "$KEYS" = real ]; then
+      python3 "$HERE/preturns.py" skel "$KV/gI$r" $(seq 1 "$TURNS") > "$OUT/plan-gI$r-skel.log" 2>&1 & pids+=($!)
+      python3 "$HERE/preturns.py" chain "$KV/gI$r" "$TURNS" > "$OUT/plan-gI$r-chain.log" 2>&1 & pids+=($!)
+      for t in $(seq 1 "$TURNS"); do python3 "$HERE/preturns.py" final "$KV/gI$r" "$t" > "$OUT/plan-gI$r-final$t.log" 2>&1 & pids+=($!); done
+    fi
   done
-  [ $good = 1 ] || echo stop > "$OUT/gate"
-else
-  verdict "A: NOT RUN (keys $KEYS; needs test-key mode and a precomputed k3)"
-fi
-export S1_GATE=$OUT/gate
+  if [ "$K" -gt 1 ]; then     # k = K: the batch drivers' own planning, if they offer it
+    for rep in $(seq 1 "$REPS"); do
+      python3 "$HERE/series.py" prepare "$KV/gN$rep" 8 plain > "$OUT/plan-gN$rep.log" 2>&1 & pids+=($!)
+      python3 "$HERE/series.py" prepare "$KV/gI$rep" "$TURNS" > "$OUT/plan-gI$rep.log" 2>&1 & pids+=($!)
+    done
+  fi
+  local fail=0; for p in "${pids[@]}"; do wait "$p" || fail=1; done
+  return $fail
+}
+plan_all & PLAN=$!
+say "planning started on $(nproc) cores (k = $K, reps $REPS, turns $TURNS, keys $KEYS)"
 
-# 6. The pipeline: naive lane and incremental lane in parallel; one GPU lock, so the GPU proves one run at a time while
-#    the other lane's CPU plans, witnesses and checks. AP (CPU cores) and EQ are optional commands.
+# 6. The GPU lanes: naive and incremental in parallel under one GPU lock; the k = 1 ablation after the batched reps -------
 naive_lane() {
   for rep in $(seq 1 "$REPS"); do
     [ "$rep" = 1 ] && order=$(seq -s, -f 'n%g' 1 8) || order=$(seq -s, -f 'n%g' 8 -1 1)
-    S1_LANE=naive python3 "$HERE/series.py" preplan "$KV/gN$rep" $(seq 1 8) > "$OUT/preplan-N$rep.log" 2>&1   # no-op if precomputed
     S1_LANE=naive python3 "$HERE/series.py" run "$KV/gN$rep" "$rep" "$order"
   done
 }
@@ -217,45 +200,41 @@ incremental_lane() {
     S1_LANE=incremental python3 "$HERE/series.py" run "$KV/gI$rep" "$rep" "$(seq -s, -f 'i%g' 1 "$TURNS")"
   done
 }
-# EQ needs no GPU output (CPU replay of the precomputed plans and witness-key stacks): it starts now, on the spare cores
-if [ -n "${S1_EQ_CMD:-}" ]; then bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 & EQ=$!; say "EQ started: $S1_EQ_CMD"; fi
-# The ablation row (one session per batch), once, after the batched reps, unless S1_ABLATION=0
 ablation_lane() {
-  [ "${S1_ABLATION:-1}" = 1 ] && [ "$S1_K" -gt 1 ] || return 0
-  S1_K=1 S1_LANE=ablation-naive python3 "$HERE/series.py" run "$KV/gNa" 1 "$(seq -s, -f 'n%g' 1 8)"
-  S1_K=1 S1_LANE=ablation-incremental python3 "$HERE/series.py" run "$KV/gIa" 1 "$(seq -s, -f 'i%g' 1 "$TURNS")"
+  [ "$K" -gt 1 ] && [ "${S1_ABLATION:-1}" = 1 ] || return 0
+  S1_K=1 S1_LANE=ablation python3 "$HERE/series.py" run "$KV/gNa" 1 "$(seq -s, -f 'n%g' 1 8)"
+  S1_K=1 S1_LANE=ablation python3 "$HERE/series.py" run "$KV/gIa" 1 "$(seq -s, -f 'i%g' 1 "$TURNS")"
 }
+if [ -n "${S1_EQ_CMD:-}" ]; then bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 & EQ=$!; say "EQ started: $S1_EQ_CMD"; fi
 naive_lane > "$OUT/lane-naive.log" 2>&1 & NL=$!
 incremental_lane > "$OUT/lane-incremental.log" 2>&1 & IL=$!
-if [ -n "${S1_AP_CMD:-}" ]; then bash -c "$S1_AP_CMD" > "$OUT/ap.log" 2>&1 & AP=$!; say "AP started: $S1_AP_CMD"; fi
 wait $NL; say "naive lane done (exit $?)"
 wait $IL; say "incremental lane done (exit $?)"
 ablation_lane > "$OUT/lane-ablation.log" 2>&1; say "ablation lane done (exit $?)"
+wait $PLAN; prc=$?; say "planning done (exit $prc)"; [ $prc = 0 ] || verdict "PLANNING: a planner failed (out/plan-*.log)"
 grep -h '^ROW' "$OUT"/lane-*.log | tee "$OUT/rows.txt"
+grep -h 'GPU root\|fallback' "$OUT"/lane-*.log | head -3 | while read -r l; do verdict "ROOT CHECK: $l"; done
 if [ -n "${EQ:-}" ]; then
   wait "$EQ"; rc=$?
   [ $rc = 0 ] && verdict "EQ: ALL BIT-EQUAL (CPU replay tensors; GPU proofs verified)" \
     || verdict "EQ: not all equal or incomplete, exit $rc (CPU replay tensors; GPU proofs verified): $(grep '^EQ t' "$OUT/eq.log" | tr '\n' ';')"
-  verdict "EQ inputs = the GPU run's for turns without fallback: $(python3 -c "import json;p=json.load(open('$KV/gI1/pre-turns.json'));print('all' if p['fallback_from'] is None else 'turns before %s' % p['fallback_from'])" 2>/dev/null)"
 fi
-for f in "$KV"/gI*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
-grep -h 'GPU root' "$OUT"/lane-incremental.log | head -1 | sed 's/^/ROOT CHECK: /' | while read -r l; do verdict "$l"; done
-if [ -n "${AP:-}" ]; then wait "$AP"; say "AP done (exit $?)"; fi
 
-# 7. B ------------------------------------------------------------------------------------------------------------------------
-if [ "$KEYS" = real ]; then verdict "B: incremental lane ran under real keys (--evidence): ROW lines, ok = client ACCEPTS"
-else verdict "B: SKIPPED in test-key mode (real-key GPU: S1_KEYS=real with the int/s1 build and the int/s1-drv driver)"; fi
-
-# 8. Summary: the table, and GPU-busy minutes against wall minutes ------------------------------------------------------------
-python3 "$HERE/series.py" summary $(ls -d "$KV"/gN* "$KV"/gI* 2> /dev/null) | tee "$OUT/summary.md"   # per k
+# 7. Summary -------------------------------------------------------------------------------------------------------------
+python3 "$HERE/series.py" summary $(ls -d "$KV"/gN* "$KV"/gI* 2> /dev/null) | tee "$OUT/summary.md"
 python3 - "$OUT/gpu-busy.jsonl" "$T0" << 'PY' | tee -a "$OUT/summary.md"
 import json, os, sys, time
 rows = [json.loads(x) for x in open(sys.argv[1])] if os.path.exists(sys.argv[1]) else []
 busy = sum(r["seconds"] for r in rows); wall = time.time() - float(sys.argv[2])
-print(f"GPU busy {busy / 60:.1f} min of {wall / 60:.1f} min since the series began ({100 * busy / max(wall, 1):.0f}%); {len(rows)} GPU calls")
+first = min((r["start"] for r in rows), default=None)
+print(f"GPU busy {busy / 60:.1f} min of {wall / 60:.1f} min since planning began ({100 * busy / max(wall, 1):.0f}%); {len(rows)} GPU calls; "
+      f"first GPU call {((first - float(sys.argv[2])) / 60 if first else float('nan')):.1f} min after planning began")
 PY
-for f in "$KV"/g*/series.jsonl; do cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done
-nvidia-smi --query-gpu=name,temperature.gpu,power.draw,clocks.sm --format=csv > "$OUT/provenance/gpu-after.csv" 2>&1
+for f in "$KV"/g*/series.jsonl; do [ -f "$f" ] && cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done
+for f in "$KV"/g*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
+[ "$DRY" = 1 ] && verdict "DRY RUN (GPU mocked): planning exit $prc; rows $(grep -c '^ROW' "$OUT/rows.txt" 2> /dev/null || echo 0); $( [ $prc = 0 ] && echo passed || echo FAILED)"
+[ "$DRY" = 1 ] || nvidia-smi --query-gpu=name,temperature.gpu,power.draw,clocks.sm --format=csv > "$OUT/provenance/gpu-after.csv" 2>&1
 kill "$TARLOOP" 2> /dev/null
 say "done; verdicts:"; cat "$OUT/verdicts.txt"
 finish
+[ "$DRY" != 1 ] || [ $prc = 0 ]

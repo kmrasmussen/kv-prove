@@ -47,6 +47,10 @@ def one(gi, gn, t):
     entries = {x: provider.witness_keys(nonce, x) if hasattr(provider, "witness_keys") else
                (provider.keys / provider.sid(nonce) / "witness" / f"{x}.copy.key", provider.keys / provider.sid(nonce) / "witness" / f"{x}.first.key")
                for x in names}
+    if not (inc / f"0/cpu/public/{names[-1]}.names").exists():  # a final plan: the CPU's model and witness-key stacks here
+        provider.commit_model(inc)
+        for x in names:
+            provider.commit_kv(inc, x, entries[x], check=False)
     provider.prove(inc, entries, check=False)
     turns = [] if (gi / "turns.json").exists() else ["--turns", str(ROOT / "spike/turns/legacy.json")]
     done = subprocess.run([sys.executable, str(ROOT / "spike/eq.py"), "compare", "--out", str(gi), "--t", str(t), *turns,
