@@ -496,326 +496,1726 @@
   "source": "data/costmodel/calibration.json#experiments['fit s1 -> predict s2'].predictions[4].err_pct",
   "formula": null
  },
- "mProjAIncLow": {
-  "value": 0.04263187684549945,
-  "formatted": "0.043",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.low.inc_total",
-  "formula": "H100-s / 3600"
- },
- "mProjAReproveLow": {
-  "value": 1.5130326413623985,
-  "formatted": "1.5",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.low.reprove_model_total",
-  "formula": "H100-s / 3600"
- },
- "mProjAPosthocLow": {
+ "mPFastALowPost": {
   "value": 0.0411817173220946,
   "formatted": "0.041",
   "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.low.posthoc_model",
+  "source": "data/costmodel/projection.json#results[0].levels.low.posthoc_cum",
   "formula": "H100-s / 3600"
  },
- "mProjACrossLow": {
-  "value": 2,
-  "formatted": "2",
-  "unit": "turn",
-  "source": "data/costmodel/projection.json#results[0].levels.low.first_cheaper_turn",
-  "formula": "0-indexed + 1"
+ "mPFastALowRe": {
+  "value": 1.5130326413623985,
+  "formatted": "1.51",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.reprove_cum",
+  "formula": "H100-s / 3600"
  },
- "mProjATaxLow": {
+ "mPFastALowIncM": {
+  "value": 0.041740953754806354,
+  "formatted": "0.042",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastALowIncNoMerge": {
+  "value": 0.04263187684549945,
+  "formatted": "0.043",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastALowIncAlone": {
+  "value": 0.09659152755311765,
+  "formatted": "0.097",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.low.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastALowTaxM": {
+  "value": 1.013579725885101,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.low.tax_m",
+  "formula": null
+ },
+ "mPFastALowTaxNoMerge": {
   "value": 1.0352136729039907,
   "formatted": "1.04",
   "unit": "x",
-  "source": "data/costmodel/projection.json#results[0].levels.low",
-  "formula": "inc_total / posthoc_model"
- },
- "mProjASpeedLow": {
-  "value": 35.49064111921983,
-  "formatted": "35",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[0].levels.low",
-  "formula": "reprove_model_total / inc_total"
- },
- "mProjAStacksLow": {
-  "value": 4.95,
-  "formatted": "5",
-  "unit": "H100-s",
-  "source": "data/costmodel/projection.json#results[0].levels.low.kv_total.stacks",
+  "source": "data/costmodel/projection.json#results[0].levels.low.tax_nomerge",
   "formula": null
  },
- "mProjAIncCentral": {
-  "value": 0.06879387507028822,
-  "formatted": "0.069",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.central.inc_total",
-  "formula": "H100-s / 3600"
+ "mPFastALowTaxAlone": {
+  "value": 2.3454953759612853,
+  "formatted": "2.35",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.low.tax_alone",
+  "formula": null
  },
- "mProjAReproveCentral": {
-  "value": 2.1705680098295828,
-  "formatted": "2.2",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.central.reprove_model_total",
-  "formula": "H100-s / 3600"
+ "mPFastALowTaxRe": {
+  "value": 36.740396946744966,
+  "formatted": "36.7",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.low.tax_reprove",
+  "formula": null
  },
- "mProjAPosthocCentral": {
-  "value": 0.05420221966797943,
-  "formatted": "0.054",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.central.posthoc_model",
-  "formula": "H100-s / 3600"
- },
- "mProjACrossCentral": {
+ "mPFastALowCross": {
   "value": 2,
   "formatted": "2",
   "unit": "turn",
-  "source": "data/costmodel/projection.json#results[0].levels.central.first_cheaper_turn",
+  "source": "data/costmodel/projection.json#results[0].levels.low.first_cheaper_than_naive",
   "formula": "0-indexed + 1"
  },
- "mProjATaxCentral": {
-  "value": 1.2692077094202283,
-  "formatted": "1.27",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[0].levels.central",
-  "formula": "inc_total / posthoc_model"
- },
- "mProjASpeedCentral": {
-  "value": 31.551762531357124,
-  "formatted": "32",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[0].levels.central",
-  "formula": "reprove_model_total / inc_total"
- },
- "mProjAStacksCentral": {
-  "value": 49.5,
-  "formatted": "50",
-  "unit": "H100-s",
-  "source": "data/costmodel/projection.json#results[0].levels.central.kv_total.stacks",
+ "mPFastALowVerMax": {
+  "value": 0.36,
+  "formatted": "0.36",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[0].levels.low.ver_m_turn_max",
   "formula": null
  },
- "mProjAIncHigh": {
-  "value": 1.4345887985252468,
-  "formatted": "1.435",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.high.inc_total",
-  "formula": "H100-s / 3600"
+ "mPFastALowVerNoMerge": {
+  "value": 0.7949999999999999,
+  "formatted": "0.79",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[0].levels.low.ver_nomerge_turn_last",
+  "formula": null
  },
- "mProjAReproveHigh": {
-  "value": 2.1705680098295828,
-  "formatted": "2.2",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.high.reprove_model_total",
-  "formula": "H100-s / 3600"
+ "mPFastALowBytesMax": {
+  "value": 1.21,
+  "formatted": "1.2",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[0].levels.low.bytes_m_turn_max_MB",
+  "formula": null
  },
- "mProjAPosthocHigh": {
+ "mPFastACentralPost": {
   "value": 0.05420221966797943,
   "formatted": "0.054",
   "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].levels.high.posthoc_model",
+  "source": "data/costmodel/projection.json#results[0].levels.central.posthoc_cum",
   "formula": "H100-s / 3600"
  },
- "mProjACrossHigh": {
-  "value": 24,
-  "formatted": "24",
-  "unit": "turn",
-  "source": "data/costmodel/projection.json#results[0].levels.high.first_cheaper_turn",
-  "formula": "0-indexed + 1"
+ "mPFastACentralRe": {
+  "value": 2.1705680098295828,
+  "formatted": "2.17",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.reprove_cum",
+  "formula": "H100-s / 3600"
  },
- "mProjATaxHigh": {
-  "value": 26.46734409241816,
-  "formatted": "26",
+ "mPFastACentralIncM": {
+  "value": 0.06484189973624174,
+  "formatted": "0.065",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastACentralIncNoMerge": {
+  "value": 0.06879387507028822,
+  "formatted": "0.069",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastACentralIncAlone": {
+  "value": 0.12275352577790641,
+  "formatted": "0.12",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.central.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastACentralTaxM": {
+  "value": 1.1962960213333813,
+  "formatted": "1.20",
   "unit": "x",
-  "source": "data/costmodel/projection.json#results[0].levels.high",
-  "formula": "inc_total / posthoc_model"
- },
- "mProjASpeedHigh": {
-  "value": 1.513024507134672,
-  "formatted": "1.5",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[0].levels.high",
-  "formula": "reprove_model_total / inc_total"
- },
- "mProjAStacksHigh": {
-  "value": 4950.0,
-  "formatted": "4,950",
-  "unit": "H100-s",
-  "source": "data/costmodel/projection.json#results[0].levels.high.kv_total.stacks",
+  "source": "data/costmodel/projection.json#results[0].levels.central.tax_m",
   "formula": null
  },
- "mProjAReproveFP": {
+ "mPFastACentralTaxNoMerge": {
+  "value": 1.2692077094202283,
+  "formatted": "1.27",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.central.tax_nomerge",
+  "formula": null
+ },
+ "mPFastACentralTaxAlone": {
+  "value": 2.264732450623686,
+  "formatted": "2.26",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.central.tax_alone",
+  "formula": null
+ },
+ "mPFastACentralTaxRe": {
+  "value": 40.04574025059476,
+  "formatted": "40.0",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.central.tax_reprove",
+  "formula": null
+ },
+ "mPFastACentralCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[0].levels.central.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPFastACentralVerMax": {
+  "value": 0.54,
+  "formatted": "0.54",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[0].levels.central.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastACentralVerNoMerge": {
+  "value": 2.28,
+  "formatted": "2.28",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[0].levels.central.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastACentralBytesMax": {
+  "value": 8.8,
+  "formatted": "8.8",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[0].levels.central.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastAHighPost": {
+  "value": 0.05420221966797943,
+  "formatted": "0.054",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastAHighRe": {
+  "value": 2.1705680098295828,
+  "formatted": "2.17",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastAHighIncM": {
+  "value": 0.23099389087967206,
+  "formatted": "0.23",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastAHighIncNoMerge": {
+  "value": 1.4345887985252468,
+  "formatted": "1.43",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastAHighIncAlone": {
+  "value": 1.488548449232865,
+  "formatted": "1.49",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[0].levels.high.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastAHighTaxM": {
+  "value": 4.261705374699522,
+  "formatted": "4.26",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.high.tax_m",
+  "formula": null
+ },
+ "mPFastAHighTaxNoMerge": {
+  "value": 26.46734409241816,
+  "formatted": "26.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.high.tax_nomerge",
+  "formula": null
+ },
+ "mPFastAHighTaxAlone": {
+  "value": 27.462868833621616,
+  "formatted": "27.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.high.tax_alone",
+  "formula": null
+ },
+ "mPFastAHighTaxRe": {
+  "value": 40.04574025059476,
+  "formatted": "40.0",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[0].levels.high.tax_reprove",
+  "formula": null
+ },
+ "mPFastAHighCross": {
+  "value": 3,
+  "formatted": "3",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[0].levels.high.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPFastAHighVerMax": {
+  "value": 1.5000000000000002,
+  "formatted": "1.50",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[0].levels.high.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastAHighVerNoMerge": {
+  "value": 10.200000000000001,
+  "formatted": "10.20",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[0].levels.high.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastAHighBytesMax": {
+  "value": 29.099999999999998,
+  "formatted": "29.1",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[0].levels.high.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastAReFP": {
   "value": 4.054772078944738,
   "formatted": "4.1",
   "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[0].reprove_fp2.padded.total",
-  "formula": "H100-s / 3600"
+  "source": "data/costmodel/projection.json#results[0].reprove_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
  },
- "mProjAPosthocFP": {
+ "mPFastAPostFP": {
   "value": 0.084671834625323,
   "formatted": "0.085",
   "unit": "H100-h",
   "source": "data/costmodel/projection.json#results[0].posthoc_fp2.padded",
-  "formula": "H100-s / 3600"
+  "formula": "H100-s / 3600; null = no FP2 key that long"
  },
- "mProjBIncLow": {
-  "value": 0.15189284410844606,
-  "formatted": "0.152",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.low.inc_total",
-  "formula": "H100-s / 3600"
- },
- "mProjBReproveLow": {
-  "value": 5.326983681999122,
-  "formatted": "5.3",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.low.reprove_model_total",
-  "formula": "H100-s / 3600"
- },
- "mProjBPosthocLow": {
+ "mPFastBLowPost": {
   "value": 0.15036752506163636,
-  "formatted": "0.150",
+  "formatted": "0.15",
   "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.low.posthoc_model",
+  "source": "data/costmodel/projection.json#results[1].levels.low.posthoc_cum",
   "formula": "H100-s / 3600"
  },
- "mProjBCrossLow": {
-  "value": 2,
-  "formatted": "2",
-  "unit": "turn",
-  "source": "data/costmodel/projection.json#results[1].levels.low.first_cheaper_turn",
-  "formula": "0-indexed + 1"
+ "mPFastBLowRe": {
+  "value": 5.326983681999122,
+  "formatted": "5.33",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.reprove_cum",
+  "formula": "H100-s / 3600"
  },
- "mProjBTaxLow": {
+ "mPFastBLowIncM": {
+  "value": 0.1513982201492821,
+  "formatted": "0.15",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBLowIncNoMerge": {
+  "value": 0.15189284410844606,
+  "formatted": "0.15",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBLowIncAlone": {
+  "value": 0.27672739652920536,
+  "formatted": "0.28",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.low.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBLowTaxM": {
+  "value": 1.0068545058996166,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.low.tax_m",
+  "formula": null
+ },
+ "mPFastBLowTaxNoMerge": {
   "value": 1.0101439392992901,
   "formatted": "1.01",
   "unit": "x",
-  "source": "data/costmodel/projection.json#results[1].levels.low",
-  "formula": "inc_total / posthoc_model"
- },
- "mProjBSpeedLow": {
-  "value": 35.07066915012695,
-  "formatted": "35",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[1].levels.low",
-  "formula": "reprove_model_total / inc_total"
- },
- "mProjBStacksLow": {
-  "value": 4.95,
-  "formatted": "5",
-  "unit": "H100-s",
-  "source": "data/costmodel/projection.json#results[1].levels.low.kv_total.stacks",
+  "source": "data/costmodel/projection.json#results[1].levels.low.tax_nomerge",
   "formula": null
  },
- "mProjBIncCentral": {
-  "value": 0.1918418405580236,
-  "formatted": "0.192",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.central.inc_total",
-  "formula": "H100-s / 3600"
+ "mPFastBLowTaxAlone": {
+  "value": 1.8403401693003427,
+  "formatted": "1.84",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.low.tax_alone",
+  "formula": null
  },
- "mProjBReproveCentral": {
-  "value": 6.6420544189334905,
-  "formatted": "6.6",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.central.reprove_model_total",
-  "formula": "H100-s / 3600"
+ "mPFastBLowTaxRe": {
+  "value": 35.426423889171325,
+  "formatted": "35.4",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.low.tax_reprove",
+  "formula": null
  },
- "mProjBPosthocCentral": {
-  "value": 0.17640852975340604,
-  "formatted": "0.176",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.central.posthoc_model",
-  "formula": "H100-s / 3600"
- },
- "mProjBCrossCentral": {
+ "mPFastBLowCross": {
   "value": 2,
   "formatted": "2",
   "unit": "turn",
-  "source": "data/costmodel/projection.json#results[1].levels.central.first_cheaper_turn",
+  "source": "data/costmodel/projection.json#results[1].levels.low.first_cheaper_than_naive",
   "formula": "0-indexed + 1"
  },
- "mProjBTaxCentral": {
+ "mPFastBLowVerMax": {
+  "value": 0.36,
+  "formatted": "0.36",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[1].levels.low.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastBLowVerNoMerge": {
+  "value": 0.7949999999999999,
+  "formatted": "0.79",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[1].levels.low.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastBLowBytesMax": {
+  "value": 1.21,
+  "formatted": "1.2",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[1].levels.low.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastBCentralPost": {
+  "value": 0.17640852975340604,
+  "formatted": "0.18",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBCentralRe": {
+  "value": 6.6420544189334905,
+  "formatted": "6.64",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBCentralIncM": {
+  "value": 0.19681011211215285,
+  "formatted": "0.20",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBCentralIncNoMerge": {
+  "value": 0.1918418405580236,
+  "formatted": "0.19",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBCentralIncAlone": {
+  "value": 0.3166763929787829,
+  "formatted": "0.32",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.central.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBCentralTaxM": {
+  "value": 1.115649636597875,
+  "formatted": "1.12",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.central.tax_m",
+  "formula": null
+ },
+ "mPFastBCentralTaxNoMerge": {
   "value": 1.0874861937015807,
   "formatted": "1.09",
   "unit": "x",
-  "source": "data/costmodel/projection.json#results[1].levels.central",
-  "formula": "inc_total / posthoc_model"
- },
- "mProjBSpeedCentral": {
-  "value": 34.622553659896546,
-  "formatted": "35",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[1].levels.central",
-  "formula": "reprove_model_total / inc_total"
- },
- "mProjBStacksCentral": {
-  "value": 49.5,
-  "formatted": "50",
-  "unit": "H100-s",
-  "source": "data/costmodel/projection.json#results[1].levels.central.kv_total.stacks",
+  "source": "data/costmodel/projection.json#results[1].levels.central.tax_nomerge",
   "formula": null
  },
- "mProjBIncHigh": {
-  "value": 1.5621816874679406,
-  "formatted": "1.562",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.high.inc_total",
-  "formula": "H100-s / 3600"
+ "mPFastBCentralTaxAlone": {
+  "value": 1.7951308444180754,
+  "formatted": "1.80",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.central.tax_alone",
+  "formula": null
  },
- "mProjBReproveHigh": {
-  "value": 6.6420544189334905,
-  "formatted": "6.6",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.high.reprove_model_total",
-  "formula": "H100-s / 3600"
+ "mPFastBCentralTaxRe": {
+  "value": 37.65154909582963,
+  "formatted": "37.7",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.central.tax_reprove",
+  "formula": null
  },
- "mProjBPosthocHigh": {
-  "value": 0.17640852975340604,
-  "formatted": "0.176",
-  "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].levels.high.posthoc_model",
-  "formula": "H100-s / 3600"
- },
- "mProjBCrossHigh": {
+ "mPFastBCentralCross": {
   "value": 2,
   "formatted": "2",
   "unit": "turn",
-  "source": "data/costmodel/projection.json#results[1].levels.high.first_cheaper_turn",
+  "source": "data/costmodel/projection.json#results[1].levels.central.first_cheaper_than_naive",
   "formula": "0-indexed + 1"
  },
- "mProjBTaxHigh": {
+ "mPFastBCentralVerMax": {
+  "value": 0.54,
+  "formatted": "0.54",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[1].levels.central.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastBCentralVerNoMerge": {
+  "value": 2.28,
+  "formatted": "2.28",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[1].levels.central.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastBCentralBytesMax": {
+  "value": 8.8,
+  "formatted": "8.8",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[1].levels.central.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastBHighPost": {
+  "value": 0.17640852975340604,
+  "formatted": "0.18",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBHighRe": {
+  "value": 6.6420544189334905,
+  "formatted": "6.64",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBHighIncM": {
+  "value": 0.4422140943990136,
+  "formatted": "0.44",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBHighIncNoMerge": {
+  "value": 1.5621816874679406,
+  "formatted": "1.56",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBHighIncAlone": {
+  "value": 1.6870162398886999,
+  "formatted": "1.69",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[1].levels.high.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastBHighTaxM": {
+  "value": 2.506761407836491,
+  "formatted": "2.51",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.high.tax_m",
+  "formula": null
+ },
+ "mPFastBHighTaxNoMerge": {
   "value": 8.855477054605283,
   "formatted": "8.86",
   "unit": "x",
-  "source": "data/costmodel/projection.json#results[1].levels.high",
-  "formula": "inc_total / posthoc_model"
- },
- "mProjBSpeedHigh": {
-  "value": 4.251781001030202,
-  "formatted": "4.3",
-  "unit": "x",
-  "source": "data/costmodel/projection.json#results[1].levels.high",
-  "formula": "reprove_model_total / inc_total"
- },
- "mProjBStacksHigh": {
-  "value": 4950.0,
-  "formatted": "4,950",
-  "unit": "H100-s",
-  "source": "data/costmodel/projection.json#results[1].levels.high.kv_total.stacks",
+  "source": "data/costmodel/projection.json#results[1].levels.high.tax_nomerge",
   "formula": null
  },
- "mProjBReproveFP": {
+ "mPFastBHighTaxAlone": {
+  "value": 9.563121705321779,
+  "formatted": "9.56",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.high.tax_alone",
+  "formula": null
+ },
+ "mPFastBHighTaxRe": {
+  "value": 37.65154909582963,
+  "formatted": "37.7",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[1].levels.high.tax_reprove",
+  "formula": null
+ },
+ "mPFastBHighCross": {
+  "value": 3,
+  "formatted": "3",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[1].levels.high.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPFastBHighVerMax": {
+  "value": 1.5000000000000002,
+  "formatted": "1.50",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[1].levels.high.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastBHighVerNoMerge": {
+  "value": 10.200000000000001,
+  "formatted": "10.20",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[1].levels.high.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastBHighBytesMax": {
+  "value": 29.099999999999998,
+  "formatted": "29.1",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[1].levels.high.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastBReFP": {
   "value": 13.644673919424921,
   "formatted": "13.6",
   "unit": "H100-h",
-  "source": "data/costmodel/projection.json#results[1].reprove_fp2.padded.total",
-  "formula": "H100-s / 3600"
+  "source": "data/costmodel/projection.json#results[1].reprove_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
  },
- "mProjBPosthocFP": {
+ "mPFastBPostFP": {
   "value": 0.29480881691408006,
   "formatted": "0.295",
   "unit": "H100-h",
   "source": "data/costmodel/projection.json#results[1].posthoc_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPFastCLowPost": {
+  "value": 0.040582423352741405,
+  "formatted": "0.041",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.low.posthoc_cum",
   "formula": "H100-s / 3600"
+ },
+ "mPFastCLowRe": {
+  "value": 1.817041613732189,
+  "formatted": "1.82",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.low.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCLowIncM": {
+  "value": 0.04114515089954585,
+  "formatted": "0.041",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.low.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCLowIncNoMerge": {
+  "value": 0.042032627910834355,
+  "formatted": "0.042",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.low.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCLowIncAlone": {
+  "value": 0.12529603365964592,
+  "formatted": "0.13",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.low.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCLowTaxM": {
+  "value": 1.0138662874297386,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.low.tax_m",
+  "formula": null
+ },
+ "mPFastCLowTaxNoMerge": {
+  "value": 1.03573479448203,
+  "formatted": "1.04",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.low.tax_nomerge",
+  "formula": null
+ },
+ "mPFastCLowTaxAlone": {
+  "value": 3.0874458277312806,
+  "formatted": "3.09",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.low.tax_alone",
+  "formula": null
+ },
+ "mPFastCLowTaxRe": {
+  "value": 44.77410325988936,
+  "formatted": "44.8",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.low.tax_reprove",
+  "formula": null
+ },
+ "mPFastCLowCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[2].levels.low.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPFastCLowVerMax": {
+  "value": 0.36,
+  "formatted": "0.36",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[2].levels.low.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastCLowVerNoMerge": {
+  "value": 0.7949999999999999,
+  "formatted": "0.79",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[2].levels.low.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastCLowBytesMax": {
+  "value": 1.21,
+  "formatted": "1.2",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[2].levels.low.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastCCentralPost": {
+  "value": 0.05349876167985916,
+  "formatted": "0.053",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.central.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCCentralRe": {
+  "value": 2.5930635535469255,
+  "formatted": "2.59",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.central.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCCentralIncM": {
+  "value": 0.06421573897790128,
+  "formatted": "0.064",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.central.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCCentralIncNoMerge": {
+  "value": 0.06809014694770275,
+  "formatted": "0.068",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.central.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCCentralIncAlone": {
+  "value": 0.15135355269651432,
+  "formatted": "0.15",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.central.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCCentralTaxM": {
+  "value": 1.2003219693602136,
+  "formatted": "1.20",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.central.tax_m",
+  "formula": null
+ },
+ "mPFastCCentralTaxNoMerge": {
+  "value": 1.2727424861749064,
+  "formatted": "1.27",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.central.tax_nomerge",
+  "formula": null
+ },
+ "mPFastCCentralTaxAlone": {
+  "value": 2.829103851080255,
+  "formatted": "2.83",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.central.tax_alone",
+  "formula": null
+ },
+ "mPFastCCentralTaxRe": {
+  "value": 48.469599522023024,
+  "formatted": "48.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.central.tax_reprove",
+  "formula": null
+ },
+ "mPFastCCentralCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[2].levels.central.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPFastCCentralVerMax": {
+  "value": 0.54,
+  "formatted": "0.54",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[2].levels.central.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastCCentralVerNoMerge": {
+  "value": 2.28,
+  "formatted": "2.28",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[2].levels.central.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastCCentralBytesMax": {
+  "value": 8.8,
+  "formatted": "8.8",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[2].levels.central.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastCHighPost": {
+  "value": 0.05349876167985916,
+  "formatted": "0.053",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.high.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCHighRe": {
+  "value": 2.5930635535469255,
+  "formatted": "2.59",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.high.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCHighIncM": {
+  "value": 0.23103916538802338,
+  "formatted": "0.23",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.high.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCHighIncNoMerge": {
+  "value": 1.433906878993801,
+  "formatted": "1.43",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.high.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCHighIncAlone": {
+  "value": 1.5171702847426127,
+  "formatted": "1.52",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].levels.high.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPFastCHighTaxM": {
+  "value": 4.318589031472917,
+  "formatted": "4.32",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.high.tax_m",
+  "formula": null
+ },
+ "mPFastCHighTaxNoMerge": {
+  "value": 26.802618116180216,
+  "formatted": "26.8",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.high.tax_nomerge",
+  "formula": null
+ },
+ "mPFastCHighTaxAlone": {
+  "value": 28.358979481085566,
+  "formatted": "28.4",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.high.tax_alone",
+  "formula": null
+ },
+ "mPFastCHighTaxRe": {
+  "value": 48.469599522023024,
+  "formatted": "48.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[2].levels.high.tax_reprove",
+  "formula": null
+ },
+ "mPFastCHighCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[2].levels.high.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPFastCHighVerMax": {
+  "value": 1.5000000000000002,
+  "formatted": "1.50",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[2].levels.high.ver_m_turn_max",
+  "formula": null
+ },
+ "mPFastCHighVerNoMerge": {
+  "value": 10.200000000000001,
+  "formatted": "10.20",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[2].levels.high.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPFastCHighBytesMax": {
+  "value": 29.099999999999998,
+  "formatted": "29.1",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[2].levels.high.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPFastCReFP": {
+  "value": 4.905804870808878,
+  "formatted": "4.9",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].reprove_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPFastCPostFP": {
+  "value": 0.084671834625323,
+  "formatted": "0.085",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[2].posthoc_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPHidALowPost": {
+  "value": 0.051743383323614535,
+  "formatted": "0.052",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.low.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidALowRe": {
+  "value": 1.907669215472324,
+  "formatted": "1.91",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.low.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidALowIncM": {
+  "value": 0.05244930258984632,
+  "formatted": "0.052",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.low.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidALowIncNoMerge": {
+  "value": 0.053216737938832574,
+  "formatted": "0.053",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.low.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidALowIncAlone": {
+  "value": 0.1238235149285883,
+  "formatted": "0.12",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.low.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidALowTaxM": {
+  "value": 1.013642696338908,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.low.tax_m",
+  "formula": null
+ },
+ "mPHidALowTaxNoMerge": {
+  "value": 1.0284742612597122,
+  "formatted": "1.03",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.low.tax_nomerge",
+  "formula": null
+ },
+ "mPHidALowTaxAlone": {
+  "value": 2.3930308954512833,
+  "formatted": "2.39",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.low.tax_alone",
+  "formula": null
+ },
+ "mPHidALowTaxRe": {
+  "value": 36.867887117882105,
+  "formatted": "36.9",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.low.tax_reprove",
+  "formula": null
+ },
+ "mPHidALowCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[3].levels.low.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidALowVerMax": {
+  "value": 0.36,
+  "formatted": "0.36",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[3].levels.low.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidALowVerNoMerge": {
+  "value": 0.7949999999999999,
+  "formatted": "0.79",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[3].levels.low.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidALowBytesMax": {
+  "value": 1.21,
+  "formatted": "1.2",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[3].levels.low.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidACentralPost": {
+  "value": 0.07037356644962574,
+  "formatted": "0.070",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.central.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidACentralRe": {
+  "value": 2.8484934633358905,
+  "formatted": "2.85",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.central.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidACentralIncM": {
+  "value": 0.08480049582718048,
+  "formatted": "0.085",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.central.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidACentralIncNoMerge": {
+  "value": 0.08528733419506838,
+  "formatted": "0.085",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.central.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidACentralIncAlone": {
+  "value": 0.1558941111848241,
+  "formatted": "0.16",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.central.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidACentralTaxM": {
+  "value": 1.2050049486675043,
+  "formatted": "1.21",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.central.tax_m",
+  "formula": null
+ },
+ "mPHidACentralTaxNoMerge": {
+  "value": 1.211922863908256,
+  "formatted": "1.21",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.central.tax_nomerge",
+  "formula": null
+ },
+ "mPHidACentralTaxAlone": {
+  "value": 2.215236757915559,
+  "formatted": "2.22",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.central.tax_alone",
+  "formula": null
+ },
+ "mPHidACentralTaxRe": {
+  "value": 40.47675294920397,
+  "formatted": "40.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.central.tax_reprove",
+  "formula": null
+ },
+ "mPHidACentralCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[3].levels.central.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidACentralVerMax": {
+  "value": 0.54,
+  "formatted": "0.54",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[3].levels.central.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidACentralVerNoMerge": {
+  "value": 2.28,
+  "formatted": "2.28",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[3].levels.central.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidACentralBytesMax": {
+  "value": 8.8,
+  "formatted": "8.8",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[3].levels.central.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidAHighPost": {
+  "value": 0.07037356644962574,
+  "formatted": "0.070",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.high.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidAHighRe": {
+  "value": 2.8484934633358905,
+  "formatted": "2.85",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.high.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidAHighIncM": {
+  "value": 0.28169500351786686,
+  "formatted": "0.28",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.high.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidAHighIncNoMerge": {
+  "value": 1.452804252105705,
+  "formatted": "1.45",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.high.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidAHighIncAlone": {
+  "value": 1.5234110290954608,
+  "formatted": "1.52",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].levels.high.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidAHighTaxM": {
+  "value": 4.002852459090695,
+  "formatted": "4.00",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.high.tax_m",
+  "formula": null
+ },
+ "mPHidAHighTaxNoMerge": {
+  "value": 20.644175439731907,
+  "formatted": "20.6",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.high.tax_nomerge",
+  "formula": null
+ },
+ "mPHidAHighTaxAlone": {
+  "value": 21.64748933373921,
+  "formatted": "21.6",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.high.tax_alone",
+  "formula": null
+ },
+ "mPHidAHighTaxRe": {
+  "value": 40.47675294920397,
+  "formatted": "40.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[3].levels.high.tax_reprove",
+  "formula": null
+ },
+ "mPHidAHighCross": {
+  "value": 3,
+  "formatted": "3",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[3].levels.high.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidAHighVerMax": {
+  "value": 1.5000000000000002,
+  "formatted": "1.50",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[3].levels.high.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidAHighVerNoMerge": {
+  "value": 10.200000000000001,
+  "formatted": "10.20",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[3].levels.high.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidAHighBytesMax": {
+  "value": 29.099999999999998,
+  "formatted": "29.1",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[3].levels.high.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidAReFP": {
+  "value": 5.405054689125513,
+  "formatted": "5.4",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].reprove_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPHidAPostFP": {
+  "value": 0.113423329871928,
+  "formatted": "0.113",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[3].posthoc_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPHidBLowPost": {
+  "value": 0.18813982903789328,
+  "formatted": "0.19",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.low.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBLowRe": {
+  "value": 6.679574796932772,
+  "formatted": "6.68",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.low.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBLowIncM": {
+  "value": 0.18946388979257908,
+  "formatted": "0.19",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.low.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBLowIncNoMerge": {
+  "value": 0.18971153826832934,
+  "formatted": "0.19",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.low.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBLowIncAlone": {
+  "value": 0.6111107152230618,
+  "formatted": "0.61",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.low.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBLowTaxM": {
+  "value": 1.0070376419573503,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.low.tax_m",
+  "formula": null
+ },
+ "mPHidBLowTaxNoMerge": {
+  "value": 1.0083539420572105,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.low.tax_nomerge",
+  "formula": null
+ },
+ "mPHidBLowTaxAlone": {
+  "value": 3.2481730123182895,
+  "formatted": "3.25",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.low.tax_alone",
+  "formula": null
+ },
+ "mPHidBLowTaxRe": {
+  "value": 35.50324687276843,
+  "formatted": "35.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.low.tax_reprove",
+  "formula": null
+ },
+ "mPHidBLowCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[4].levels.low.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidBLowVerMax": {
+  "value": 0.36,
+  "formatted": "0.36",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[4].levels.low.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidBLowVerNoMerge": {
+  "value": 0.7949999999999999,
+  "formatted": "0.79",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[4].levels.low.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidBLowBytesMax": {
+  "value": 1.21,
+  "formatted": "1.2",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[4].levels.low.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidBCentralPost": {
+  "value": 0.2254001952899157,
+  "formatted": "0.23",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.central.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBCentralRe": {
+  "value": 8.561223292659905,
+  "formatted": "8.56",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.central.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBCentralIncM": {
+  "value": 0.2533762762672474,
+  "formatted": "0.25",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.central.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBCentralIncNoMerge": {
+  "value": 0.24147773078080098,
+  "formatted": "0.24",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.central.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBCentralIncAlone": {
+  "value": 0.6628769077355334,
+  "formatted": "0.66",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.central.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBCentralTaxM": {
+  "value": 1.1241173768343373,
+  "formatted": "1.12",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.central.tax_m",
+  "formula": null
+ },
+ "mPHidBCentralTaxNoMerge": {
+  "value": 1.0713288445478315,
+  "formatted": "1.07",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.central.tax_nomerge",
+  "formula": null
+ },
+ "mPHidBCentralTaxAlone": {
+  "value": 2.9408887906371315,
+  "formatted": "2.94",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.central.tax_alone",
+  "formula": null
+ },
+ "mPHidBCentralTaxRe": {
+  "value": 37.98232420184123,
+  "formatted": "38.0",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.central.tax_reprove",
+  "formula": null
+ },
+ "mPHidBCentralCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[4].levels.central.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidBCentralVerMax": {
+  "value": 0.54,
+  "formatted": "0.54",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[4].levels.central.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidBCentralVerNoMerge": {
+  "value": 2.28,
+  "formatted": "2.28",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[4].levels.central.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidBCentralBytesMax": {
+  "value": 8.8,
+  "formatted": "8.8",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[4].levels.central.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidBHighPost": {
+  "value": 0.2254001952899157,
+  "formatted": "0.23",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.high.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBHighRe": {
+  "value": 8.561223292659905,
+  "formatted": "8.56",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.high.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBHighIncM": {
+  "value": 0.5602652916486202,
+  "formatted": "0.56",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.high.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBHighIncNoMerge": {
+  "value": 1.6152615666020742,
+  "formatted": "1.62",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.high.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBHighIncAlone": {
+  "value": 2.0366607435568067,
+  "formatted": "2.04",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].levels.high.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidBHighTaxM": {
+  "value": 2.485646877670146,
+  "formatted": "2.49",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.high.tax_m",
+  "formula": null
+ },
+ "mPHidBHighTaxNoMerge": {
+  "value": 7.166194175317736,
+  "formatted": "7.17",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.high.tax_nomerge",
+  "formula": null
+ },
+ "mPHidBHighTaxAlone": {
+  "value": 9.035754121407036,
+  "formatted": "9.04",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.high.tax_alone",
+  "formula": null
+ },
+ "mPHidBHighTaxRe": {
+  "value": 37.98232420184123,
+  "formatted": "38.0",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[4].levels.high.tax_reprove",
+  "formula": null
+ },
+ "mPHidBHighCross": {
+  "value": 3,
+  "formatted": "3",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[4].levels.high.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidBHighVerMax": {
+  "value": 1.5000000000000002,
+  "formatted": "1.50",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[4].levels.high.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidBHighVerNoMerge": {
+  "value": 10.200000000000001,
+  "formatted": "10.20",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[4].levels.high.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidBHighBytesMax": {
+  "value": 29.099999999999998,
+  "formatted": "29.1",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[4].levels.high.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidBReFP": {
+  "value": "no key",
+  "formatted": "no key",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].reprove_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPHidBPostFP": {
+  "value": "no key",
+  "formatted": "no key",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[4].posthoc_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPHidCLowPost": {
+  "value": 0.05099353290545946,
+  "formatted": "0.051",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.low.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCLowRe": {
+  "value": 2.2904694229122082,
+  "formatted": "2.29",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.low.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCLowIncM": {
+  "value": 0.05170398976332869,
+  "formatted": "0.052",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.low.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCLowIncNoMerge": {
+  "value": 0.05246690522646072,
+  "formatted": "0.052",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.low.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCLowIncAlone": {
+  "value": 0.1621153097398657,
+  "formatted": "0.16",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.low.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCLowTaxM": {
+  "value": 1.0139322933201431,
+  "formatted": "1.01",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.low.tax_m",
+  "formula": null
+ },
+ "mPHidCLowTaxNoMerge": {
+  "value": 1.0288933171924537,
+  "formatted": "1.03",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.low.tax_nomerge",
+  "formula": null
+ },
+ "mPHidCLowTaxAlone": {
+  "value": 3.179134696166724,
+  "formatted": "3.18",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.low.tax_alone",
+  "formula": null
+ },
+ "mPHidCLowTaxRe": {
+  "value": 44.91686087250853,
+  "formatted": "44.9",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.low.tax_reprove",
+  "formula": null
+ },
+ "mPHidCLowCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[5].levels.low.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidCLowVerMax": {
+  "value": 0.36,
+  "formatted": "0.36",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[5].levels.low.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidCLowVerNoMerge": {
+  "value": 0.7949999999999999,
+  "formatted": "0.79",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[5].levels.low.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidCLowBytesMax": {
+  "value": 1.21,
+  "formatted": "1.2",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[5].levels.low.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidCCentralPost": {
+  "value": 0.06947467456646259,
+  "formatted": "0.069",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.central.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCCentralRe": {
+  "value": 3.400828337222477,
+  "formatted": "3.40",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.central.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCCentralIncM": {
+  "value": 0.08400803821914107,
+  "formatted": "0.084",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.central.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCCentralIncNoMerge": {
+  "value": 0.0843871775969913,
+  "formatted": "0.084",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.central.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCCentralIncAlone": {
+  "value": 0.1940355821103963,
+  "formatted": "0.19",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.central.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCCentralTaxM": {
+  "value": 1.209189373586417,
+  "formatted": "1.21",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.central.tax_m",
+  "formula": null
+ },
+ "mPHidCCentralTaxNoMerge": {
+  "value": 1.214646605019542,
+  "formatted": "1.21",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.central.tax_nomerge",
+  "formula": null
+ },
+ "mPHidCCentralTaxAlone": {
+  "value": 2.792896596079384,
+  "formatted": "2.79",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.central.tax_alone",
+  "formula": null
+ },
+ "mPHidCCentralTaxRe": {
+  "value": 48.950619178058794,
+  "formatted": "49.0",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.central.tax_reprove",
+  "formula": null
+ },
+ "mPHidCCentralCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[5].levels.central.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidCCentralVerMax": {
+  "value": 0.54,
+  "formatted": "0.54",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[5].levels.central.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidCCentralVerNoMerge": {
+  "value": 2.28,
+  "formatted": "2.28",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[5].levels.central.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidCCentralBytesMax": {
+  "value": 8.8,
+  "formatted": "8.8",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[5].levels.central.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidCHighPost": {
+  "value": 0.06947467456646259,
+  "formatted": "0.069",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.high.posthoc_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCHighRe": {
+  "value": 3.400828337222477,
+  "formatted": "3.40",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.high.reprove_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCHighIncM": {
+  "value": 0.2818267984515545,
+  "formatted": "0.28",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.high.inc_m_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCHighIncNoMerge": {
+  "value": 1.4519263690077893,
+  "formatted": "1.45",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.high.inc_nomerge_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCHighIncAlone": {
+  "value": 1.561574773521194,
+  "formatted": "1.56",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].levels.high.inc_alone_cum",
+  "formula": "H100-s / 3600"
+ },
+ "mPHidCHighTaxM": {
+  "value": 4.056540030021247,
+  "formatted": "4.06",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.high.tax_m",
+  "formula": null
+ },
+ "mPHidCHighTaxNoMerge": {
+  "value": 20.898642247238044,
+  "formatted": "20.9",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.high.tax_nomerge",
+  "formula": null
+ },
+ "mPHidCHighTaxAlone": {
+  "value": 22.476892238297882,
+  "formatted": "22.5",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.high.tax_alone",
+  "formula": null
+ },
+ "mPHidCHighTaxRe": {
+  "value": 48.950619178058794,
+  "formatted": "49.0",
+  "unit": "x",
+  "source": "data/costmodel/projection.json#results[5].levels.high.tax_reprove",
+  "formula": null
+ },
+ "mPHidCHighCross": {
+  "value": 2,
+  "formatted": "2",
+  "unit": "turn",
+  "source": "data/costmodel/projection.json#results[5].levels.high.first_cheaper_than_naive",
+  "formula": "0-indexed + 1"
+ },
+ "mPHidCHighVerMax": {
+  "value": 1.5000000000000002,
+  "formatted": "1.50",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[5].levels.high.ver_m_turn_max",
+  "formula": null
+ },
+ "mPHidCHighVerNoMerge": {
+  "value": 10.200000000000001,
+  "formatted": "10.20",
+  "unit": "s",
+  "source": "data/costmodel/projection.json#results[5].levels.high.ver_nomerge_turn_last",
+  "formula": null
+ },
+ "mPHidCHighBytesMax": {
+  "value": 29.099999999999998,
+  "formatted": "29.1",
+  "unit": "MB",
+  "source": "data/costmodel/projection.json#results[5].levels.high.bytes_m_turn_max_MB",
+  "formula": null
+ },
+ "mPHidCReFP": {
+  "value": 6.538476761117818,
+  "formatted": "6.5",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].reprove_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
+ },
+ "mPHidCPostFP": {
+  "value": 0.113423329871928,
+  "formatted": "0.113",
+  "unit": "H100-h",
+  "source": "data/costmodel/projection.json#results[5].posthoc_fp2.padded",
+  "formula": "H100-s / 3600; null = no FP2 key that long"
  }
 }

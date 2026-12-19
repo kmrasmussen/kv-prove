@@ -30,6 +30,7 @@ So each turn must \emph{export} its new rows into a commitment that outlives the
   KV commitments follow \FP{}'s commitment flow and are bound to their session by a nonce, a hash chain, the prefix length and the turn length.
   An export rule constrains every row of $C_t$: token rows equal the turn's computed keys and values, and all other rows are $0$.
   Later turns read prefix keys and values through openings of the committed rows.
+  Commitments are merged like a binary counter, so a turn reads at most $\lfloor\log_2 t\rfloor+1$ of them, and turns of many sessions share a batch.
   We give the changes that make a turn's semantics relative to its prefix, the client's state, and a read budget per commitment.
 \item \textbf{Definitions and conditional theorems} (\S\ref{sec:security}).
   We define multi-turn knowledge soundness and zero knowledge in the random oracle model, prove session soundness by induction over turns and session zero knowledge with one joint simulator.
@@ -38,9 +39,10 @@ So each turn must \emph{export} its new rows into a commitment that outlives the
   The lemma that carries soundness of one turn over to the joined history is proved in Lean, against \FP{}'s own model of its integer transformer, with no side conditions at that level.
   We also prove in Lean that the naive semantics, with positions counted from the turn's start, is wrong.
 \item \textbf{A cost model} (\S\ref{sec:costmodel}) for three regimes: post-hoc single-shot, naive re-proving, and incremental.
-  We prove in the model that incremental's cumulative cost is post-hoc single-shot's plus a \emph{tax}: one per-batch overhead per extra turn, plus the export and the reads; the two prove exactly the same attention.
-  The tax is small only if per-batch overhead is amortized by cross-session batching and reads are kept cheap by merging KV commitments, both future work (\S\ref{sec:scale}).
-  A labelled projection at Maverick scale puts the cumulative tax over 100-turn sessions between $\mProjBTaxLow\times$ and $\mProjATaxCentral\times$ at the low and central assumptions, and up to $\mProjATaxHigh\times$ without merges and with a large per-commitment cost.
+  We prove in the model that the two prove exactly the same attention, and that incremental's cumulative cost is post-hoc single-shot's plus a \emph{tax} of one per-proof overhead per extra turn, the export, merges and reads of keys and values, and $O(N\log N)$ commitment openings.
+  The tax is small when the per-proof overhead is shared by cross-session batching and commitments are merged; both are part of the design, and neither is implemented in the prototype yet.
+  A labelled projection at Llama~4 Maverick scale puts the cumulative tax over 100-turn sessions of 1{,}000-token turns at $\mPFastACentralTaxM\times$ at central assumptions ($\mPFastALowTaxM\times$ low, $\mPFastAHighTaxM\times$ high), against $\mPFastACentralTaxRe\times$ for naive re-proving.
+  Ablations without merging ($\mPFastAHighTaxNoMerge\times$ at the high assumptions) and without cross-session batching ($\mPFastACentralTaxAlone\times$ at the central ones) show that both parts matter.
 \item \textbf{A toy-scale prototype} on \FP{}'s CPU prover (\S\ref{sec:evaluation}), with bit-equality against plain \FP{}, tamper tests, and per-turn measurements.
 \end{enumerate}
 

@@ -1,1 +1,1 @@
-Copied from costmodel/out/ at commit fc0a4f1b (PR #42). Generated there by calibrate.py and project.py from the same raw logs.
+Copied from costmodel/ at commit 9b9add35 (PR #42): out/{calibration,projection}.{json,md} and model.py (the model's per-turn functions, used by scripts/make_figures.py). Generated there by calibrate.py and project.py.

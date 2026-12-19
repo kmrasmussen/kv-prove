@@ -19,7 +19,8 @@ Paper & Repository \\
 Lemma~\ref{lem:equiv} & \path{KL/TurnEquiv.lean}: \texttt{evalTurn}, \texttt{evalTurn\_eq}, \texttt{tap\_eq\_turnTap}, \texttt{run\_eq\_turn} \\
 Lemma~\ref{lem:rowzero} & \path{KL/TurnEquiv.lean}: \texttt{blockKV\_zero} \\
 Proposition~\ref{prop:relative} & \path{KL/TurnEquiv.lean}: \texttt{relative\_key\_zero} \\
-Propositions~\ref{prop:telescope}--\ref{prop:ratios} & \path{costmodel/lean/KVCost/Session.lean}: \texttt{attn\_telescope}, \texttt{inc\_eq\_postHoc\_add\_tax}, \texttt{inc\_turn\_lt\_reprove\_iff}, \texttt{first\_turn}, \texttt{const\_turn\_crossover}, \texttt{const\_session\_crossover}, \texttt{trace\_ratio\_const}, \texttt{attn\_ratio\_lower}, \texttt{attn\_ratio\_upper}, \texttt{kv\_session\_const}, \texttt{ver\_session\_const}, \texttt{read\_le\_prefix\_attn} \\
+Proposition~\ref{prop:merge} and the merged form of Proposition~\ref{prop:tax} & \path{costmodel/lean/KVCost/Merged.lean}: \texttt{pop\_le\_lg}, \texttt{stackReads\_le}, \texttt{mergeRows\_le\_lg}, \texttt{incM\_eq\_postHoc\_add\_tax}, \texttt{incM\_tax\_bound} \\
+Propositions~\ref{prop:telescope}--\ref{prop:ratios}, without merging & \path{costmodel/lean/KVCost/Session.lean}: \texttt{attn\_telescope}, \texttt{inc\_eq\_postHoc\_add\_tax}, \texttt{inc\_turn\_lt\_reprove\_iff}, \texttt{first\_turn}, \texttt{const\_turn\_crossover}, \texttt{const\_session\_crossover}, \texttt{trace\_ratio\_const}, \texttt{attn\_ratio\_lower}, \texttt{attn\_ratio\_upper}, \texttt{kv\_session\_const}, \texttt{ver\_session\_const}, \texttt{read\_le\_prefix\_attn} \\
 Export rule, prefix read, semantics (\S\ref{sec:export}--\ref{sec:semantics}) & prototype: \path{functions/ints/rules.py}, \path{functions/ints/model.py}, \path{functions/ints/session.py} \\
 KV commitment kind, description and tie (\S\ref{sec:commit}) & prototype: \path{plan/commitments.py}, \path{plan/function.py}, \path{plan/common.py}, \path{plan/link.py}, \path{cpu/commit.cpp}, \path{verifier/src/stacks.rs} \\
 Client and read counter (\S\ref{sec:client}, \S\ref{sec:budget}) & prototype: \path{spike/session.py} \\
@@ -41,8 +42,8 @@ Figures~\ref{fig:hero}--\ref{fig:latency} & \path{paper2/scripts/make_figures.py
 Statement & Status & Next step \\
 \midrule
 Multi-turn soundness and zero knowledge (Definitions~\ref{def:sound}, \ref{def:zk}) & on paper & formalize \\
-Extraction for KV commitments (\ref{as:extract}) & assumed & extractor and uniqueness for a third commitment kind \\
-Joint simulation with KV commitments (\ref{as:sim}) & assumed & hiding within the read budget \\
+Extraction for KV commitments and merges (\ref{as:extract}) & assumed & extractor and uniqueness for a third commitment kind; merge soundness \\
+Joint simulation with KV commitments, merges and shared batches (\ref{as:sim}) & assumed & hiding within the read budget \\
 Export binding, eq.~\eqref{eq:export} & paper argument & with the circuit link \\
 Prefix-relative equivalence (Lemma~\ref{lem:equiv}) & mechanized, for evaluation & --- \\
 Position 0 is text-independent (Lemma~\ref{lem:rowzero}) & mechanized, for evaluation & --- \\

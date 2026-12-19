@@ -68,31 +68,27 @@ post_cum = np.array(plain)              # post-hoc single-shot of an N-turn sess
 
 
 # ---- projection --------------------------------------------------------------------------------------------------
-# Turn lengths of the cost model's scenarios (costmodel/project.py SCENARIOS), used if the JSON does not list them.
+# The cost model's own per-turn functions, pinned beside its JSON (data/costmodel/model.py, see SOURCE.txt).
+import importlib.util
+_spec = importlib.util.spec_from_file_location("costmodel_model", PAPER / "data/costmodel/model.py")
+import sys
+CM = importlib.util.module_from_spec(_spec); sys.modules["costmodel_model"] = CM; _spec.loader.exec_module(CM)
+
+# Turn lengths of the cost model's scenarios (costmodel/project.py SCENARIOS).
 SCENARIOS = {"A": [1000] * 100, "B": [2000] * 100, "C": [20000] + [800] * 99}
 
 
-def tri(n):
-    return n * (n + 1) / 2
-
-
 def series(result, lvl):
-    """Per-turn H100-seconds for incremental and naive re-proving, and cumulative post-hoc single-shot by N."""
-    v = result["levels"][lvl]
-    c = result.get("turns") or SCENARIOS[result["scenario"][0]]
-    if "per_turn" in v:
-        inc, naive = np.array(v["per_turn"]["incremental"]), np.array(v["per_turn"]["naive"])
-    else:
-        a, b, e, f, g = v["a"], result["units"]["b"], v["e"], v["f"], v["g"]
-        P = np.concatenate([[0], np.cumsum(c)[:-1]])
-        cc = np.array(c, float)
-        t = np.arange(len(c))
-        inc = a * cc + b * (cc * P + tri(cc)) + e * cc + f * P + g * t
-        naive = a * (P + cc) + b * tri(P + cc)
-    tot = np.cumsum(c)
-    a = v["a"]
-    post = a * tot + result["units"]["b"] * tri(tot)   # post-hoc single-shot of the first N turns
-    return inc, naive, post
+    """Per-turn H100-seconds under cross-session batching (F = 0): incremental with merging (headline),
+    incremental without merging (ablation), naive re-proving; and cumulative post-hoc single-shot of the first N turns."""
+    c = SCENARIOS[result["scenario"][0]]
+    u = CM.Units(F=0.0, **result["levels"][lvl]["units"])
+    N = len(c)
+    inc_m = np.array([CM.inc_m_turn(u, c, t) for t in range(N)])
+    inc_nm = np.array([CM.inc_turn(u, c, t) for t in range(N)])
+    naive = np.array([CM.reprove_turn(u, c, t) for t in range(N)])
+    post = np.array([CM.post_hoc(u, c[:n]) for n in range(1, N + 1)])
+    return inc_m, inc_nm, naive, post
 
 
 def result(spec, letter):
@@ -107,9 +103,9 @@ def hero():
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(W, 2.35), gridspec_kw={"wspace": 0.62})
     # (a) PROJECTION, cumulative, dashed
     style(ax1)
-    inc, naive, post = series(RA, "central")
-    lo, _, _ = series(RA, "low")
-    hi, _, _ = series(RA, "high")
+    inc, _, naive, post = series(RA, "central")
+    lo = series(RA, "low")[0]
+    hi = series(RA, "high")[0]
     N = np.arange(1, len(inc) + 1)
     ax1.fill_between(N, np.cumsum(lo) / H, np.cumsum(hi) / H, color=C_INC, alpha=0.12, lw=0, zorder=2)
     ax1.plot(N, np.cumsum(naive) / H, color=C_NAIVE, lw=1.9, ls="--", zorder=4)
@@ -138,9 +134,9 @@ def hero():
 def tax():
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(W, 2.3), gridspec_kw={"wspace": 0.38})
     style(ax1)
-    inc, naive, _ = series(RA, "central")
-    lo, _, _ = series(RA, "low")
-    hi, _, _ = series(RA, "high")
+    inc, _, naive, _ = series(RA, "central")
+    lo = series(RA, "low")[0]
+    hi = series(RA, "high")[0]
     t = np.arange(1, len(inc) + 1)
     ax1.fill_between(t, lo, hi, color=C_INC, alpha=0.12, lw=0)
     ax1.plot(t, naive, color=C_NAIVE, lw=1.9, ls="--")
@@ -152,10 +148,14 @@ def tax():
     ax1.set_title("(a) Projection: per turn", loc="left")
     style(ax2)
     for lvl, ls, lw in (("low", ":", 1.4), ("central", "--", 2.1), ("high", "-.", 1.4)):
-        i, _, p = series(RA, lvl)
+        i, nm, _, p = series(RA, lvl)
         taxv = np.cumsum(i) / p
         ax2.plot(t, taxv, color=C_INC, lw=lw, ls=ls)
-        ax2.text(101, taxv[-1], f"{lvl} ({taxv[-1]:.2g}x)", color="#1e293b", fontsize=6.8, va="center")
+        ax2.text(101, taxv[-1], f"{lvl} {taxv[-1]:.2f}x", color="#1e293b", fontsize=6.6, va="center")
+        if lvl == "high":
+            tnm = np.cumsum(nm) / p
+            ax2.plot(t, tnm, color=C_POST, lw=1.2, ls="-.")
+            ax2.text(101, tnm[-1], f"high, no merge\n{tnm[-1]:.1f}x (ablation)", color=C_POST, fontsize=6.6, va="center")
     ax2.axhline(1, color=C_POST, lw=0.9)
     ax2.set_yscale("log"); ax2.set_xlim(1, 100)
     ax2.set_xlabel("turns N"); ax2.set_ylabel("incremental / post-hoc single-shot")
@@ -214,12 +214,13 @@ def latency():
 
 
 def _check():
-    """The recomputed series must reproduce the cost model's own session totals."""
+    """The per-turn series must reproduce the cost model's own cumulative totals."""
     for r in PROJ["results"]:
         for lvl in ("low", "central", "high"):
-            inc, naive, post = series(r, lvl)
+            inc_m, inc_nm, naive, post = series(r, lvl)
             v = r["levels"][lvl]
-            for got, want in ((inc.sum(), v["inc_total"]), (naive.sum(), v["reprove_model_total"]), (post[-1], v["posthoc_model"])):
+            for got, want in ((inc_m.sum(), v["inc_m_cum"]), (inc_nm.sum(), v["inc_nomerge_cum"]),
+                              (naive.sum(), v["reprove_cum"]), (post[-1], v["posthoc_cum"])):
                 assert abs(got - want) <= 1e-6 * want, (r["scenario"], lvl, got, want)
 
 

@@ -1,54 +1,55 @@
 \section{Cost model}\label{sec:costmodel}
 
-This section counts the work that the proofs cover.
-Its statements are about the model (\tagmodel); \S\ref{sec:calibration} compares the model with the prototype's measurements, and \S\ref{sec:projection} applies it at full size (\tagproj).
+This section counts the work that the proofs cover, in three regimes: \emph{post-hoc single-shot}, one proof of the whole session after it ends; \emph{naive re-proving}, which proves the whole history at every turn, as \FP{} does today; and \emph{incremental}, the construction of \S\ref{sec:construction}, with merging and cross-session batching.
+Its statements are about the model (\tagmodel); \S\ref{sec:calibration} compares the model with the prototype's measurements (\tagmeas), and \S\ref{sec:projection} applies it at full size (\tagproj).
+Every cost is either per turn or cumulative over a session, and we say which.
 
-\subsection{Terms and regimes}\label{sec:terms}
+\subsection{Terms}\label{sec:terms}
 
-A session has $N$ turns; turn $t$ appends $c_t$ tokens to a prefix of $P_t = c_1 + \dots + c_{t-1}$.
-Write $\triangle(n) = n(n+1)/2$ for the number of query--key pairs of a causal triangle of $n$ tokens.
-The model has six unit costs:
-$F$ per batch (\FP{}'s fixed costs, which a single request pays in full~\cite{fp2source});
+A session has $N$ turns; turn $t$ appends $c_t$ tokens to a prefix of $P_t = c_1 + \dots + c_{t-1}$ tokens, and $P_{N+1}$ is the session's length.
+Write $\triangle(n) = n(n+1)/2$ for the query--key pairs of a causal triangle of $n$ tokens, and $\beta(n)$ for the number of $1$-bits of $n$.
+The unit costs are:
+$F$ per batch (\FP{}'s fixed overhead per proof);
 $a$ per token of token-local trace (projections, MLP, norms);
 $b$ per query--key pair of attention;
 $e$ per new token whose keys and values are exported;
-$f$ per prefix token whose keys and values one turn reads;
-and $g$ per KV commitment that one turn reads.
-The verifier costs $V_0$ per proof plus $v$ per KV commitment.
-For a model with $L$ layers and key width $d_{kv}$, $b$, $e$ and $f$ are all $\Theta(Ld_{kv})$; $a$ is much larger for any real model.
+$f$ per prefix token whose keys and values a turn reads;
+$g$ per KV commitment a turn opens;
+and $h$ per row re-committed by a merge.
+For a model with $L$ layers and key width $d_{kv}$, $b$, $e$, $f$ and $h$ are all $\Theta(Ld_{kv})$; $a$ is much larger for any real model.
+Cross-session batching shares $F$ among the turns of a batch; the model keeps $F$ per proof and lets the projection set its share.
 
 \begin{table}[t]
 \centering\footnotesize
-\begin{tabular}{@{}llll@{}}
+\begin{tabular}{@{}p{0.2\linewidth}p{0.36\linewidth}p{0.17\linewidth}p{0.17\linewidth}@{}}
 \toprule
 Cost of turn $t$ & Incremental & Naive re-proving & Post-hoc single-shot \\
 \midrule
-Fixed per batch & $F$ & $F$ & $F$, once \\
-Token-local trace & $a\,c_t$ & $a\,(P_t + c_t)$ & $a\,P_{N+1}$ \\
-Attention & $b\,(c_tP_t + \triangle(c_t))$ & $b\,\triangle(P_t + c_t)$ & $b\,\triangle(P_{N+1})$ \\
-KV terms & $e\,c_t + f\,P_t + g\,(t-1)$ & --- & --- \\
-Verifier & $V_0 + v\,(t-1)$ & $V_0$ & $V_0$, once \\
+Fixed per proof & $F$ & $F$ & $F$, once \\
+Token-local trace & $a\,c_t$ & $a\,P_{t+1}$ & $a\,P_{N+1}$, once \\
+Attention & $b\,(c_tP_t + \triangle(c_t))$ & $b\,\triangle(P_{t+1})$ & $b\,\triangle(P_{N+1})$, once \\
+KV export and read & $e\,c_t + f\,P_t$ & --- & --- \\
+KV commitments opened & $g\,\beta(t-1)$; without merging $g\,(t-1)$ & --- & --- \\
+Merges & $h\cdot$ rows of the windows turn $t$ completes & --- & --- \\
 Gates each action & yes & yes & no \\
 \bottomrule
 \end{tabular}
-\caption{\tagmodel: the terms of the cost model, per turn. Post-hoc single-shot is one proof of the whole transcript after the session, so its terms are paid once.}
+\caption{\tagmodel: the terms of the cost model, per turn.}
 \label{tab:costs}
 \end{table}
 
-Table~\ref{tab:costs} gives the per-turn terms of the three regimes, and Table~\ref{tab:asymptotic} their cumulative growth.
 \begin{table}[t]
 \centering\footnotesize
-\begin{tabular}{@{}p{0.26\linewidth}p{0.17\linewidth}p{0.17\linewidth}p{0.3\linewidth}@{}}
+\begin{tabular}{@{}p{0.26\linewidth}p{0.16\linewidth}p{0.16\linewidth}p{0.32\linewidth}@{}}
 \toprule
 Cumulative, $N$ turns of $c$ tokens & Post-hoc single-shot & Naive re-proving & Incremental \\
 \midrule
 Token-local trace (tokens) & $\Theta(Nc)$ & $\Theta(N^2c)$ & $\Theta(Nc)$ \\
 Attention (query--key pairs) & $\Theta(N^2c^2)$ & $\Theta(N^3c^2)$ & $\Theta(N^2c^2)$, equal to post-hoc single-shot \\
-Per-batch overheads & $1$ & $N$ & $N$ \\
-KV export (tokens) & --- & --- & $\Theta(Nc)$ \\
+Proofs & $1$ & $N$ & $N$, sharing batches across sessions \\
+KV export and merges (rows) & --- & --- & $\Theta(Nc\log N)$ \\
 KV reads (prefix tokens) & --- & --- & $\Theta(N^2c)$ \\
-KV commitments read & --- & --- & $\Theta(N^2)$; $\Theta(N\log N)$ with merging \\
-Verifier work & $1$ proof & $N$ proofs & $N$ proofs and $\Theta(N^2)$ commitments; $\Theta(N\log N)$ with merging \\
+KV commitments opened & --- & --- & $O(N\log N)$; $\Theta(N^2)$ without merging \\
 Gates each action & no & yes & yes \\
 \bottomrule
 \end{tabular}
@@ -56,7 +57,8 @@ Gates each action & no & yes & yes \\
 \label{tab:asymptotic}
 \end{table}
 
-Naive re-proving pays, at turn $t$, for every token and pair of the history; post-hoc single-shot pays once, but gates nothing. We write $T_{\mathrm{inc}}$, $T_{\mathrm{re}}$ and $T_{\mathrm{post}}$ for the cumulative cost of a session, and call $T_{\mathrm{inc}}/T_{\mathrm{post}}$ the \emph{tax} of gating every turn.
+Table~\ref{tab:costs} gives the per-turn terms and Table~\ref{tab:asymptotic} their cumulative growth.
+We write $T_{\mathrm{inc}}$, $T_{\mathrm{re}}$ and $T_{\mathrm{post}}$ for the cumulative cost of a session, and call $T_{\mathrm{inc}}/T_{\mathrm{post}}$ the \emph{tax} of gating every turn.
 
 \subsection{Properties of the model}\label{sec:modelprops}
 
@@ -68,32 +70,39 @@ For any turn lengths, $\sum_{t=1}^N \big(c_tP_t + \triangle(c_t)\big) = \triangl
 \end{proposition}
 So, cumulatively, incremental proves exactly the token-local trace and the attention of post-hoc single-shot.
 
-\begin{proposition}[The price of gating]\label{prop:tax}
-$T_{\mathrm{inc}} = T_{\mathrm{post}} + (N-1)F + \sum_{t=1}^N \big(e\,c_t + f\,P_t + g\,(t-1)\big)$.
-Hence $T_{\mathrm{post}} \leq T_{\mathrm{inc}}$, strictly when $N \geq 2$ and $F > 0$.
+\begin{proposition}[Merging]\label{prop:merge}
+Turn $t$ opens $\beta(t-1) \leq \lfloor\log_2 (t-1)\rfloor + 1$ commitments, so a session opens at most $N(\lfloor\log_2 N\rfloor + 1)$ in all.
+The rows re-committed by merges over a session number at most $P_{N+1}\lfloor\log_2 N\rfloor$.
 \end{proposition}
-The tax has two sources, and the model makes the conditions for it to be small explicit.
-The first is $(N-1)F$, one per-batch overhead per extra turn; it is small when turns of many sessions share batches, so that $F$ is amortized as in \FP{}'s own throughput figures.
-The second is the KV terms; among them, $g\,(t-1)$ per turn sums to $g\,N(N-1)/2$, which is small only if the number of commitments a turn reads is kept to $O(\log t)$ by merging them (\S\ref{sec:scale}).
-Neither cross-session batching nor merging is implemented yet.
+
+\begin{proposition}[The tax, exactly]\label{prop:tax}
+With $R_N$ the rows re-committed by merges,
+\[
+  T_{\mathrm{inc}} = T_{\mathrm{post}} + (N-1)F + e\,P_{N+1} + f\sum_{t=1}^N P_t + g\sum_{t=1}^N \beta(t-1) + h\,R_N ,
+\]
+and hence
+$T_{\mathrm{inc}} \leq T_{\mathrm{post}} + (N-1)F + e\,P_{N+1} + f\sum_t P_t + g\,N(\lfloor\log_2 N\rfloor+1) + h\,P_{N+1}(\lfloor\log_2 N\rfloor+1)$.
+Without merging, the $g$ term is $g\,N(N-1)/2$ and there is no $h$ term.
+\end{proposition}
+The tax has three sources, and the model makes the conditions for it to be small explicit.
+The per-proof overhead $(N-1)F$ is small when cross-session batching shares it, as in \FP{}'s own throughput figures.
+The export and merge terms are linear up to a $\log N$ factor in the session's length; the read term grows like attention, but per prefix token rather than per pair, so it stays below the attention term when a token's keys and values cost less to read than one row of attention (the last statement below).
+The commitments opened stay $O(N \log N)$ only with merging; without it they grow as $N^2$.
 
 \begin{proposition}[Exact per-turn crossover]\label{prop:crossover}
-Turn $t$ costs less under incremental than under naive re-proving if and only if
-$e\,c_t + f\,P_t + g\,(t-1) < a\,P_t + b\,\triangle(P_t)$.
-The first turn costs exactly $e\,c_1$ more.
+Without merging, turn $t$ costs less under incremental than under naive re-proving if and only if
+$e\,c_t + f\,P_t + g\,(t-1) < a\,P_t + b\,\triangle(P_t)$; the first turn costs exactly $e\,c_1$ more.
 For constant turn length $c$ and $D = a c - f c - g > 0$, turn $t$ is cheaper once $e\,c < (t-1)D$, and a whole session is cheaper once $2e\,c < (N-1)D$.
 \end{proposition}
-The left side grows linearly in the prefix and the right side quadratically, so after the first few turns the incremental turn is cheaper whenever reading a prefix token costs less than re-proving it.
 
-\begin{proposition}[Savings for constant turn length]\label{prop:ratios}
+\begin{proposition}[Savings over naive re-proving]\label{prop:ratios}
 With $c_t = c$, naive re-proving cumulatively proves $(N+1)/2$ times the token-local trace of incremental, and $R$ times the attention, where
 \[
   \frac{(N+1)(2N+1)}{6N} \;\leq\; R \;\leq\; \Big(1 + \frac{1}{2c}\Big)\frac{(N+1)(2N+1)}{6N}.
 \]
 \end{proposition}
-The attention ratio is about $N/3$: it is $1$ at $N = 1$, about $3.85$ at $N = 10$ and about $33.8$ at $N = 100$.
-For constant turn length, the KV terms sum to $N e c + (fc + g)N(N-1)/2$, and the verifier's work to $N V_0 + v N(N-1)/2$: both grow quadratically in $N$ unless commitments are merged (\S\ref{sec:scale}).
-Finally, the read term never exceeds the prefix attention of a turn when $f \leq b\,k$ for some $k \leq c_t$.
+The attention ratio is about $N/3$: $1$ at $N = 1$, about $3.85$ at $N = 10$ and about $33.8$ at $N = 100$.
+Finally, the read term of a turn never exceeds its prefix attention when $f \leq b\,k$ for some $k \leq c_t$.
 
 \subsection{Calibration on the prototype}\label{sec:calibration}
 
@@ -125,42 +134,46 @@ Separating them needs longer sessions and a second turn length.
 \subsection{Projection to full size}\label{sec:projection}
 
 \emph{This subsection is a projection from the model, not a measurement.}
-The construction has run only at toy scale.
-We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns.
+The construction has run only at toy scale, without merging or cross-session batching.
+We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns, for \FP{}'s fastest Maverick variant (Table~\ref{tab:projection}) and its weight-hiding variant (in the text).
 The assumptions are:
 \begin{enumerate}
-\item \textbf{Cross-session batching.} Turns share full batches, so $F$ is amortized as in \FP{}'s published throughput. The construction as described serves one session per batch (\S\ref{sec:scale}).
-\item \textbf{A full-size successor.} The sessions have $10^5$ to $2\cdot 10^5$ tokens, past the 8{,}191-position limit of the construction's keys; the projection is for a successor that uses \FP{}'s long keys.
-\item \textbf{Trace and attention} ($a$, $b$) are fitted to \FP{}'s published full-size throughput for its fastest Maverick variant at keys from 1K to 256K positions~\cite{fp2source}. One line fits keys of 16K and more within $4\%$, but not shorter keys, so $a$ is bracketed between the short-key and the long-key rate.
-\item \textbf{KV constants} are assumed, not measured: export $e \in \{0.01, 0.04, 0.25\}\cdot a$, reads $f \in \{0.1, 1, 10\}\cdot b$, and $g \in \{0.001, 0.01, 1\}$ H100-seconds per commitment read per turn (low, central, high).
+\item \textbf{Cross-session batching.} Turns of many sessions share full batches, so $F$ is amortized as in \FP{}'s published throughput ($F = 0$ per turn). Ablation \emph{one session per batch}: each turn also pays its batch's filler slots at the published rate.
+\item \textbf{Merging.} Turn $t$ opens $\beta(t-1)$ commitments, and every complete aligned window of $2^j$ turns is merged once. Ablation \emph{no merge}: turn $t$ opens $t - 1$.
+\item \textbf{Trace and attention} ($a$, $b$) are fitted to \FP{}'s published full-size throughput at keys from 1K to 256K positions~\cite{fp2source}. One line fits keys of 16K and more within $4\%$, but not shorter keys, so $a$ is bracketed between the short-key and the long-key rate.
+\item \textbf{KV constants} are assumed, not measured (low, central, high): export $e = 0.01a$, $0.04a$, $0.25a$; merge $h = e$, $2e$, $3e$; reads $f = 0.1b$, $b$, $10b$; $g = 0.001$, $0.01$, $1$ H100-seconds per commitment opened.
+\item \textbf{A full-size successor.} The sessions have $10^5$ to $2\cdot 10^5$ tokens, past the 8{,}191-position keys of the construction; the projection is for a successor on \FP{}'s long keys, with full attention in every layer.
 \end{enumerate}
+
 \begin{table}[t]
-\centering\small
-\begin{tabular}{@{}lccc@{\hspace{1.5em}}ccc@{}}
+\centering\footnotesize
+\begin{tabular}{@{}lccc@{\hspace{1.2em}}ccc@{}}
 \toprule
  & \multicolumn{3}{c}{100 turns $\times$ 1{,}000 tokens} & \multicolumn{3}{c}{100 turns $\times$ 2{,}000 tokens} \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}
 Cumulative H100-hours & low & central & high & low & central & high \\
 \midrule
-Incremental (this paper) & \mProjAIncLow & \mProjAIncCentral & \mProjAIncHigh & \mProjBIncLow & \mProjBIncCentral & \mProjBIncHigh \\
-Naive re-proving & \mProjAReproveLow & \mProjAReproveCentral & \mProjAReproveHigh & \mProjBReproveLow & \mProjBReproveCentral & \mProjBReproveHigh \\
-Post-hoc single-shot & \mProjAPosthocLow & \mProjAPosthocCentral & \mProjAPosthocHigh & \mProjBPosthocLow & \mProjBPosthocCentral & \mProjBPosthocHigh \\
+Post-hoc single-shot & \mPFastALowPost & \mPFastACentralPost & \mPFastAHighPost & \mPFastBLowPost & \mPFastBCentralPost & \mPFastBHighPost \\
+Naive re-proving & \mPFastALowRe & \mPFastACentralRe & \mPFastAHighRe & \mPFastBLowRe & \mPFastBCentralRe & \mPFastBHighRe \\
+Incremental & \mPFastALowIncM & \mPFastACentralIncM & \mPFastAHighIncM & \mPFastBLowIncM & \mPFastBCentralIncM & \mPFastBHighIncM \\
+\quad ablation: no merge & \mPFastALowIncNoMerge & \mPFastACentralIncNoMerge & \mPFastAHighIncNoMerge & \mPFastBLowIncNoMerge & \mPFastBCentralIncNoMerge & \mPFastBHighIncNoMerge \\
+\quad ablation: no merge, one session per batch & \mPFastALowIncAlone & \mPFastACentralIncAlone & \mPFastAHighIncAlone & \mPFastBLowIncAlone & \mPFastBCentralIncAlone & \mPFastBHighIncAlone \\
 \midrule
-Tax (incremental / post-hoc) & $\mProjATaxLow\times$ & $\mProjATaxCentral\times$ & $\mProjATaxHigh\times$ & $\mProjBTaxLow\times$ & $\mProjBTaxCentral\times$ & $\mProjBTaxHigh\times$ \\
-Naive re-proving / incremental & $\mProjASpeedLow\times$ & $\mProjASpeedCentral\times$ & $\mProjASpeedHigh\times$ & $\mProjBSpeedLow\times$ & $\mProjBSpeedCentral\times$ & $\mProjBSpeedHigh\times$ \\
-First turn cheaper than naive & \mProjACrossLow & \mProjACrossCentral & \mProjACrossHigh & \mProjBCrossLow & \mProjBCrossCentral & \mProjBCrossHigh \\
-\midrule
-\multicolumn{7}{@{}l}{\emph{From \FP{}'s published per-key rates directly, padded to the key:}} \\
-Naive re-proving & \multicolumn{3}{c}{\mProjAReproveFP} & \multicolumn{3}{c}{\mProjBReproveFP} \\
-Post-hoc single-shot & \multicolumn{3}{c}{\mProjAPosthocFP} & \multicolumn{3}{c}{\mProjBPosthocFP} \\
+Tax: incremental / post-hoc single-shot & $\mPFastALowTaxM\times$ & $\mPFastACentralTaxM\times$ & $\mPFastAHighTaxM\times$ & $\mPFastBLowTaxM\times$ & $\mPFastBCentralTaxM\times$ & $\mPFastBHighTaxM\times$ \\
+\quad ablation: no merge & $\mPFastALowTaxNoMerge\times$ & $\mPFastACentralTaxNoMerge\times$ & $\mPFastAHighTaxNoMerge\times$ & $\mPFastBLowTaxNoMerge\times$ & $\mPFastBCentralTaxNoMerge\times$ & $\mPFastBHighTaxNoMerge\times$ \\
+\quad ablation: no merge, one session per batch & $\mPFastALowTaxAlone\times$ & $\mPFastACentralTaxAlone\times$ & $\mPFastAHighTaxAlone\times$ & $\mPFastBLowTaxAlone\times$ & $\mPFastBCentralTaxAlone\times$ & $\mPFastBHighTaxAlone\times$ \\
+Naive re-proving / post-hoc single-shot & $\mPFastALowTaxRe\times$ & $\mPFastACentralTaxRe\times$ & $\mPFastAHighTaxRe\times$ & $\mPFastBLowTaxRe\times$ & $\mPFastBCentralTaxRe\times$ & $\mPFastBHighTaxRe\times$ \\
 \bottomrule
 \end{tabular}
-\caption{\tagproj: the model at Maverick scale, \FP{}'s fastest variant, under the assumptions listed in \S\ref{sec:projection}. All costs are cumulative over the session. Naive re-proving and post-hoc single-shot do not depend on the KV constants; their low column uses the short-key trace rate.}
+\caption{\tagproj: cumulative cost of 100-turn sessions at Maverick scale, \FP{}'s fastest variant, under the assumptions of \S\ref{sec:projection}. Incremental is the design with merging and cross-session batching; the two ablations drop them. Post-hoc single-shot and naive re-proving do not depend on the KV constants; their low column uses the short-key trace rate. For reference, \FP{}'s published per-key rates, padded to the key, give \mPFastAPostFP{} and \mPFastBPostFP{} H100-hours for post-hoc single-shot and \mPFastAReFP{} and \mPFastBReFP{} for naive re-proving.}
 \label{tab:projection}
 \end{table}
 
 Table~\ref{tab:projection} and Figures~\ref{fig:hero}(a) and~\ref{fig:tax} give the projection.
-Under these assumptions, the cumulative tax of incremental over post-hoc single-shot is $\mProjATaxLow\times$--$\mProjATaxCentral\times$ for 1{,}000-token turns and $\mProjBTaxLow\times$--$\mProjBTaxCentral\times$ for 2{,}000-token turns at the low and central levels, and incremental is $\mProjASpeedCentral\times$--$\mProjBSpeedCentral\times$ cheaper than naive re-proving.
-The high level is the case without merging and with a large per-commitment cost: $g = 1$\,s per commitment read gives \mProjAStacksHigh{} H100-seconds over a session, quadratic in $N$, and a tax of $\mProjATaxHigh\times$ and $\mProjBTaxHigh\times$; merging commitments is what would remove this term.
-The quadratic growth of the verifier's work is the other cost of not merging.
+For sessions of 100 turns of 1{,}000 tokens, the cumulative tax of incremental over post-hoc single-shot is $\mPFastALowTaxM\times$ at the low assumptions, $\mPFastACentralTaxM\times$ at the central ones ($\mPHidACentralTaxM\times$ for the weight-hiding variant), and $\mPFastAHighTaxM\times$ at the high ones; for 2{,}000-token turns it is $\mPFastBHighTaxM\times$ at the high ones.
+Naive re-proving costs $\mPFastALowTaxRe\times$ to $\mPFastACentralTaxRe\times$ post-hoc single-shot cumulatively, and $\mPFastCLowTaxRe\times$ to $\mPFastCCentralTaxRe\times$ for an agent session with a 20{,}000-token first turn.
+The ablations show what each part of the design buys.
+Without merging, the high case's tax rises to $\mPFastAHighTaxNoMerge\times$, because the commitments opened grow as $N^2$ at a large per-commitment cost; at the central assumptions merging changes little, and for 2{,}000-token turns its cost slightly exceeds its saving ($\mPFastBCentralTaxM\times$ against $\mPFastBCentralTaxNoMerge\times$).
+Without cross-session batching, each turn pays a nearly empty batch, and the tax is about $\mPFastACentralTaxAlone\times$ even at the central assumptions.
+With merging, the model's verifier takes at most \mPFastACentralVerMax\,s per turn at the central assumptions (\mPFastAHighVerMax\,s at the high), against \mPFastACentralVerNoMerge\,s at turn 100 without merging.
 These figures are only as good as the assumed KV constants, which the prototype does not yet constrain.

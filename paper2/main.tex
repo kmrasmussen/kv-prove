@@ -98,7 +98,7 @@
 \includegraphics[width=\textwidth]{figures/fig_hero.pdf}
 \vspace{-0.7em}
 \caption{\textbf{Cumulative proving cost under the three regimes.}
-\textbf{(a)~\tagproj{}} (dashed): the cost model at Llama~4 Maverick scale, 1{,}000-token turns, with cross-session batching and assumed KV constants; band: low to high assumptions (\S\ref{sec:projection}).
+\textbf{(a)~\tagproj{}} (dashed): the cost model at Llama~4 Maverick scale, 1{,}000-token turns; incremental with merging and cross-session batching, under assumed KV constants; band: low to high assumptions (\S\ref{sec:projection}).
 \textbf{(b)~\tagmeas{}} (solid): one toy session on \FP{}'s CPU prover, single runs, dominated by per-batch overhead (\S\ref{sec:evaluation}).}
 \label{fig:hero}
 \end{figure}
@@ -109,8 +109,8 @@
 \includegraphics[width=\textwidth]{figures/fig_tax.pdf}
 \vspace{-0.6em}
 \caption{\textbf{\tagproj: per-turn cost and the tax of gating every turn}, at Maverick scale for 1{,}000-token turns, under the assumptions of \S\ref{sec:projection}.
-\textbf{(a)}~Per-turn cost of naive re-proving and of incremental (central line; band: low to high assumptions).
-\textbf{(b)}~The tax, cumulative incremental over cumulative post-hoc single-shot for a session of $N$ turns, at the low, central and high assumptions. The high case has no merging of KV commitments and a large per-commitment cost; its tax is dominated by the term that merging would remove (\S\ref{sec:scale}).}
+\textbf{(a)}~Per-turn cost of naive re-proving and of incremental with merging and cross-session batching (central line; band: low to high assumptions); spikes are merges.
+\textbf{(b)}~The tax, cumulative incremental over cumulative post-hoc single-shot for a session of $N$ turns, at the low, central and high assumptions, with the no-merge ablation at the high assumptions for comparison. Steps are merges, charged to the turn that completes a window.}
 \label{fig:tax}
 \end{figure}
 

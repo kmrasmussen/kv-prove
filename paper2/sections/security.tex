@@ -30,19 +30,20 @@ The theorems rest on two assumptions about \FP{} and on one lemma about its inte
 \begin{assumption}[Extraction extends to KV commitments]\label{as:extract}
 There is an extractor, indexed by the prover's query trace, that maps each commitment ID in an accepted proof to rows, such that, for every $\mathcal{A}$ with $q$ queries, except with probability $\eps_1(q, N)$:
 (i) every accepted proof that names an ID sees the same extracted rows for it; and
-(ii) for each accepted $(\tau_t, \pi_t)$, the batch's constraints hold for the extracted $\hat W$, which is of the function's format, the extracted past rows $\hat K_1, \dots, \hat K_{t-1}$, and the extracted $\hat K_t$, including the export rules~\eqref{eq:export}.
+(ii) for each accepted $(\tau_t, \pi_t)$, the batch's constraints hold for the extracted $\hat W$, which is of the function's format, the extracted rows of the commitments it reads, and the extracted $\hat K_t$, including the export rules~\eqref{eq:export}; and
+(iii) for each accepted merge, the extracted rows of $C_m$ are the concatenation of those of $C_a$ and $C_b$.
 \end{assumption}
 
 \paragraph{Why \ref{as:extract} is plausible.}
 \FP{}'s extractor takes a digest and a query log and depends on no model class, protocol or key.
 $C_t$ has exactly the structure that \FP{}'s consistency argument uses: a first table whose sample points come from its root and description, a copy fixed by a tie, an ID that hashes the first table's digest, and rows that every program reads in one code~\cite{fp2source}.
 The statement of $C_t$ is absorbed before any challenge of $\pi_t$, so the prover cannot choose $C_t$ after seeing challenges; grinding is counted by $q$.
-The export rules are linear constraints batched into the running claim like any other.
-\emph{What is missing.} \FP{}'s theorems have two secrets and no proof that creates a commitment; there is no extractor for a third kind of commitment and no uniqueness lemma for it; no theorem composes a proof whose output is a commitment with a proof that reads it; and our turn programs are not covered by \FP{}'s Lean development.
+The export rules are linear constraints batched into the running claim like any other, and a merge is an equality of rows of the kind \FP{}'s twins already prove.
+\emph{What is missing.} \FP{}'s theorems have two secrets and no proof that creates a commitment; there is no extractor for a third kind of commitment and no uniqueness lemma for it; no theorem composes a proof whose output is a commitment with a proof that reads it; \FP{} has no merge proof; and our turn programs are not covered by \FP{}'s Lean development.
 We expect an error of the form of \FP{}'s error for several commitments, summed over the $N$ batches and ties.
 
 \begin{assumption}[The joint simulator extends to KV commitments]\label{as:sim}
-For every client that keeps each KV copy within its read budget (\S\ref{sec:budget}), \FP{}'s joint simulator, extended to KV commitments with fresh PRF keys, produces the joint view of all batches and ties within statistical distance $\eps_2$ of the real one, given $\Lambda$.
+For every client that keeps each KV copy within its read budget (\S\ref{sec:budget}), \FP{}'s joint simulator, extended to KV commitments with fresh PRF keys and to merges, produces the joint view of all batches, ties and merges within statistical distance $\eps_2$ of the real one, given $\Lambda$, including the statements of other sessions' commitments in shared batches.
 \end{assumption}
 
 \paragraph{Why \ref{as:sim} is plausible.}
@@ -110,8 +111,8 @@ Consider a session that the client accepts outside these events.
 
 \emph{The commitments are the session's, in order.}
 The client recomputes $\chi_t$ from $\sigma$, its own list of IDs, $P_t$, $c_t$ and $s_t$, and checks $D_t$.
-Since $\ID_t$ hashes $D_t$ and $\chi_t$ hashes $\ID_{t-1}$, without a collision the transcript of $\pi_t$ names exactly the commitments that the client accepted in turns $1, \dots, t-1$, in order.
-By \ref{as:extract}(i), $\pi_t$ sees for each $C_s$ the rows $\hat K_s$ that $\pi_s$ exported, and the same $\hat W$ in every turn.
+Since $\ID_t$ hashes $D_t$ and $\chi_t$ hashes $\ID_{t-1}$, without a collision the transcript of $\pi_t$ names exactly the commitments that the client holds after turn $t-1$, in order.
+By \ref{as:extract}(i), $\pi_t$ sees for each of them the rows that were extracted when it was exported or merged, and the same $\hat W$ in every turn; by \ref{as:extract}(iii), a merged commitment's rows are the concatenation of the turns' exported rows $\hat K_s$ it covers.
 
 \emph{Induction.}
 We show for all $t$ that $\hat K_t$ equals $\kv_t(\hat W)$ on token rows and is $0$ elsewhere, and that $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$.
@@ -139,7 +140,7 @@ Its output is within $\eps_2$ of the real view.
 \end{proof}
 
 \begin{remark}[What the theorems do not cover]
-Theorem~\ref{thm:zk} does not cover timing, the rate of abandoned batches, or what a provider reveals outside the protocol; \FP{} notes that an abandoned batch is visible and that its bound on hiding does not count it~\cite{fp2source}.
+Theorem~\ref{thm:zk} does not cover timing, which sessions share a batch, the rate of abandoned batches, or what a provider reveals outside the protocol; \FP{} notes that an abandoned batch is visible and that its bound on hiding does not count it~\cite{fp2source}.
 Theorem~\ref{thm:sound} needs honest verifier keys for every turn shape.
 Appendix~\ref{app:formal} lists each statement with its status.
 \end{remark}

@@ -30,7 +30,7 @@ def rel(path):
 def put(macro, value, unit, fmt, source=None, formula=None):
     assert re.fullmatch(r"m[A-Za-z]+", macro), macro
     assert macro not in LEDGER, macro
-    LEDGER[macro] = {"value": value, "formatted": fmt.format(value) if not isinstance(value, str) else value,
+    LEDGER[macro] = {"value": value, "formatted": (fmt.format(value) if fmt else "") if not isinstance(value, str) else value,
                      "unit": unit, "source": source, "formula": formula}
 
 
@@ -122,25 +122,33 @@ def calibration():
 
 
 def projection():
+    """PROJECTION macros: mP<Spec><Session><Level><Quantity>, Spec in {Fast, Hid}, Session in {A, B, C}."""
     path = COST / "projection.json"
     d = json.loads(path.read_text())
+    fx = lambda x: "{:.2f}".format(x) if x < 10 else "{:.1f}".format(x)
+    hrs = lambda x: x / 3600
+    hf = lambda x: "{:.3f}".format(x) if x < 0.1 else ("{:.2f}".format(x) if x < 10 else "{:.1f}".format(x))
     for i, r in enumerate(d["results"]):
-        if r["spec"] != "fastest" or r["scenario"][0] not in "AB":
-            continue
-        S = {"A": "A", "B": "B"}[r["scenario"][0]]
+        sp = {"fastest": "Fast", "hidden": "Hid"}[r["spec"]]
+        S = r["scenario"][0]
         src = lambda k: f"{rel(path)}#results[{i}].{k}"
-        hours = lambda x: x / 3600
         for lvl, L in (("low", "Low"), ("central", "Central"), ("high", "High")):
             v = r["levels"][lvl]
-            put(f"mProj{S}Inc{L}", hours(v["inc_total"]), "H100-h", "{:.3f}", src(f"levels.{lvl}.inc_total"), "H100-s / 3600")
-            put(f"mProj{S}Reprove{L}", hours(v["reprove_model_total"]), "H100-h", "{:.1f}", src(f"levels.{lvl}.reprove_model_total"), "H100-s / 3600")
-            put(f"mProj{S}Posthoc{L}", hours(v["posthoc_model"]), "H100-h", "{:.3f}", src(f"levels.{lvl}.posthoc_model"), "H100-s / 3600")
-            put(f"mProj{S}Cross{L}", v["first_cheaper_turn"] + 1, "turn", "{}", src(f"levels.{lvl}.first_cheaper_turn"), "0-indexed + 1")
-            put(f"mProj{S}Tax{L}", v["inc_total"] / v["posthoc_model"], "x", "{:.2f}" if v["inc_total"] / v["posthoc_model"] < 10 else "{:.0f}", src(f"levels.{lvl}"), "inc_total / posthoc_model")
-            put(f"mProj{S}Speed{L}", v["reprove_model_total"] / v["inc_total"], "x", "{:.0f}" if v["reprove_model_total"] / v["inc_total"] >= 10 else "{:.1f}", src(f"levels.{lvl}"), "reprove_model_total / inc_total")
-            put(f"mProj{S}Stacks{L}", v["kv_total"]["stacks"], "H100-s", "{:,.0f}", src(f"levels.{lvl}.kv_total.stacks"))
-        put(f"mProj{S}ReproveFP", hours(r["reprove_fp2"]["padded"]["total"]), "H100-h", "{:.1f}", src("reprove_fp2.padded.total"), "H100-s / 3600")
-        put(f"mProj{S}PosthocFP", hours(r["posthoc_fp2"]["padded"]), "H100-h", "{:.3f}", src("posthoc_fp2.padded"), "H100-s / 3600")
+            k = f"mP{sp}{S}{L}"
+            for q, key in (("Post", "posthoc_cum"), ("Re", "reprove_cum"), ("IncM", "inc_m_cum"),
+                           ("IncNoMerge", "inc_nomerge_cum"), ("IncAlone", "inc_alone_cum")):
+                put(k + q, hrs(v[key]), "H100-h", None, src(f"levels.{lvl}.{key}"), "H100-s / 3600")
+                LEDGER[k + q]["formatted"] = hf(hrs(v[key]))
+            for q, key in (("TaxM", "tax_m"), ("TaxNoMerge", "tax_nomerge"), ("TaxAlone", "tax_alone"), ("TaxRe", "tax_reprove")):
+                put(k + q, v[key], "x", None, src(f"levels.{lvl}.{key}"))
+                LEDGER[k + q]["formatted"] = fx(v[key])
+            put(k + "Cross", v["first_cheaper_than_naive"] + 1, "turn", "{}", src(f"levels.{lvl}.first_cheaper_than_naive"), "0-indexed + 1")
+            put(k + "VerMax", v["ver_m_turn_max"], "s", "{:.2f}", src(f"levels.{lvl}.ver_m_turn_max"))
+            put(k + "VerNoMerge", v["ver_nomerge_turn_last"], "s", "{:.2f}", src(f"levels.{lvl}.ver_nomerge_turn_last"))
+            put(k + "BytesMax", v["bytes_m_turn_max_MB"], "MB", "{:.1f}", src(f"levels.{lvl}.bytes_m_turn_max_MB"))
+        for q, key, fmt in (("ReFP", "reprove_fp2", "{:.1f}"), ("PostFP", "posthoc_fp2", "{:.3f}")):
+            x = r[key]["padded"]
+            put(f"mP{sp}{S}{q}", "no key" if x is None else hrs(x), "H100-h", fmt, src(f"{key}.padded"), "H100-s / 3600; null = no FP2 key that long")
 
 
 def main():

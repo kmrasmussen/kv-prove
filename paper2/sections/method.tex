@@ -6,8 +6,9 @@ A session has turns $t = 1, \dots, N$.
 Turn $t$ appends a segment $s_t = (x_t, y_t)$: a user message or tool output $x_t$, and the reply $y_t$.
 Let $c_t = |s_t|$ in tokens, $\hist_t = s_1 \| \cdots \| s_t$ the history, and $P_t = |\hist_{t-1}|$ the prefix length.
 For weights $W$, let $\kv(W, \hist)$ be the per-layer key and value rows that the integer transformer computes on the text $\hist$, and $\kv_t(W)$ the rows of the positions of $s_t$ within $\kv(W,\hist_t)$.
-Turn $t$ is one \FP{} batch over the request $x_t$ that reads the commitments $C_1, \dots, C_{t-1}$ of earlier turns.
-We treat one session per batch; batching several sessions is discussed in \S\ref{sec:scale}.
+Turn $t$ is one request in an \FP{} batch, over $x_t$, that reads the KV commitments holding the earlier turns.
+We first describe one session in one batch with one commitment per turn; \S\ref{sec:merge} merges commitments and \S\ref{sec:batching} puts turns of many sessions in one batch.
+Both are part of the design; the prototype of \S\ref{sec:evaluation} implements neither yet.
 The model commitment $C_W$ is \FP{}'s, unchanged.
 
 \subsection{KV commitments}\label{sec:commit}
@@ -86,6 +87,25 @@ The noise of a score is indexed by position within the request, so at $G > 0$ sc
 Safeguard state does not carry across requests, so safeguard bits are per turn.
 Each $(P_t, c_t)$ shape is its own program and verifier key, and keys must come from public parameters or the client, never from the provider: \FP{} notes that a false key passes any proof~\cite{fp2source}.
 
+\subsection{Merging KV commitments}\label{sec:merge}
+
+With one commitment per turn, turn $t$ reads $t-1$ commitments, so the prover's openings, the verifier's work and the proof's size grow linearly per turn and quadratically per session.
+We merge commitments like a binary counter, in the manner of Bentley and Saxe~\cite{bentley1980decomposable} and LSM trees~\cite{oneil1996lsm}.
+After $t$ turns the session holds one commitment per $1$-bit of $t$, each covering an aligned window of $2^j$ turns.
+When turn $t$ completes a window of $2^j$ turns, the provider commits the window's rows afresh as one commitment $C_m$ and proves a \emph{merge}: that $C_m = C_a \| C_b$, the concatenation of the two commitments of the window's halves.
+A merge is a proof without requests that reads $C_a$ and $C_b$ by openings, as a batch reads weights, and constrains every row of $C_m$ to equal the corresponding row of $C_a$ or $C_b$.
+\FP{}'s twins prove equality of rows between two commitments~\cite{fp2source}; a merge is the same kind of argument with an offset, between three.
+$C_m$'s description names the IDs of $C_a$ and $C_b$ and the window it covers, and the client, after verifying the merge, replaces their two statements by $C_m$'s.
+So a turn reads at most $\lfloor\log_2 t\rfloor + 1$ commitments, each row is re-committed at most $\lfloor\log_2 N\rfloor$ times over a session (\S\ref{sec:modelprops}), and a merged commitment, being fresh, starts a fresh read budget (\S\ref{sec:budget}).
+
+\subsection{Cross-session batching}\label{sec:batching}
+
+\FP{} proves batches of a few hundred requests, and a single request pays for a whole batch~\cite{fp2source}.
+So turns of many sessions share a batch: each turn occupies its own slots, exports into its own commitment with its own mask, and reads only its own session's commitments.
+The batch's transcript names every commitment it reads or exports, of all its sessions.
+Each client checks the batch with its own state for its own request, as in \FP{}, and the per-batch overhead is shared across the batch.
+The provider still reads a commitment only for the session that owns it; a client learns the statements (hashes and roots) of the other sessions' commitments in its batch, which the zero-knowledge assumption has to cover (\ref{as:sim}).
+
 \subsection{Client state and verification}\label{sec:client}
 
 The client keeps $\sigma$; $\chi_t$; for each $s \leq t$ the statement of $C_s$ (its ID, the hash of its tie, its copy's names), $P_s$ and $c_s$; the verifier key for each turn's shape; and its own transcript $\hist_t$, which is the history the proofs speak of.
@@ -93,7 +113,7 @@ To accept turn $t$ it
 (1)~recomputes $\chi_t$ from its state and $s_t$ and checks $D_t$;
 (2)~verifies the tie $\tau_t$;
 (3)~verifies $\pi_t$ with \FP{}'s verifier, with $C_W, C_1, \dots, C_t$ named in order and the key for shape $(P_t, c_t)$; and
-(4)~appends the statement of $C_t$ to its state.
+(4)~appends the statement of $C_t$ to its state, and, for each merge that turn $t$ completes, verifies the merge and replaces the merged statements.
 Only then may it act on $y_t$.
 The client never sees a key or a value.
 
@@ -103,6 +123,6 @@ Each batch that reads $C_s$ opens its copy at fresh points, and the copy's rando
 In \FP{} the provider decides which batches read the weights.
 Here the client decides which commitments a turn reads, and forks, retries and edited follow-ups each read a prefix again.
 So the provider declares a maximum number of reads $R_{\max}$ per KV copy, sizes the copy's randomness for $R_{\max} + 1$ openings, keeps a durable read counter written before a proof leaves, uses fresh PRF keys for every KV first table and copy, and refuses a read past $R_{\max}$.
-A linear session reads $C_s$ in turns $s, \dots, N$, so it needs $R_{\max} \geq N$, plus one per fork.
+Without merging, a linear session reads $C_s$ in turns $s, \dots, N$, so it needs $R_{\max} \geq N$, plus one per fork; with merging, a commitment is read only until its window is merged, about $2^j$ times for a window of $2^j$ turns, plus forks.
 If a turn cannot be served, the session ends; a new session proves its history as one request, and nothing is resumed unproven.
 A refusal reveals one bit, which we count as public output.

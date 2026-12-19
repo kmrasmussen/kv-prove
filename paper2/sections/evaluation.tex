@@ -16,7 +16,8 @@ The prototype changes \FP{}'s planner, integer transformer, CPU prover and verif
 \paragraph{Differences from \S\ref{sec:construction}.}
 Each turn takes 64 rows: 61 of text (57 of prompt, 4 of reply) and 3 for the safeguard's question.
 The chain hashes the previous commitment's Merkle root and the prompt, instead of its ID and the whole segment; the toy's replies are fixed.
-Turn 1's commitment includes row $0$, which the construction leaves out (Lemma~\ref{lem:rowzero}).
+Turn 1's commitment currently includes row $0$, which the construction leaves out (Lemma~\ref{lem:rowzero}); this is being fixed.
+The prototype implements neither merging nor cross-session batching.
 Each turn's prompt starts with the start token, so the joined text used for comparison repeats it at each turn's start.
 The toy runs with test keys and the verifier's toy mode, and the read counter is not durable.
 The toy model has four layers and synthetic weights, and its output head is zero, so every reply token is $0$.
@@ -38,7 +39,7 @@ For turn $t$, we prove plain \FP{} on the joined text of turns $1..t$ as one req
 \item Turn 1 against plain \FP{} on turn 1: \mCompareCountOne{} tensors, \mCompareResultOne{}.
 \item Turn 2 against plain \FP{} on turns 1--2: \mCompareCountTwo{} tensors, \mCompareResultTwo{}. The safeguard's logits, which describe the request rather than the model's output, differ, as declared in \S\ref{sec:semantics}.
 \end{itemize}
-Because the toy's head is zero, logit equality alone would be trivial; the evidence is the per-layer tensors.
+Because the toy model's output head is zero, its logits are constant, so logit equality alone is trivial; we rely on the equality of the activations, keys and values of every layer.
 The comparison runs through the circuit's witness, so it tests the prototype's semantics, not only the Lean model of Lemma~\ref{lem:equiv}.
 Turn 3 was not compared.
 
@@ -110,9 +111,9 @@ Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) &
 
 \paragraph{The tax.}
 Cumulatively over two turns, incremental took $\mTaxMeasTwo\times$ the prove time of post-hoc single-shot, a difference of \mTaxGapTwo\,s, and naive re-proving took $\mCumRatioBoth\times$ that of incremental.
-The model attributes the difference to one extra per-batch overhead plus the KV terms (Proposition~\ref{prop:tax}).
-At toy scale the per-batch overhead, about \mCalIncIntercept\,s (\S\ref{sec:calibration}), dominates every proof, and the measured difference is of that size.
-At full size, cross-session batching would amortize it; at this scale the tax says nothing about full-size cost.
+The model attributes the difference to one extra per-proof overhead plus the KV terms (Proposition~\ref{prop:tax}).
+The prototype has no cross-session batching, so each turn pays \FP{}'s fixed cost per proof, about \mCalIncIntercept\,s at this scale (\S\ref{sec:calibration}), in full; the measured difference is of that size, and the measured tax is dominated by it.
+This is the situation of the one-session-per-batch ablation of \S\ref{sec:projection}, not of the design, and at toy scale it says nothing about full-size cost.
 
 \begin{figure}[t]
 \centering
