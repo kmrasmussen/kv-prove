@@ -86,10 +86,14 @@ else
 fi
 
 # 5. Push: what push-to-pod.sh copies (artifacts, manifest, run.json, artifacts.json, PRE's files, the session scripts) -----
-cp -r "$FETCH/artifacts" "$FETCH/manifest" "$FETCH/run.json" "$FETCH/artifacts.json" "$KV/"
-cp "$PRE"/* "$KV/" 2> /dev/null
-cp "$PODS"/*.sh "$PODS"/*.py "$KV/"
-chown -R tester: "$REALKV"
+pushed=1
+cp -r "$FETCH/artifacts" "$FETCH/manifest" "$FETCH/run.json" "$FETCH/artifacts.json" "$KV/" || pushed=0
+for f in "$PRE"/*; do [ -e "$f" ] || continue; ln -f "$f" "$KV/" 2> /dev/null || cp "$f" "$KV/" || pushed=0; done   # same disk: a hard link, not 5 GB more
+cp "$PODS"/*.sh "$PODS"/*.py "$KV/" || pushed=0
+chown -R tester: "$REALKV" || pushed=0
+[ -f "$KV/$SCRIPT" ] || pushed=0
+[ $pushed = 1 ] || { note push FAIL "copying to $KV failed: $(df -h "$REALKV" | tail -1)"; report; }
+note disk INFO "$(df -h "$REALKV" | tail -1)"
 note push PASS "copied the run's artifacts, manifest, run.json, artifacts.json, $(ls "$PRE" | wc -l) precompute files and the pod scripts to $KV"
 
 # 6. The session script's dry run (the pod lane's gate contract): exit 0 and "DRY RUN: ... passed" ---------------------------
