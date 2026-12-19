@@ -1,8 +1,15 @@
 \section{The \KVProve{} Protocol}
 \label{sec:method}
 
-We now present \KVProve{} as a unified incremental multi-turn protocol over \FlashProve{}.
+We now present \KVProve{} as a unified incremental multi-turn protocol over \FlashProve{} (Figure~\ref{fig:concept}).
 We first formalize the interactive multi-turn problem and required design goals (\S\ref{sec:method-problem}), then construct the core protocol combining minimal cross-turn state with append-only LSM re-blinding (\S\ref{sec:method-state}), layer algebraic prover and proof-size optimizations on top (\S\ref{sec:method-opt}), and conclude with a proof-of-concept agentic tool-gating integration (\S\ref{sec:method-pq}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_s0_concept.pdf}
+\caption{\textbf{\KVProve{} overview.} Instead of re-proving the entire growing context from token~$0$ on every turn, \KVProve{} carries a blinded, append-only commitment to the past $(K,V)$ prefix across turns and verifies each $c$-token turn \emph{before} executing its external tool call.}
+\label{fig:concept}
+\end{figure}
 
 \subsection{Problem Formulation and Design Goals}
 \label{sec:method-problem}

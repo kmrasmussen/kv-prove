@@ -79,8 +79,7 @@
 \title{KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference}
 
 \author{Kasper Munk Rasmussen \\
-\normalfont Parfit Labs (\url{https://parfitlabs.com}) \\
-\normalfont \texttt{kasmura@gmail.com}
+\normalfont \url{https://kmrasmussen.github.io}
 }
 
 \iclrfinalcopy
@@ -91,13 +90,23 @@
 \lhead{}
 
 \input{sections/abstract}
+
+\begin{figure}[!hb]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/fig_s2_h100_main_bars.pdf}
+\vspace{-0.4em}
+\caption{\textbf{Measured 1$\times$ H100~80\,GB~SXM5 main results (8B-scale, $B{=}8$, $T{=}1024$).} All bars are directly measured on H100: \KVProve{} pays a $\mHOneEightBTaxBEight\times$ cumulative live-gating tax vs.\ post-hoc single-shot ($\mHOneEightBIncCumBEight$ vs.\ $\mHOneEightBFullBEight\text{ s/req}$) while beating naive re-proving ($\mHOneEightBNaiveCumBEight\text{ s/req}$), delivering $2/2$ live pre-action gates, and cutting peak HBM3 VRAM by $\mHOneEightBVramSavePctBEight\%$ ($\mHOneEightBIncVramBEightShort$ vs.\ $31.1\text{ GB}$).}
+\label{fig:h100-main-bars}
+\end{figure}
+
+\clearpage
 \begingroup
 \setcounter{tocdepth}{2}
 \setlength{\parskip}{0pt}
 \renewcommand{\baselinestretch}{0.82}\footnotesize
 \tableofcontents
 \endgroup
-\vspace{0.5em}
+\vspace{0.6em}
 
 \input{sections/introduction}
 \input{sections/background}
