@@ -96,7 +96,10 @@ G.GpuProvider.gpu_model = gpu_locked(G.GpuProvider.gpu_model, "gpu model commit"
 
 def smi():
     q = "name,driver_version,temperature.gpu,power.draw,clocks.sm,clocks.mem,memory.used,utilization.gpu"
-    done = subprocess.run(["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader"], capture_output=True, text=True)
+    try:
+        done = subprocess.run(["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return "no nvidia-smi (dry run)"
     return done.stdout.strip() or done.stderr.strip()[:200]
 
 

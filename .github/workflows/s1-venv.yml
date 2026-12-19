@@ -63,13 +63,13 @@ jobs:
           cd /home/tester/kv
           cp -a /tmp/run/artifacts /tmp/run/manifest /tmp/run/run.json /tmp/run/artifacts.json .
           cp "$GITHUB_WORKSPACE"/fp2-ext/pod/*.sh "$GITHUB_WORKSPACE"/fp2-ext/pod/*.py "$GITHUB_WORKSPACE"/fp2-ext/pod/s1-run.env .
-          S1_ROOT=/home/tester/kv S1_DRYRUN=1 S1_K=1 S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_PLAN_WORKERS=4 bash pod-session1.sh "$S1_RUN_ID"
+          S1_ROOT=/home/tester/kv S1_DRYRUN=1 S1_K=1 S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_PLAN_WORKERS=2 bash pod-session1.sh "$S1_RUN_ID"
       - name: Gate configuration dry run (k = 4 batched, real keys, 2 turns, 1 rep, plus the k = 1 ablation)
         run: |
           set -euo pipefail
           cd /home/tester/kv
           S1_ROOT=/home/tester/kv S1_OUT=/home/tester/kv/out-k4 S1_GR=/home/tester/kv/fp2/out/s1-k4 S1_DRYRUN=1 S1_K=4 \
-            S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_ABLATION=1 S1_PLAN_WORKERS=4 bash pod-session1.sh "$S1_RUN_ID"
+            S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_ABLATION=1 S1_PLAN_WORKERS=2 bash pod-session1.sh "$S1_RUN_ID"
       - name: Smoke results
         if: always()
         run: |

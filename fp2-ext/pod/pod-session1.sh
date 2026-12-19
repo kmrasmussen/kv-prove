@@ -49,6 +49,7 @@ finish() {  # /dev/shm/out-s1.tgz (data only, so a noexec /dev/shm is fine), pat
 die() { say "FAILED: $*"; echo "STOP: $*" >> "$OUT/verdicts.txt"; finish; exit 1; }
 
 [ "$(id -u)" != 0 ] || die "run as the ordinary user (pod-root-setup.sh makes 'tester'), never as root"
+trap 'rc=$?; echo "[$(date -u +%H:%M:%S)] pod-session1.sh exits $rc (last command: $BASH_COMMAND)"' EXIT
 say "H100 session 1, run $RUN, dry run $DRY, reps $REPS, root $KV, user $(id -un)"
 echo "session 1 run $RUN dry=$DRY started $(date -u +%FT%TZ)" >> "$OUT/verdicts.txt"
 
@@ -142,7 +143,9 @@ libs() {
   fi
   ldd "$TREE/build/prove" | tee "$OUT/provenance/ldd-build-prove.txt"
   local missing; missing=$(ldd "$TREE/build/prove" | grep 'not found' | awk '{print $1}' | tr '\n' ' ')
-  [ "$DRY" = 1 ] && missing=${missing//libcuda.so.1/}
+  if [ "$DRY" = 1 ] && [[ " $missing " == *" libcuda.so.1 "* ]]; then   # no driver on a CI runner: only libcuda may be missing
+    echo "dry run: libcuda.so.1 not found (no NVIDIA driver here); tolerated in a dry run only"; missing=${missing//libcuda.so.1/}
+  fi
   [ -z "${missing// /}" ] || { echo "unresolved: $missing"; return 1; }
   "$TREE/build/prove" --help > "$OUT/provenance/prove-help.txt" 2>&1   # exits 2 after printing its usage
   grep -q '^usage: prove' "$OUT/provenance/prove-help.txt" || [ "$DRY" = 1 ]

@@ -175,6 +175,8 @@ def chain(out, turns):
 def final(out, t):
     out, provider, client, nonce = session(out)
     start = time.time()
+    wait_for(out / ".skel-1", "turn 1's plan (and the base weights)")  # never plan a folder skel is planning
+    wait_for(out / f".skel-{t}", f"turn {t}'s skeleton")
     for j in range(1, t):  # roots 1..t-1
         while str(j) not in load(out)["turns"]:
             time.sleep(1)
