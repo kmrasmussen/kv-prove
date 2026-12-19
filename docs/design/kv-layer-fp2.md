@@ -47,7 +47,8 @@ These rules are linear in the committed stack `kv_t` and in the prescribed table
 
 ### 3.2 Read: attention over the prefix
 
-- In `make_axes` (`rules.py:318-363`), the keyspan covers P + c_t positions, and the causal triangle is offset by P.
+- In `make_axes` (`rules.py:318-363`), the keyspan covers P + c_t positions. Rows 1.. of a turn are positions P+1..; their causal triangle is offset by P, so they see every past text key. Row 0 is position 0 (R3) and sees **no** past key, only itself, exactly as plain FlashProve 2's position 0. A public term hides every past key from query row 0 (`rules.py` first-row term; `model.py` attention; `attend.cu` `advance()`).
+  - *Correction, 2026-12-19:* the first implementation let row 0 attend to earlier turns' keys. Per-layer equality caught it (rows 1..63 equal, row 0 different); fixed on branch fix/row0 (2ff4746a), re-checked bit-equal under real keys.
 - At `weigh` (`rules.py:928`), each key position reads `past·kv[i] + own·heads`, where:
   - `past` and `own` are public 0/1 masks, built like `first`/`not_first` (`:354-355`);
   - kv[i] is the concatenation of C_1 … C_{t−1} for layer i.
@@ -149,6 +150,7 @@ For one accepted π_t, except with FlashProve 2's per-proof error ε_FP (q_H/2^1
 ### R3: position 0 is never exported (I1)
 
 - Position 0's k,v are weights (`first_k`/`first_v`). Later turns keep reading them from the weights, as today.
+- Row 0 attends to no past stack: in every turn its attention is exactly plain FlashProve 2's position 0.
 
 ### R4: a read budget per KV copy (I1, I6)
 
@@ -164,6 +166,8 @@ The turn's semantics must be made prefix-relative:
 - turn boundaries aligned to 32 tokens (pad turns), or causal tiles generalized;
 - chunk, warmth and segment indices computed from absolute positions;
 - the total kept ≤ 8,191 positions for v1.
+- the next-token list at row 0 is input-defined (the turn's first text token, not the session's token 1). It feeds no judged, scored, noised or exported row, so the equality check declares it at row 0 only;
+- **open:** a turn whose prompt is only the start token is not supported. Its first reply token would be scored against position 0's output, while the correct predictor is position P in the past stack. Until designed, each turn's prompt has ≥ 1 text token.
 
 Further rules:
 - **Equality is checked on logits.** Scores carry request-relative noise (ENDS.md:37), so they are compared only with G=0.
