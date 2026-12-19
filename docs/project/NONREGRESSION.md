@@ -54,3 +54,5 @@
 
 
 **Correction (lead, 2026-12-19):** wherever this file or its audit log says or implies that fastest is meant for public weights, that is wrong. Per FlashProve 2's weight-hiding guide, fastest hides the weights; it reveals shape and fitted settings (a fingerprint of about 400,000 numbers). Hidden also hides which model in a class answered. The project targets fastest with secret weights.
+
+**Correction 2 (lead, 2026-12-19 17:00):** FlashProve 2's guide/weight-hiding.md:9 ends its fastest line with "So take fastest for public weights, or where such a fingerprint may show." Both earlier statements were incomplete: fastest hides the weights under its theorem, but its fitted settings are public, and FlashProve 2 recommends it for public weights or where that fingerprint may show. Quote it verbatim.

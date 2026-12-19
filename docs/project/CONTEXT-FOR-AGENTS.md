@@ -66,7 +66,7 @@ The full list and current status are in `docs/project/NONREGRESSION.md`. **Any w
   - The spent-randomness ledger (`spend()`, `cpu/commit.cpp`) refuses reused tails.
   - The toy's output head is zero, so logits alone prove nothing.
   - **Weight hiding** (checked in FlashProve 2's `guide/weight-hiding.md`: "built to hide the weights, and in hidden also which model of a class answered"):
-    - **fastest** keeps the weights secret, but reveals the model's shape and fitted settings (about 400,000 numbers: scales, activation curves), a fingerprint that can identify a known checkpoint;
+    - **fastest** is built to hide the weights and its zero-knowledge theorem covers them, but it reveals the shape and all fitted settings, which count as public. In FlashProve 2's words: "over 400,000 numbers … enough to match a known checkpoint's body. No theorem bounds what they tell, as the spec counts as public. So take fastest for public weights, or where such a fingerprint may show." (FlashProve 2, guide/weight-hiding.md:9) State this caveat verbatim; don't paraphrase it as either "secret weights" or "public weights only";
     - **hidden** also hides which model in a class answered;
     - public weights are a separate `--published` mode.
   - **Our target is fastest, with secret weights** (owner decision, 2026-12-19). Hidden architecture is out of scope.

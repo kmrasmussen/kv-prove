@@ -65,7 +65,7 @@ A milestone is not dispatchable until the owner and the lead have reviewed its f
   Directly after it, not before: FlashProve 2-style blind tests, the extension of its byte audit, safeguard equality, merging (EQ-7/EX-3/EX-4) and Lean SI-4. Nothing is cut; this is ordering.
 - **Batching now (owner):** cross-session batching is central to a fair GPU comparison, because FlashProve 2's numbers come from full batches. It is built now, in parallel, aimed at the H100 run.
 
-- **Zero-knowledge target:** FlashProve 2's fastest spec, with secret weights. It reveals shape and fitted settings, as FlashProve 1 also revealed shape. Hidden architecture is out of scope.
+- **Zero-knowledge target:** FlashProve 2's fastest spec (owner: no hidden architecture). Its theorem hides the weights, but the shape and fitted settings (over 400,000 numbers) count as public. FlashProve 2 itself says: "So take fastest for public weights, or where such a fingerprint may show." The paper quotes this caveat verbatim.
 - **Real scale:** one H100 with a small real model (owner, 2026-12-19). This needs FlashProve 2's pipeline to run below its supported 8-card size.
 - **What makes it noteworthy:** a measured flat tax, plus a working secure prototype.
 - **Objective function:** minimize GPU proving cost first, then verification time. Report both per turn and cumulative, in all three regimes. Besides the proving tax, we report a **verification tax**: incremental's cumulative verification time and bytes relative to post-hoc single-shot, with naive re-proving alongside. FlashProve 2 has optimized verification heavily, and we should at least keep that. Batching is used wherever it lowers cost.
