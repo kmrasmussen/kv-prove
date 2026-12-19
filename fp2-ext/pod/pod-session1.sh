@@ -42,7 +42,7 @@ step() {
 finish() {
   say "packing /dev/shm/out-s1.tgz"
   ( cd /dev/shm && tar czf out-s1.tgz --ignore-failed-read kv/out kv/run.json kv/manifest \
-      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl 2> /dev/null) \
+      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl kv/out/gpu-busy.jsonl 2> /dev/null) \
       $(ls -d kv/k3/provider/*/t*/plan/0/dump/log kv/k3/provider/*/t*/plan/0/dump/trace kv/k3/provider/t*/plan/0/dump/log 2> /dev/null) ) \
     && ls -l /dev/shm/out-s1.tgz && sha256sum /dev/shm/out-s1.tgz
 }
@@ -109,6 +109,14 @@ step verify-artifacts verify || die "artifact verification"
 # 2. Python ---------------------------------------------------------------------------------------------------------------
 python_env() {
   set -e
+  if [ ! -x "$VENV/bin/python" ] && [ -f "$KV/venv.tar.gz" ]; then   # precompute.sh: built on ubuntu-24.04/py3.12 at this path
+    (cd "$KV" && sha256sum -c venv.tar.gz.sha256 && tar -xzf venv.tar.gz)
+  fi
+  if [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -c "import numpy, torch" 2> /dev/null; then
+    "$VENV/bin/python" -c "import numpy, torch; print('python ok (venv tarball): numpy', numpy.__version__, 'torch', torch.__version__)"
+    "$VENV/bin/pip" freeze > "$OUT/provenance/pip-freeze.txt"; return 0
+  fi
+  echo "no usable venv tarball: pip install on the pod (measured 1m51s on the H100 pod)"
   local lock=$TREE/pod/requirements-pod.txt
   [ -f "$lock" ] || { echo "no $lock (this run has no fp2-python artifact)"; return 1; }
   [ -x "$VENV/bin/python" ] || "$PY" -m venv "$VENV"
@@ -122,6 +130,10 @@ export PATH=$VENV/bin:$PATH
 # 3. The GPU prover's CUDA 13 libraries: the image's (RUNPATH /usr/local/cuda/lib64, ldconfig), else the hash-pinned CUDA 13
 #    wheels of the tree's run/writer.txt (the CI lock's torch wheels carry CUDA 12 libraries, .so.12: no use here)
 libs() {
+  # the driver's own libcuda before an image's CUDA forward-compat copy (ld.so.conf may list .../compat first)
+  if [ "$DRY" != 1 ] && [ -e /usr/lib/x86_64-linux-gnu/libcuda.so.1 ]; then
+    export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+  fi
   if ldd "$TREE/build/prove" | grep -E 'libcublasLt|libcupti' | grep -q 'not found'; then
     grep -E '^nvidia_(cublas|cuda_cupti)==' "$TREE/run/writer.txt" > "$KV/cu13-req.txt"
     pip install -q --no-deps --require-hashes --only-binary=:all: --target "$KV/cu13" -r "$KV/cu13-req.txt"
@@ -132,80 +144,92 @@ libs() {
   local missing; missing=$(ldd "$TREE/build/prove" | grep 'not found' | awk '{print $1}' | tr '\n' ' ')
   [ "$DRY" = 1 ] && missing=${missing//libcuda.so.1/}
   [ -z "${missing// /}" ] || { echo "unresolved: $missing"; return 1; }
-  "$TREE/build/prove" --help > "$OUT/provenance/prove-help.txt" 2>&1 || [ "$DRY" = 1 ]
+  "$TREE/build/prove" --help > "$OUT/provenance/prove-help.txt" 2>&1   # exits 2 after printing its usage
+  grep -q '^usage: prove' "$OUT/provenance/prove-help.txt" || [ "$DRY" = 1 ]
 }
 libs || die "GPU prover's libraries"
 cd "$TREE"
 export FP2_GPUS=1 FP2_GPU_PROVER=build/prove FP2_GPU_TEST_PROVER=build-testing/prove
 
-# 4. Test A's CPU half: pushed (k3.tar), else made here in the background ---------------------------------------------------
-K3=$KV/k3
-if [ -f "$KV/k3.tar" ] && [ ! -d "$K3" ]; then
-  (cd "$KV" && sha256sum -c k3.tar.sha256 && tar -xf k3.tar) || die "pushed k3.tar corrupt"
+# 4. Precomputed inputs (precompute.sh): plain plans of both reps, test A's CPU half; unpacked if pushed --------------------
+if [ -f "$KV/pre-s1.tar" ] && [ ! -f "$KV/.pre-unpacked" ]; then
+  (cd "$KV" && sha256sum -c pre-s1.tar.sha256 && tar -xf pre-s1.tar && touch .pre-unpacked) || die "pre-s1.tar corrupt"
+  python3 - "$KV" << 'PY' || die "pre-s1 is from another tree"
+import json, sys, pathlib
+d = pathlib.Path(sys.argv[1]); m = json.loads((d / "manifest/MANIFEST.json").read_text()); p = json.loads((d / "pre-s1.json").read_text())
+assert p["fp2_tree"] == m["series"]["tree"], (p["fp2_tree"], m["series"]["tree"])
+print("pre-s1:", p["made"], "keys", p["keys"], "contents", p["contents"])
+PY
 fi
-if [ -f "$K3/.done" ] || ls "$K3"/provider/*/t3/plan/0/batch.cpu.proof "$K3"/provider/t3/plan/0/batch.cpu.proof > /dev/null 2>&1; then
-  touch "$K3/.done"; say "k3 present"
-else
-  say "test A CPU half: 3-turn session under test keys on this CPU (CI cpu/prove), in the background"
-  mkdir -p "$K3"
-  ( t0=$(date +%s)
-    for t in 1 2 3; do SPIKE_TEST_KEYS=1 python3 spike/session.py turn "$K3" "$t" || { echo "k3 turn $t failed" > "$K3/.failed"; exit 1; }; done
-    echo "$(( $(date +%s) - t0 ))" > "$K3/.done" ) > "$OUT/A-cpu.log" 2>&1 &
-  echo $! > "$OUT/A-cpu.pid"
-fi
-
-# Test A's GPU half, called between series items (idempotent; runs once k3 is done)
-cat > "$OUT/a-gpu.sh" << EOF
-#!/usr/bin/env bash
-cd "$TREE"; OUT="$OUT"; K3="$K3"
-[ -f "\$OUT/.a-done" ] && exit 0
-if [ -f "\$K3/.failed" ]; then echo "A: NO-GO (CPU half failed: \$(cat \$K3/.failed); see A-cpu.log)" >> "\$OUT/verdicts.txt"; echo stop > "\$OUT/gate"; touch "\$OUT/.a-done"; exit 0; fi
-[ -f "\$K3/.done" ] || exit 0
-good=1
-for t in 1 2 3; do
-  python3 spike/b2/gpu_session.py kernel "\$K3" "\$t" > "\$OUT/A-t\$t.log" 2>&1
-  line=\$(grep "gpu kernel test, turn \$t: .* attention outputs" "\$OUT/A-t\$t.log" | tail -1)
-  case "\$line" in
-    *"ALL EQUAL; proof SAME"*) v="GO (outputs ALL EQUAL, proof SAME)";;
-    *"ALL EQUAL; proof differs"*) v="GO-KERNEL (outputs equal; proof differs: expected at B2b, kv test-key slot differs CPU vs GPU)";;
-    "") v="NO-GO (no comparison reached; A-t\$t.log)"; good=0;;
-    *) v="NO-GO (outputs differ; dumps kept)"; good=0;;
-  esac
-  echo "A t\$t: \$v | \$line" >> "\$OUT/verdicts.txt"; echo "[\$(date -u +%H:%M:%S)] VERDICT A t\$t: \$v"
-done
-[ \$good = 1 ] || echo stop > "\$OUT/gate"
-touch "\$OUT/.a-done"
-EOF
-chmod +x "$OUT/a-gpu.sh"
+KEYS=${S1_KEYS:-test}; TURNS=${S1_TURNS:-8}
+export S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl
 
 if [ "$DRY" = 1 ]; then
-  step dry-series-import python3 -c "import sys; sys.argv=['x']; sys.path.insert(0,'$HERE'); import runpy; runpy.run_path('$HERE/series.py', run_name='not_main'); print('series.py imports ok')"
-  verdict "DRY RUN: preflight, verify, python, libraries passed; GPU parts not run"
+  step dry-series-import python3 -c "import runpy; runpy.run_path('$HERE/series.py', run_name='not_main'); print('series.py imports ok, keys $KEYS')"
+  verdict "DRY RUN: preflight, verify, python, libraries, pre-s1 passed; GPU parts not run"
   finish; exit 0
 fi
 
-# 5-6. The series ---------------------------------------------------------------------------------------------------------
-export S1_GATE=$OUT/gate S1_BETWEEN=$OUT/a-gpu.sh
-order1=$(for t in 1 2 3 4 5 6 7 8; do printf 'n%d,i%d,' "$t" "$t"; done); order1=${order1%,}
-order2=$(for t in 1 2 3 4 5 6 7 8; do printf 'n%d,i%d,' "$((9 - t))" "$t"; done); order2=${order2%,}   # naive reversed
-for rep in $(seq 1 "$REPS"); do
-  G=$KV/g$rep
-  python3 "$HERE/series.py" preplan "$G" 1 2 3 4 5 6 7 8 > "$OUT/preplan-$rep.log" 2>&1 &
-  sleep 5
-  [ "$rep" = 1 ] && order=$order1 || order=$order2
-  step "series-rep$rep" python3 "$HERE/series.py" run "$G" "$rep" "$order" 2>&1 | tee "$OUT/series-rep$rep.log"
-done
-"$OUT/a-gpu.sh"   # if A's CPU half finished only after the last item
-[ -f "$OUT/.a-done" ] || verdict "A: NOT RUN (CPU half not done by the series' end; see A-cpu.log)"
+# Results leave continuously: a tarball every 2 minutes, so a stopped pod loses at most 2 minutes of rows
+( while sleep 120; do finish > /dev/null 2>&1; done ) & TARLOOP=$!
+T0=$(date +%s)
 
-# 7. Test B ---------------------------------------------------------------------------------------------------------------
-grep -q -- '--session-keys' "$OUT/provenance/prove-help.txt" \
-  && verdict "B: prover has --session-keys but this script does not drive it yet (run by hand)" \
-  || verdict "B: SKIPPED: no --session-keys in this run's GPU prover (RK-11 not in the series); real-key GPU kv would use the weights key slot"
+# 5. Test A (test-key mode, B2b driver): kernel equality vs the CPU, before the series, under the GPU lock -----------------
+if [ "$KEYS" = test ] && ls "$KV"/k3/provider/*/t3/plan/0/batch.cpu.proof "$KV"/k3/provider/t3/plan/0/batch.cpu.proof > /dev/null 2>&1; then
+  good=1
+  for t in 1 2 3; do
+    step "A-kernel-t$t" flock "$S1_GPU_LOCK" python3 spike/b2/gpu_session.py kernel "$KV/k3" "$t" > "$OUT/A-t$t.log" 2>&1
+    line=$(grep "gpu kernel test, turn $t: .* attention outputs" "$OUT/A-t$t.log" | tail -1)
+    case "$line" in
+      *"ALL EQUAL; proof SAME"*) verdict "A t$t: GO (outputs ALL EQUAL, proof SAME) | $line" ;;
+      *"ALL EQUAL; proof differs"*) verdict "A t$t: GO-KERNEL (outputs equal; proof differs: B2b's kv test-key slot) | $line" ;;
+      "") verdict "A t$t: NO-GO (no comparison reached; A-t$t.log)"; good=0 ;;
+      *) verdict "A t$t: NO-GO (outputs differ) | $line"; good=0 ;;
+    esac
+  done
+  [ $good = 1 ] || echo stop > "$OUT/gate"
+else
+  verdict "A: NOT RUN (keys $KEYS; needs test-key mode and a precomputed k3)"
+fi
+export S1_GATE=$OUT/gate
 
-# 8. Summary --------------------------------------------------------------------------------------------------------------
-python3 "$HERE/series.py" summary $(seq -f "$KV/g%g" 1 "$REPS") | tee "$OUT/summary.md"
+# 6. The pipeline: naive lane and incremental lane in parallel; one GPU lock, so the GPU proves one run at a time while
+#    the other lane's CPU plans, witnesses and checks. AP (CPU cores) and EQ are optional commands.
+naive_lane() {
+  for rep in $(seq 1 "$REPS"); do
+    [ "$rep" = 1 ] && order=$(seq -s, -f 'n%g' 1 8) || order=$(seq -s, -f 'n%g' 8 -1 1)
+    S1_LANE=naive python3 "$HERE/series.py" preplan "$KV/gN$rep" $(seq 1 8) > "$OUT/preplan-N$rep.log" 2>&1   # no-op if precomputed
+    S1_LANE=naive python3 "$HERE/series.py" run "$KV/gN$rep" "$rep" "$order"
+  done
+}
+incremental_lane() {
+  for rep in $(seq 1 "$REPS"); do
+    S1_LANE=incremental python3 "$HERE/series.py" run "$KV/gI$rep" "$rep" "$(seq -s, -f 'i%g' 1 "$TURNS")"
+  done
+}
+naive_lane > "$OUT/lane-naive.log" 2>&1 & NL=$!
+incremental_lane > "$OUT/lane-incremental.log" 2>&1 & IL=$!
+if [ -n "${S1_AP_CMD:-}" ]; then bash -c "$S1_AP_CMD" > "$OUT/ap.log" 2>&1 & AP=$!; say "AP started: $S1_AP_CMD"; fi
+wait $NL; say "naive lane done (exit $?)"
+wait $IL; say "incremental lane done (exit $?)"
+grep -h '^ROW' "$OUT"/lane-*.log | tee "$OUT/rows.txt"
+if [ -n "${S1_EQ_CMD:-}" ]; then step eq bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1; fi
+if [ -n "${AP:-}" ]; then wait "$AP"; say "AP done (exit $?)"; fi
+
+# 7. B ------------------------------------------------------------------------------------------------------------------------
+if [ "$KEYS" = real ]; then verdict "B: incremental lane ran under real keys (--evidence): ROW lines, ok = client ACCEPTS"
+else verdict "B: SKIPPED in test-key mode (real-key GPU: S1_KEYS=real with the int/s1 build and the int/s1-drv driver)"; fi
+
+# 8. Summary: the table, and GPU-busy minutes against wall minutes ------------------------------------------------------------
+python3 "$HERE/series.py" summary $(ls -d "$KV"/gN* "$KV"/gI* 2> /dev/null) | tee "$OUT/summary.md"
+python3 - "$OUT/gpu-busy.jsonl" "$T0" << 'PY' | tee -a "$OUT/summary.md"
+import json, os, sys, time
+rows = [json.loads(x) for x in open(sys.argv[1])] if os.path.exists(sys.argv[1]) else []
+busy = sum(r["seconds"] for r in rows); wall = time.time() - float(sys.argv[2])
+print(f"GPU busy {busy / 60:.1f} min of {wall / 60:.1f} min since the series began ({100 * busy / max(wall, 1):.0f}%); {len(rows)} GPU calls")
+PY
 for f in "$KV"/g*/series.jsonl; do cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done
 nvidia-smi --query-gpu=name,temperature.gpu,power.draw,clocks.sm --format=csv > "$OUT/provenance/gpu-after.csv" 2>&1
+kill "$TARLOOP" 2> /dev/null
 say "done; verdicts:"; cat "$OUT/verdicts.txt"
 finish

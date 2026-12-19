@@ -13,6 +13,7 @@ TEST KEYS, timing only (real keys on the GPU need RK-11). The CPU witness pass o
 Run from the FlashProve 2 tree (cwd = tree root). Rows: OUT/series.jsonl, one JSON object per run, with provenance.
 Gate: the file $S1_GATE (if set) is read before each incremental turn; if it holds "stop", incremental turns stop.
 """
+import fcntl
 import hashlib
 import json
 import os
@@ -22,16 +23,45 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-os.environ["SPIKE_TEST_KEYS"] = "1"  # read by spike/session.py at import: the CPU side under test keys too
+KEYS = os.environ.get("S1_KEYS", "test")  # test: B2b driver, TESTING build, --test-keys; real: int/s1-drv driver, --evidence
+if KEYS == "test":
+    os.environ["SPIKE_TEST_KEYS"] = "1"  # read by spike/session.py at import: the CPU side under test keys too
 ROOT = Path.cwd()
 sys.path[:0] = [str(ROOT / "spike" / "b2"), str(ROOT / "spike")]
 import gpu_session as G  # noqa: E402
 import session as S  # noqa: E402
 
-G.GPU = ROOT / os.environ.get("FP2_GPU_TEST_PROVER", "build-testing/prove")
-G.OPTIONS = [*G.OPTIONS, "--test-keys"]
-G.BY = "cards-test"
-assert S.TEST_KEYS and S.C == 64, (S.TEST_KEYS, S.C)
+if KEYS == "test":
+    G.GPU = ROOT / os.environ.get("FP2_GPU_TEST_PROVER", "build-testing/prove")
+    G.OPTIONS = [*G.OPTIONS, "--test-keys"]
+    G.BY = "cards-test"
+else:
+    G.GPU = ROOT / os.environ.get("FP2_GPU_PROVER", "build/prove")
+assert S.C == 64 and (KEYS != "test" or S.TEST_KEYS), (S.C, KEYS)
+
+# One GPU, one prover at a time: every GPU call of every lane takes this lock; its hold times are the GPU-busy log.
+GPU_LOCK = os.environ.get("S1_GPU_LOCK", "/tmp/s1-gpu.lock")
+BUSY = os.environ.get("S1_GPU_BUSY")
+
+
+def gpu_locked(f, label):
+    def wrapped(*a, **k):
+        with open(GPU_LOCK, "a") as fh:
+            waited = time.time()
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            start = time.time()
+            try:
+                return f(*a, **k)
+            finally:
+                if BUSY:
+                    with open(BUSY, "a") as b:
+                        b.write(json.dumps({"what": label, "lane": os.environ.get("S1_LANE"), "waited": round(start - waited, 2),
+                                            "start": start, "seconds": round(time.time() - start, 2)}) + "\n")
+    return wrapped
+
+
+G.gpu = gpu_locked(G.gpu, "gpu call")
+G.GpuProvider.gpu_model = gpu_locked(G.GpuProvider.gpu_model, "gpu model commit")
 
 
 def smi():
@@ -43,16 +73,20 @@ def smi():
 def provenance():
     sha = lambda p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
     return {"run_id": os.environ.get("S1_RUN"), "prover": str(G.GPU.relative_to(ROOT)), "prover_sha256": sha(G.GPU.relative_to(ROOT)),
-            "cpu_prove_sha256": sha("cpu/prove"), "keys": "test (dev): --test-keys, TESTING build", "config": "FT-0 c64: stock toy, C=64, slots 4",
+            "cpu_prove_sha256": sha("cpu/prove"), "keys": ("test (dev): --test-keys, TESTING build" if KEYS == "test" else "real: --evidence, per-stack session keys (RK-11)"), "config": "FT-0 c64: stock toy, C=64, slots 4",
             "host": os.uname().nodename, "nproc": os.cpu_count()}
 
 
 def preplan_one(out, t):
     out = Path(out)
-    provider, client = G.GpuProvider(out), S.Client(out)
+    provider, client = S.Provider(out), S.Client(out)  # planning is the CPU provider's (the GPU's subclass adds nothing)
     tokens = [5, *(x for j in range(1, t) for x in S.text(j)), *S.prompt(t)[1:]]
     start = time.time()
-    provider.plan(f"plain{t}", tokens, S.C * t, None)
+    import inspect
+    if "nonce" in inspect.signature(provider.plan).parameters:  # int/s1 tree: a provider's runs live under the session id
+        provider.plan(client.state()["nonce"], f"plain{t}", tokens, S.C * t, None)
+    else:  # gpu/B2b tree
+        provider.plan(f"plain{t}", tokens, S.C * t, None)
     client.programs(f"plain{t}", S.C * t, None)
     (out / f".preplanned-{t}").write_text(f"{time.time() - start:.1f}\n")
     return t, time.time() - start
@@ -61,8 +95,8 @@ def preplan_one(out, t):
 def preplan(out, ts):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    S.Client(out), G.GpuProvider(out)  # the client's nonce and the provider's keys, created once, before the workers
-    G.GpuProvider(out).weights()
+    S.Client(out), S.Provider(out)  # the client's nonce and the provider's keys, created once, before the workers
+    S.Provider(out).weights()
     with ProcessPoolExecutor(max_workers=int(os.environ.get("S1_PLAN_WORKERS", "4"))) as pool:
         for t, s in pool.map(preplan_one, [out] * len(ts), ts):
             print(f"preplanned plain {t} in {s:.0f} s", flush=True)
