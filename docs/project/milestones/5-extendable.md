@@ -8,6 +8,11 @@
 - **Depends on:** Real Keys, Clean Client.
 - **Global rules:** `../RULES.md` applies.
 
+## Owner decisions (Q&A round 6, 2026-12-19)
+
+- **Go/no-go:** if the cost check's projected tax (incremental cumulative / post-hoc single-shot, 100-turn session, small real model) is **above 2×**, stop and rethink the design with the owner before Flat Tax.
+- **KV commitment row length:** both 2^23 and 2^28 are measured. The lead decides from the data and records the reason.
+
 ## Sub-milestones
 
 To be written at the required precision. Each sub-milestone has:

@@ -63,6 +63,8 @@ A milestone is not dispatchable until the owner and the lead have reviewed its f
 - **Model for real scale:** the smallest real model FlashProve 2 supports that fits one H100, a small MoE model preferred, since MoE changes the per-token cost the KV costs are compared against. Fall back to synthetic weights of a real shape.
 - **Lean stays on:** it proves the correctness chain (committed KV = true KV across a session, then the protocol enforcing the export and merge rules).
 - **Process:** each milestone's spec is refined with the owner in Q&A rounds before dispatch.
+- **Guarantees principle:** match FlashProve 2's guarantees exactly; add only what incremental proving makes new. The new attack class is proving a turn against the wrong history. Leak checks use FlashProve 2's three layers (Lean ZK, audit and scans, blind tests).
+- **Parallelism:** Real Keys and Exact Equality run in parallel.
 
 - FlashProve 2 is the base. No version without zero knowledge.
 - Merging and batching are part of the design.
