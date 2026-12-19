@@ -93,10 +93,10 @@
 
 \begin{figure}[!hb]
 \centering
-\includegraphics[width=0.82\textwidth]{figures/fig_s2_h100_main_bars.pdf}
-\vspace{-0.4em}
-\caption{\textbf{Measured 1$\times$ H100~80\,GB~SXM5 main results (8B-scale, $B{=}8$, $T{=}1024$).} All bars are directly measured on H100: \KVProve{} pays a $\mHOneEightBTaxBEight\times$ cumulative live-gating tax vs.\ post-hoc single-shot ($\mHOneEightBIncCumBEight$ vs.\ $\mHOneEightBFullBEight\text{ s/req}$) while beating naive re-proving ($\mHOneEightBNaiveCumBEight\text{ s/req}$), delivering $2/2$ live pre-action gates, and cutting peak HBM3 VRAM by $\mHOneEightBVramSavePctBEight\%$ ($\mHOneEightBIncVramBEightShort$ vs.\ $31.1\text{ GB}$).}
-\label{fig:h100-main-bars}
+\includegraphics[width=\textwidth]{figures/fig_p1_hero.pdf}
+\vspace{-0.5em}
+\caption{\textbf{Main H100~80\,GB scaling results (8B-scale, $c{=}512$).} \textbf{(a)}~Peak GPU memory from $512$ to $100\text{k}$ tokens: dots are direct H100 measurements (static $T \in \{512, 1024, 2048\}$: $21.1, 29.8, 48.7\text{ GB}$; \KVProve{} $T{=}1024$: $22.8\text{ GB}$); curves show the H100-calibrated memory model (static crosses $80\text{ GB}$ at $4\text{k}$, \KVProve{} stays at $32.6\text{ GB}$ at $100\text{k}$). \textbf{(b)}~Per-turn proving time over $N{=}1\dots 32$ turns ($B{=}8$, Run~\#39 calibrated cost model anchored at measured $N{=}2$, $3.07\text{ s/req}$): naive re-proving OOMs $80\text{ GB}$ at $N{=}8$ (dashed) and hits $104\text{ s/req}$ at $N{=}32$, vs.\ $7.5\text{ s/req}$ for \KVProve{}.}
+\label{fig:p1-hero}
 \end{figure}
 
 \clearpage
