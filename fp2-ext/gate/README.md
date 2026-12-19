@@ -20,19 +20,21 @@ gh run list --repo kmrasmussen/kv-prove --workflow pod-readiness.yml      # gree
 ```
 
 Pushes to `ci/**` and `int*` branches that touch `fp2-ext/` run it too, with the defaults (gpu-B2b, pod-session1.sh
-from `ops/h100-s1`, test keys).
+from `ops/h100-s1`, keys and run from its `s1-run.env`). A series that lives on another branch is named with
+`series_ref`, e.g. `-f series=fp2-ext/patches/int-s1-drv -f series_ref=ci/fp2-int-s1-drv`.
 
 ## What it does, in order (fp2-ext/gate/run-gate.sh)
 
 | # | step | real or stand-in |
 |-|-|-|
-| 1 | find the `build-fp2-gpu.yml` run whose `MANIFEST.json` has this series' tree and every pod artifact (`find-build.py`). If there is none, start a build (or name the one in progress) and stop: NOT READY | real |
+| 0 | read `s1-run.env` beside the script (if any): its `S1_RUN_ID` becomes the build run and its `S1_KEYS` the keys, unless the inputs say otherwise | – |
+| 1 | find the `build-fp2-gpu.yml` run whose `MANIFEST.json` has this series' tree and every pod artifact (`find-build.py`). If there is none, start a build (or name the one in progress) and stop: NOT READY. A run pinned by `s1-run.env` (or `build_run`) must be a build of the series, or the gate stops: NOT READY | real |
 | 2 | `fp2-ext/ci/fetch-artifacts.sh RUN`: download, check every sha256, one patched tree | real (lead-host step) |
 | 3 | `pod-root-setup.sh` as root: user `tester`, `python3.12-venv`, `/dev/shm/kv` → `~tester/kv` (Docker's `/dev/shm` is `noexec`, as on the first pod) | real |
-| 4 | `precompute.sh` as `tester` at the pod's path: the venv tarball from the CI lock (wheels only), plans of plain 1..8 per rep | real (off-pod step), products uploaded as `pod-pre` |
+| 4 | `precompute.sh` as `tester` at the pod's path if the script folder has one; otherwise the venv tarball exactly as `s1-venv.yml` makes it (the run's lock, wheels only, at `/home/tester/kv/venv`) | real (off-pod step), products uploaded as `pod-pre` |
 | 5 | push: the files `push-to-pod.sh` copies (artifacts, manifest, run.json, artifacts.json, PRE's files, scripts) into an empty `/dev/shm/kv` | real copy (no ssh) |
-| 6 | `S1_DRYRUN=1 pod-session1.sh RUN`: the pod lane's own contract (exit 0 and `DRY RUN: … passed`) | real |
-| 7 | **GPU-mode rehearsal**: the same script, unchanged, **without** `S1_DRYRUN`, as `tester`. Preflight, verify, venv from the tarball, libraries, pre-s1 unpack, test A, both lanes, B, summary, tarball | real, except the GPU (below) |
+| 6 | `S1_DRYRUN=1 S1_TURNS=2 S1_REPS=1 pod-session1.sh RUN`: the pod lane's own contract (exit 0 and `DRY RUN … passed`). Its `S1_MOCK_GPU` makes no prover call: an item counts if its plans exist | real |
+| 7 | **GPU-mode rehearsal**: the same script, unchanged, **without** `S1_DRYRUN` (`S1_TURNS=2 S1_REPS=1`), as `tester`. Preflight, verify, venv from the tarball, libraries, pre-s1 unpack, test A, both lanes, B, summary, tarball | real, except the GPU (below) |
 | 8 | `report.py`: READY or NOT READY | – |
 
 The dry run (6) alone is not enough. It stops before any prover call, so a session whose driver cannot drive its build
