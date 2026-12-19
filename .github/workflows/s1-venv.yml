@@ -1,0 +1,84 @@
+name: H100 session 1 venv tarball
+
+# The one thing session 1 takes from CI besides the build: the pod's Python environment, installed from the run's
+# hash-pinned lock (wheels only) on Ubuntu 24.04 / Python 3.12 at the pod's path /home/tester/kv/venv, as a tarball.
+# The pod unpacks it (pod-session1.sh); no pip on the pod. Run named in fp2-ext/pod/s1-run.env.
+
+on:
+  push:
+    branches: ["ops/h100-s1"]
+    paths: ["fp2-ext/pod/**", ".github/workflows/s1-venv.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  venv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lock from the run's fp2-python artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat fp2-ext/pod/s1-run.env >> "$GITHUB_ENV"; . fp2-ext/pod/s1-run.env
+          for i in $(seq 1 24); do
+            s=$(gh run view "$S1_RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion -q '.status+" "+.conclusion')
+            echo "run $S1_RUN_ID: $s"; [ "${s%% *}" = completed ] && break; sleep 300
+          done
+          gh run download "$S1_RUN_ID" --repo "$GITHUB_REPOSITORY" -n fp2-python -D /tmp/py
+          (cd /tmp/py && sha256sum -c SHA256SUMS) && mkdir -p /tmp/tree && tar -xzf /tmp/py/fp2-python.tar.gz -C /tmp/tree
+          (cd /tmp/tree && sha256sum -c /tmp/py/fp2-python.files.sha256)
+      - name: venv at /home/tester/kv/venv
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /home/tester/kv && sudo chown -R "$(id -u):$(id -g)" /home/tester
+          python3 --version
+          python3 -m venv /home/tester/kv/venv
+          /home/tester/kv/venv/bin/pip install -q --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/tree/pod/requirements-pod.txt
+          /home/tester/kv/venv/bin/python -c "import numpy, torch; print('venv ok', numpy.__version__, torch.__version__)"
+          mkdir -p /tmp/up && cd /home/tester/kv && tar -czf /tmp/up/venv.tar.gz venv && cd /tmp/up && sha256sum venv.tar.gz > venv.tar.gz.sha256
+          cp /tmp/py/BUILD-INFO.json /tmp/up/fp2-python.BUILD-INFO.json; ls -l /tmp/up
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s1-venv
+          path: /tmp/up
+          compression-level: 0
+          retention-days: 7
+
+      # Smoke: the pod script's dry run on this runner (all CPU work real, GPU calls mocked), k = 1, 2 turns, 1 rep.
+      # The pod-readiness gate (ci/pod-gate) owns the full check; this only shows the script runs end to end.
+      - name: Smoke dry run (k = 1, 2 turns)
+        id: smoke
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin ci/fp2-gpu-build
+          git show origin/ci/fp2-gpu-build:fp2-ext/ci/fetch-artifacts.sh > /tmp/fetch-artifacts.sh
+          bash /tmp/fetch-artifacts.sh "$S1_RUN_ID" /tmp/run > /tmp/fetch.log 2>&1 || { tail -20 /tmp/fetch.log; exit 1; }
+          cd /home/tester/kv
+          cp -a /tmp/run/artifacts /tmp/run/manifest /tmp/run/run.json /tmp/run/artifacts.json .
+          cp "$GITHUB_WORKSPACE"/fp2-ext/pod/*.sh "$GITHUB_WORKSPACE"/fp2-ext/pod/*.py "$GITHUB_WORKSPACE"/fp2-ext/pod/s1-run.env .
+          S1_ROOT=/home/tester/kv S1_DRYRUN=1 S1_K=1 S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_PLAN_WORKERS=2 bash pod-session1.sh "$S1_RUN_ID"
+      - name: Gate configuration dry run (k = 4 batched, real keys, 2 turns, 1 rep, plus the k = 1 ablation)
+        if: always()
+        run: |
+          set -euo pipefail
+          cd /home/tester/kv
+          S1_ROOT=/home/tester/kv S1_OUT=/home/tester/kv/out-k4 S1_GR=/home/tester/kv/fp2/out/s1-k4 S1_DRYRUN=1 S1_K=4 \
+            S1_TURNS=2 S1_REPS=1 S1_KEYS=real S1_ABLATION=1 S1_PLAN_WORKERS=2 bash pod-session1.sh "$S1_RUN_ID"
+      - name: Smoke results
+        if: always()
+        run: |
+          cd /home/tester/kv && tar czf /tmp/smoke-out.tgz out out-k4 fp2/out/s1 fp2/out/s1-k4 2> /dev/null || true
+          for o in out out-k4; do echo "== $o"; cat $o/verdicts.txt 2> /dev/null || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s1-smoke
+          path: /tmp/smoke-out.tgz
+          retention-days: 7
