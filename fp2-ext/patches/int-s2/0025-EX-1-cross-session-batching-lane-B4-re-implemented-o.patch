@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 16:59:53 +0100
-Subject: [PATCH 25/42] EX-1: cross-session batching (lane B4) re-implemented
+Subject: [PATCH 25/44] EX-1: cross-session batching (lane B4) re-implemented
  on the Real Keys base; single-session programs unchanged
 
 functions/ints/session.py: a record with "sessions" is a batch (checked_batch with the spec's exact refusals, owners,

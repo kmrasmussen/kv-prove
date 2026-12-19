@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 21:03:46 +0100
-Subject: [PATCH 38/42] gpu/keep: one permanent GPU keep per provider, used in
+Subject: [PATCH 38/44] gpu/keep: one permanent GPU keep per provider, used in
  place; no key file is ever copied
 
 FlashProve 2's GPU ledger refuses a key file that was copied ("a key file is in doubt: it was copied, moved, changed or

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 21:13:25 +0100
-Subject: [PATCH 42/42] plans: a plan is made only when plan/record exists
+Subject: [PATCH 42/44] plans: a plan is made only when plan/record exists
  (written last), not plan/setup.jsonl (written early)
 
 spike/session.py plan_programs, spike/multi.py plan_batch and spike/b2/gpu_plain.py (plan_plain, client_plan and its

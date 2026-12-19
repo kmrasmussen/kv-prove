@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 17:12:58 +0100
-Subject: [PATCH 19/42] RK-11: per-session key slot and ledger in the GPU
+Subject: [PATCH 19/44] RK-11: per-session key slot and ledger in the GPU
  prover (--session-keys MAP, --evidence)
 
 - prover/sessionkeys.{h,cpp} (new, host code): the CPU prover's --session-keys MAP (rk/real-keys c658f861):
