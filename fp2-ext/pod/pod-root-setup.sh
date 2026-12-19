@@ -4,13 +4,10 @@
 set -euo pipefail
 python3.12 -c 'import ensurepip, venv' 2> /dev/null || { apt-get update -qq && apt-get install -y -qq python3.12-venv; }
 id tester > /dev/null 2>&1 || useradd -m -s /bin/bash tester
-# /dev/shm is often mounted noexec on pods: the tree, venv and binaries live on disk in ~tester/kv, and /dev/shm/kv
-# is a symlink to it so every path in the scripts stays the same.
-if mount | grep -E ' /dev/shm .*noexec' > /dev/null; then
-  if [ -d /dev/shm/kv ] && [ ! -L /dev/shm/kv ]; then mkdir -p /home/tester/kv && cp -a /dev/shm/kv/. /home/tester/kv/ && rm -rf /dev/shm/kv; fi
-  mkdir -p /home/tester/kv && ln -sfn /home/tester/kv /dev/shm/kv
-else
-  mkdir -p /dev/shm/kv
-fi
-chown -R tester: /dev/shm/kv/ /dev/shm/kv
+# The session's root: /dev/shm/kv, or ~tester/kv on disk when /dev/shm is noexec (it was on the first pod). No symlink:
+# fs.protected_symlinks forbids following one in a sticky shared folder like /dev/shm.
+if mount | grep -E ' /dev/shm .*noexec' > /dev/null; then KVROOT=/home/tester/kv; else KVROOT=/dev/shm/kv; fi
+[ -L /dev/shm/kv ] && rm -f /dev/shm/kv
+mkdir -p "$KVROOT" && chown -R tester: "$KVROOT"
+echo "S1_ROOT=$KVROOT"
 echo "root setup ok: $(id tester)"

@@ -19,6 +19,7 @@ DRY=${S1_DRYRUN:-0}
 REPS=${S1_REPS:-3}
 export S1_K=${S1_K:-4}   # sessions per batch in every regime (toy: 2 cards x 2 slots, so at most 4); 1 = ablation only
 OUT=${S1_OUT:-$KV/out}
+GR=${S1_GR:-$KV/fp2/out/s1}   # the sessions' folders (under the tree's out/: own.py)
 TREE=$KV/fp2
 VENV=${S1_VENV:-$KV/venv}
 PY=${S1_PYTHON:-python3.12}
@@ -37,11 +38,12 @@ step() {
   say "--- $name: exit $rc"
   return $rc
 }
-finish() {
+finish() {  # /dev/shm/out-s1.tgz (data only, so a noexec /dev/shm is fine), paths relative to the root's parent
+  local up base; up=$(dirname "$KV"); base=$(basename "$KV")
   say "packing /dev/shm/out-s1.tgz"
-  ( cd /dev/shm && tar czf out-s1.tgz --ignore-failed-read kv/out kv/run.json kv/manifest \
-      $(ls kv/artifacts/*/BUILD-INFO.json kv/fp2/out/s1/g*/times.jsonl kv/fp2/out/s1/g*/series.jsonl kv/fp2/out/s1/g*/eq.jsonl kv/fp2/out/s1/g*/pre-turns.json kv/fp2/out/s1/g*/*.log 2> /dev/null) \
-      $(ls -d kv/k3/provider/*/t*/plan/0/dump/log kv/k3/provider/*/t*/plan/0/dump/trace kv/k3/provider/t*/plan/0/dump/log 2> /dev/null) ) \
+  ( cd "$up" && tar czf /dev/shm/out-s1.tgz --ignore-failed-read "${OUT#$up/}" "$base/run.json" "$base/manifest" \
+      $(ls "$base"/artifacts/*/BUILD-INFO.json "${GR#$up/}"/g*/times.jsonl "${GR#$up/}"/g*/series.jsonl "${GR#$up/}"/g*/eq.jsonl \
+           "${GR#$up/}"/g*/pre-turns.json "${GR#$up/}"/g*/*.log 2> /dev/null) ) \
     && ls -l /dev/shm/out-s1.tgz && sha256sum /dev/shm/out-s1.tgz
 }
 die() { say "FAILED: $*"; echo "STOP: $*" >> "$OUT/verdicts.txt"; finish; exit 1; }
@@ -152,7 +154,7 @@ export FP2_GPUS=1 FP2_GPU_PROVER=build/prove FP2_GPU_TEST_PROVER=build-testing/p
 # 4. Settings -------------------------------------------------------------------------------------------------------------
 # The sessions' folders lie under the tree's out/: FlashProve 2's write guard (own.py) lets its programs replace files
 # only there (or in a folder they began); a planner's second stage rewrites proof.jsonl, which is refused elsewhere.
-GR=${S1_GR:-$TREE/out/s1}; mkdir -p "$GR"
+mkdir -p "$GR"
 KEYS=${S1_KEYS:-real}; TURNS=${S1_TURNS:-8}; K=$S1_K
 export S1_PLANNED_AHEAD=1 S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl S1_PLAN_WORKERS=${S1_PLAN_WORKERS:-16}
 [ "$DRY" = 1 ] && export S1_MOCK_GPU=1   # the gate: all CPU work for real, every GPU call mocked
