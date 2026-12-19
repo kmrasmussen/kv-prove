@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Pod-readiness gate: a stand-in for nvidia-smi on a runner with no GPU. It reports one H100 SXM 80 GB with the driver
+in $GATE_MOCK_DRIVER (default 580.95.05). Every output says GATE MOCK, so no log of a gate run can pass for a pod's."""
+import os
+import sys
+
+drv = os.environ.get("GATE_MOCK_DRIVER", "580.95.05")
+values = {"name": "NVIDIA H100 80GB HBM3 (GATE MOCK)", "memory.total": "81559 MiB", "driver_version": drv, "compute_cap": "9.0",
+          "clocks.max.sm": "1980 MHz", "power.limit": "700.00 W", "temperature.gpu": "0", "power.draw": "0.00 W",
+          "clocks.sm": "0 MHz", "clocks.mem": "0 MHz", "memory.used": "0 MiB", "utilization.gpu": "0 %"}
+args = sys.argv[1:]
+query = next((a.split("=", 1)[1] for a in args if a.startswith("--query-gpu=")), None)
+if query:
+    fields = query.split(",")
+    unknown = [f for f in fields if f not in values]
+    if unknown:
+        sys.exit(f"GATE MOCK nvidia-smi: field(s) {unknown} not mocked")
+    fmt = next((a.split("=", 1)[1] for a in args if a.startswith("--format=")), "csv")
+    if "noheader" not in fmt:
+        print(", ".join(fields))
+    print(", ".join(values[f] for f in fields))
+elif "-q" in args:
+    print(f"GATE MOCK nvidia-smi -q: no GPU on this runner\nDriver Version : {drv}\nCUDA Version : 13.0\nProduct Name : {values['name']}")
+else:
+    print(f"GATE MOCK nvidia-smi: no GPU on this runner. Driver Version: {drv}  CUDA Version: 13.0\n  0  {values['name']}  81559MiB")
