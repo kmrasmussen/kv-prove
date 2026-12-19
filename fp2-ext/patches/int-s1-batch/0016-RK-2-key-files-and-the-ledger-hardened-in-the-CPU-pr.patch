@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 16:38:23 +0100
+Subject: [PATCH 16/26] RK-2: key files and the ledger, hardened in the CPU
+ prover
+
+- spend() locks a sidecar <key>.lock (O_RDWR|O_CREAT|O_CLOEXEC, 0600, never renamed or deleted) from before
+  the read until after the replacement, so the lock still excludes others after the rename installs a new
+  inode. The new contents go to <key>.writing.<pid> (write_file: O_EXCL, 0600), fsync'd, renamed over the
+  key file, then the folder is fsync'd. Every check and message of spend() is unchanged.
+- --session-keys MAP: read line by line; each line must be exactly 'kv<digits> COPY FIRST' with single
+  spaces, else 'a session-keys line is malformed or twice'. Both files go through check_key_file.
+- check_key_file (upstream openKey's checks, prover/ledger.cpp:121-125): regular file, own uid, mode&077 == 0,
+  one link; length >= 104 and = 32 mod 72; bytes 32..103 the keyed-streams record; key bytes not all equal.
+  Failure: 'a key file is in doubt: <reason>', exit 12.
+- --weights-key/--master-key are checked the same way, unless --test-keys is given. The check runs just after the
+  header's 'a real key lies in' check, not at main.cpp:244, so a marked key keeps its own refusal (tests/harm.py).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit c658f861eb1e68a98dcdd40d6732df327b8b92d2)
+---
+ cpu/commit.cpp | 14 +++++++++++---
+ cpu/main.cpp   | 26 ++++++++++++++++++++++++--
+ 2 files changed, 35 insertions(+), 5 deletions(-)
+
+diff --git a/cpu/commit.cpp b/cpu/commit.cpp
+index 2824e92ac9dce15eeb91092c2e65b7c81ac7c1d7..7f89a33276459d17b6d00e00fb12e892198dc240 100644
+--- a/cpu/commit.cpp
++++ b/cpu/commit.cpp
+@@ -323,18 +323,26 @@ static void spend(const Json& op, i64 t, bool pad = false) {
+   const string path = is_session(stack) ? (of_master(op) ? session_files[own_stack(stack)].second : session_files[own_stack(stack)].first)
+                                         : other.size() ? other : options[key];
+   if (pad) spend(op, t);  // the values first, each booking under its own lock
+-  const int lock = open(std::filesystem::canonical(path).c_str(), O_RDONLY);
++  // RK-2: the lock is on a file beside the key file, never renamed or deleted, so it still excludes others after the
++  // key file is replaced below (a lock on the key file itself would stay on the replaced inode). Held until the end.
++  const string at = std::filesystem::canonical(path).string();
++  const int lock = open((at + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+   if (lock < 0 || flock(lock, LOCK_EX)) fail("a key file can't be locked");
+   struct Unlock { int fd; ~Unlock() { close(fd); } } unlock{lock};
+-  string all = read_file(path), id = H(stack.substr(of_master(op) ? 7 : 0), NAME), root = root_of(stack);
++  string all = read_file(at), id = H(stack.substr(of_master(op) ? 7 : 0), NAME), root = root_of(stack);
+   if (pad) id = H("pad" + id, NAME);
+   if (all.size() % 72 != 32 || (all.find(id) + 1 && all.find(id) % 72 != 32)) fail("a key file is in doubt", 12);
+   if (all.find(id) == all.npos) all += id + root + string(8, 0);
+   if (all.substr(all.find(id) + 32, 32) != root) fail("these tails already hide other weights");
+   if (u64& spent = *(u64*)&all[all.find(id) + 64]; spent >> 62 || i64(spent += t) > (pad ? SAMPLES : op.num("tails") - std::max<i64>(16, op.num("tails") / 256))) fail("the tails are used up", 11);
+-  const string at = std::filesystem::canonical(path).string(), fresh = at + ".writing";  // whole or not at all
++  // Whole or not at all: a file of this process's own (O_EXCL, 0600, by write_file), on disk before it replaces the key
++  // file, and the replacement on disk before the lock goes.
++  const string fresh = at + ".writing." + std::to_string(getpid());
+   write_file(fresh, all);
++  if (const int file = open(fresh.c_str(), O_RDONLY | O_CLOEXEC); file < 0 || fsync(file) || close(file)) fail("a key file can't be replaced");
+   if (rename(fresh.c_str(), at.c_str())) fail("a key file can't be replaced");
++  const string folder = std::filesystem::path(at).parent_path().string();
++  if (const int dir = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); dir < 0 || fsync(dir) || close(dir)) fail("a key file can't be replaced");
+ }
+ 
+ static void commit_kept(const Json& op) {
+diff --git a/cpu/main.cpp b/cpu/main.cpp
+index 7fc87640b06730e26bf83f2c3eb2b4cea8610afc..e0fdf0509c127aaca0c5536eacc394601ccd3e0f 100644
+--- a/cpu/main.cpp
++++ b/cpu/main.cpp
+@@ -103,6 +103,18 @@ void write_file(const string& path, const string& bytes) {
+   if (!(std::ofstream(anew(path)) << bytes << std::flush)) fail("can't write " + path);
+ }
+ 
++// RK-2: a key file the CPU route reads holds a key for its owner alone, with keyed streams and a ledger of whole
++// entries: the checks of upstream's openKey (prover/ledger.cpp:121-125), with its reasons.
++static void check_key_file(const string& path) {
++  auto doubt = [](const string& why) { fail("a key file is in doubt: " + why, 12); };
++  if (struct stat x; stat(path.c_str(), &x) || !S_ISREG(x.st_mode) || x.st_uid != geteuid() || x.st_mode & 077 || x.st_nlink != 1)
++    doubt("it must be a file with one name, for its owner alone");
++  const string all = read_file(path);
++  if (all.size() < 104 || (all.size() - 32) % 72) doubt("its length is wrong");
++  if (all.compare(32, 72, "keyed streams" + string(59, 0))) doubt("its streams aren't keyed");
++  if (all.find_first_not_of(all[0]) >= 32) doubt("its bytes are all equal");
++}
++
+ // Without a trace a buffer starts as junk, so that a program which counts on zeros fails.
+ Buffer& buffer(const Json& name) {
+   if (!buffers.count(name.text)) fail("no buffer " + name.text);
+@@ -248,8 +260,13 @@ int main(int argc, char** argv) {
+   if (options.count("--session-keys")) {
+     if (options.count("--test-keys")) fail("--session-keys takes real keys");
+     std::istringstream map(read_file(options["--session-keys"]));
+-    for (string stack, copy, first; map >> stack >> copy >> first;) {
+-      if (!stack.starts_with("kv") || session_files.count(stack)) fail("a session-keys line is malformed or twice");
++    for (string line; getline(map, line);) {  // RK-2: exactly "kv<digits> COPY FIRST", one space apart; both files checked
++      string stack, copy, first;
++      std::istringstream(line) >> stack >> copy >> first;
++      if (stack.size() < 3 || !stack.starts_with("kv") || stack.find_first_not_of("0123456789", 2) != string::npos || copy.empty() ||
++          first.empty() || line != stack + " " + copy + " " + first || session_files.count(stack))
++        fail("a session-keys line is malformed or twice");
++      check_key_file(copy), check_key_file(first);
+       session_files[stack] = {copy, first};
+       secret_keys["session:" + stack] = read_file(copy, 0, 32), secret_keys["session-master:" + stack] = read_file(first, 0, 32);
+     }
+@@ -277,6 +294,11 @@ int main(int argc, char** argv) {
+         if (const string all = std::filesystem::is_regular_file(key) ? read_file(key) : "";
+             all.find("marked" + string(66, 0)) + 1 && !(all.find("toy" + string(69, 0)) + 1))
+           fail("a real key lies in " + key);
++      // RK-2: the model's key files are checked as the sessions' are (review L1), once a marked key has had its own refusal
++      // above, and before any instruction runs. Under --test-keys their keys aren't read.
++      if (!options.count("--test-keys"))
++        for (auto option : {"--weights-key", "--master-key"})
++          if (options.count(option)) check_key_file(options[option]);
+       if (options.count("--test-keys") && !j.flag("toy") && !(name && name->text == "index/setup"))
+         fail("the test keys hide nothing, so they serve only toys and indexes");
+       for (string name : {"weights", "master"}) secret_keys[name + "2"] = second_key(name).size() ? read_file(second_key(name), 0, 32) : secret_keys[name];
