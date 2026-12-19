@@ -2,7 +2,124 @@
 
 Node R2 of the review-1 plan. Covers review S2 and question Q7.
 
-Source read: `flashprove-v2-upstream` at commit `c0b9013`, `VERSION` = `0.20.0`. Every path below is relative to that tree unless it starts with `paper/` or `kv-prove/`, which are in this repository. Line numbers are those of that commit.
+Source read: `flashprove-v2-upstream` at commit `c0b9013`, `VERSION` = `0.20.0`. Every path below is relative to that tree unless it starts with `paper/` or `kv-prove/`, which are in this repository, or with `0.16:`, which means the 0.16.0 tree at `~/zk-inference/FlashProve`. Line numbers are those of that commit.
+
+## 0. Decision: which FlashProve to rebuild the ZK KV layer on
+
+**Recommendation: rebuild on 0.20.0, after a two-week toy-scale spike. Confidence: medium, about 65%.** The recommendation is conditional:
+
+- **The spike.** It must show that a turn's new K, V can be exported into a cross-proof stack and tied into the next batch (§0.5, phase 1).
+- **Hardware.** 8×H100 with 2 TB of host RAM must be obtainable for full-size runs. 0.20 runs anything beyond a toy only on that (`README.md:66-71`; `guide/your-model.md:11`).
+
+If either condition fails, rebuild on 0.16.0, keep 0.20 as stated future work, and use the wording in §4.3.
+
+**Why 0.20.**
+- The broken KVPRV002 layer is being rebuilt anyway, so 0.16's head start is small.
+- 0.20's own documentation names exactly the gap KV-Prove fills: "A chat's history is proved again with each reply, while vLLM keeps it", measured at 163× (`guide/performance.md:36`).
+- 0.20 brings 256K context, roughly 30–100× faster client verification by a verifier proved against Lean, multi-GPU proving, and Lean theorems for the protocol.
+- 0.16 is superseded: "Its keys, commitments and proofs don't verify here" (`README.md:148`). A KV-Prove built on 0.16 would be positioned against the very report that obsoletes its base.
+
+**Why only medium confidence.**
+- In 0.20, K and V are bound only by per-stage syndromes. The cross-turn KV commitment is therefore a new protocol object, not a reuse (§1.3).
+- 0.20's Lean development is much heavier to extend: kept schedules, and keeps booking up to hundreds of GB (`functions/far/FUNCTION.md:10-11`).
+- Every non-toy run needs eight H100s.
+- One structural point is unproven: per-session incremental turns must be batched across sessions to stay cheap (`guide/performance.md:35`).
+
+### 0.1 (a) Attention and KV in 0.20's long mode
+
+Long requests come in two forms (`spec/LONG.md:5-14`):
+
+- **Ten bits (`fastest`), to 256K.** This keeps the ordinary protocol. Attention goes "by planes" and "by heads", with each card holding some key heads at all positions (`functions/planes/WHOLE.md:3,10`). Tables are cut into pieces of whole segments or pairs, "each with its own tables", which close in stages (`WHOLE.md:23,26`). q, k and v stay *prescribed* (`functions/ints/FUNCTION.md:121,128`).
+- **bf16 (`far`), to 128K.** Attention uses "the chain", which "commits nothing for a pair of query and key" (`spec/LONG.md:21`; `GLOSSARY.md:64`).
+
+So **in neither form is the KV of earlier tokens a committed object that could persist across proofs.** K and V are bound per stage by syndromes, or not committed at all, and they die with the batch (§1.3).
+
+Two nearby features do not provide one either:
+
+- **Multi-slot requests** (`spec/LONG.md:145-156`) span several slots of *one* batch.
+- **Nested chats** (`spec/ENDS.md:143-154`) let a later chat turn share its first h spans with the previous request *in the same slot of the same batch*. That is in-batch prefix sharing, and it is "only toys … neither run/ nor Lean knows it" (`spec/ENDS.md:144`). It has no theorem (`guide/what-is-proved.md:42`).
+
+This is why `spec/LIMITS.md:32` says the theorems cover the specs "without chats".
+
+### 0.2 (b) 0.20 equivalents of the 0.16 primitives
+
+| 0.16 primitive | 0.20 equivalent | evidence | fit for a KV layer |
+|---|---|---|---|
+| Committed tables (RS rows, salted Merkle columns) | Three objects. **Stacks**: RS over p, cross-proof; they hold the weights, safeguards and the index. **Binary roots**: RS over GF(2^64), one proof, no pad; they hold hashed tables. **Syndromes** of prescribed tables, which are not a commitment on their own. | `spec/PROTOCOL.md:43,54,74-76` | Only stacks persist across proofs. K, V are prescribed, so they would have to be exported. |
+| FOLDEQ / LIN (linear claims on folds, out-of-domain sample; 0.16: `blocks/iop/foldeq.h`) | **Opening** and **running folds**. Sum-checks reduce terms to (row weights) × (one column weight b). The row values are committed. A single running fold F per stack is committed at the end and opened at one set of positions. | `spec/PROTOCOL.md:47,49` | Direct analogue. Past-KV attention claims would end as terms on a KV stack's running fold. |
+| BAT (batching) | **Batch in** under fresh challenge vectors into one running claim. Cross-layer batching is native: there is one running claim per proof. | `spec/PROTOCOL.md:10,34` | Native. KV-Prove's cross-layer batching (`paper/sections/method.tex:96-98`) comes for free. |
+| `mask.h` one-time masks (0.16: `blocks/iop/mask.h`) | **Mask polynomials** in sum-check rounds are words of an earlier oracle, mostly a root C, with *pools* of masks in sheets; the *pad* hides answers; encoding randomness hides opened columns. | `spec/PROTOCOL.md:38,45`; `GLOSSARY.md:71,79` | Equivalent, but allocated by the planner (`plan/`) and checked by `plan/audit/`. A KV object needs its own pad and randomness accounting. |
+| LINK (re-commit the same rows under fresh randomness; 0.16: `blocks/iop/link.h`) | **Copy + tie** (a fresh copy of the first table, proved equal); **link** (a tie for a later copy); **twin** (equality of two commitments' rows). | `spec/PROTOCOL.md:147,159,161`; `GLOSSARY.md:20,46,47` | Best fit: copy/tie as KV re-blinding, twin-like proofs as LSM merges (§1.4). |
+| Count of encoding randomness | A copy is spent after about 16,000 batches (17,000 for some specs). The prover shows 16 answers a row: a first table takes 8 table records, a copy 7 attempts at its commit proof or link. "safe only while its count is true"; the count is the provider's, kept in a PRF-key file and an optional off-machine log. Lean takes one table record and the planned ties, so pad, width and count rest on the audit and the prover. Binary roots have no pad. | `ARCHITECTURE.md:18`; `spec/PROTOCOL.md:147`; `spec/LIMITS.md:57`; `guide/performance.md:37` | KV stacks would need the same provider-side count, one per session. Lean's coverage of the count is partial today. |
+| Sites, groups, links bounded (LIMITS §"Commitments and links") | Up to 16 sites a group; each twin spends 55–131 points; a copy beside a twin serves about 10,300–18,900 batches | `spec/LIMITS.md:60-64` | Per-session KV stacks multiply copies. The budgets must be re-planned per session, not per site. |
+
+### 0.3 (c) What the "fallback" is
+
+It is specific to **long bf16 (`far`)**. That variant has two programs:
+
+- **The first program** proves a batch of 131,072 tokens and "may refuse a row".
+- **The total program** "refuses none", and "the service (run/ROOMS.md) falls back on it for the whole batch".
+
+(`functions/far/FUNCTION.md:7`.)
+
+The total program's proofs are about 180 MB against 42–47 MB (`FUNCTION.md:13-19`), and "in bf16 the slower route pins over 500 GB" of host memory (`spec/LIMITS.md:58`).
+
+The refusals are caused by multi-turn chats. On made-up agent sessions, the first program refused 8 of 33 batches at 64K and 40 of 69 at 128K. Of those 48 refusals, 47 were padding "behind chats of about 20 turns or more that leave a chunk of 8,192 tokens empty". With the octave setting changed, one trial still refused 44 of 48 chats past 16K. "This tree has no full mend." (`FUNCTION.md:33`.)
+
+The refusal also leaks: it "tells a bit about the weights and shows" (`spec/LIMITS.md:145`).
+
+Ten-bit long mode has no such fallback. It pays "for every score, in more stages" (`spec/LONG.md:6`).
+
+### 0.4 (d) Is exact integer semantics preserved?
+
+**Yes, deterministically and causally, which is what the incremental == full-prefix theorem needs. But it is a different function from 0.16's, so the theorem must be re-proved against 0.20's eval.**
+
+- A spec's words mean `eval` in `lean/`, on integers or bf16 (`ARCHITECTURE.md:31`).
+- "A row reads only earlier rows, so … its logits don't depend on the key's length, the slot or the padding" (`spec/LONG.md:16`).
+- Long ten-bit "on a request's first 8,191 positions … equals the short keys' F bit for bit", and "No value depends on the layout" (`functions/planes/WHOLE.md:3,8`).
+
+What changes relative to 0.16's clamped 12-bit K, V with absolute RoPE (`paper/sections/introduction.tex:26`):
+
+- Rotary layers count positions from the start of their 8,192-token chunk.
+- Global layers scale queries (not keys) by `warmth[(position+1) div chunk]`.
+- Attention weights use a per-segment rule driven by the query's top score.
+- The request's first token's k, v are weights.
+- k is whole and v is clamped to b bits.
+
+(`functions/ints/FUNCTION.md:35-36,74-79`.)
+
+All of these make a past token's (k, v) a function of that token's prefix alone, and a new row's output a function of its q and the past (k, v). So the incremental property should still hold, but this needs a fresh Lean proof.
+
+For bf16 `far`, the semantics is also exact ("exact sums"), but the first program's refusals depend on the values. A cached prefix does not remove them.
+
+### 0.5 (e) Effort, and what 0.20 buys
+
+**Effort, 0.20.** About 2–4 months of agent-weeks, with high variance:
+
+1. **Spike, 2 weeks.** On the CPU or toy route (`README.md:68-70`): a new "KV stack" commit kind, the export equality at a stage's queried places, and a tie in the next batch. Go/no-go.
+2. **Protocol and planner, 4–8 weeks.** New moves in `plan/` (about 63k lines), `functions/`, the CUDA prover (`prover/`, about 28k lines), and indexes for each per-turn shape. Each index is about 70 GB of provider disk (`spec/LIMITS.md:63`).
+3. **Lean, 4–8+ weeks.** Soundness and hiding for the KV stack in `lean/` (about 459k lines), klv schedules and keeps, and extending `proved/` (the Aeneas-verified verifier) if the client is to stay proved.
+4. **Full-size measurement.** Needs rented 8×H100 and 2 TB RAM.
+
+**Effort, 0.16.** About 3–5 weeks, on primitives already understood (committed tables, LIN/FOLDEQ/BAT, `mask.h`, LINK) and on the single H100 we have.
+
+**What 0.20 buys**, all for FlashProve 2's own batches. Measured for 0.20, not yet for KV-Prove on it:
+
+| | 0.16 base (our fork) | 0.20 |
+|---|---|---|
+| Prover throughput | 0.16's; paper says 0.20 is about 30× faster (not checked here) | 3,680 tok/s/H100 `fastest` (non-hiding), 2,900 `hidden`, 852 bf16 (`guide/performance.md:9-12`) |
+| Context | refused past T = 1024 (rotary ceiling ℓ_T ≤ 10) and at T = 4096 by plan arrays on one H100 (`paper/sections/evaluation.tex:82`) | 256K ten-bit, 128K bf16 (`spec/LONG.md:12-14`) |
+| Client verify, one core | 35.25 s upstream at 400B (`paper/sections/evaluation.tex:153`) | 0.3–0.9 s to 128K; 2.2 s at 256K (`proved/README.md:21-24`) |
+| Verifier assurance | C++ verifier, protocol in Lean | Rust/WASM `fv` proved to accept only what Lean's verifier accepts (`proved/README.md:3,11`) |
+| Hardware | one H100 | 8×H100, 2 TB RAM for anything beyond a toy |
+
+### 0.6 (f) Recommendation, restated
+
+Rebuild the ZK KV layer on **0.20.0**, at medium confidence (about 65%), gated on the two-week spike and on access to 8×H100. The KV boundary becomes a new cross-proof *stack* with copies and ties, LSM merges become twin-like proofs, and the incremental equivalence theorem is re-proved against 0.20's `eval`.
+
+Stay on **0.16.0** if the spike shows that the export equality cannot be bound soundly in the stage framework without a new error term, or if multi-GPU hardware is unavailable. The paper then presents 0.20 as future work, using §4.3's wording.
+
+The detailed analysis below (§§1–5) was written before this decision was asked for, and supports it.
 
 ## The short version
 
