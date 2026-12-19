@@ -40,9 +40,10 @@ def one(gi, gn, t):
         plain = home / f"plain{t}/plan"
         provider.commit_model(plain)
         provider.prove(plain, {}, check=False)
-    s = provider.state(nonce)
     inc = home / f"t{t}/plan"
-    names = [s["stacks"][str(j)]["name"] for j in range(1, t + 1)]
+    pre = gi / "pre-turns.json"  # names from the precompute (the provider's own state fills only as the GPU turns land)
+    stacks = json.loads(pre.read_text())["turns"] if pre.exists() else provider.state(nonce)["stacks"]
+    names = [stacks[str(j)]["name"] for j in range(1, t + 1)]
     entries = {x: provider.witness_keys(nonce, x) if hasattr(provider, "witness_keys") else
                (provider.keys / provider.sid(nonce) / "witness" / f"{x}.copy.key", provider.keys / provider.sid(nonce) / "witness" / f"{x}.first.key")
                for x in names}

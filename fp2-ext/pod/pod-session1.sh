@@ -211,15 +211,19 @@ incremental_lane() {
     S1_LANE=incremental python3 "$HERE/series.py" run "$KV/gI$rep" "$rep" "$(seq -s, -f 'i%g' 1 "$TURNS")"
   done
 }
+# EQ needs no GPU output (CPU replay of the precomputed plans and witness-key stacks): it starts now, on the spare cores
+if [ -n "${S1_EQ_CMD:-}" ]; then bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 & EQ=$!; say "EQ started: $S1_EQ_CMD"; fi
 naive_lane > "$OUT/lane-naive.log" 2>&1 & NL=$!
 incremental_lane > "$OUT/lane-incremental.log" 2>&1 & IL=$!
 if [ -n "${S1_AP_CMD:-}" ]; then bash -c "$S1_AP_CMD" > "$OUT/ap.log" 2>&1 & AP=$!; say "AP started: $S1_AP_CMD"; fi
 wait $NL; say "naive lane done (exit $?)"
 wait $IL; say "incremental lane done (exit $?)"
 grep -h '^ROW' "$OUT"/lane-*.log | tee "$OUT/rows.txt"
-if [ -n "${S1_EQ_CMD:-}" ]; then
-  step eq bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 && verdict "EQ: ALL BIT-EQUAL (CPU replay tensors; GPU proofs verified)" \
-    || verdict "EQ: not all equal or incomplete (CPU replay tensors; GPU proofs verified): $(grep '^EQ t' "$OUT/eq.log" | tr '\n' ';')"
+if [ -n "${EQ:-}" ]; then
+  wait "$EQ"; rc=$?
+  [ $rc = 0 ] && verdict "EQ: ALL BIT-EQUAL (CPU replay tensors; GPU proofs verified)" \
+    || verdict "EQ: not all equal or incomplete, exit $rc (CPU replay tensors; GPU proofs verified): $(grep '^EQ t' "$OUT/eq.log" | tr '\n' ';')"
+  verdict "EQ inputs = the GPU run's for turns without fallback: $(python3 -c "import json;p=json.load(open('$KV/gI1/pre-turns.json'));print('all' if p['fallback_from'] is None else 'turns before %s' % p['fallback_from'])" 2>/dev/null)"
 fi
 for f in "$KV"/gI*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
 grep -h 'GPU root' "$OUT"/lane-incremental.log | head -1 | sed 's/^/ROOT CHECK: /' | while read -r l; do verdict "$l"; done
