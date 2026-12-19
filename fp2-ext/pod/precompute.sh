@@ -44,10 +44,6 @@ export PATH=$KV/venv/bin:$PATH S1_KEYS=$KEYS S1_PLAN_WORKERS=${S1_PLAN_WORKERS:-
 cd "$KV/fp2"
 
 contents=()
-for rep in $(seq 1 "$REPS"); do
-  timed "plans-gN$rep" python3 "$HERE/series.py" preplan "$KV/gN$rep" 1 2 3 4 5 6 7 8
-  contents+=("gN$rep")
-done
 if [ "$KEYS" = real ]; then  # incremental turns' CPU halves, CPU roots and client programs (preturns.py), reps in parallel
   t0=$(date +%s); pids=()
   for rep in $(seq 1 "$REPS"); do
@@ -57,6 +53,10 @@ if [ "$KEYS" = real ]; then  # incremental turns' CPU halves, CPU roots and clie
   for p in "${pids[@]}"; do wait "$p" || { tail -30 "$KV"/preturns-gI*.log; echo "preturns failed"; exit 1; }; done
   secs[turns]=$(( $(date +%s) - t0 )); log "turns: ${secs[turns]} s"; grep -h '^pre turn' "$KV"/preturns-gI*.log
 fi
+for rep in $(seq 1 "$REPS"); do
+  timed "plans-gN$rep" python3 "$HERE/series.py" preplan "$KV/gN$rep" 1 2 3 4 5 6 7 8
+  contents+=("gN$rep")
+done
 if [ "${S1_PRE_K3:-0}" = 1 ]; then
   k3() { for t in 1 2 3; do SPIKE_TEST_KEYS=1 python3 spike/session.py turn "$KV/k3" "$t"; done; }
   timed k3 k3
