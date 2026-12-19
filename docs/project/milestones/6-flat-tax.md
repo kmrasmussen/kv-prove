@@ -15,6 +15,20 @@ All three regimes are measured fairly.
 
 This is the "is it worth it" question at toy scale, and it calibrates the cost model so the full-size projection rests on measured constants. It guards NONREGRESSION rows 8, 9, 10 and 17.
 
+## Hard gate: the setup must scale (added 2026-12-19 after the owner spotted it)
+
+At the stock toy size, FlashProve 2's cost is dominated by a fixed ~160 s per proof and by fixed padded slots (4 × 64 positions), so re-proving more history costs almost nothing extra. Measured: naive re-proving took 166 s at turn 1 and 197 s at turn 2. In such a setup the three regimes look alike, and no asymptotic claim can be tested.
+
+**FT-0, scaling sanity (precondition for every measurement in FT):** choose the configuration (turn length, context length, slot sizes and count, model shape, or the small real model on the H100) so that, measured under the timing protocol:
+- **(a)** naive re-proving's per-turn proving time grows with the turn number, with a fitted slope clearly above noise over at least 8 turns;
+- **(b)** the variable (token-dependent) part of a proof is a stated, non-trivial fraction of the total, reported.
+
+If (a) or (b) fails, the setup is wrong. Change it before measuring any tax, and never report a tax from a setup that fails FT-0.
+
+**Expected shapes, to check against:**
+- **per turn:** naive re-proving grows linearly in t; incremental is roughly flat (trace) plus a small linear attention term;
+- **cumulative:** naive re-proving grows about quadratically; incremental grows linearly and tracks post-hoc single-shot.
+
 ## Sub-milestones (draft)
 
 - **FT-1 Cross-session batching:** k ≥ 2 sessions in one batch, each client verifying only its slot. Reading another session's commitment is rejected. Document exactly what crosses sessions.
