@@ -69,7 +69,7 @@ if reached_session:
         add("CPU stand-in", "NOTE", f"GPU-only options left out on the CPU prover: {' '.join('--' + d for d in dropped)}")
 
     rows = []
-    for f in sorted(kv.glob("g*/series.jsonl")):
+    for f in sorted({*kv.glob("g*/series.jsonl"), *kv.glob("fp2/out/*/g*/series.jsonl")}):  # older and newer pod layouts
         rows += [{**r, "folder": f.parent.name} for r in lines(f)]
     for r in rows:
         name = f"row {r['folder']} {r['regime']} t{r['t']}"
