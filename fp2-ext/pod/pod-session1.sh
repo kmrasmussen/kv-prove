@@ -42,7 +42,7 @@ step() {
 finish() {
   say "packing /dev/shm/out-s1.tgz"
   ( cd /dev/shm && tar czf out-s1.tgz --ignore-failed-read kv/out kv/run.json kv/manifest \
-      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl kv/out/gpu-busy.jsonl 2> /dev/null) \
+      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl kv/g*/eq.jsonl kv/g*/pre-turns.json kv/out/gpu-busy.jsonl 2> /dev/null) \
       $(ls -d kv/k3/provider/*/t*/plan/0/dump/log kv/k3/provider/*/t*/plan/0/dump/trace kv/k3/provider/t*/plan/0/dump/log 2> /dev/null) ) \
     && ls -l /dev/shm/out-s1.tgz && sha256sum /dev/shm/out-s1.tgz
 }
@@ -162,6 +162,10 @@ print("pre-s1:", p["made"], "keys", p["keys"], "contents", p["contents"])
 PY
 fi
 KEYS=${S1_KEYS:-test}; TURNS=${S1_TURNS:-8}
+# EQ (lead's decision (a)): CPU replay tensors on the pod's spare cores, on the GPU runs' inputs; real-key mode only
+if [ "$KEYS" = real ] && [ -z "${S1_EQ_CMD+x}" ]; then
+  S1_EQ_CMD="python3 $HERE/eqhook.py $KV/gI1 $KV/gN1 $(seq -s' ' 1 $(( TURNS < 8 ? TURNS : 8 )))"
+fi
 export S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl
 
 if [ "$DRY" = 1 ]; then
@@ -213,7 +217,12 @@ if [ -n "${S1_AP_CMD:-}" ]; then bash -c "$S1_AP_CMD" > "$OUT/ap.log" 2>&1 & AP=
 wait $NL; say "naive lane done (exit $?)"
 wait $IL; say "incremental lane done (exit $?)"
 grep -h '^ROW' "$OUT"/lane-*.log | tee "$OUT/rows.txt"
-if [ -n "${S1_EQ_CMD:-}" ]; then step eq bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1; fi
+if [ -n "${S1_EQ_CMD:-}" ]; then
+  step eq bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 && verdict "EQ: ALL BIT-EQUAL (CPU replay tensors; GPU proofs verified)" \
+    || verdict "EQ: not all equal or incomplete (CPU replay tensors; GPU proofs verified): $(grep '^EQ t' "$OUT/eq.log" | tr '\n' ';')"
+fi
+for f in "$KV"/gI*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
+grep -h 'GPU root' "$OUT"/lane-incremental.log | head -1 | sed 's/^/ROOT CHECK: /' | while read -r l; do verdict "$l"; done
 if [ -n "${AP:-}" ]; then wait "$AP"; say "AP done (exit $?)"; fi
 
 # 7. B ------------------------------------------------------------------------------------------------------------------------

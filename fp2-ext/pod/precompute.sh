@@ -4,14 +4,15 @@
 #
 #   S1_ROOT=/home/tester/kv precompute.sh RUN_DIR        RUN_DIR = fetch-artifacts.sh's DEST for the session's CI run
 #
-# Env: S1_KEYS test|real (default test; real for the int/s1 build), S1_REPS (1|2, default 2), S1_PRE_K3=1 to also make test
+# Env: S1_KEYS test|real (default test; real for the int/s1 build), S1_REPS (1|2, default 2), S1_PRE_K3=1 to also prepare test
 #      A's CPU half (test keys, B2b tree only; about 30-60 min on 4 cores), S1_PLAN_WORKERS (default nproc).
 # Writes into S1_ROOT (push these to the pod's /dev/shm/kv with push-to-pod.sh PRE=S1_ROOT):
 #   venv.tar.gz + .sha256   the CI Python lock installed (wheels only) into S1_ROOT/venv; the pod unpacks, no pip
-#   pre-s1.tar + .sha256    gN1, gN2: provider and client plans of plain 1..8 (naive lane), and k3 if asked
+#   pre-s1.tar + .sha256    gN1, gN2: plans of plain 1..8 (naive lane); with S1_KEYS=real gI1, gI2: incremental turns'
+#                           CPU halves, CPU roots and client programs (preturns.py); k3 if asked
 #   pre-s1.json             tree, run, keys, contents, seconds per part (provenance)
-# What cannot be prepared here: incremental turns t >= 2 (their plans chain on kv<t-1>'s root, which the GPU makes),
-# every proof, and the client's checks of them.
+# Incremental turns t >= 2 chain on kv<t-1>'s root: here the CPU's root under the same key bytes stands in for the GPU's;
+# the pod checks them equal at each turn (preturns.py gpu) and falls back to planning on the pod if not.
 set -euo pipefail
 export LC_ALL=C
 RUN_DIR=$(cd "${1:?usage: precompute.sh RUN_DIR}" && pwd)
@@ -47,6 +48,15 @@ for rep in $(seq 1 "$REPS"); do
   timed "plans-gN$rep" python3 "$HERE/series.py" preplan "$KV/gN$rep" 1 2 3 4 5 6 7 8
   contents+=("gN$rep")
 done
+if [ "$KEYS" = real ]; then  # incremental turns' CPU halves, CPU roots and client programs (preturns.py), reps in parallel
+  t0=$(date +%s); pids=()
+  for rep in $(seq 1 "$REPS"); do
+    python3 "$HERE/preturns.py" pre "$KV/gI$rep" "${S1_TURNS:-8}" > "$KV/preturns-gI$rep.log" 2>&1 & pids+=($!)
+    contents+=("gI$rep")
+  done
+  for p in "${pids[@]}"; do wait "$p" || { tail -30 "$KV"/preturns-gI*.log; echo "preturns failed"; exit 1; }; done
+  secs[turns]=$(( $(date +%s) - t0 )); log "turns: ${secs[turns]} s"; grep -h '^pre turn' "$KV"/preturns-gI*.log
+fi
 if [ "${S1_PRE_K3:-0}" = 1 ]; then
   k3() { for t in 1 2 3; do SPIKE_TEST_KEYS=1 python3 spike/session.py turn "$KV/k3" "$t"; done; }
   timed k3 k3

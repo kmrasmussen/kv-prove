@@ -17,7 +17,7 @@ SSH=(ssh -p "$PORT" -i "$KEY" -o StrictHostKeyChecking=accept-new "$POD")
 # PRE: precompute.sh's S1_ROOT (venv.tar.gz, pre-s1.tar and their .sha256, pre-s1.json)
 pre=(); [ -n "${PRE:-}" ] && pre=("$PRE/venv.tar.gz" "$PRE/venv.tar.gz.sha256" "$PRE/pre-s1.tar" "$PRE/pre-s1.tar.sha256" "$PRE/pre-s1.json")
 rsync -a -e "ssh -p $PORT -i $KEY" "$LOCAL/artifacts" "$LOCAL/manifest" "$LOCAL/run.json" "$LOCAL/artifacts.json" "${pre[@]}" \
-  "$HERE/pod-session1.sh" "$HERE/series.py" "$POD:/dev/shm/kv/"
+  "$HERE/pod-session1.sh" "$HERE/series.py" "$HERE/preturns.py" "$HERE/eqhook.py" "$HERE/prove-free.sh" "$POD:/dev/shm/kv/"
 "${SSH[@]}" 'chown -R tester: /dev/shm/kv'
 echo "pushed run $RUN to the pod's /dev/shm/kv"
 if [ "$START" = --start ]; then

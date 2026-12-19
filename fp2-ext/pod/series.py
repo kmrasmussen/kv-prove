@@ -27,7 +27,7 @@ KEYS = os.environ.get("S1_KEYS", "test")  # test: B2b driver, TESTING build, --t
 if KEYS == "test":
     os.environ["SPIKE_TEST_KEYS"] = "1"  # read by spike/session.py at import: the CPU side under test keys too
 ROOT = Path.cwd()
-sys.path[:0] = [str(ROOT / "spike" / "b2"), str(ROOT / "spike")]
+sys.path[:0] = [str(ROOT / "spike" / "b2"), str(ROOT / "spike"), str(Path(__file__).resolve().parent)]
 import gpu_session as G  # noqa: E402
 import session as S  # noqa: E402
 
@@ -129,7 +129,11 @@ def run(out, rep, order):
                 time.sleep(1)
         before_smi, start = smi(), time.time()
         try:
-            ok = (G.plain if kind == "n" else G.turn)(out, t)
+            if kind == "i" and KEYS == "real" and (out / "pre-turns.json").exists():
+                import preturns  # CPU half precomputed off the pod; checks the record and the GPU root, else falls back
+                ok = preturns.gpu(out, t)
+            else:
+                ok = (G.plain if kind == "n" else G.turn)(out, t)
             error = None
         except SystemExit as e:  # S.run exits on a failed prover call
             ok, error = False, str(e)[-1500:]
