@@ -24,11 +24,12 @@ Unit costs (`Units`):
 * `f` per prefix token read, per turn (its `2·L·d_kv` entries folded/opened),
 * `g` per KV stack opened, per turn (batch head, one Merkle opening per stack).
 
-Three regimes:
-* **incremental** (KV-Prove v1): turn `t` proves its `c t` tokens, attention from them over
+Three regimes, by name (`incTurn`, `reproveTurn`, `postHoc` in code):
+* **incremental** (KV-Prove; this file is its no-merge ablation, `Merged.lean` the committed
+  merged design): turn `t` proves its `c t` tokens, attention from them over
   `pre c t + c t` keys, exports them, and reads the `t` earlier stacks;
-* **re-prove**: turn `t` proves the whole history `pre c (t+1)` from scratch with plain FP2;
-* **post-hoc**: one FP2 proof of the whole session after it ends.
+* **naive re-proving**: turn `t` proves the whole history `pre c (t+1)` from scratch with plain FP2;
+* **post-hoc single-shot**: one FP2 proof of the whole session after it ends.
 
 The verifier is modelled separately (`verTurn`): a base check `V0` per proof plus `v`
 per KV stack named in the turn's head.
@@ -105,6 +106,8 @@ structure Units where
   e : Nat
   f : Nat
   g : Nat
+  /-- per KV row re-committed by a Bentley–Saxe merge (merged design, `Merged.lean`) -/
+  h : Nat := 0
 
 /-- Attention pairs proved by incremental turn `t`: `c_t·P_t + tri c_t`. -/
 def attnTurn (c : Nat → Nat) (t : Nat) : Nat := c t * pre c t + tri (c t)

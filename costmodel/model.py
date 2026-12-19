@@ -27,7 +27,8 @@ class Units:
 
     F per batch; a per token of token-local trace; b per causal query-key pair;
     e per exported token (2*L*d_kv entries); f per prefix token read per turn;
-    g per KV stack opened per turn (prover side).
+    g per KV stack opened per turn (prover side);
+    h per KV row re-committed by a merge (merged design only).
     """
     F: float = 0.0
     a: float = 0.0
@@ -35,6 +36,7 @@ class Units:
     e: float = 0.0
     f: float = 0.0
     g: float = 0.0
+    h: float = 0.0  # per KV row re-committed by a Bentley-Saxe merge (merged design)
 
     def but(self, **kw) -> "Units":
         return replace(self, **kw)
@@ -98,3 +100,54 @@ def crossover_session(u: Units, c: float):
         return None
     N = int(2 * u.e * c // D) + 1
     return N + 1
+
+
+# ---------------------------------------------------------------- merged design (Merged.lean)
+
+def pop(n: int) -> int:
+    """Blocks held after n turns under Bentley-Saxe merging (1-bits of n)."""
+    return bin(n).count("1")
+
+
+def lg(n: int) -> int:
+    return n.bit_length() - 1 if n >= 2 else 0
+
+
+def ctz(n: int) -> int:
+    return (n & -n).bit_length() - 1
+
+
+def merges_at(t: int) -> int:
+    """Merge proofs made at the end of turn t (0-indexed): the carry chain of t -> t+1."""
+    return ctz(t + 1)
+
+
+def merge_rows_at(c, t):
+    """Rows re-committed by the merges at the end of turn t: one per level j = 1..ctz(t+1),
+    over the window of the last 2^j turns."""
+    m = t + 1
+    return sum(pre(c, m) - pre(c, m - 2 ** j) for j in range(1, ctz(m) + 1))
+
+
+def merge_rows_levelwise(c, N):
+    """Lean `mergeRows`: sum over levels 1..lg N of complete aligned windows."""
+    return sum(pre(c, (N // 2 ** j) * 2 ** j) for j in range(1, lg(N) + 1))
+
+
+def kv_m_parts(u: Units, c, t):
+    return {"export": u.e * c[t], "read": u.f * pre(c, t), "stacks": u.g * pop(t),
+            "merge": u.h * merge_rows_at(c, t)}
+
+
+def inc_m_turn(u: Units, c, t):
+    """Per-turn cost of a merged incremental turn (its merges charged to it)."""
+    return u.F + u.a * c[t] + u.b * attn_turn(c, t) + sum(kv_m_parts(u, c, t).values())
+
+
+def inc_m_session(u, c):
+    return sum(inc_m_turn(u, c, t) for t in range(len(c)))
+
+
+def ver_m_turn(V0, v, t):
+    """Verifier of a merged turn: base + v per block opened + v per merge proof checked."""
+    return V0 + v * (pop(t) + merges_at(t))

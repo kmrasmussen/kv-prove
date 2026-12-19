@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from model import (Units, attn_turn, inc_session, inc_turn, kv_turn, post_hoc, pre, reprove_session,
+from model import (inc_m_session, lg, merge_rows_at, merge_rows_levelwise, pop, Units, attn_turn, inc_session, inc_turn, kv_turn, post_hoc, pre, reprove_session,
                    reprove_turn, tri, crossover_turn, crossover_session)
 
 
@@ -48,10 +48,23 @@ def test_const_ratios_and_crossover():
             assert inc_session(u, c[:n0]) < reprove_session(u, c[:n0])                         # const_session_crossover
 
 
+def test_merged():
+    rng = random.Random(2)
+    for _ in range(500):
+        u, c, N = rand_case(rng)
+        u = u.but(h=rng.randint(0, 9))
+        mr = sum(merge_rows_at(c, t) for t in range(N))
+        assert mr == merge_rows_levelwise(c, N)                                                # per-turn == Lean mergeRows
+        assert mr <= lg(N) * pre(c, N) <= pre(c, N) * (lg(N) + 1)                               # mergeRows_le(_lg)
+        assert sum(pop(t) for t in range(N)) <= N * (lg(N) + 1)                                # stackReads_le
+        kvm = u.e * pre(c, N) + u.f * sum(pre(c, t) for t in range(N)) + u.g * sum(pop(t) for t in range(N))
+        assert inc_m_session(u, c) + u.F == post_hoc(u, c) + N * u.F + kvm + u.h * mr          # incM_eq_postHoc_add_tax
+
+
 def test_paper_formula_off_by_two():
     # N=1: re-proving and incremental prove the same pairs; the draft's ratio (N+1)(2N+1)/(3N) says 2.
     assert sum(tri((t + 1) * 7) for t in range(1)) == tri(7)
 
 
 if __name__ == "__main__":
-    test_identities(); test_const_ratios_and_crossover(); test_paper_formula_off_by_two(); print("ok")
+    test_identities(); test_const_ratios_and_crossover(); test_merged(); test_paper_formula_off_by_two(); print("ok")
