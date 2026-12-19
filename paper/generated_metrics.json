@@ -7,41 +7,41 @@
       "value": 5.094,
       "formatted": "5.094",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T512_spool_B1.log:134",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B1.log:134",
       "tex_macro": "mHOneEightBTFiveTwelveBOne"
     },
     "h100_8b_t512_b1_vram_gb": {
       "value": 21.119,
       "formatted": "21.1",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T512_spool_B1.log:143",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B1.log:143",
       "tex_macro": "mHOneEightBTFiveTwelveVramBOne"
     },
     "h100_8b_t512_b8_prove_s": {
       "value": 3.18,
       "formatted": "3.180",
       "unit": "s/req",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T512_spool_B8.log:305",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B8.log:305",
       "tex_macro": "mHOneEightBTFiveTwelveBEight"
     },
     "h100_8b_t512_b8_fwd_s": {
       "value": 0.189,
       "formatted": "0.19",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T512_spool_B8.log:252"
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T512_spool_B8.log:252"
     },
     "h100_8b_t1024_b1_prove_s": {
       "value": 6.014,
       "formatted": "6.014",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T1024_spool_B1.log:134",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B1.log:134",
       "tex_macro": "mHOneEightBFullBOne"
     },
     "h100_8b_t1024_b1_vram_gb": {
       "value": 29.831,
       "formatted": "29.83",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T1024_spool_B1.log:143",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B1.log:143",
       "tex_macro": "mHOneEightBFullVramBOne"
     },
     "h100_8b_t1024_b1_vram_gb_1dp": {
@@ -58,7 +58,7 @@
       "value": 12357060.0,
       "formatted": "12357060.00",
       "unit": "B",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T1024_spool_B1.log:134"
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B1.log:134"
     },
     "h100_8b_t1024_b1_proof_mib": {
       "value": 11.784610748291016,
@@ -74,28 +74,28 @@
       "value": 13.778,
       "formatted": "13.78",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run37/results.csv:4",
+      "source": "paper/data/raw_logs/h100_run37/results.csv:4",
       "tex_macro": "mHOneEightBFullVerifyBOne"
     },
     "h100_8b_t1024_b8_prove_s": {
       "value": 4.079875,
       "formatted": "4.080",
       "unit": "s/req",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T1024_spool_B8.log:305",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B8.log:305",
       "tex_macro": "mHOneEightBFullBEight"
     },
     "h100_8b_t1024_b8_vram_gb": {
       "value": 31.139,
       "formatted": "31.14",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T1024_spool_B8.log:314",
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B8.log:314",
       "tex_macro": "mHOneEightBFullVramBEight"
     },
     "h100_8b_t1024_b8_proof_bytes": {
       "value": 12385820.0,
       "formatted": "12385820.00",
       "unit": "B",
-      "source": "/home/kasper/zk-inference/h100_run37/logs/prove_8b_T1024_spool_B8.log:305"
+      "source": "paper/data/raw_logs/h100_run37/logs/prove_8b_T1024_spool_B8.log:305"
     },
     "h100_8b_t1024_b8_proof_mib": {
       "value": 11.81203842163086,
@@ -111,14 +111,14 @@
       "value": 14.272,
       "formatted": "14.27",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run37/results.csv:5",
+      "source": "paper/data/raw_logs/h100_run37/results.csv:5",
       "tex_macro": "mHOneEightBFullVerifyBEight"
     },
     "h100_8b_inc_p512_b1_prove_s": {
       "value": 5.079,
       "formatted": "5.079",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B1.log:135",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B1.log:135",
       "tex_macro": "mHOneEightBIncBOne"
     },
     "h100_8b_inc_p512_b1_prove_s_2dp": {
@@ -135,14 +135,14 @@
       "value": 21.478,
       "formatted": "21.48",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B1.log:144",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B1.log:144",
       "tex_macro": "mHOneEightBIncVramBOne"
     },
     "h100_8b_inc_p512_b1_proof_bytes": {
       "value": 11491700.0,
       "formatted": "11491700.00",
       "unit": "B",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B1.log:135"
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B1.log:135"
     },
     "h100_8b_inc_p512_b1_proof_mib": {
       "value": 10.959339141845703,
@@ -158,14 +158,14 @@
       "value": 11.05,
       "formatted": "11.05",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:19",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:19",
       "tex_macro": "mHOneEightBIncVerifyBOne"
     },
     "h100_8b_inc_p512_b8_prove_s": {
       "value": 3.071,
       "formatted": "3.071",
       "unit": "s/req",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B8.log:569",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:569",
       "tex_macro": "mHOneEightBIncBEight"
     },
     "h100_8b_inc_p512_b8_prove_s_2dp": {
@@ -182,7 +182,7 @@
       "value": 22.82,
       "formatted": "22.82",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B8.log:578",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:578",
       "tex_macro": "mHOneEightBIncVramBEight"
     },
     "h100_8b_inc_p512_b8_vram_gb_1dp": {
@@ -199,7 +199,7 @@
       "value": 11501236.0,
       "formatted": "11501236.00",
       "unit": "B",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B8.log:569"
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:569"
     },
     "h100_8b_inc_p512_b8_proof_mib": {
       "value": 10.968433380126953,
@@ -215,7 +215,7 @@
       "value": 11.11,
       "formatted": "11.11",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:20",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:20",
       "tex_macro": "mHOneEightBIncVerifyBEight"
     },
     "h100_8b_inc_p512_b8_verify_s_1dp": {
@@ -232,21 +232,21 @@
       "value": 0.206,
       "formatted": "0.21",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_P512_spool_B8.log:516",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_P512_spool_B8.log:516",
       "tex_macro": "mHOneEightBIncFwdBEight"
     },
     "h100_8b_t2048_b1_prove_s": {
       "value": 8.808,
       "formatted": "8.808",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_T2048_B1.log:88",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_T2048_B1.log:88",
       "tex_macro": "mHOneEightBTTwoKProve"
     },
     "h100_8b_t2048_b1_vram_gb": {
       "value": 48.655,
       "formatted": "48.66",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_T2048_B1.log:97",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_T2048_B1.log:97",
       "tex_macro": "mHOneEightBTTwoKVram"
     },
     "h100_8b_t2048_b1_vram_gb_1dp": {
@@ -263,7 +263,7 @@
       "value": 16357540.0,
       "formatted": "16357540.00",
       "unit": "B",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_8b_T2048_B1.log:88"
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_8b_T2048_B1.log:88"
     },
     "h100_8b_t2048_b1_proof_mib": {
       "value": 15.59976577758789,
@@ -279,7 +279,7 @@
       "value": 26.4,
       "formatted": "26.40",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:22",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:22",
       "tex_macro": "mHOneEightBTTwoKVerify"
     },
     "h100_8b_inc_cum_b8_s": {
@@ -506,21 +506,21 @@
       "value": 1.5,
       "formatted": "1.500",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T256_spool_B1.log:114",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B1.log:114",
       "tex_macro": "mHOneOneBTTwoFiveSixBOne"
     },
     "h100_1b_t256_b1_vram_gb": {
       "value": 8.509,
       "formatted": "8.51",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T256_spool_B1.log:123",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B1.log:123",
       "tex_macro": "mHOneOneBTTwoFiveSixVramBOne"
     },
     "h100_1b_t256_b8_prove_s": {
       "value": 0.961375,
       "formatted": "0.961",
       "unit": "s/req",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T256_spool_B8.log:422",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B8.log:422",
       "tex_macro": "mHOneOneBTTwoFiveSixBEight"
     },
     "h100_1b_t256_b8_prove_s_2dp": {
@@ -537,189 +537,189 @@
       "value": 9.549,
       "formatted": "9.55",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T256_spool_B8.log:431",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T256_spool_B8.log:431",
       "tex_macro": "mHOneOneBTTwoFiveSixVramBEight"
     },
     "h100_1b_t256_b8_verify_s": {
       "value": 3.51,
       "formatted": "3.51",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:52",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:52",
       "tex_macro": "mHOneOneBTTwoFiveSixVerifyBEight"
     },
     "h100_1b_t512_b1_prove_s": {
       "value": 1.601,
       "formatted": "1.601",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T512_spool_B1.log:114",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T512_spool_B1.log:114",
       "tex_macro": "mHOneOneBTFiveTwelveBOne"
     },
     "h100_1b_t512_b8_prove_s": {
       "value": 1.047125,
       "formatted": "1.047",
       "unit": "s/req",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T512_spool_B8.log:422",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T512_spool_B8.log:422",
       "tex_macro": "mHOneOneBTFiveTwelveBEight"
     },
     "h100_1b_t512_b8_vram_gb": {
       "value": 11.602,
       "formatted": "11.60",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/h100_run38/logs/prove_1b_T512_spool_B8.log:431",
+      "source": "paper/data/raw_logs/h100_run38/logs/prove_1b_T512_spool_B8.log:431",
       "tex_macro": "mHOneOneBTFiveTwelveVramBEight"
     },
     "h100_1b_t512_b8_verify_s": {
       "value": 3.69,
       "formatted": "3.69",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:55",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:55",
       "tex_macro": "mHOneOneBTFiveTwelveVerifyBEight"
     },
     "h100_1b_t512_b1_closing_ms": {
       "value": 144.0,
       "formatted": "144",
       "unit": "ms",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:54",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:54",
       "tex_macro": "mHOneOneBTFiveTwelveClosingMs"
     },
     "h100_1b_t512_b1_attn_ms": {
       "value": 195.0,
       "formatted": "195",
       "unit": "ms",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:54",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_h100_sxm5_incremental_run38.md:54",
       "tex_macro": "mHOneOneBTFiveTwelveAttnMs"
     },
     "rtx_1b_t64_warm_s": {
       "value": 1.709,
       "formatted": "1.709",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:57",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:57",
       "tex_macro": "mRTXOneBTSixFour"
     },
     "rtx_1b_t64_vram_gb": {
       "value": 6.94,
       "formatted": "6.94",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:57",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:57",
       "tex_macro": "mRTXOneBTSixFourVram"
     },
     "rtx_1b_t128_warm_s": {
       "value": 1.933,
       "formatted": "1.933",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:58",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:58",
       "tex_macro": "mRTXOneBTOneTwoEight"
     },
     "rtx_1b_t256_warm_s": {
       "value": 2.597,
       "formatted": "2.597",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:59",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:59",
       "tex_macro": "mRTXOneBTTwoFiveSix"
     },
     "rtx_1b_t512_warm_s": {
       "value": 4.878,
       "formatted": "4.878",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
       "tex_macro": "mRTXOneBFullSec"
     },
     "rtx_1b_t512_vram_gb": {
       "value": 17.09,
       "formatted": "17.09",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
       "tex_macro": "mRTXOneBFullVram"
     },
     "rtx_1b_t512_verify_s": {
       "value": 6.479,
       "formatted": "6.479",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
       "tex_macro": "mRTXOneBFullVerify"
     },
     "rtx_1b_t512_proof_mib": {
       "value": 15.09,
       "formatted": "15.09",
       "unit": "MiB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:60",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:60",
       "tex_macro": "mRTXOneBFullProof"
     },
     "rtx_small_t64_s": {
       "value": 0.991,
       "formatted": "0.991",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:51",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:51",
       "tex_macro": "mRTXSmallTSixFour"
     },
     "rtx_small_t64_vram_gb": {
       "value": 4.88,
       "formatted": "4.88",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:51",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:51",
       "tex_macro": "mRTXSmallTSixFourVram"
     },
     "rtx_small_t512_s": {
       "value": 1.183,
       "formatted": "1.183",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:54",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:54",
       "tex_macro": "mRTXSmallTFiveTwelve"
     },
     "rtx_small_t512_vram_gb": {
       "value": 5.8,
       "formatted": "5.80",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:54",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:54",
       "tex_macro": "mRTXSmallTFiveTwelveVram"
     },
     "rtx_125m_t64_s": {
       "value": 1.192,
       "formatted": "1.192",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:55",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:55",
       "tex_macro": "mRTXOneTwoFiveM"
     },
     "rtx_125m_t64_vram_gb": {
       "value": 5.41,
       "formatted": "5.41",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:55",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:55",
       "tex_macro": "mRTXOneTwoFiveMVram"
     },
     "rtx_500m_t64_s": {
       "value": 1.776,
       "formatted": "1.776",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:56",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:56",
       "tex_macro": "mRTXFiveHundredM"
     },
     "rtx_500m_t64_vram_gb": {
       "value": 6.65,
       "formatted": "6.65",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:56",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:56",
       "tex_macro": "mRTXFiveHundredMVram"
     },
     "rtx_18b_t64_s": {
       "value": 3.847,
       "formatted": "3.847",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:61",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:61",
       "tex_macro": "mRTXOnePointEightB"
     },
     "rtx_18b_t64_vram_gb": {
       "value": 6.93,
       "formatted": "6.93",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:61",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:61",
       "tex_macro": "mRTXOnePointEightBVram"
     },
     "rtx_1b_inc_per_turn_s": {
       "value": 1.6687,
       "formatted": "1.669",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:56",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:56",
       "tex_macro": "mRTXOneBIncSec"
     },
     "rtx_1b_inc_per_turn_s_2dp": {
@@ -736,14 +736,14 @@
       "value": 6.98,
       "formatted": "6.98",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/RTX4090_LAB_NOTEBOOK.md:144",
+      "source": "paper/data/raw_logs/docs_kv_prove/RTX4090_LAB_NOTEBOOK.md:144",
       "tex_macro": "mRTXOneBIncVram"
     },
     "rtx_1b_inc_proof_bytes": {
       "value": 7648852.0,
       "formatted": "7648852.00",
       "unit": "B",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:69"
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:69"
     },
     "rtx_1b_inc_proof_mib": {
       "value": 7.294513702392578,
@@ -759,28 +759,28 @@
       "value": 4.597,
       "formatted": "4.597",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:70",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:70",
       "tex_macro": "mRTXOneBIncVerify"
     },
     "rtx_1b_naive_cum_s": {
       "value": 24.6,
       "formatted": "24.60",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:67",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:67",
       "tex_macro": "mRTXOneBNaiveCum"
     },
     "rtx_1b_t512_closing_ms": {
       "value": 2548.0,
       "formatted": "2,548",
       "unit": "ms",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:20",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:20",
       "tex_macro": "mRTXOneBTFiveTwelveClosingMs"
     },
     "rtx_1b_t512_attn_ms": {
       "value": 733.0,
       "formatted": "733",
       "unit": "ms",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:20",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_tensorcore_t512_run35.md:20",
       "tex_macro": "mRTXOneBTFiveTwelveAttnMs"
     },
     "rtx_1b_inc_cum_s": {
@@ -929,20 +929,20 @@
       "value": 0.042,
       "formatted": "0.04",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
     },
     "rtx_rect_1b_t1_attn_ms": {
       "value": 183.0,
       "formatted": "183",
       "unit": "ms",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33",
       "tex_macro": "mRTXRectOneBAttnStart"
     },
     "rtx_rect_1b_t4_attn_ms": {
       "value": 203.0,
       "formatted": "203",
       "unit": "ms",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36",
       "tex_macro": "mRTXRectOneBAttnEnd"
     },
     "rtx_rect_1b_attn_delta_ms": {
@@ -960,14 +960,14 @@
       "value": 7.245,
       "formatted": "7.25",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33",
       "tex_macro": "mRTXRectOneBVramStart"
     },
     "rtx_rect_1b_t4_vram_gb": {
       "value": 7.276,
       "formatted": "7.28",
       "unit": "GB",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36",
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:36",
       "tex_macro": "mRTXRectOneBVramEnd"
     },
     "rtx_rect_1b_vram_delta_mb": {
@@ -985,34 +985,34 @@
       "value": 4.548,
       "formatted": "4.55",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/.claude/worktrees/kv-prove-docs/docs/kv-prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
+      "source": "paper/data/raw_logs/docs_kv_prove/gpu_runs/2026-12-18_rtx4090_part2_rect_attn_soundness_run36.md:33"
     },
     "flashprove_400b_b24_prove_s": {
       "value": 9.206,
       "formatted": "9.21",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve/docs/figures.tsv:73",
+      "source": "docs/figures.tsv:73",
       "tex_macro": "mProveFourHundredB"
     },
     "t_wire_pki_s": {
       "value": 0.01,
       "formatted": "0.01",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:2",
+      "source": "paper/data/cpu_benchmarks.tsv:2",
       "tex_macro": "mTWirePki"
     },
     "client_verify_1b_16t_s": {
       "value": 2.3,
       "formatted": "2.30",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:3",
+      "source": "paper/data/cpu_benchmarks.tsv:3",
       "tex_macro": "mVerifyOneBSixteenT"
     },
     "client_verify_400b_16t_s": {
       "value": 17.42,
       "formatted": "17.42",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:4",
+      "source": "paper/data/cpu_benchmarks.tsv:4",
       "tex_macro": "mVerifyFourHundredBSixteenT"
     },
     "tgate_1b_rtx_s": {
@@ -1132,19 +1132,19 @@
       "value": 35.25,
       "formatted": "35.25",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:5"
+      "source": "paper/data/cpu_benchmarks.tsv:5"
     },
     "bet2_verify_400b_16t_base_s": {
       "value": 18.293,
       "formatted": "18.29",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3544"
+      "source": "origin/main:kv-prove/KVProve/CostModel.lean:3544"
     },
     "bet2_verify_400b_16t_opt_s": {
       "value": 15.405,
       "formatted": "15.405",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3547"
+      "source": "origin/main:kv-prove/KVProve/CostModel.lean:3547"
     },
     "bet2_verify_400b_16t_opt_s_2dp": {
       "value": 15.41,
@@ -1160,7 +1160,7 @@
       "value": 794273.0,
       "formatted": "794,273",
       "unit": "hashes",
-      "source": "/home/kasper/zk-inference/FlashProve@origin/main:kv-prove/KVProve/CostModel.lean:3556",
+      "source": "origin/main:kv-prove/KVProve/CostModel.lean:3556",
       "tex_macro": "mBetTwoExactHashes"
     },
     "bet2_verify_400b_simd_speedup": {
@@ -1211,7 +1211,7 @@
       "value": 10.06,
       "formatted": "10.06",
       "unit": "s",
-      "source": "/home/kasper/zk-inference/wt-p1-paper/paper/data/cpu_benchmarks.tsv:6",
+      "source": "paper/data/cpu_benchmarks.tsv:6",
       "tex_macro": "mVerifyFourHundredBDeep"
     },
     "bet11_verify_400b_vs_upstream_speedup": {

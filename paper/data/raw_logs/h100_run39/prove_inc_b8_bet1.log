@@ -1,0 +1,583 @@
+p258 at most 8 requests share one opening, each with its own proof file
+p258 timing not hidden: nothing is done to hide the time of a release, so a batch's time shows; empty seats are not proved, so the number of requests in a batch shows;
+p258 THIS PROGRAM WAS BUILT FOR TESTS ALONE (every build is, except prover/build.sh run without an argument): what it makes is for tests alone
+p258 THE BATCHES' COINS COME FROM A TEST'S FILE: nothing is hidden from whoever has it
+p258 measuring: the lines that begin with measure: hold each batch's times and its number of requests;
+# GPU 0000:61:00.0 is on NUMA node 0; this thread is pinned to 112 of its CPUs
+p258 the parameter file meets the conditions for hiding that follow from it alone (their names and what each asks: blocks/frame/hiding_conditions.h) (these conditions count positions and masks; they say nothing of how a record's masks are made)
+measure: kv_in P=512 hash=014224c2814b4130dff02bc62cc187fe9d21c9381e82031d51a088540770b09b
+setting: field degree 3; requests: fold width 128, 5 repetitions mod q; opening: fold width 168, 5 repetitions mod q; identities up to 2^28 keys; folds inside 2^17; version word 825374792; hb 128; built for tests alone
+# the parameter file allows lookup identities of up to 2^28 keys (line lidb)
+# the stream has five limbs (line xl)
+# the parameter files' digest: hp=9b5b862585ccfb8242b73de2bcf5cedd00453d48e49c5abecb32edba13790dd8
+# GPU memory: 0.496 GB are in use at the start of this run, including its own CUDA context
+start-up: 1797609316.651 s since the epoch: arguments and parameter file read
+# isk.txt's line ranges is not asked for (isk.txt says "seed test"): in this run "failed" may depend on the weights
+# the test on the weight table runs in this process, on 1 keeper (set up in 1.3 s)
+start-up: 1797609317.980 s since the epoch: the weight table's keepers set up
+# device NVIDIA H100 80GB HBM3, 132 SMs, max SM clock 1980 MHz, 85.0 GB
+# the layer groups' weights are kept in host memory, 13.351 GB in all, and loaded group by group; the largest group has 2.164 GB
+# weights read as blocks in 2.0 s
+start-up: 1797609320.565 s since the epoch: weights read and pinned
+# scratch memory that three steps of a layer sub-proof's run use one after the other, GB: the forward pass 0.682; the forest of the lookups 3.115 (16 trees of 2^25 keys; 3 levels made again from the keys); the steps from the norms to the gated products 0.938
+# 8 layer sub-proofs of 4 layers each, T 512, d 4096, f 16384; per sub-proof: 8 lookup calls, 469762048 key slots, 663126016 committed cells of the request in 9 matrices; kt 499712; GPU memory used 12.9 of 85.0 GB; proof 0.0016 GB; header 177 words
+p258 the parameter file and the sub-proofs' shapes meet the conditions for hiding
+# the chain: 17 links; 1064 rows over F, 17 rows over E, 2531 blocks
+GPU memory of a request's own proof through the engine, reckoned from its shape (GB = 10^9 bytes):
+  peak 5.12 GB at "A1: a tree of 2^23 leaves of 42 symbols is committed": tables 2.09, trees 1.08, work space 1.95
+  after a link is closed, at most 2.14 GB
+  1 requests in step, one at its peak and the others closed: 5.12 GB
+the keeper of the weight table: W has 2^14 columns, 1222656 rows, 258 units; the table has 1024 rows and 2^30 columns; an opening has 2 walks over the weights and shows 71 columns
+# leaf table 0: 1133 of 8388607 columns revealed; a batch reveals 71: room for 118133 batches
+# the close: lent to the opening: the chain library's 0.000 GB, the rooms' 4.295 GB, the slab's 4.245 GB below the 1.124 GB that the opening library keeps: 8.540 GB in all, of which the opening needs 0.137 GB, and 0.136 GB in one piece
+# proving 1 requests at a time; each needs 0.0314 GB of GPU memory for its state between layer groups
+# memory as set-up left it: 2518 GPU buffers, 2.117 GB, looked at: 694 stretches hold constants: 692 short ones, 0.015 GB, with twins on the GPU, and 2 long ones, 0.067 GB, with copies in host memory; the rest is zeros
+# hbm-cache: pinned 13.351 GB of weights in GPU HBM3 (72.03 GB VRAM free before pin; 3.35 TB/s D2D active)
+# GPU memory of the sub-proofs before the first batch, GB: slab reused by every sub-proof 5.321; shared by sub-proofs of one shape 0.001 (sharing saved 0.002);
+#   buffers that belong to a single sub-proof, in total 0.123; first part of the layer sub-proofs' set-up 1.342. Writes of the set-ups into the slab that the runs of their sub-proofs repeat: 225
+#   of the slab: buffers that all layer sub-proofs keep until their link closes 1.850; then scratch that the steps of a layer sub-proof use in turn 3.115, which its late buffers reuse, at most 2.319, and 0.000 on the forward pass's keys
+#   the slab is as long as the sub-proof that needs the most, GB: the largest layer sub-proof 5.108; the furthest end of the head's and the attention sub-proofs 5.321
+#   sub-proof 8 (the head's or an attention sub-proof), offsets in the slab in GB: it begins at 0.000; its early buffers, which its late ones reuse, from 0.806 to 1.693; its set-up ends at 3.860, its run at 3.860
+#   sub-proof 9 (the head's or an attention sub-proof), offsets in the slab in GB: it begins at 0.000; its early buffers, which its late ones reuse, from 0.053 to 4.725; its set-up ends at 5.321, its run at 5.321
+#   sub-proof 10 (the head's or an attention sub-proof), offsets in the slab in GB: it begins at 0.000; its early buffers, which its late ones reuse, from 0.000 to 0.000; its set-up ends at 0.000, its run at 0.000
+#   in bytes: the slab 5321211904, the end of layer sub-proof 0 in it 5108089856; buffers that belong to a single sub-proof, in total 123487668. 3279 GPU buffers on record. After its first run layer sub-proof 0 requested 0 buffers, 0 bytes, from the slab and got them as separate allocations
+# GPU memory before the first batch, GB: 26.339 of 85.020 in use: GPU copies of the set-up's constants 0.015; HBM3-resident weight slab cache 13.351; other buffers of the prover 1.198; rooms for streamed weights 4.295; the proof's buffer 0.000; the requests' state between layer groups 0.031; weights kept on the GPU 0.404; the sub-proofs' slab 5.369; the sub-proofs' other buffers 0.887; the opening library's set-up 0.143; not accounted for by the prover 0.647
+start-up: 1797609322.609 s since the epoch: set-up done
+measure: ready 1797609322.609 process_start 1797609315.324 batch 8 in_step 1
+measure: head take 0.001 release 0.000 names 0.000 sync 0.000 removal 0.000 books 0.000 seat 0.000
+measure: head parts leaf 0; the system's 32 bytes 0.000; keys and draw (with them) 0.000; the count: lock 0.000 look 0.000 open 0.000 write 0.000 fstat, the sync's start, close 0.000; the leaf's files, the process key 0.001; coins, key's copies 0.000; the library: engine 0.000 leaf_begin 0.000 names, order 0.000; in all 0.002 s
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.28
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.29
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.23
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.05
+# memory as set-up left it: behind wave 1: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 1 has ended: 1797609326.068 s since the epoch; 32.421 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 7 asks for more than a millisecond
+measure: pass 1 stages (seconds on the stream/on the host) start 0.017/0.017 forward 0.191/0.148 commit 0.001/0.001 tables 0.335/0.073 sums 0.045/0.013 rows 0.151/0.034 closing 0.419/0.411 attention 0.634/0.396 head 0.101/0.101 frame 1.178/1.887 end 0.368/0.368 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.34
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.34
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.23
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.61
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.39
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.06
+# memory as set-up left it: behind wave 2: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 2 has ended: 1797609329.275 s since the epoch; 32.702 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 2 stages (seconds on the stream/on the host) start 0.016/0.016 forward 0.182/0.140 commit 0.001/0.001 tables 0.300/0.005 sums 0.044/0.007 rows 0.148/0.017 closing 0.416/0.408 attention 0.629/0.363 head 0.075/0.047 frame 1.061/1.877 end 0.322/0.322 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.63
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.11
+# memory as set-up left it: behind wave 3: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 3 has ended: 1797609332.462 s since the epoch; 32.937 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 3 stages (seconds on the stream/on the host) start 0.017/0.017 forward 0.197/0.154 commit 0.001/0.001 tables 0.301/0.005 sums 0.044/0.007 rows 0.149/0.018 closing 0.401/0.393 attention 0.627/0.365 head 0.064/0.036 frame 1.078/1.890 end 0.296/0.296 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.35
+measure: pow bits=20 ms=0.23
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.55
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.71
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.06
+# memory as set-up left it: behind wave 4: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 4 has ended: 1797609335.709 s since the epoch; 33.104 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 4 stages (seconds on the stream/on the host) start 0.015/0.015 forward 0.182/0.139 commit 0.001/0.001 tables 0.301/0.005 sums 0.044/0.007 rows 0.149/0.017 closing 0.412/0.404 attention 0.625/0.358 head 0.063/0.036 frame 1.126/1.946 end 0.316/0.316 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.34
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.64
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.93
+measure: pow bits=20 ms=0.45
+measure: pow bits=20 ms=0.09
+# memory as set-up left it: behind wave 5: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 5 has ended: 1797609338.915 s since the epoch; 33.239 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 5 stages (seconds on the stream/on the host) start 0.015/0.015 forward 0.183/0.140 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.017 closing 0.401/0.394 attention 0.627/0.359 head 0.064/0.037 frame 1.096/1.916 end 0.312/0.312 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.16
+measure: pow bits=20 ms=0.41
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.16
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.53
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.10
+# memory as set-up left it: behind wave 6: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 6 has ended: 1797609342.173 s since the epoch; 33.406 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 6 stages (seconds on the stream/on the host) start 0.016/0.016 forward 0.183/0.139 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.017 closing 0.403/0.395 attention 0.647/0.381 head 0.064/0.036 frame 1.107/1.926 end 0.330/0.330 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.23
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.29
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.07
+# memory as set-up left it: behind wave 7: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 7 has ended: 1797609345.348 s since the epoch; 33.608 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 7 stages (seconds on the stream/on the host) start 0.018/0.018 forward 0.183/0.139 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.018 closing 0.399/0.391 attention 0.623/0.355 head 0.064/0.036 frame 1.078/1.901 end 0.301/0.301 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.44
+measure: pow bits=20 ms=0.16
+measure: pow bits=20 ms=0.94
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.34
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.70
+measure: pow bits=20 ms=0.37
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.06
+# memory as set-up left it: behind wave 8: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 8 has ended: 1797609348.569 s since the epoch; 33.775 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 8 stages (seconds on the stream/on the host) start 0.015/0.015 forward 0.183/0.138 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.017 closing 0.396/0.388 attention 0.623/0.356 head 0.064/0.036 frame 1.118/1.940 end 0.316/0.316 turns 0.008/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: the sync of leaf 0's count took 0.001 s beside the passes; the batch waited 0.000 s for it
+measure: pow bits=28 ms=30.82
+measure: pow bits=28 ms=8.87
+measure: pow bits=28 ms=7.88
+measure: pow bits=28 ms=74.89
+measure: pow bits=28 ms=67.73
+measure: pow bits=28 ms=23.87
+measure: pow bits=28 ms=11.08
+measure: pow bits=28 ms=18.07
+measure: pow bits=28 ms=6.66
+measure: pow bits=28 ms=32.15
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.26
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.23
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.35
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.28
+measure: pow bits=20 ms=0.32
+measure: pow bits=20 ms=0.47
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.18
+batch 0 leaf 0 n 8 tick 1797609351.651 loader_read 0.043 loader_rebuild 1.247 loader_waited 0.000
+measure: batch 0 members 8 in_step 1 leaf 0 start 1797609322.611 head 0.002 waves 25.957 fold_begin 0.001 fold_walk 1.066 fold_finish 0.739 claims 0.543 staged 1797609351.649 tick 1797609351.651 coins test weights made-up-blocks bytes 11536124 join 0.000 stage 0.005 end 0.160 file_write 0.040 file_sync 0.000 file_make 0.002 file_lock 0.000 fold_next 0.565 loader_read 0.043 loader_rebuild 1.247 loader_waited 0.000 cause 0
+measure: head take 0.003 release 0.567 names 0.567 sync 0.000 removal 0.000 books 0.000 seat 0.000
+measure: head parts leaf 0; the system's 32 bytes 0.000; keys and draw (with them) 0.000; the count: lock 0.000 look 0.000 open 0.000 write 0.000 fstat, the sync's start, close 0.000; the leaf's files, the process key 0.001; coins, key's copies 0.000; the library: engine 0.000 leaf_begin 0.000 names, order 0.000; in all 0.002 s
+measure: pow bits=20 ms=0.44
+measure: pow bits=20 ms=0.29
+measure: pow bits=20 ms=0.29
+measure: pow bits=20 ms=0.16
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.24
+# memory as set-up left it: behind wave 9: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 9 has ended: 1797609355.336 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 9 stages (seconds on the stream/on the host) start 0.016/0.016 forward 0.183/0.139 commit 0.001/0.001 tables 0.301/0.005 sums 0.044/0.007 rows 0.149/0.018 closing 0.398/0.389 attention 0.629/0.363 head 0.065/0.038 frame 1.022/1.842 end 0.294/0.294 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.26
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.30
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.73
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.35
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.30
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.32
+measure: pow bits=20 ms=0.17
+# memory as set-up left it: behind wave 10: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 10 has ended: 1797609358.374 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 10 stages (seconds on the stream/on the host) start 0.016/0.016 forward 0.183/0.138 commit 0.001/0.001 tables 0.301/0.005 sums 0.044/0.007 rows 0.149/0.016 closing 0.395/0.386 attention 0.621/0.353 head 0.061/0.033 frame 0.966/1.791 end 0.289/0.289 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.45
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.32
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.29
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.44
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.28
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.34
+measure: pow bits=20 ms=0.16
+# memory as set-up left it: behind wave 11: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 11 has ended: 1797609361.488 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 11 stages (seconds on the stream/on the host) start 0.017/0.017 forward 0.183/0.139 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.017 closing 0.402/0.394 attention 0.629/0.362 head 0.065/0.037 frame 1.001/1.823 end 0.308/0.308 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.16
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.26
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.48
+measure: pow bits=20 ms=0.31
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.47
+measure: pow bits=20 ms=0.28
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.04
+# memory as set-up left it: behind wave 12: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 12 has ended: 1797609364.597 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 12 stages (seconds on the stream/on the host) start 0.020/0.020 forward 0.183/0.140 commit 0.001/0.001 tables 0.301/0.005 sums 0.044/0.008 rows 0.149/0.018 closing 0.404/0.396 attention 0.629/0.362 head 0.066/0.038 frame 0.999/1.818 end 0.300/0.300 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.46
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.06
+# memory as set-up left it: behind wave 13: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 13 has ended: 1797609367.592 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 13 stages (seconds on the stream/on the host) start 0.016/0.016 forward 0.182/0.135 commit 0.001/0.001 tables 0.301/0.004 sums 0.044/0.006 rows 0.149/0.015 closing 0.380/0.371 attention 0.602/0.332 head 0.064/0.036 frame 0.942/1.773 end 0.302/0.302 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=1.07
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.35
+measure: pow bits=20 ms=0.40
+measure: pow bits=20 ms=0.30
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.30
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.30
+measure: pow bits=20 ms=0.49
+measure: pow bits=20 ms=0.38
+measure: pow bits=20 ms=0.11
+# memory as set-up left it: behind wave 14: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 14 has ended: 1797609370.768 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 14 stages (seconds on the stream/on the host) start 0.016/0.016 forward 0.186/0.143 commit 0.001/0.001 tables 0.302/0.007 sums 0.044/0.007 rows 0.149/0.017 closing 0.393/0.385 attention 0.621/0.354 head 0.065/0.037 frame 1.052/1.871 end 0.334/0.334 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.38
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.16
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.22
+measure: pow bits=20 ms=0.06
+measure: pow bits=20 ms=0.10
+# memory as set-up left it: behind wave 15: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 15 has ended: 1797609373.921 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 15 stages (seconds on the stream/on the host) start 0.017/0.017 forward 0.183/0.138 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.017 closing 0.408/0.400 attention 0.638/0.371 head 0.064/0.036 frame 1.039/1.863 end 0.296/0.296 turns 0.010/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.12
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.24
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.42
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.46
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.06
+# memory as set-up left it: behind wave 16: of the slab's 5368709120 mapped bytes the sub-proofs have taken at most 5321211904, the stretch lent to the chain library ends at 0, and a wipe before a turn zeroes the first 5321211904; one unit's decoded weights take at most 134217728
+# wave 16 has ended: 1797609377.133 s since the epoch; 33.843 of 85.020 GB of GPU memory are in use; the turns' stream stood still for weights 0.000 s, in 0 of 8 asks for more than a millisecond
+measure: pass 16 stages (seconds on the stream/on the host) start 0.015/0.015 forward 0.183/0.137 commit 0.001/0.001 tables 0.302/0.005 sums 0.044/0.007 rows 0.149/0.034 closing 0.405/0.396 attention 0.632/0.363 head 0.064/0.036 frame 1.068/1.875 end 0.339/0.339 turns 0.008/0.001 marks 181; of these the stream stood still for weights 0.000
+measure: the sync of leaf 0's count took 0.001 s beside the passes; the batch waited 0.000 s for it
+measure: pow bits=28 ms=2.72
+measure: pow bits=28 ms=23.45
+measure: pow bits=28 ms=63.85
+measure: pow bits=28 ms=82.58
+measure: pow bits=28 ms=11.06
+measure: pow bits=28 ms=31.39
+measure: pow bits=28 ms=24.04
+measure: pow bits=28 ms=5.39
+measure: pow bits=28 ms=9.15
+measure: pow bits=28 ms=17.31
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.04
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.28
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.37
+measure: pow bits=20 ms=0.17
+measure: pow bits=20 ms=0.37
+measure: pow bits=20 ms=0.14
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.19
+measure: pow bits=20 ms=0.05
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.11
+measure: pow bits=20 ms=0.08
+measure: pow bits=20 ms=0.20
+measure: pow bits=20 ms=0.38
+measure: pow bits=20 ms=0.13
+measure: pow bits=20 ms=0.33
+measure: pow bits=20 ms=0.30
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.25
+measure: pow bits=20 ms=0.18
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.21
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.07
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.10
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.27
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.15
+measure: pow bits=20 ms=0.09
+measure: pow bits=20 ms=0.36
+batch 1 leaf 0 n 8 tick 1797609379.975 loader_read 0.042 loader_rebuild 1.362 loader_waited 0.000
+measure: batch 1 members 8 in_step 1 leaf 0 start 1797609352.219 head 0.002 waves 24.912 fold_begin 0.002 fold_walk 1.065 fold_finish 0.720 claims 0.563 staged 1797609379.975 tick 1797609379.975 coins test weights made-up-blocks bytes 11538420 join 0.000 stage 0.006 end 0.164 file_write 0.048 file_sync 0.019 file_make 0.003 file_lock 0.000 fold_next 0.322 loader_read 0.042 loader_rebuild 1.362 loader_waited 0.000 cause 0
+# GPU memory of the sub-proofs at the end, GB: slab reused by every sub-proof 5.321; shared by sub-proofs of one shape 0.001 (sharing saved 0.002);
+#   buffers that belong to a single sub-proof, in total 0.141; first part of the layer sub-proofs' set-up 1.342. Writes of the set-ups into the slab that the runs of their sub-proofs repeat: 225
+#   of the slab: buffers that all layer sub-proofs keep until their link closes 1.850; then scratch that the steps of a layer sub-proof use in turn 3.115, which its late buffers reuse, at most 2.319, and 0.000 on the forward pass's keys
+#   the slab is as long as the sub-proof that needs the most, GB: the largest layer sub-proof 5.108; the furthest end of the head's and the attention sub-proofs 5.321
+#   sub-proof 8 (the head's or an attention sub-proof), offsets in the slab in GB: it begins at 0.000; its early buffers, which its late ones reuse, from 0.806 to 1.693; its set-up ends at 3.860, its run at 3.860
+#   sub-proof 9 (the head's or an attention sub-proof), offsets in the slab in GB: it begins at 0.000; its early buffers, which its late ones reuse, from 0.053 to 4.725; its set-up ends at 5.321, its run at 5.321
+#   sub-proof 10 (the head's or an attention sub-proof), offsets in the slab in GB: it begins at 0.000; its early buffers, which its late ones reuse, from 0.000 to 0.000; its set-up ends at 0.000, its run at 0.000
+#   in bytes: the slab 5321211904, the end of layer sub-proof 0 in it 5108089856; buffers that belong to a single sub-proof, in total 141313460. 3296 GPU buffers on record. After its first run layer sub-proof 0 requested 0 buffers, 0 bytes, from the slab and got them as separate allocations
+# GPU memory at the end, GB: 33.843 of 85.020 in use: GPU copies of the set-up's constants 0.015; HBM3-resident weight slab cache 13.351; other buffers of the prover 1.198; rooms for streamed weights 4.295; the proof's buffer 0.000; the requests' state between layer groups 0.031; weights kept on the GPU 0.404; the sub-proofs' slab 5.369; the sub-proofs' other buffers 0.905; the opening library's set-up 0.143; not accounted for by the prover 8.132
+# memory as set-up left it: at the end: 16 waves; a wipe before a turn zeroes 7.325 GB, one at a wave's end 7.404 GB; long stretches of constants that a run changed and that were laid again: 0; GPU memory grew behind the first wave: 0
+the last line: 1797609380.657 s since the epoch: every response that the service owed has been released

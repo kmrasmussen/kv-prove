@@ -1,0 +1,5 @@
+block,model,mode,T,P,B,pure_ms,warm_avg_ms,fwd_ms,attn_ms,close_ms,fold_ms,pow28_ms,vram_gb,proof_bytes,verify_s,verdict,notes
+S2A_8B_base,Llama-8B,spool_B1,512,0,1,5527.0,5094.0,189.0,490.0,363.0,2148.0,0.0,21.119,11168436,13.015,YES,amort=5094.0ms/req
+S2A_8B_base,Llama-8B,spool_B8,512,0,8,25440.0,25440.0,189.0,490.0,365.0,2563.0,0.0,22.495,11182356,13.125,YES,amort=3180.0ms/req
+S2A_8B_base,Llama-8B,spool_B1,1024,0,1,6382.0,6014.0,327.0,660.0,472.0,2238.0,0.0,29.831,12357060,13.778,YES,amort=6014.0ms/req
+S2A_8B_base,Llama-8B,spool_B8,1024,0,8,32639.0,32639.0,325.0,669.0,468.0,2391.0,0.0,31.139,12385820,14.272,YES,amort=4079.9ms/req

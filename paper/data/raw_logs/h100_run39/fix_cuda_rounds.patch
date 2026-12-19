@@ -1,0 +1,20 @@
+diff --git a/blocks/chain/rounds.h b/blocks/chain/rounds.h
+index 247b8f16..abcf73e8 100644
+--- a/blocks/chain/rounds.h
++++ b/blocks/chain/rounds.h
+@@ -634,6 +634,7 @@ inline std::vector<signed char> BitsDraw::trits(size_t n) {
+   BLK_REQUIRE(r.drawn_trits_ == 0, "rounds: the entries of a round are drawn in one call");
+   r.drawn_trits_ += n;
+   BLK_REQUIRE(r.drawn_trits_ <= r.entry_->draw_trits, "rounds: more entries are drawn than the round is planned with");
++#ifndef __CUDA_ARCH__
+   const size_t nwords = (n + 31) / 32;
+   if (nwords >= 64 && verify_threads() > 1) {
+     std::vector<u64> words(nwords);
+@@ -648,6 +649,7 @@ inline std::vector<signed char> BitsDraw::trits(size_t n) {
+     });
+     return t;
+   }
++#endif
+   for (size_t i = 0; i < n; i += 32) {
+     u64 w = r.word();
+     // Entry = b0 - 2 (b0 & b1), b0 the lower bit: no branch on a drawn bit, which is unpredictable.

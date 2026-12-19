@@ -27,16 +27,25 @@ from typing import Any, Dict, List, Optional, Tuple
 
 SCRIPT_PATH = Path(__file__).resolve()
 PAPER_DIR = SCRIPT_PATH.parent.parent
-ZK_ROOT = Path("/home/kasper/zk-inference")
+REPO_ROOT = PAPER_DIR.parent
+RAW_LOGS_DIR = PAPER_DIR / "data" / "raw_logs"
 
-H100_RUN37_DIR = ZK_ROOT / "h100_run37"
-H100_RUN38_DIR = ZK_ROOT / "h100_run38"
-H100_RUN39_DIR = ZK_ROOT / "h100_run39"
+H100_RUN37_DIR = RAW_LOGS_DIR / "h100_run37"
+H100_RUN38_DIR = RAW_LOGS_DIR / "h100_run38"
+H100_RUN39_DIR = RAW_LOGS_DIR / "h100_run39"
 
 DOCS_CANDIDATES = [
-    ZK_ROOT / "FlashProve" / "docs" / "kv-prove",
-    ZK_ROOT / "FlashProve" / ".claude" / "worktrees" / "kv-prove-docs" / "docs" / "kv-prove",
+    RAW_LOGS_DIR / "docs_kv_prove",
+    REPO_ROOT / "docs" / "kv-prove",
 ]
+
+
+def rel_path(path: Path) -> str:
+    """Return a clean repo-relative POSIX path string for provenance records."""
+    try:
+        return path.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
 
 
 def resolve_docs_root() -> Path:
@@ -139,8 +148,9 @@ def parse_prove_log_batch(log_path: Path, batch_idx: Optional[int] = None) -> Di
 
     batch_total_s = round(staged_s - start_s, 6)
     per_req_s = batch_total_s / members
-    src_batch = f"{log_path}:{bln}"
-    src_vram = f"{log_path}:{vram_match[0]}"
+    log_label = rel_path(log_path)
+    src_batch = f"{log_label}:{bln}"
+    src_vram = f"{log_label}:{vram_match[0]}"
 
     out: Dict[str, Tuple[float, str]] = {
         "batch_total_s": (batch_total_s, src_batch),
@@ -152,7 +162,7 @@ def parse_prove_log_batch(log_path: Path, batch_idx: Optional[int] = None) -> Di
     }
     if pass_matches:
         pln, pm = pass_matches[-1]
-        src_pass = f"{log_path}:{pln}"
+        src_pass = f"{log_label}:{pln}"
         out["fwd_s"] = (float(pm.group(2)), src_pass)
         out["closing_ms"] = (float(pm.group(3)) * 1000.0, src_pass)
         out["attn_ms"] = (float(pm.group(4)) * 1000.0, src_pass)
@@ -164,7 +174,7 @@ def parse_csv_row(csv_path: Path, predicate) -> Tuple[Dict[str, str], str]:
         reader = csv.DictReader(f)
         for line_no, row in enumerate(reader, start=2):
             if predicate(row):
-                return row, f"{csv_path}:{line_no}"
+                return row, f"{rel_path(csv_path)}:{line_no}"
     raise ValueError(f"Matching row not found in {csv_path}")
 
 
@@ -173,7 +183,7 @@ def parse_tsv_row(tsv_path: Path, key_col: str, key_val: str) -> Tuple[Dict[str,
         reader = csv.DictReader(f, delimiter="\t")
         for line_no, row in enumerate(reader, start=2):
             if row.get(key_col) == key_val:
-                return row, f"{tsv_path}:{line_no}"
+                return row, f"{rel_path(tsv_path)}:{line_no}"
     raise ValueError(f"Row {key_col}={key_val!r} not found in {tsv_path}")
 
 
@@ -188,7 +198,9 @@ def parse_regex_in_lines(lines: List[str], src_label: str, pattern: str, group: 
 
 
 def parse_regex_in_file(path: Path, pattern: str, group: int = 1) -> Tuple[float, str]:
-    return parse_regex_in_lines(path.read_text(encoding="utf-8").splitlines(), str(path), pattern, group=group)
+    return parse_regex_in_lines(
+        path.read_text(encoding="utf-8").splitlines(), rel_path(path), pattern, group=group
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -752,7 +764,7 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
     # Parse FlashProve 400B Maverick (1xH100, B=24) directly from docs/figures.tsv,
     # and CPU verify / localhost HTTP+PQ-PKI timings from archived paper/data/cpu_benchmarks.tsv
     # (zero circular provenance back to evaluation.tex).
-    figures_tsv = ZK_ROOT / "FlashProve" / "docs" / "figures.tsv"
+    figures_tsv = REPO_ROOT / "docs" / "figures.tsv"
     cpu_bench_tsv = PAPER_DIR / "data" / "cpu_benchmarks.tsv"
 
     row_400b_b24, src_400b_b24 = parse_tsv_row(figures_tsv, "id", "sec-per-request-24")
@@ -888,23 +900,23 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
         "s",
     )
 
-    flashprove_repo = ZK_ROOT / "FlashProve"
-    main_costmodel = flashprove_repo / "kv-prove" / "KVProve" / "CostModel.lean"
+    main_costmodel = REPO_ROOT / "kv-prove" / "KVProve" / "CostModel.lean"
     bet2_lines: Optional[List[str]] = None
-    bet2_src_label: str = str(main_costmodel)
+    bet2_src_label: str = "kv-prove/KVProve/CostModel.lean"
     if main_costmodel.exists():
         text = main_costmodel.read_text(encoding="utf-8")
         if "def bet2BaselineVerify16T_ms" in text:
             bet2_lines = text.splitlines()
+            bet2_src_label = rel_path(main_costmodel)
     if bet2_lines is None:
         res = subprocess.run(
-            ["git", "-C", str(flashprove_repo), "show", "origin/main:kv-prove/KVProve/CostModel.lean"],
+            ["git", "-C", str(REPO_ROOT), "show", "origin/main:kv-prove/KVProve/CostModel.lean"],
             check=True,
             capture_output=True,
             text=True,
         )
         bet2_lines = res.stdout.splitlines()
-        bet2_src_label = f"{flashprove_repo}@origin/main:kv-prove/KVProve/CostModel.lean"
+        bet2_src_label = "origin/main:kv-prove/KVProve/CostModel.lean"
 
     if bet2_lines is not None:
         b2_base_ms, b2_base_src = parse_regex_in_lines(
@@ -1027,7 +1039,7 @@ def collect_all_metrics() -> Dict[str, MetricRecord]:
         "{:.0f}",
     )
 
-    # Optional Run #39 hook (if future logs appear in /home/kasper/zk-inference/h100_run39/logs/)
+    # Optional Run #39 hook (if future logs appear in paper/data/raw_logs/h100_run39/logs/)
     r39_logs = H100_RUN39_DIR / "logs"
     if r39_logs.exists():
         for lp in sorted(r39_logs.glob("prove_*.log")):
