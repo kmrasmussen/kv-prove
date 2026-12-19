@@ -1,0 +1,397 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:45:56 +0100
+Subject: [PATCH 30/39] gpu/batch: gpu_multi.py prepare(out,T,k) for
+ series.py's on-pod planning; turn() takes the precomputed batch
+
+prepare = pre in a process of its own: the provider's chain serial (batch t's record carries batch t-1's root), each
+batch's k client plans in forked workers beside it; pre-turns.json under a lock, a pid marker (.batch-preparing), a
+batch published when its CPU half, roots and client programs are done. turn(): with S1_PLANNED_AHEAD=1 waits for
+prepare to start, then gpu_turn (waits for batch t) if a prepare runs or ran, else fresh_turn. Fallback waits for
+prepare to stop before wiping unproved later plans. test_gpu_multi.py: + prepare beside the run: ALL PASS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_multi.py      | 207 ++++++++++++++++++++++++++++---------
+ spike/b2/test_gpu_multi.py |  51 ++++++++-
+ 2 files changed, 207 insertions(+), 51 deletions(-)
+
+diff --git a/spike/b2/gpu_multi.py b/spike/b2/gpu_multi.py
+index e14db5aa5f68b38f94c44b4f79b33d0f28d3ed3d..5a93d010b82bab3472e99be137fb9e3e14d0a9a4 100644
+--- a/spike/b2/gpu_multi.py
++++ b/spike/b2/gpu_multi.py
+@@ -4,10 +4,13 @@
+ """
+     init(out, k)            k sessions in OUT, one request slot each (toy: CARDS 2 x SLOTS 2, so k <= 4): clients
+                             client1 .. client<k> at slots SLOTS_OF[:k] (card 0 slot 0, card 1 slot 0, card 0 slot 1, ...)
+-    turn(out, t, k)         ONE batch b = t proving turn t of all k sessions on the GPU (spike/b2/gpu_batch.py GpuBatch:
++    turn(out, t, k)         gpu_turn if a prepare/pre runs or ran in OUT (with S1_PLANNED_AHEAD=1, as pod-session1.sh
++                            exports, it first waits up to GPU_MULTI_START s for prepare to start), else fresh_turn: ONE batch b = t proving turn t of all k sessions on the GPU (spike/b2/gpu_batch.py GpuBatch:
+                             CPU witness, GPU commitments and proof, per-stack --session-keys, --evidence), then each
+                             client's check (spike/multi.py batch_turn). True iff every client ACCEPTS
+-    pre(out, T, k)          off the pod: batches 1 .. T's CPU halves (plan, witness, the CPU's own commitments under
++    prepare(out, T, k)      series.py prepare, on the pod at the session's start, a process of its own: pre(out, T, k);
++                            turn() then uses each precomputed batch, waiting for it (gpu_turn)
++    pre(out, T, k)          off or on the pod: batches 1 .. T's CPU halves (plan, witness, the CPU's own commitments under
+                             witness keys, the exports' real key files) and each export's root as the CPU makes it under
+                             copies of its real key bytes (a scratch ledger, so the real key files are booked by the GPU
+                             alone), and the clients' programs -> OUT/pre-turns.json (this driver's format, by batch), as fp2-ext/pod/preturns.py pre
+@@ -24,7 +27,7 @@ OUT/times.jsonl: {"what": "gpu batch turn", "b", "t", "k", "prove", "kv_setup_ti
+ "gpu batch verify client" per client besides. gpu_turn's turn record has "precomputed": true, and its root check is the
+ record {"what": "gpu batch roots", "t", "k", "root_equal"}.
+ 
+-    python3 spike/b2/gpu_multi.py init OUT K | turn OUT T K | pre OUT T K | gpu-turn OUT T K
++    python3 spike/b2/gpu_multi.py init OUT K | turn OUT T K | prepare OUT T K | pre OUT T K | gpu-turn OUT T K
+     python3 spike/b2/gpu_multi.py dry          the offline test (spike/b2/test_gpu_multi.py)
+ Run from the FlashProve 2 tree root (int/s1-drv + gpu/batch). FP2_GPU_PROVER names the GPU binary (gpu_session.py).
+ """
+@@ -75,12 +78,25 @@ def checks(out, b, plan, ctx, j, t, k):
+ 
+ 
+ def turn(out, t, k):
++    """series.py's turn: the precomputed batch if prepare/pre is running or has run in OUT (gpu_turn, which waits for
++    batch t's CPU half), else the whole batch here (fresh_turn)."""
++    out = Path(out).resolve()
++    if os.environ.get("S1_PLANNED_AHEAD") == "1":  # pod-session1.sh starts series.py prepare beside the run: wait for it
++        for _ in range(int(os.environ.get("GPU_MULTI_START", "900"))):
++            if pre_path(out).exists() or preparing(out):
++                break
++            time.sleep(1)
++    return gpu_turn(out, t, k) if pre_path(out).exists() or preparing(out) else fresh_turn(out, t, k)
++
++
++def fresh_turn(out, t, k):
+     out = Path(out).resolve()
+     j = job(out, t, k)
+     states = j.states()
+     ctx = j.cpu_half(states)
+     ctx["witness"] = round(ctx["witness"], 1)
+     done, _ = j.gpu_half(ctx, states)
++    (j.home / ".proved").touch()
+     if done.returncode != 0:
+         G.note(out, what="gpu batch verify", b=t, t=t, k=k, seconds=None, ok=False, clients={})
+         log(f"gpu batch {t}: the prover stopped (exit {done.returncode}); no client check")
+@@ -105,7 +121,44 @@ def load(out):
+ 
+ 
+ def store(out, pre):
+-    pre_path(out).write_text(json.dumps(pre, indent=1))
++    tmp = pre_path(out).with_suffix(".tmp")
++    tmp.write_text(json.dumps(pre, indent=1))
++    tmp.replace(pre_path(out))
++
++
++class edit:
++    """with edit(out) as pre: ... -- pre-turns.json read and written under a lock (prepare and the run are two
++    processes)."""
++
++    def __init__(self, out):
++        self.out = Path(out)
++
++    def __enter__(self):
++        import fcntl
++
++        self.fh = open(self.out / ".pre-turns.lock", "a")
++        fcntl.flock(self.fh, fcntl.LOCK_EX)
++        self.pre = load(self.out)
++        return self.pre
++
++    def __exit__(self, kind, *_):
++        if kind is None:
++            store(self.out, self.pre)
++        self.fh.close()
++
++
++def marker(out):
++    return Path(out) / ".batch-preparing"
++
++
++def preparing(out):
++    """Whether a prepare/pre process is working on OUT now (its marker names a live pid)."""
++    try:
++        pid = int(marker(out).read_text().split()[0])
++        os.kill(pid, 0)
++        return True
++    except (OSError, ValueError, IndexError):
++        return False
+ 
+ 
+ class RootKeep(S.Provider):
+@@ -139,36 +192,78 @@ def cpu_roots(provider, plan, exports):
+     return roots, seconds
+ 
+ 
+-def pre(out, turns, k):
+-    """Batches 1 .. turns, CPU halves. The sessions' precomputed states (CPU roots) live in pre-turns.json alone; the
+-    provider's and the clients' own state files are never written here (the pod writes them, with the GPU's roots)."""
++def plan_client(out, name, t, kv):
++    """One client's own programs of batch t (a worker process of prepare)."""
++    client = S.Client(Path(out), name)
++    multi.client_programs(client, f"b{t}", kv)
++    return name
++
++
++def pre(out, turns, k, workers=None):
++    """Batches 1 .. turns, CPU halves, in order (batch t's record carries batch t-1's root, so the provider's chain is
++    serial). Each batch's k client plans run in worker processes beside it. A batch's entry in pre-turns.json is
++    published when its CPU half, its roots and its clients' programs are all done; the run (gpu_turn) waits for it. The
++    sessions' precomputed states (CPU roots) live in pre-turns.json alone; the provider's and the clients' state files are
++    never written here (the run writes them, with the GPU's roots). Stops at a fallback (the run's roots differ)."""
++    import concurrent.futures
++    import multiprocessing
++
+     out = Path(out).resolve()
+-    pre = load(out)
+-    if pre["k"] not in (None, k):
+-        sys.exit(f"{pre_path(out)} is for k = {pre['k']}")
+-    pre["k"] = k
++    marker(out).write_text(f"{os.getpid()}\n")  # first: the run never sees pre-turns.json without a live marker
++    with edit(out) as p:
++        if p["k"] not in (None, k):
++            marker(out).unlink(missing_ok=True)
++            sys.exit(f"{pre_path(out)} is for k = {p['k']}")
++        p["k"] = k
+     first = job(out, 1, k)
+     states = {first.session(name)[0]: {"stacks": {}} for name in names(k)}
+-    for t in range(1, turns + 1):
+-        start = time.time()
+-        j = job(out, t, k)
+-        ctx = j.cpu_half(states)
+-        cpu = j.provider
+-        exports = {}
+-        for name, (nonce, slot, _, export, full) in ctx["info"].items():
+-            files = cpu.keys / cpu.sid(nonce) / f"{export}.copy.key"
+-            exports[export] = (nonce, cpu.stack_keys(nonce, export, new=not files.exists()))
+-        roots, root_seconds = cpu_roots(cpu, ctx["plan"], exports)
+-        for name in names(k):  # each client's own programs of the batch, from the same public record
+-            multi.client_programs(j.clients[name], f"b{t}", ctx["kv"])
+-        for name, (nonce, slot, _, export, full) in ctx["info"].items():
+-            states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": roots[export],
+-                                               "plan": str(ctx["plan"].relative_to(cpu.home)), "batch": t}
+-        pre["batches"][str(t)] = {"kv": digest_of(ctx["kv"]), "cpu_roots": roots, "witness_s": round(ctx["witness"], 1),
+-                                  "cpu_side_s": round(ctx["cpu_side"], 1), "cpu_root_s": round(root_seconds, 1),
+-                                  "seconds": round(time.time() - start, 1)}
+-        store(out, pre)
+-        log(f"pre batch {t} (k = {k}): roots {', '.join(r[:12] for r in roots.values())} in {time.time() - start:.0f} s")
++    workers = workers or max(1, min(k, (os.cpu_count() or 2) - 1))
++    try:
++        with concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork")) as pool:
++            for t in range(1, turns + 1):
++                if load(out)["fallback_from"] is not None:
++                    log(f"pre: stopped before batch {t} (the run fell back)")
++                    break
++                if str(t) in load(out)["batches"]:
++                    for name, (nonce, slot, _, export, full) in job(out, t, k).record_from(states)[1].items():
++                        e = load(out)["batches"][str(t)]
++                        states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": e["cpu_roots"][export],
++                                                           "plan": e["plans"][export], "batch": t}
++                    continue  # published before (a restarted prepare)
++                start = time.time()
++                j = job(out, t, k)
++                kv, _ = j.record_from(states)
++                clients = [pool.submit(plan_client, out, name, t, kv) for name in names(k)]
++                ctx = j.cpu_half(states)
++                cpu = j.provider
++                exports = {}
++                for name, (nonce, slot, _, export, full) in ctx["info"].items():
++                    files = cpu.keys / cpu.sid(nonce) / f"{export}.copy.key"
++                    exports[export] = (nonce, cpu.stack_keys(nonce, export, new=not files.exists()))
++                roots, root_seconds = cpu_roots(cpu, ctx["plan"], exports)
++                for f in clients:
++                    f.result()
++                plan_rel = str(ctx["plan"].relative_to(cpu.home))
++                for name, (nonce, slot, _, export, full) in ctx["info"].items():
++                    states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": roots[export],
++                                                       "plan": plan_rel, "batch": t}
++                with edit(out) as p:
++                    if p["fallback_from"] is not None:
++                        log(f"pre: batch {t} not published (the run fell back)")
++                        break
++                    p["batches"][str(t)] = {"kv": digest_of(ctx["kv"]), "cpu_roots": roots, "plans": {e: plan_rel for e in roots},
++                                            "witness_s": round(ctx["witness"], 1), "cpu_side_s": round(ctx["cpu_side"], 1),
++                                            "cpu_root_s": round(root_seconds, 1), "seconds": round(time.time() - start, 1)}
++                log(f"pre batch {t} (k = {k}): roots {', '.join(r[:12] for r in roots.values())} in {time.time() - start:.0f} s")
++    finally:
++        with edit(out) as p:
++            p["prepared_to"] = max(map(int, p["batches"]), default=0)
++        marker(out).unlink(missing_ok=True)
++
++
++def prepare(out, turns, k):
++    """series.py prepare (on the pod, at the session's start, a process of its own): pre with the pod's cores."""
++    return pre(out, turns, k)
+ 
+ 
+ def wipe_after(out, t, k):
+@@ -176,7 +271,7 @@ def wipe_after(out, t, k):
+     them afresh."""
+     j = job(out, t + 1, k)
+     for home in sorted((j.provider.home / "batches").glob("b*")):
+-        if home.name[1:].isdigit() and int(home.name[1:]) > t and (home / "plan").exists():
++        if home.name[1:].isdigit() and int(home.name[1:]) > t and (home / "plan").exists() and not (home / ".proved").exists():
+             shutil.rmtree(home / "plan")
+     for name in names(k):
+         for plan in sorted((j.clients[name].home / "programs").glob("b*")):
+@@ -184,22 +279,40 @@ def wipe_after(out, t, k):
+                 shutil.rmtree(plan)
+ 
+ 
++def fall_back(out, t, k, reason, wipe_from):
++    """Record a fallback (once), wait for a running prepare to stop (it checks between batches), then wipe the
++    precomputed plans of batches >= wipe_from that are not proved yet."""
++    with edit(out) as p:
++        if p["fallback_from"] is None:
++            p["fallback_from"], p["fallback_reason"] = wipe_from, reason
++    for _ in range(int(os.environ.get("GPU_MULTI_WAIT", "86400"))):
++        if not preparing(out):
++            break
++        time.sleep(1)
++    wipe_after(out, wipe_from - 1, k)
++
++
+ def gpu_turn(out, t, k):
+     out = Path(out).resolve()
++    for _ in range(int(os.environ.get("GPU_MULTI_WAIT", "86400"))):  # the CPU half of batch t, from prepare
++        pre = load(out)
++        if str(t) in pre["batches"] or pre["fallback_from"] is not None or not preparing(out):
++            break
++        time.sleep(1)
+     pre = load(out)
+     entry = pre["batches"].get(str(t))
+     j = job(out, t, k)
+     states = j.states()
+     kv, info = j.record_from(states)
+     if pre["fallback_from"] is not None or pre["k"] != k or not entry or entry["kv"] != digest_of(kv):
+-        if pre["fallback_from"] is None:
+-            pre["fallback_from"] = t
+-            pre["fallback_reason"] = ("no precomputed batch" if not entry else f"k {pre['k']} != {k}" if pre["k"] != k
+-                                      else "the batch record differs from the precomputed one")
+-            store(out, pre)
+-            wipe_after(out, t - 1, k)
+-        log(f"batch {t}: pipeline fallback ({pre['fallback_reason']}, from batch {pre['fallback_from']})")
+-        return turn(out, t, k)
++        reason = (pre.get("fallback_reason") if pre["fallback_from"] is not None else "no precomputed batch" if not entry
++                  else f"k {pre['k']} != {k}" if pre["k"] != k else "the batch record differs from the precomputed one")
++        if pre["fallback_from"] is None or pre["fallback_from"] > t:
++            fall_back(out, t, k, reason, t)
++        elif (j.home / "plan").exists() and not (j.home / ".proved").exists():
++            wipe_after(out, t - 1, k)  # a plan that prepare may have made after the fallback
++        log(f"batch {t}: pipeline fallback ({reason})")
++        return fresh_turn(out, t, k)
+     # The precomputed CPU half: the plan returns at once; the past stacks' rows and the exports' are in it
+     owners = json.loads((j.home / "owners.json").read_text())
+     plan = j.plan(kv, info, owners)
+@@ -207,14 +320,14 @@ def gpu_turn(out, t, k):
+     ctx = {"kv": kv, "info": info, "plan": plan, "read_from": read_from, "real": j.past_keys(read_from),
+            "witness": entry["witness_s"], "cpu_side": None}
+     done, roots = j.gpu_half(ctx, states, precomputed=True)
++    (j.home / ".proved").touch()
+     equal = roots == entry["cpu_roots"]
+-    entry["gpu_roots"], entry["root_equal"] = roots, equal
++    with edit(out) as p:
++        p["batches"][str(t)]["gpu_roots"], p["batches"][str(t)]["root_equal"] = roots, equal
+     log(f"batch {t}: GPU roots {'EQUAL' if equal else 'DIFFER FROM'} the CPU's")
+-    if not equal and pre["fallback_from"] is None:
+-        pre["fallback_from"], pre["fallback_reason"] = t + 1, f"batch {t}: a GPU root differs from the CPU root"
+-        wipe_after(out, t, k)
+-    store(out, pre)
+     G.note(out, what="gpu batch roots", b=t, t=t, k=k, root_equal=equal)
++    if not equal:
++        fall_back(out, t, k, f"batch {t}: a GPU root differs from the CPU root", t + 1)
+     if done.returncode != 0:
+         G.note(out, what="gpu batch verify", b=t, t=t, k=k, seconds=None, ok=False, clients={})
+         log(f"gpu batch {t}: the prover stopped (exit {done.returncode}); no client check")
+@@ -238,8 +351,8 @@ if __name__ == "__main__":
+     task, *rest = sys.argv[1:] or [""]
+     if task == "init" and len(rest) == 2:
+         init(rest[0], int(rest[1]))
+-    elif task in ("turn", "gpu-turn", "pre", "plain", "preplain") and len(rest) == 3:
+-        f = {"turn": turn, "gpu-turn": gpu_turn, "pre": pre, "plain": plain, "preplain": preplain}[task]
++    elif task in ("turn", "gpu-turn", "pre", "prepare", "plain", "preplain") and len(rest) == 3:
++        f = {"turn": turn, "gpu-turn": gpu_turn, "pre": pre, "prepare": prepare, "plain": plain, "preplain": preplain}[task]
+         sys.exit(0 if f(rest[0], int(rest[1]), int(rest[2])) is not False else 1)
+     elif task == "dry":
+         import test_gpu_multi
+diff --git a/spike/b2/test_gpu_multi.py b/spike/b2/test_gpu_multi.py
+index 10b1c0b678824499d029834864074247081ba7f4..f9006c695845dd970fb5cc2a68763b992adb2a18 100644
+--- a/spike/b2/test_gpu_multi.py
++++ b/spike/b2/test_gpu_multi.py
+@@ -97,7 +97,14 @@ def stub():
+     G.GpuProvider.gpu_model = lambda self, plan: None
+     G.GpuProvider.gpu_kv = gpu_kv
+     multi.write_kv, multi.witness, multi.batch_turn = write_kv, witness, batch_turn
+-    multi.client_programs = lambda client, name, kv: calls["programs"].append((client.home.name, name)) or client.home / "programs" / name
++    def client_programs(client, name, kv):  # runs in prepare's worker processes: leaves a folder, as the planner does
++        plan = client.home / "programs" / name / "plan"
++        assert not (plan / "planned").exists(), f"{client.home.name} {name} planned twice"
++        plan.mkdir(parents=True, exist_ok=True)
++        (plan / "planned").write_text(json.dumps(kv))
++        return plan
++
++    multi.client_programs = client_programs
+     S.others = lambda: []
+     G.members.own = lambda plan, home, what: home / "proof.jsonl"
+     G.row.both = lambda plan, own, keep: ["--weights", plan / own / "weights", "--keep", keep]
+@@ -199,13 +206,14 @@ def test_pre(out, k=4, T=3):
+     assert sorted(pre["batches"]) == [str(t) for t in range(1, T + 1)] and pre["fallback_from"] is None
+     roots = [x for x in calls["cpu_commit"] if x[0] == "RootKeep"]
+     assert len(roots) == k * T and all("/root-scratch/" in key for _, _, keys in roots for key in keys), roots
+-    assert sorted(calls["programs"]) == sorted((n, f"b{t}") for n in M.names(k) for t in range(1, T + 1))
++    assert all((out / n / "programs" / f"b{t}" / "plan/planned").exists() for n in M.names(k) for t in range(1, T + 1))
++    assert not M.preparing(out) and M.load(out)["prepared_to"] == T
+     provider_states = list((out / "provider" / "sessions").glob("*.json"))
+     assert all(not json.loads(p.read_text())["stacks"] for p in provider_states), "pre wrote a provider state"
+     planned = list(calls["planned"])
+     for t in range(1, T + 1):
+         with G.Recorder() as rec:
+-            assert M.gpu_turn(out, t, k)
++            assert M.turn(out, t, k)  # pre-turns.json exists: the precomputed path
+         check_batch_map(gpu_checks(rec, out, k), out, t, k)
+     assert calls["planned"] == planned, "gpu_turn planned again"
+     pre = M.load(out)
+@@ -239,8 +247,43 @@ def test_fallback(out, k=2, T=3):
+     print(f"fallback k = {k}: a differing GPU root at batch 2 -> batch 3 wiped and run as turn(): PASS")
+ 
+ 
++def test_prepare_concurrent(out, k=4, T=3):
++    """series.py's pod flow: prepare in a process of its own (here a thread, slowed), the run's turn() beside it with
++    S1_PLANNED_AHEAD=1. Each turn waits for its batch's CPU half; nothing is planned twice; roots EQUAL; no fallback."""
++    import os
++    import threading
++    import time
++
++    calls = stub()
++    real_half = GB.GpuBatch.cpu_half
++
++    def slow_half(self, states):
++        time.sleep(1.5)
++        return real_half(self, states)
++
++    GB.GpuBatch.cpu_half = slow_half
++    os.environ["S1_PLANNED_AHEAD"] = "1"
++    try:
++        M.init(out, k)
++        th = threading.Thread(target=lambda: (time.sleep(1), M.prepare(out, T, k)))  # starts after the run's first turn
++        th.start()
++        for t in range(1, T + 1):
++            with G.Recorder() as rec:
++                assert M.turn(out, t, k)
++            check_batch_map(gpu_checks(rec, out, k), out, t, k)
++        th.join()
++    finally:
++        os.environ.pop("S1_PLANNED_AHEAD")
++        GB.GpuBatch.cpu_half = real_half
++    pre = M.load(out)
++    assert pre["fallback_from"] is None and all(pre["batches"][str(t)]["root_equal"] for t in range(1, T + 1)), pre
++    assert sorted(calls["planned"]) == list(range(1, T + 1)), calls["planned"]  # each batch planned once
++    assert calls["witness"] == T
++    print(f"prepare beside the run, k = {k}, batches 1..{T}: waits, one plan each, roots EQUAL: PASS")
++
++
+ def main():
+-    for test in (test_turn, test_pre, test_fallback):
++    for test in (test_turn, test_pre, test_fallback, test_prepare_concurrent):
+         with tempfile.TemporaryDirectory() as tmp:
+             test(Path(tmp))
+     print("test_gpu_multi: ALL PASS")

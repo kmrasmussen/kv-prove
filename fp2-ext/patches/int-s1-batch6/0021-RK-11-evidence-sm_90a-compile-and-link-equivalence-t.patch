@@ -1,0 +1,191 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:12:58 +0100
+Subject: [PATCH 21/39] RK-11: evidence (sm_90a compile and link, equivalence
+ test parts 1-2, invariant map)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 71c0d5ce120bbf1cc6f10a2d79c651d3e38cf40a)
+---
+ docs/rk11-evidence/README.md            | 67 ++++++++++++++++++++++
+ docs/rk11-evidence/equiv-lead-host.txt  | 75 +++++++++++++++++++++++++
+ docs/rk11-evidence/host-build-state.txt | 13 +++++
+ 3 files changed, 155 insertions(+)
+ create mode 100644 docs/rk11-evidence/README.md
+ create mode 100644 docs/rk11-evidence/equiv-lead-host.txt
+ create mode 100644 docs/rk11-evidence/host-build-state.txt
+
+diff --git a/docs/rk11-evidence/README.md b/docs/rk11-evidence/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4bb3e55d5f77762386fed94b98d9c65bd30d9697
+--- /dev/null
++++ b/docs/rk11-evidence/README.md
+@@ -0,0 +1,67 @@
++# RK-11: per-session, per-generation key slot and ledger on FlashProve 2's GPU prover
++
++Milestone Real Keys, sub-milestone RK-11 (owner decision, `docs/project/milestones/1-real-keys.md`, "Owner review, round 2"). Branch `gpu/rk11`, on top of `gpu/B2b` (149a8b47). CPU reference: the spike's CPU prover at `rk/real-keys` **c658f861** (RK-2), whose `cpu/main.cpp` and `cpu/commit.cpp` this port follows line by line; every other `cpu/` file is as at 5adf39da.
++
++**Status: compiled and linked for sm_90a, never run on a GPU.** Nothing here has proved anything on a card. The equivalence test runs the GPU build's host code on the CPU.
++
++## 1. What changed, and why
++
++Before RK-11 (gpu/B2b), a kv stack's salts came from the keep folder's weights key, and its ledger was the keep folder's `key` (`prover/kept.cu` :177, :71-80 at 149a8b47). That breaks the design's key separation (R1) and NONREGRESSION row 15. Two further faults turned up while porting:
++- `Card::key` knew only `weights`, `master` and `proof`. A program planned at rk/real-keys has `random` lines with keys `session:kv<N>` / `session-master:kv<N>` (`plan/commitments.py` `weight_tail`). For `kv1` the GPU prover would fail; for a name ending in `2` (`kv2`, `kv12`, …) it took the **second (safeguard) key** branch (`name.ends_with('2')`) and silently drew the stack's tails from the weights' key.
++- Under `--test-keys` the CPU draws kv stacks from constant keys 4 and 5 (`cpu/commit.cpp` `session_key`), the GPU from the weights' test key, so the "same proof byte for byte under test keys" claim (cpu/TRACE.md) could not hold for kv stacks.
++
++RK-11 gives the GPU prover the CPU's `--session-keys MAP` (same format, same checks, same messages and exit codes), derives every kv salt, tail and pad from the stack's own key as the CPU does, books in the stack's own key files with the CPU's ledger procedure, and adds `--evidence`.
++
++| File | Change |
++|-|-|
++| `prover/sessionkeys.h`, `prover/sessionkeys.cpp` (new) | Map parsing, key-file checks, key lookup, the stack's ledger, and the ledger booking (`sessionBook`). Host code with no CUDA or runtime, so the test links it alone. |
++| `prover/main.cpp` | `--session-keys`, `--evidence` in USAGE; both are checked right after the options, before any CUDA call; `sessionFail`; `Card::key` gives `session…` names from their key files. |
++| `prover/ledger.cpp` | `keyPath` names a session key's own file (so the host's redraw check reads it from there); `openKey` checks a toy's key files too in an `--evidence` run. |
++| `prover/kept.cu` | kv stacks: seal salt from the stack's own key; bookings in the stack's own files via `sessionBook`; `isSession` is `isSessionStack`. |
++| `prover/commit.cu` | `saltsOf`: a kv stack's leaf salts from its own key. |
++| `spike/rk11/` (new) | `compile-rk11.sh` (sm_90a build, B2b toolchain), `run-equiv.sh` + `equiv_*.cpp` (the equivalence test). |
++
++No kernel changed: kernels draw through `Secrets` (`prover/hash.h`), which takes whatever key `Card::secrets` gives it. No planner, verifier or CPU file changed.
++
++## 2. Invariant map: CPU (rk/real-keys c658f861) → GPU (gpu/rk11)
++
++| # | Invariant (RK-2 / RK-3 / spec §6.3–6.4) | CPU | GPU |
++|-|-|-|-|
++| 1 | MAP: each line exactly `kv<digits> COPY FIRST`, one space apart, read line by line; no stack twice; else `a session-keys line is malformed or twice`, exit 1 | `cpu/main.cpp:262-268` | `prover/sessionkeys.cpp:58-70` (`loadSessionKeys`), called at `prover/main.cpp:869`, before any CUDA call |
++| 2 | `--session-keys` with `--test-keys` refused: `--session-keys takes real keys` | `cpu/main.cpp:261` | `prover/sessionkeys.cpp:59` |
++| 3 | Both files of every line pass `check_key_file`: regular, owner = euid, `mode & 077 == 0`, one link; length ≥ 104 and ≡ 32 mod 72; bytes 32..103 = the keyed-streams record; key bytes not all equal. `a key file is in doubt: <reason>`, exit 12, with upstream's reasons, in the same order | `cpu/main.cpp:108-116`, `:269` | `prover/sessionkeys.cpp:46-56` (`checkSessionKeyFile`), `:67` |
++| 4 | The model's key files are checked the same way (CPU: `--weights-key`/`--master-key` unless `--test-keys`) | `cpu/main.cpp:297-301` | Upstream's `openKey` already checks `keep/key` and `keep/master/key` (`prover/ledger.cpp:121-129`), but skipped them on toys; with `--evidence` it checks them on toys too (`ledger.cpp:121`). **Difference:** a toy run without `--evidence` still skips them, as upstream |
++| 5 | Key of a kv stack: `session:<stack>` = the copy file's first 32 bytes, `session-master:<stack>` = the first-table file's; test keys: constants 4 and 5; else `no key for <name>: --session-keys must name the stack` | `cpu/main.cpp:271`, `cpu/commit.cpp:208-213` | `prover/sessionkeys.cpp:72-91` (`sessionKeyPath`, `sessionKey`); `Card::key` `prover/main.cpp:407`; `keyed()` is true for these names (`main.cpp`, `keyed`, last case), as the CPU never puts them in `plain_keys` |
++| 6 | Salt of a kv stack: `secret_block(KEY, salt label, 0, i)[:32]`, KEY = `session-master:` for `master/<stack>`, else `session:` | `cpu/commit.cpp:215-218` | leaves `prover/commit.cu:33`; seal `prover/kept.cu:181-183`; name `prover/sessionkeys.cpp:44` (`sessionKeyOf`) |
++| 7 | `random` with a `session…` key (tails, pads) draws from that key | `cpu/arithmetic.cpp:229` | via `Card::secrets` → `Card::key` (`main.cpp:407`): `arrays.cu:260` (field), `bitcommit.cu:338` (bytes), `matrix.cu:314` (signs) |
++| 8 | The redraw check ("drawn again by other code") reads the key from its file | n/a (CPU has none) | `prover/ledger.cpp:105` `keyPath` → `secrets.cpp` `keyAgain` |
++| 9 | A kv stack books in its own files: `master/<stack>` in the first-table file, any other op on `<stack>` in the copy file; never in the model's key file (I-K2); `no key file for <stack>` without a map line | `cpu/commit.cpp:316-323` | `prover/kept.cu:63-84` (`counts`, `spend`, `spendPad`), `prover/sessionkeys.cpp:93-97` (`sessionLedger`) |
++| 10 | Bookings: entry `H(own name; 26)`, pad entry `H("pad" ‖ that; 26)`; values limit `tails − max(16, tails/256)`, pad limit 16 (`SAMPLES`); save/tie book 2 values + 2 pad points | `cpu/commit.cpp:332-333`, `:337`, `save`/`tie` | `prover/kept.cu:75-84` (limits, `nameOf`, pad name), booking `prover/sessionkeys.cpp:100-118` |
++| 11 | Lock on a sidecar `<canonical path>.lock` (`O_RDWR|O_CREAT|O_CLOEXEC`, 0600), never renamed or deleted, held from before the read until after the rename | `cpu/commit.cpp:326-331` | `prover/sessionkeys.cpp:102-110` |
++| 12 | Checks and messages: size ≡ 32 mod 72 and the entry on a record boundary, else `a key file is in doubt` exit 12; a second root under a name `these tails already hide other weights` (I-K3 within a file); count top bits or limit `the tails are used up` exit 11 | `cpu/commit.cpp:334-337` | `prover/sessionkeys.cpp:111-118` |
++| 13 | Whole-or-nothing write: `<path>.writing.<pid>` (O_EXCL, 0600), fsync, rename over the key file, fsync the folder | `cpu/commit.cpp:340-345` | `prover/sessionkeys.cpp:121-135` |
++| 14 | No `--test-keys` in an evidence run (rule 1, I-K6) | driver: `spike/session.py` `run()` asserts (RK-3) | `--evidence`: `an evidence run takes no test keys` / `… no test build`, exit 2 (`prover/main.cpp:867-868`); a kv stack without its key files is refused at its first booking (`kept.cu:65` → `sessionLedger`) |
++| 15 | I-K1, I-K4, I-K5 (key bytes in one file; a key file holds its own stack's entries only; counts only grow) | audit: `spike/keys_audit.py`, `spike/ledger.py` (RK-3, RK-9) | Not the prover's to check. The GPU writes the same file format (test, part 4), books only the stack's own two entries (I-K4 by construction, row 9-10), and only adds (row 12) |
++
++**Differences that remain (all deliberate, none weakens an invariant):**
++- The GPU books 0 at the seal (`kept.cu:183`, `spend(c, j, 0)`, upstream's order), so a kv stack's entry and root are in its ledger from the commit on; the CPU writes them at `save`. After `save` both files are equal; the GPU refuses another root under the name slightly earlier.
++- The GPU's `--batches -` trial lines book no opening (`!order().trial`, upstream feature). The CPU has no trial batches.
++- Upstream's GPU check "a stack is committed here already" (`kept.cu:173`) is not applied to kv stacks, because the CPU has none: RK-3's control "same name, same key, same rows → exit 0, count + 2" must behave alike.
++- The GPU reads a session key from its file each time it is wanted, so no copy lasts on the host; the CPU reads it once at the start. The bytes are the same (test, part 1).
++- After the program is loaded, an off-toy run shows a message's variable part only with `--verbose` (upstream's policy). Messages that begin "a " are always shown. Toys and everything before loading show all.
++
++## 3. Open items (not RK-11's prover scope)
++
++1. **Planner of this tree.** `gpu/B2b`'s `plan/commitments.py` (from 76a2cecd) still names one slot, `session` / `session-master`. The GPU prover now follows rk/real-keys: per-stack keys `session:<stack>`. Programs must be planned with the rk/real-keys planner. A program from the old planner fails loudly under real keys (`no key for session: --session-keys must name the stack`); under test keys it would draw the old constants.
++2. **Driver.** `spike/b2/gpu_session.py` must pass `--session-keys PLAN/0/keys.<x>.map` (made as `spike/session.py` `Provider.key_map` does) and `--evidence` on every GPU prover call that counts.
++3. **H100.** Untested on a GPU. The first H100 check: a kv first table, copy and tie under `--session-keys` with `--redraw 1` (the host redraws the tails from the key file), then `spike/ledger.py report` / `keys_audit.py` on the GPU's key files.
++
++## 4. Evidence files (this folder)
++
++| File | What it shows |
++|-|-|
++| `compile-sm90a-touched.log` | `spike/rk11/compile-rk11.sh` on the x86 proving host: nvcc 13.4.92, g++ 13.5.0 (spike/b2/cuda.nix), `-gencode arch=compute_90a,code=sm_90a`, every object and the link under `flock /tmp/kvprove-prove.lock nice -n 10`. The five changed or new objects compiled with no error; `build-rk11/prove` linked (177,068,560 bytes, 17:05:30). The one warning in our files, `main.cpp:831` (`-Wparentheses`), is an upstream line (`checkOptions`, `--index`), unchanged by RK-11. The other objects are gpu/B2b's, from its full sm_90a build (`docs/b2b-evidence/b2b-compile-all.log`), whose sources are unchanged. |
++| `host-build-state.txt` | sha256 (16 hex digits) and times of the six RK-11 sources on the host, the objects' times and the binary's sha256 (`dfd30664…`). The source hashes equal the committed files' (checked against the worktree), and every object is newer than every changed source, so the binary is of these sources. |
++| `equiv-lead-host.txt` | `spike/rk11/run-equiv.sh` parts 1–2 (drift guard, then 37 checks): **ALL PASS**. Derivation equality, real key files: 20 key names and key bytes, 550 salts, 750 random 64-byte blocks, 750 random field elements, 10 ledger entry names; under test keys: 220 salts. Negative controls: label + 1 → 550/550 rows differ; copy and first-table key swapped → 550/550 differ; a flipped bit is seen. Key-file and map cases of RK-2 (c) 1 plus 6 more malformed maps: the CPU's messages and exit codes. Ledger: byte-exact CPU format after save + tie; second root, exhaustion, missing map line, misplaced entry refused with the CPU's messages, file unchanged; the lock file makes another holder wait (2.00 s), while holding the key file itself does not (0.004 s, negative control). |
++
++**Where it ran, and what did not run.** Parts 1–2 are host code with nothing x86-specific; they ran on the lead host (aarch64, gcc 13.4) because the lead stopped new builds on the x86 host until 20:30 (2026-12-19). The CPU side is `git archive` of rk/real-keys c658f861 (`cpu/`, `third_party/blake2`; `cpu/` is unchanged at ed88681c). **Part 3 (the real binaries: the GPU `build-rk11/prove` and an RK-2 CPU `prove`, both already built on the x86 host, refusing the same key files and maps alike) has not run**: its prover calls take the shared lock. Command, after 20:30: `spike/rk11/run-equiv.sh` on the host (CPU_TREE=out/cpu-ref, an RK-2 build: 5adf39da objects with c658f861's `main.cpp` and `commit.cpp`, `-DLONG=LONG -DCHAIN=CHAIN`).
+diff --git a/docs/rk11-evidence/equiv-lead-host.txt b/docs/rk11-evidence/equiv-lead-host.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f142c8fcce79c2cc4b45c88600359cd4cec68cc
+--- /dev/null
++++ b/docs/rk11-evidence/equiv-lead-host.txt
+@@ -0,0 +1,75 @@
++# spike/rk11/run-equiv.sh on the lead host (aarch64, gcc 13.4 from nixpkgs), 2026-12-19T16:12:26Z
++# NOLOCK=1 ARCH= SKIP_BINARIES=1 CPU_TREE=out/cpu-ref-c658f861 (git archive of fp2-spike rk/real-keys c658f861) GXX=g++
++# tree: gpu/rk11 working tree on top of 149a8b47 (the commit that holds this file)
++== 1. drift guard: quoted lines, CPU tree /home/kasper/zk-inference/fp2-gpu-rk11/out/cpu-ref-c658f861 (rk/real-keys c658f861 (git archive of cpu/ and third_party/b) and prover/
++found   out/cpu-ref-c658f861/cpu/main.cpp: secret_keys["session:" + stack] = read_file(copy, 0, 32), secret_keys["session-master:" + stack] = read_file(first, 0, 32);
++found   out/cpu-ref-c658f861/cpu/main.cpp: if (stack.size() < 3 || !stack.starts_with("kv") || stack.find_first_not_of("0123456789", 2) != string::npos || copy.empty() ||
++found   out/cpu-ref-c658f861/cpu/main.cpp: first.empty() || line != stack + " " + copy + " " + first || session_files.count(stack))
++found   out/cpu-ref-c658f861/cpu/main.cpp: if (options.count("--test-keys")) fail("--session-keys takes real keys");
++found   out/cpu-ref-c658f861/cpu/main.cpp: if (all.find_first_not_of(all[0]) >= 32) doubt("its bytes are all equal");
++found   out/cpu-ref-c658f861/cpu/commit.cpp: if (options.count("--test-keys")) return string(32, name.starts_with("session-master") ? 5 : 4);
++found   out/cpu-ref-c658f861/cpu/commit.cpp: fail("no key for " + name + ": --session-keys must name the stack");
++found   out/cpu-ref-c658f861/cpu/commit.cpp: return secret_block(session_key((of_master(op) ? "session-master:" : "session:") + own_stack(op["stack"].text)), op.num("salt"), 0, i).substr(0, 32);
++found   out/cpu-ref-c658f861/cpu/commit.cpp: string all = read_file(at), id = H(stack.substr(of_master(op) ? 7 : 0), NAME), root = root_of(stack);
++found   out/cpu-ref-c658f861/cpu/commit.cpp: if (pad) id = H("pad" + id, NAME);
++found   out/cpu-ref-c658f861/cpu/commit.cpp: const int lock = open((at + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++found   out/cpu-ref-c658f861/cpu/commit.cpp: const string fresh = at + ".writing." + std::to_string(getpid());
++found   out/cpu-ref-c658f861/cpu/arithmetic.cpp: const string key = op["key"].text.starts_with("session") ? session_key(op["key"].text) : secret_keys.at(op["key"].text);
++found   out/cpu-ref-c658f861/cpu/arithmetic.cpp: secret_block(key, label, card, i / 64).copy(out.b->on<char>(card) + i, out.b->size() - i);
++found   out/cpu-ref-c658f861/cpu/arithmetic.cpp: const auto x = four_elements(key, label, card, j);
++found   prover/main.cpp: return {keyed(name) ? Secrets::behind(k) : Blake{{k.w[0], k.w[1], k.w[2], k.w[3]}}, label, card, keyed(name)};
++found   prover/main.cpp: return name.starts_with("weights") ? own : name.starts_with("master") ? master : true;
++found   prover/main.cpp: if (name.starts_with("session")) return sessionKey(name, given("test-keys"));
++found   prover/main.cpp: if (given("session-keys")) loadSessionKeys(options["session-keys"], given("test-keys"));
++found   prover/commit.cu: if (isSessionStack(j["stack"].str())) return {c.secrets(sessionKeyOf(j["stack"].str()), j["salt"].num()), 1u + copy};
++found   prover/commit.cu: salt = salts.stream.block(position).digest()
++found   prover/kept.cu: const std::string key = isSession(stack) ? sessionKeyOf(stack) : stack == "safeguard" ? "weights2" : "weights";
++found   prover/kept.cu: c.secrets(key, j["salt"].num()).block(j["n"].num()).digest()
++found   prover/kept.cu: Octets nameOf(const std::string &stack) { return tagged(stack.substr(folderEnd(stack)), TAG_NAME); }
++found   prover/kept.cu: sessionBook(stack, nameOf(stack), rootOf(c, stack), t, tails - std::max<i64>(16, tails / 256));
++found   prover/kept.cu: sessionBook(stack, tagged("pad" + nameOf(stack), TAG_NAME), rootOf(c, stack), 2, SAMPLES);
++found   prover/arrays.cu: randomKernel<<<ceilDiv(n, 4 * BLOCK), BLOCK, 0, c.stream>>>(c.secrets(key, label, card), to, n);
++found   prover/bitcommit.cu: if (i64 i = blockIdx.x * blockDim.x + threadIdx.x; i < n) out[i] = secrets.block(i);
++found   prover/ledger.cpp: if (name.starts_with("session")) return given("test-keys") ? "" : sessionKeyPath(name);
++== 2. build and run equiv (host code: prover/sessionkeys.cpp, prover/hash.cpp, prover/hash.h; /home/kasper/zk-inference/fp2-gpu-rk11/out/cpu-ref-c658f861/cpu/hash.h)
++g++ (GCC) 13.4.0
++PASS key names and key bytes: 20/20 rows equal (real key files)
++PASS salts: 550/550 rows equal (stack x label x index)
++PASS random bytes (64-byte blocks): 750/750 rows equal (key x label x card x index)
++PASS random field elements: 750/750 rows equal (key x label x card x index)
++PASS ledger entry names H(name; 26) and pad entries: 10/10 rows equal
++PASS salts under test keys (no map line): 220/220 rows equal
++PASS real keys, no map line: exit 1, "no key for session:kv99: --session-keys must name the stack"
++PASS NEGATIVE CONTROL label + 1 on the GPU side: 550/550 rows differ (all must)
++PASS NEGATIVE CONTROL copy and first-table keys swapped: 550/550 rows differ (all must)
++PASS NEGATIVE CONTROL one flipped bit of a salt is seen; kv2's salt 0 under its label is b75d42430795e437...
++PASS key file case good: exit 0, ""
++PASS key file case mode: exit 12, "a key file is in doubt: it must be a file with one name, for its owner alone"
++PASS key file case link: exit 12, "a key file is in doubt: it must be a file with one name, for its owner alone"
++PASS key file case unkeyed: exit 12, "a key file is in doubt: its length is wrong"
++PASS key file case record: exit 12, "a key file is in doubt: its streams aren't keyed"
++PASS key file case equal: exit 12, "a key file is in doubt: its bytes are all equal"
++PASS key file case name: exit 1, "a session-keys line is malformed or twice"
++PASS map with a stack twice: exit 1, "a session-keys line is malformed or twice"
++PASS map with two spaces: exit 1, "a session-keys line is malformed or twice"
++PASS map with two fields: exit 1, "a session-keys line is malformed or twice"
++PASS map with four fields: exit 1, "a session-keys line is malformed or twice"
++PASS map with an empty line: exit 1, "a session-keys line is malformed or twice"
++PASS map with kv alone: exit 1, "a session-keys line is malformed or twice"
++PASS --session-keys with --test-keys: exit 1, "--session-keys takes real keys"
++PASS ledger bytes after save and tie = key ‖ record ‖ H(name;26) ‖ root ‖ 4 ‖ H(pad ‖ H(name;26);26) ‖ root ‖ 4 (248 bytes, the CPU's format)
++PASS a copy's bookings leave the first table's file alone
++PASS master/kv123456789012345678 books in the first table's file (the map's third field)
++PASS after the bookings the key file is mode 600 with one name
++PASS the lock file kv123456789012345678.copy.key.lock exists beside it
++PASS no *.writing.* file is left
++PASS a second root under the name: exit 1, "these tails already hide other weights", file unchanged
++PASS exhaustion (4 booked, 2 more, at most 5): exit 11, "the tails are used up", file unchanged
++PASS a stack that MAP doesn't name: exit 1, "no key file for kv777", file unchanged
++PASS an entry off its place: exit 12, "a key file is in doubt", file unchanged
++PASS another holder of the lock file makes the booking wait: 2.004330 s (>= 1.5)
++PASS NEGATIVE CONTROL a holder of the key file itself doesn't: 0.003779 s (< 0.5), so the test can tell
++PASS both timed bookings are counted (4 + 1 + 1 = 6)
++RK11 EQUIV: ALL PASS: 37 checks, 0 failed
++== 3. real binaries: SKIPPED (SKIP_BINARIES=1)
++RK11 RUN-EQUIV (parts 1-2): ALL PASS
+diff --git a/docs/rk11-evidence/host-build-state.txt b/docs/rk11-evidence/host-build-state.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c4cbc95c90e21b35994ef6685650214a0b5bcc6
+--- /dev/null
++++ b/docs/rk11-evidence/host-build-state.txt
+@@ -0,0 +1,13 @@
++3a0cbefd218eb501 2026-12-19 16:42:48 prover/sessionkeys.h
++3ec0162a3d327ef6 2026-12-19 16:42:48 prover/sessionkeys.cpp
++55a1810111bf6f06 2026-12-19 16:35:53 prover/main.cpp
++0f1a2ed3248ae024 2026-12-19 16:35:53 prover/ledger.cpp
++fac56129f16d37d0 2026-12-19 16:35:53 prover/kept.cu
++c557f1fc501802ba 2026-12-19 16:35:53 prover/commit.cu
++17:05:30 build-rk11/prove
++16:50:25 build-rk11/prover/commit.cu.o
++16:49:17 build-rk11/prover/kept.cu.o
++16:48:11 build-rk11/prover/ledger.cpp.o
++16:47:13 build-rk11/prover/main.cpp.o
++17:05:29 build-rk11/prover/sessionkeys.cpp.o
++dfd306646b811cfb31e8519051bbbeffa21be1107327e24036ff317000d305b1

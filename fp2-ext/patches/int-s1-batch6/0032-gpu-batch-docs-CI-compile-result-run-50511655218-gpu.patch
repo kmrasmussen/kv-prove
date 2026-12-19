@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 18:03:37 +0100
+Subject: [PATCH 32/39] gpu/batch: docs: CI compile result (run 50511655218),
+ gpu_multi.py section
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/gpu-batch.md | 41 ++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/docs/gpu-batch.md b/docs/gpu-batch.md
+index ff9755771f5999fb8616dc966dc0d51583344dc6..4342e7752fd7b55d948d0316ac38f2bd9d9edc0c 100644
+--- a/docs/gpu-batch.md
++++ b/docs/gpu-batch.md
+@@ -81,7 +81,17 @@ Code: commit 583a25b2 (gpu/batch). The --quick runs skip B2b's synthetic 8 (256
+ 
+ ## 4. Compile (sm_90a): CI
+ 
+-The kernels are built from the integration branch gpu/batch-int (int/s1-drv + EX-1 + this lane), series `fp2-ext/patches/int-s1-batch` on kv-prove branch `ci/fp2-gpu-batch`: CI run 50511655218 (the result is recorded in the CI branch and the lane's report). The kernel files there are byte-identical to this branch's.
++The kernels are built from gpu/batch-int, which is int/s1-drv plus EX-1 plus this lane.
++
++- **CI run 50511655218** used series `fp2-ext/patches/int-s1-batch` (kv-prove branch `ci/fp2-gpu-batch`, 26 patches, tree 9c382c6f, source edfce2c7). **Every job passed:**
++  - series check;
++  - client, verifiers, CPU prover and source;
++  - Python lock;
++  - GPU prover sm_90a, release and TESTING (CUDA 13.4, CUTLASS 4.5.0);
++  - manifest.
++- **Warnings** in the changed files are only gpu/B2b's two upstream ones, one line lower than before: attend.cu:176 (#177, `IS_PLAIN` unused) and attend.cu:199 (#179, `% folded`). None comes from the new code.
++- The kernel files in this build are byte-identical to gpu/batch's 583a25b2.
++- Run 50512433775 builds series `int-s1-batch2`, which adds the driver of §7 and has the same kernel files.
+ 
+ ## 5. H100 test: what would confirm it
+ 
+@@ -134,3 +144,32 @@ Debug offline against `spike/b2/attend_ref.py --batch` with the dumped buffers,
+ - **`real` is a session's current turn's, applied to all of its past stacks.** This holds in the CPU reference too: model.py and session.py `past_hidden`/`slot_past_hidden`. It is right only while every turn has the same text length c. The GPU mirrors the reference; it is not a GPU-specific issue.
+ - **Same-author transcription** (§3).
+ - **Per-card constants.** `places` and `pastTiles` differ between cards in a batch. `Card::constantBytes` (prover/program.cpp:1086) allocates from a per-card pool and deduplicates by content within a card, so differing contents are safe. Kernels never read a peer's constants.
++
++## 7. The GPU batch driver of H100 session 1 (`spike/b2/gpu_multi.py`)
++
++This is `fp2-ext/pod/series.py`'s batch interface for S1_K ≥ 2: `init`, `turn`, `prepare`, `pre` and `gpu_turn`. `plain` and `preplain` import `spike/b2/gpu_plain.py`, which comes from another lane. It is built on `gpu_batch.py`'s `GpuBatch(multi.Batch)`, which `prove` splits into `cpu_half` and `gpu_half`.
++
++- **Sessions.** Up to k ≤ 4 sessions, at the slots (0,0), (1,0), (0,1), (1,1). Batch b equals turn t.
++- **Keys.** A batch is proved under real keys:
++  - The CPU witness and the CPU's own commitments use each stack's witness keys.
++  - The GPU calls use per-stack `--session-keys` maps and `--evidence`.
++  - The clients check with `multi.batch_turn`, on the GPU's public files.
++- **`prepare(out, T, k)`** is series.py's on-pod planning, run in a process of its own (it calls `pre`).
++  - The provider's chain is serial, because batch t's record carries batch t−1's root.
++  - Each batch's k client plans run as fresh `python3 -I … plan-client` processes, one folder each. They are not forks: a forked planner tripped FlashProve 2's write guard.
++  - `OUT/pre-turns.json` is read and written under a lock, and a pid marker shows that prepare is running. A batch is published only when its CPU half, its roots and its clients' programs are all done.
++  - Each export's root is computed under copies of its real key bytes, so the real key files are booked by the GPU alone.
++- **`turn()`** with `S1_PLANNED_AHEAD=1` first waits for prepare to start.
++  - It then takes the precomputed batch (`gpu_turn`, which waits for batch t, checks the record digest and checks the GPU roots against the CPU's).
++  - Otherwise it proves the batch whole (`fresh_turn`).
++  - On a difference it waits for prepare to stop, wipes the later plans that are not yet proved, and falls back.
++- **Records.** `times.jsonl` gets "gpu batch turn", "gpu batch verify" (sum over the clients, and all of their verdicts), "gpu batch verify client" and "gpu batch roots".
++- **Offline test.** `spike/b2/test_gpu_multi.py` needs no planner, prover or GPU. Result: ALL PASS. It checks:
++  - turn with k = 2 over 3 batches;
++  - the CPU driver's own calls, compared per export with `gpu_session.compare_calls`;
++  - pre + gpu_turn with k = 4;
++  - fallback after a tampered root;
++  - prepare running beside the run;
++  - the spawner's command lines.
++- **Not run:** any planner, prover or GPU call of this driver. Its first real run is the pod's.
++

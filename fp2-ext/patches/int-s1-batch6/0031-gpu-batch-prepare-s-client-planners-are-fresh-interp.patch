@@ -1,0 +1,216 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 17:47:44 +0100
+Subject: [PATCH 31/39] gpu/batch: prepare's client planners are fresh
+ interpreters (python3 -I gpu_multi.py plan-client), never forks
+
+A forked planner tripped FlashProve 2's write guard (own.py: proof.jsonl exists, so it stays) on the x86 host. One
+process per client and batch, each into its own folder (<client>/programs/b<t>), the record by file. Test: + the
+spawner's command lines; ALL PASS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/b2/gpu_multi.py      | 102 +++++++++++++++++++++----------------
+ spike/b2/test_gpu_multi.py |  37 +++++++++++++-
+ 2 files changed, 95 insertions(+), 44 deletions(-)
+
+diff --git a/spike/b2/gpu_multi.py b/spike/b2/gpu_multi.py
+index 5a93d010b82bab3472e99be137fb9e3e14d0a9a4..b0c2a5f2e9aad6f81ab6924f502bbabed85806bb 100644
+--- a/spike/b2/gpu_multi.py
++++ b/spike/b2/gpu_multi.py
+@@ -193,21 +193,33 @@ def cpu_roots(provider, plan, exports):
+ 
+ 
+ def plan_client(out, name, t, kv):
+-    """One client's own programs of batch t (a worker process of prepare)."""
++    """One client's own programs of batch t, into its own folder (<client>/programs/b<t>)."""
+     client = S.Client(Path(out), name)
+     multi.client_programs(client, f"b{t}", kv)
+     return name
+ 
+ 
+-def pre(out, turns, k, workers=None):
++def spawn_client_plans(out, t, k, kv):
++    """Batch t's k client plans, each a fresh interpreter (python3 -I gpu_multi.py plan-client), never a fork: one
++    planner per folder, nothing shared but the record file. Returns the processes."""
++    import subprocess
++
++    at = Path(out) / ".pre-records" / f"b{t}.json"
++    at.parent.mkdir(exist_ok=True)
++    at.write_text(json.dumps(kv))
++    logs = Path(out) / ".pre-records"
++    return [subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "plan-client", str(out), name, str(t), str(at)],
++                             cwd=multi.ROOT, stdout=open(logs / f"b{t}.{name}.log", "w"), stderr=subprocess.STDOUT)
++            for name in names(k)]
++
++
++def pre(out, turns, k):
+     """Batches 1 .. turns, CPU halves, in order (batch t's record carries batch t-1's root, so the provider's chain is
+-    serial). Each batch's k client plans run in worker processes beside it. A batch's entry in pre-turns.json is
++    serial). Each batch's k client plans run as processes of their own beside it. A batch's entry in pre-turns.json is
+     published when its CPU half, its roots and its clients' programs are all done; the run (gpu_turn) waits for it. The
+-    sessions' precomputed states (CPU roots) live in pre-turns.json alone; the provider's and the clients' state files are
++    sessions' precomputed states (CPU roots) live in pre-turns.json alone. The client plans are fresh interpreters, never
++    forks (a forked planner tripped FlashProve 2's write guard, own.py: "proof.jsonl exists, so it stays"); the provider's and the clients' state files are
+     never written here (the run writes them, with the GPU's roots). Stops at a fallback (the run's roots differ)."""
+-    import concurrent.futures
+-    import multiprocessing
+-
+     out = Path(out).resolve()
+     marker(out).write_text(f"{os.getpid()}\n")  # first: the run never sees pre-turns.json without a live marker
+     with edit(out) as p:
+@@ -217,50 +229,52 @@ def pre(out, turns, k, workers=None):
+         p["k"] = k
+     first = job(out, 1, k)
+     states = {first.session(name)[0]: {"stacks": {}} for name in names(k)}
+-    workers = workers or max(1, min(k, (os.cpu_count() or 2) - 1))
+     try:
+-        with concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork")) as pool:
+-            for t in range(1, turns + 1):
+-                if load(out)["fallback_from"] is not None:
+-                    log(f"pre: stopped before batch {t} (the run fell back)")
++        for t in range(1, turns + 1):
++            if load(out)["fallback_from"] is not None:
++                log(f"pre: stopped before batch {t} (the run fell back)")
++                break
++            if str(t) in load(out)["batches"]:
++                for name, (nonce, slot, _, export, full) in job(out, t, k).record_from(states)[1].items():
++                    e = load(out)["batches"][str(t)]
++                    states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": e["cpu_roots"][export],
++                                                       "plan": e["plans"][export], "batch": t}
++                continue  # published before (a restarted prepare)
++            start = time.time()
++            j = job(out, t, k)
++            kv, _ = j.record_from(states)
++            clients = SPAWN(out, t, k, kv)
++            ctx = j.cpu_half(states)
++            cpu = j.provider
++            exports = {}
++            for name, (nonce, slot, _, export, full) in ctx["info"].items():
++                files = cpu.keys / cpu.sid(nonce) / f"{export}.copy.key"
++                exports[export] = (nonce, cpu.stack_keys(nonce, export, new=not files.exists()))
++            roots, root_seconds = cpu_roots(cpu, ctx["plan"], exports)
++            for proc in clients:
++                if proc.wait() != 0:
++                    sys.exit(f"pre: a client plan of batch {t} failed (see {out}/.pre-records/)")
++            plan_rel = str(ctx["plan"].relative_to(cpu.home))
++            for name, (nonce, slot, _, export, full) in ctx["info"].items():
++                states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": roots[export],
++                                                   "plan": plan_rel, "batch": t}
++            with edit(out) as p:
++                if p["fallback_from"] is not None:
++                    log(f"pre: batch {t} not published (the run fell back)")
+                     break
+-                if str(t) in load(out)["batches"]:
+-                    for name, (nonce, slot, _, export, full) in job(out, t, k).record_from(states)[1].items():
+-                        e = load(out)["batches"][str(t)]
+-                        states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": e["cpu_roots"][export],
+-                                                           "plan": e["plans"][export], "batch": t}
+-                    continue  # published before (a restarted prepare)
+-                start = time.time()
+-                j = job(out, t, k)
+-                kv, _ = j.record_from(states)
+-                clients = [pool.submit(plan_client, out, name, t, kv) for name in names(k)]
+-                ctx = j.cpu_half(states)
+-                cpu = j.provider
+-                exports = {}
+-                for name, (nonce, slot, _, export, full) in ctx["info"].items():
+-                    files = cpu.keys / cpu.sid(nonce) / f"{export}.copy.key"
+-                    exports[export] = (nonce, cpu.stack_keys(nonce, export, new=not files.exists()))
+-                roots, root_seconds = cpu_roots(cpu, ctx["plan"], exports)
+-                for f in clients:
+-                    f.result()
+-                plan_rel = str(ctx["plan"].relative_to(cpu.home))
+-                for name, (nonce, slot, _, export, full) in ctx["info"].items():
+-                    states[nonce]["stacks"][str(t)] = {"name": export, "description": full, "root": roots[export],
+-                                                       "plan": plan_rel, "batch": t}
+-                with edit(out) as p:
+-                    if p["fallback_from"] is not None:
+-                        log(f"pre: batch {t} not published (the run fell back)")
+-                        break
+-                    p["batches"][str(t)] = {"kv": digest_of(ctx["kv"]), "cpu_roots": roots, "plans": {e: plan_rel for e in roots},
+-                                            "witness_s": round(ctx["witness"], 1), "cpu_side_s": round(ctx["cpu_side"], 1),
+-                                            "cpu_root_s": round(root_seconds, 1), "seconds": round(time.time() - start, 1)}
+-                log(f"pre batch {t} (k = {k}): roots {', '.join(r[:12] for r in roots.values())} in {time.time() - start:.0f} s")
++                p["batches"][str(t)] = {"kv": digest_of(ctx["kv"]), "cpu_roots": roots, "plans": {e: plan_rel for e in roots},
++                                        "witness_s": round(ctx["witness"], 1), "cpu_side_s": round(ctx["cpu_side"], 1),
++                                        "cpu_root_s": round(root_seconds, 1), "seconds": round(time.time() - start, 1)}
++            log(f"pre batch {t} (k = {k}): roots {', '.join(r[:12] for r in roots.values())} in {time.time() - start:.0f} s")
+     finally:
+         with edit(out) as p:
+             p["prepared_to"] = max(map(int, p["batches"]), default=0)
+         marker(out).unlink(missing_ok=True)
+ 
+ 
++SPAWN = spawn_client_plans  # the offline test runs them in-process
++
++
+ def prepare(out, turns, k):
+     """series.py prepare (on the pod, at the session's start, a process of its own): pre with the pod's cores."""
+     return pre(out, turns, k)
+@@ -354,6 +368,8 @@ if __name__ == "__main__":
+     elif task in ("turn", "gpu-turn", "pre", "prepare", "plain", "preplain") and len(rest) == 3:
+         f = {"turn": turn, "gpu-turn": gpu_turn, "pre": pre, "prepare": prepare, "plain": plain, "preplain": preplain}[task]
+         sys.exit(0 if f(rest[0], int(rest[1]), int(rest[2])) is not False else 1)
++    elif task == "plan-client" and len(rest) == 4:  # prepare's worker: one client's programs of one batch
++        plan_client(rest[0], rest[1], int(rest[2]), json.loads(Path(rest[3]).read_text()))
+     elif task == "dry":
+         import test_gpu_multi
+ 
+diff --git a/spike/b2/test_gpu_multi.py b/spike/b2/test_gpu_multi.py
+index f9006c695845dd970fb5cc2a68763b992adb2a18..55c92cea3715a30fe9beac0edc6edc350f6a7b39 100644
+--- a/spike/b2/test_gpu_multi.py
++++ b/spike/b2/test_gpu_multi.py
+@@ -105,6 +105,15 @@ def stub():
+         return plan
+ 
+     multi.client_programs = client_programs
++
++    class Done:
++        def wait(self):
++            return 0
++
++    def spawn(out, t, k, kv):  # in-process: the stubs don't reach fresh interpreters
++        return [M.plan_client(out, name, t, kv) and Done() for name in M.names(k)]
++
++    M.SPAWN = spawn
+     S.others = lambda: []
+     G.members.own = lambda plan, home, what: home / "proof.jsonl"
+     G.row.both = lambda plan, own, keep: ["--weights", plan / own / "weights", "--keep", keep]
+@@ -282,8 +291,34 @@ def test_prepare_concurrent(out, k=4, T=3):
+     print(f"prepare beside the run, k = {k}, batches 1..{T}: waits, one plan each, roots EQUAL: PASS")
+ 
+ 
++def test_spawn_lines(out, k=4):
++    """The real spawner: k fresh interpreters (sys.executable -I gpu_multi.py plan-client OUT NAME T RECORD), never a
++    fork; one folder per planner; the record file holds the batch record."""
++    import subprocess
++
++    seen = []
++
++    class Fake:
++        def __init__(self, words, **kw):
++            seen.append((words, kw))
++
++    real, subprocess.Popen = subprocess.Popen, Fake
++    try:
++        procs = M.spawn_client_plans(out, 2, k, {"sessions": ["x"]})
++    finally:
++        subprocess.Popen = real
++    assert len(procs) == k == len(seen)
++    names = []
++    for words, kw in seen:
++        assert words[:2] == [sys.executable, "-I"] and words[2].endswith("spike/b2/gpu_multi.py") and words[3] == "plan-client", words
++        assert words[4] == str(out) and words[6] == "2" and json.loads(Path(words[7]).read_text()) == {"sessions": ["x"]}
++        names.append(words[5])
++    assert names == M.names(k)
++    print(f"client planners: {k} fresh interpreters (-I), one folder each: PASS")
++
++
+ def main():
+-    for test in (test_turn, test_pre, test_fallback, test_prepare_concurrent):
++    for test in (test_turn, test_pre, test_fallback, test_prepare_concurrent, test_spawn_lines):
+         with tempfile.TemporaryDirectory() as tmp:
+             test(Path(tmp))
+     print("test_gpu_multi: ALL PASS")
