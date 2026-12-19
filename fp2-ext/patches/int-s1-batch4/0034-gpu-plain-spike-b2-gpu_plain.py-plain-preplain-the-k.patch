@@ -1,0 +1,500 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 18:03:25 +0100
+Subject: [PATCH 34/36] gpu/plain: spike/b2/gpu_plain.py plain/preplain, the
+ k-request plain batch on the GPU under real keys
+
+The naive re-proving and post-hoc single-shot baselines for the batched H100 series (fp2-ext/pod/series.py
+interface): one FlashProve 2 batch of k plain requests, session j's joined text of turns 1..t (multi.py's
+nonce-seeded prompts) at its slot's request number, key length 64 t, laid by upstream's batches.py, proved by
+GpuProvider (--evidence, no --test-keys). Each client checks only its own slot, as run/call.py hand lays it: its
+own receipt and opening line, its own request line by --requests.
+
+Checked (x86 host, no GPU): layout k=2..4 x t=1..8 all one batch with each session's text at its number; dry
+runs (k2 t2, k4 t8, k3 t5) AGREE; test_gpu_plain.py OK. CPU k=2 batch and the negative control: running.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+(cherry picked from commit 2672131769069e168ecc03d5d99ba2ab1d55b6bf)
+---
+ spike/b2/gpu_plain.py      | 395 +++++++++++++++++++++++++++++++++++++
+ spike/b2/test_gpu_plain.py |  68 +++++++
+ 2 files changed, 463 insertions(+)
+ create mode 100644 spike/b2/gpu_plain.py
+ create mode 100644 spike/b2/test_gpu_plain.py
+
+diff --git a/spike/b2/gpu_plain.py b/spike/b2/gpu_plain.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..41a0553daa4c5abdedea332f80195f2d16d7ebcc
+--- /dev/null
++++ b/spike/b2/gpu_plain.py
+@@ -0,0 +1,395 @@
++#!/usr/bin/env python3
++# H100 session 1, batched measurement (docs/design/kv-layer-fp2.md section 10): the naive re-proving and post-hoc
++# single-shot baselines with k sessions per batch, by the interface of fp2-ext/pod/series.py (plain, preplain).
++"""A plain FlashProve 2 batch of k requests, one per session: session j's request at turn t is its joined text of turns
++1 .. t (spike/multi.py prompts, seeded by the session's nonce, so the three regimes prove the same texts), at key length
++64 t, in session j's slot (request number spike/multi.py number(slot)). No kv record, no stack: FlashProve 2's own mode
++of many requests per batch, laid by its batches.py (tests/row.py lay), proved by the GPU prover under real keys
++(spike/b2/gpu_session.py GpuProvider: --evidence, the model's keys the GPU keep's own, no --test-keys, no --replay).
++
++Each client checks only its own slot, as FlashProve 2's run/call.py `hand` lays a line for another verifier
++(guide/client.md, "What others learn of you"): it gets the batch's public files with the receipt and the opening of
++its own request number alone, and passes its own request line (its joined text, reply, seed, temperature) by
++--requests. The verifier then takes what was asked from the client's line, not from the provider's receipt
++(verifier/src/requests.rs Request::new, main.rs read_requests), so a receipt for another prompt in its slot fails.
++Its programs are its own, planned from public texts (spike/session.py Client.programs: key length 64 t, no record).
++
++    python3 spike/b2/gpu_plain.py init OUT K                  K sessions at numbers 0 .. K-1 (multi.py init; for tests,
++                                                              the series' sessions come from its batch driver's init)
++    python3 spike/b2/gpu_plain.py preplain OUT T K            plans the provider's batch and every client's programs
++    python3 spike/b2/gpu_plain.py plain OUT T K               the batch on the GPU, then each client's check
++    python3 spike/b2/gpu_plain.py cpu OUT T K [wrong]         the same batch on the CPU prover (spike/prove.sh, real
++                                                              keys); with "wrong", also the negative control
++    python3 spike/b2/gpu_plain.py dry OUT T K                 no prover runs: prints the GPU prover calls of plain
++    python3 spike/b2/gpu_plain.py layout OUT KS TS            planner only: checks the laid batch for each k in KS, t in TS
++
++OUT/times.jsonl records: {"what": "gpu batch plain", "t", "k", "prove", "kv_setup_tie": null, "witness": null, "proof",
++"before", "after", ...} and {"what": "gpu batch plain verify", "t", "k", "seconds" (the k checks' sum), "ok" (all
++accept), "each"}. The provider's batch lives in OUT/provider/batches/plain-k<K>-t<T>/, each client's inbox in
++<client>/inbox/plain-k<K>-t<T>/ and its programs in <client>/programs/plain<T>/.
++"""
++
++import json
++import os
++import shutil
++import sys
++import time
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path[:0] = [str(ROOT / "spike" / "b2"), str(ROOT / "spike")]
++import gpu_session as G  # noqa: E402  (looked up at call time: series.py swaps G.GPU, G.OPTIONS and wraps G.gpu)
++import multi  # noqa: E402
++import session as S  # noqa: E402
++
++import kit  # noqa: E402
++import own  # noqa: E402
++import row  # noqa: E402
++from run import examples  # noqa: E402
++from statement import derive, specified  # noqa: E402
++
++C, TEXT, REPLY = S.C, S.TEXT, S.REPLY
++
++
++# What both sides compute: the sessions, their joined texts, the request numbers
++
++
++def sessions(out, k):
++    """The k sessions of OUT (clients with a slot, as multi.py init makes them), by request number: [(number, name, nonce)]."""
++    found = []
++    for home in sorted(Path(out).iterdir()):
++        state = home / "session.json"
++        if home.is_dir() and state.exists():
++            c = json.loads(state.read_text())
++            if c.get("params", {}).get("slot") is not None:
++                found.append((multi.number(tuple(c["params"]["slot"])), home.name, c["nonce"]))
++    found.sort()
++    if len(found) != k or len({x[0] for x in found}) != k:
++        sys.exit(f"{out}: {len(found)} sessions with slots {[x[0] for x in found]}, need {k} with distinct slots")
++    return found
++
++
++def joined(nonce, t):
++    """Session nonce's plain request at turn t: the start token, the texts of turns 1 .. t-1 (prompt and reply), then
++    turn t's prompt (as spike/session.py Provider.plain, with multi.py's per-session prompts)."""
++    return [5, *(x for j in range(1, t) for x in multi.prompt(nonce, j)[1:] + [0] * REPLY), *multi.prompt(nonce, t)[1:]]
++
++
++def filler(number, t):
++    """A request for a number between the sessions' (no session): as long as a joined text, tokens of its own."""
++    rng = S.np.random.default_rng([9000 + number, t])
++    return [5, *map(int, rng.integers(10, 1000, len(joined("0" * 16, t)) - 1))]
++
++
++def run_name(t, k):
++    return f"plain-k{k}-t{t}"
++
++
++# The provider
++
++
++def fresh(plan):
++    """An empty plan folder, made now, that this process and the planners it starts count as new (own.py new): the
++    planners rewrite their own files in it (functions.ints.small rewrites proof.jsonl at key lengths past 64), which
++    own.py refuses in a folder it can't tell was begun here, e.g. under an OUT that held files when the script began.
++    A plan left half made outside own.py's scratch folders (the tree's out/, $JOB_FOLDER) can't be removed from here."""
++    if plan.exists() and not own.within(plan):
++        sys.exit(f"{plan} is left from an unfinished plan, outside own.py's scratch folders: remove it by hand, or keep "
++                 "OUT under the tree's out/ or $JOB_FOLDER")
++    S.wipe(plan)
++    plan.mkdir(parents=True)
++    own.new(plan)
++
++
++def plan_plain(home, positions, requests, weights):
++    """spike/session.py plan_programs with no kv record and a list of requests (line i = request number i), laid by
++    FlashProve 2's batches.py. Returns (plan, seconds), seconds None if planned before."""
++    plan = home / "plan"
++    if (plan / "setup.jsonl").exists() and (plan / "0/batches/0").exists():
++        return plan, None
++    fresh(plan)
++    model_file, rules_file, par_file = examples.files_of("toy")
++    par = par_file.read_text()
++    assert "Key(length = 64," in par
++    (own_par := home / "toy.par").write_text(par.replace("Key(length = 64,", f"Key(length = {positions},"))
++    model = derive.recorded(*specified.given(model_file, rules_file, own_par), examples.laid()) | {"positions": positions}
++    model = {"settings": weights} | kit.laid(model, plan) | {"cards": S.CARDS}
++    more = row.TOYS[S.KIND][1]
++    env = {key: x for key, x in os.environ.items() if key != "FP2_KV"}
++    start, old = time.time(), dict(os.environ)
++    os.environ.clear(), os.environ.update(env)
++    try:
++        kit.plan(model, plan, lambda name, out: row.planner(model, name, out, more, True))
++        (path := weights / "requests").unlink(missing_ok=True)
++        path.write_text("".join(json.dumps(S.request(tokens)) + "\n" for tokens in requests))
++        row.lay(plan, weights, path)
++    finally:
++        os.environ.clear(), os.environ.update(old)
++    return plan, time.time() - start
++
++
++def laid(plan):
++    """The laid batches: {file name: [request lines]}."""
++    return {p.name: [json.loads(x) for x in p.read_text().splitlines()] for p in sorted((plan / "0/batches").glob("[0-9]*"))}
++
++
++def layout_problems(plan, found, t):
++    """Why the laid batch isn't the k plain requests in their slots: one batch, each session's joined text at its number."""
++    batches = laid(plan)
++    if list(batches) != ["0"]:
++        return [f"batches {list(batches)}, not one"]
++    lines = {x.get("number"): x for x in batches["0"]}
++    bad = []
++    for number, name, nonce in found:
++        x = lines.get(number)
++        mine = S.request(joined(nonce, t))
++        if x is None or any(x.get(key) != v for key, v in mine.items()):
++            bad.append(f"{name}: number {number} doesn't hold its joined text")
++    return bad
++
++
++def provider_plan(out, t, k):
++    """The provider's plan of the k-request plain batch at t (planned once; laid and checked)."""
++    out = Path(out).resolve()
++    found = sessions(out, k)
++    provider = S.Provider(out)
++    home = provider.home / "batches" / run_name(t, k)
++    weights = home / "weights"
++    if not home.exists():  # made here, so new to own.py (the weights' requests file is replaced below)
++        home.mkdir(parents=True)
++        own.new(home)
++    if not (weights / "settings.json").exists():
++        S.wipe(weights)
++        shutil.copytree(provider.weights(), weights, copy_function=os.link)
++    taken = {number: joined(nonce, t) for number, _, nonce in found}
++    requests = [taken.get(i) or filler(i, t) for i in range(max(taken) + 1)]
++    plan, seconds = plan_plain(home, C * t, requests, weights)
++    if seconds is not None:
++        S.note(out, what="plan", side="provider", run=run_name(t, k), t=t, k=k, seconds=round(seconds, 1))
++    if bad := layout_problems(plan, found, t):
++        sys.exit(f"plain batch t{t} k{k} is laid wrong: {bad}")
++    return plan, found
++
++
++def hand_slot(inbox, number):
++    """A client's inbox: the batch's public files (spike/session.py hand_over's set), with only its own receipt and
++    opening lines (run/call.py hand: "no other line")."""
++    for name in ("receipts", "openings"):
++        path = inbox / name
++        if path.exists():
++            lines = [x for x in path.read_text().splitlines() if x.strip() and json.loads(x).get("number") == number]
++            path.write_text("".join(x + "\n" for x in lines))
++    return inbox
++
++
++# The client
++
++
++def client_plan(client, t):
++    """The client's own programs (key length 64 t, no record), from public texts only."""
++    plan = client.home / "programs" / f"plain{t}" / "plan"
++    if not (plan / "setup.jsonl").exists():
++        fresh(plan)  # spike/session.py plan_programs then plans into it (its wipe keeps the path registered)
++    return client.programs(f"plain{t}", C * t, None)
++
++
++def check_slot(client, t, k, inbox, number, prompt=None):
++    """The client's check of its slot: spike/session.py Client.check's verifier calls, with its own request line by
++    --requests (its joined text unless prompt is given, the negative control's). Returns (ok, said, seconds)."""
++    plan = client_plan(client, t)
++    start = time.time()
++    tokens = prompt or joined(client.state()["nonce"], t)
++    receipts = [json.loads(x) for x in (inbox / "receipts").read_text().splitlines() if x.strip()] if (inbox / "receipts").exists() else []
++    if [x.get("number") for x in receipts] != [number]:
++        return False, f"the receipts aren't one line for request {number}", time.time() - start
++    own = client.home / "requests" / f"{run_name(t, k)}.jsonl"
++    own.parent.mkdir(parents=True, exist_ok=True)
++    own.write_text(json.dumps(S.request(tokens)) + "\n")
++    tapes, seal, lines, good = plan / "0/tapes", inbox / "index.seal", [], True
++
++    def judge(*words):
++        ok, line = S.verifier(*words)
++        lines.append(line)
++        return ok
++
++    good &= judge(plan / "index.jsonl", os.devnull, "--seal", seal, "--tapes", tapes)
++    files = []
++    for stack, program in row.one_time(plan, "0").items():
++        head = inbox / f"{stack}.proof"
++        if Path(f"{program}.index").exists():
++            seal_of = inbox / f"{program.stem}.index.seal"
++            good &= judge(f"{program}.index", os.devnull, "--seal", seal_of, "--tapes", tapes)
++            good &= judge(f"{program}.thin", head, "--seal", seal_of)
++        else:
++            good &= judge(program, head, *["--tapes", tapes] * tapes.exists())
++        files += ["--head", f"{stack}={head}", "--names", f"{stack}={inbox}/public/{stack}.names"]
++    for name in ("receipts", "openings", "layout"):
++        if (inbox / name).exists():
++            files += [f"--{name}", inbox / name]
++    program = plan / "proof.jsonl.thin" if (plan / "proof.jsonl.thin").exists() else plan / "proof.jsonl"
++    good &= judge(program, inbox / "batch.proof", *files, "--requests", own, "--seal", seal)
++    said = "YES" if good else next((x for x in lines if "NO" in x), lines[-1] if lines else "NO")
++    return good, said, time.time() - start
++
++
++def clients_check(out, plan, found, t, k, provider, what):
++    """Hands each client its slot and runs its check; notes the verify record. Returns all accept."""
++    each, total = [], 0.0
++    for number, name, nonce in found:
++        client = S.Client(out, name)
++        inbox = provider.hand_over(plan, client.home / "inbox" / run_name(t, k))
++        hand_slot(inbox, number)
++        ok, said, seconds = check_slot(client, t, k, inbox, number)
++        S.log(f"{what} t{t} k{k}: {name} (request {number}) {'ACCEPTS' if ok else 'REJECTS'} ({said}) in {seconds:.1f} s")
++        each.append({"client": name, "number": number, "ok": ok, "seconds": round(seconds, 1)})
++        total += seconds
++    good = all(x["ok"] for x in each)
++    S.note(out, what=f"{what} verify", t=t, k=k, seconds=round(total, 1), ok=good, each=each)
++    return good
++
++
++# The interface of fp2-ext/pod/series.py
++
++
++def preplain(out, t, k):
++    """Off the pod: the plans of the k-request plain batch at t, the provider's and each client's own."""
++    out = Path(out).resolve()
++    plan, found = provider_plan(out, t, k)
++    for _, name, _ in found:
++        client_plan(S.Client(out, name), t)
++    return plan
++
++
++def plain(out, t, k):
++    """ONE batch of k plain requests on the GPU (real keys), then each client's check of its own slot. Returns all accept."""
++    out = Path(out).resolve()
++    plan, found = provider_plan(out, t, k)
++    gp = G.GpuProvider(out)
++    gp.gpu_model(plan)
++    before = {"load": os.getloadavg()[0], "others": S.others()}
++    done, seconds = gp.gpu_prove(plan, {})
++    after = {"load": os.getloadavg()[0], "others": S.others()}
++    proof = plan / "0" / f"batch.{G.BY}.proof"
++    G.note(out, what="gpu batch plain", t=t, k=k, c=TEXT, prove=round(seconds, 1), kv_setup_tie=None, witness=None,
++           cpu_side=None, proof=proof.stat().st_size, before=before, after=after, keys="real", evidence="--evidence" in G.OPTIONS,
++           replay=False, numbers=[x[0] for x in found])
++    S.log(f"gpu batch plain t{t} k{k}: proved on the GPU in {seconds:.0f} s, {proof.stat().st_size} bytes")
++    return clients_check(out, plan, found, t, k, gp, "gpu batch plain")
++
++
++# Tests: the CPU prover, the dry run, the layout
++
++
++def cpu(out, t, k, wrong=False):
++    """The same batch on the CPU prover (spike/prove.sh: the host's lock, nice; real keys, the model's key files), and
++    each client's check. With wrong: also each client checks its slot with another session's joined text (must say NO)."""
++    out = Path(out).resolve()
++    plan, found = provider_plan(out, t, k)
++    provider = S.Provider(out)
++    provider.commit_model(plan)
++    done, seconds = provider.prove(plan, {})
++    proof = plan / "0/batch.cpu.proof"
++    S.note(out, what="cpu batch plain", t=t, k=k, prove=round(seconds, 1), proof=proof.stat().st_size, keys=S.keys_mode())
++    S.log(f"cpu batch plain t{t} k{k}: proved in {seconds:.0f} s, {proof.stat().st_size} bytes ({S.keys_mode()} keys)")
++    good = clients_check(out, plan, found, t, k, provider, "cpu batch plain")
++    if not wrong:
++        return good
++    rejected = True
++    for (number, name, nonce), (_, other, theirs) in zip(found, found[1:] + found[:1]):
++        client = S.Client(out, name)
++        inbox = client.home / "inbox" / run_name(t, k)
++        ok, said, _ = check_slot(client, t, k, inbox, number, prompt=joined(theirs, t))
++        S.log(f"negative control t{t} k{k}: {name} checks request {number} as {other}'s text: {'ACCEPTS (BAD)' if ok else 'REJECTS'} ({said})")
++        rejected &= not ok
++    S.note(out, what="cpu batch plain wrong prompt", t=t, k=k, all_rejected=rejected)
++    return good and rejected
++
++
++def dry(out, t, k):
++    """Plans the batch (CPU, Python) and records the GPU prover calls of plain without running them: the model's
++    setups and one-time proofs (row.commit, kit.indexed) and the batch. Checks: --evidence on each, no --test-keys,
++    no --replay, no CPU-only options, no --session-keys (no stack), --requests the laid batch. Returns no failures."""
++    out = Path(out).resolve()
++    if (S.Provider(out).home / "model-keep").exists():
++        sys.exit(f"{out} holds a GPU model keep; the dry run takes a folder without one")
++    plan, found = provider_plan(out, t, k)
++    gpu_path, calls, real_run, real_indexed = str(G.GPU), [], row.run, kit.indexed
++
++    def fake_run(*words, log=None, env=None):
++        words = list(map(str, words))
++        if words[0] in (gpu_path, str(G.GPU.relative_to(ROOT))):
++            calls.append(words)
++            return None
++        return real_run(*words, log=log, env=env)
++
++    def fake_indexed(out_, keys, prover):
++        calls.append(["(kit.indexed)", str(prover), str(keys)])
++
++    with G.Recorder() as recorder:
++        row.run, kit.indexed = fake_run, fake_indexed
++        try:
++            gp = G.GpuProvider(out)
++            row.commit(plan, "0", gp.keep(plan), *G.OPTIONS, prover=str(G.GPU.relative_to(ROOT)))
++            gp.gpu_prove(plan, {})
++        finally:
++            row.run, kit.indexed = real_run, real_indexed
++    calls += [x["words"] for x in recorder.calls]
++    short = lambda w: str(Path(w).relative_to(out)) if w.startswith(str(out)) else str(Path(w).relative_to(ROOT)) if w.startswith(str(ROOT)) else w
++    for words in calls:
++        S.log("  " + " ".join(map(short, words)))
++    bad = []
++    provers = [w for w in calls if w[0] != "(kit.indexed)"]
++    batch = provers[-1] if provers else []
++    for words in provers:
++        if "--evidence" not in words:
++            bad.append(f"no --evidence: {short(words[1])}")
++        for x in ("--test-keys", "--replay", "--model", "--weights-key", "--master-key", "--session-keys"):
++            if x in words:
++                bad.append(f"{x}: {short(words[1])}")
++    if "--requests" not in batch or batch[batch.index("--requests") + 1] != str(plan / "0/batches/0"):
++        bad.append("the batch call doesn't take the laid batch by --requests")
++    S.log(f"dry run plain t{t} k{k}: {len(provers)} GPU prover calls, numbers {[x[0] for x in found]}: "
++          + ("AGREE" if not bad else f"DISAGREE {bad}"))
++    return bad
++
++
++def init(out, k):
++    """K sessions at request numbers 0 .. K-1 (card = number % CARDS, slot = number // CARDS), by multi.py init."""
++    for number in range(k):
++        multi.init(out, f"s{number}", (number % S.CARDS, number // S.CARDS))
++
++
++def layout(out, ks, ts):
++    """Planner only: for each k, k sessions in a fresh OUT/k<k>, the provider's plan of each t laid and checked."""
++    good = True
++    for k in ks:
++        at = Path(out).resolve() / f"k{k}"
++        at.mkdir(parents=True, exist_ok=True)
++        if not any((p / "session.json").exists() for p in at.iterdir()):
++            init(at, k)
++        found = sessions(at, k)
++        for t in ts:
++            start = time.time()
++            plan, _ = provider_plan(at, t, k)
++            lines = laid(plan)["0"]
++            texts = {x["number"]: len(x["prompt"]) + len(x["reply"]) for x in lines}
++            S.log(f"layout k{k} t{t}: one batch, {len(lines)} lines, numbers of the sessions {[x[0] for x in found]}, "
++                  f"tokens per line {texts}, key length {C * t}, {time.time() - start:.0f} s: OK")
++    return good
++
++
++if __name__ == "__main__":
++    task, *rest = sys.argv[1:] or [""]
++    if task == "init" and len(rest) == 2:
++        init(Path(rest[0]).resolve(), int(rest[1]))
++    elif task in ("preplain", "plain") and len(rest) == 3:
++        result = {"preplain": preplain, "plain": plain}[task](rest[0], int(rest[1]), int(rest[2]))
++        sys.exit(0 if result else 1)
++    elif task == "cpu" and len(rest) in (3, 4):
++        sys.exit(0 if cpu(rest[0], int(rest[1]), int(rest[2]), wrong=rest[3:] == ["wrong"]) else 1)
++    elif task == "dry" and len(rest) == 3:
++        sys.exit(1 if dry(rest[0], int(rest[1]), int(rest[2])) else 0)
++    elif task == "layout" and len(rest) == 3:
++        sys.exit(0 if layout(rest[0], [int(x) for x in rest[1].split(",")], [int(x) for x in rest[2].split(",")]) else 1)
++    else:
++        sys.exit(__doc__)
+diff --git a/spike/b2/test_gpu_plain.py b/spike/b2/test_gpu_plain.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6ace8a8663ca7776a270313715ff1b9e3e13295
+--- /dev/null
++++ b/spike/b2/test_gpu_plain.py
+@@ -0,0 +1,68 @@
++#!/usr/bin/env python3
++# spike/b2/gpu_plain.py without a planner or a prover (seconds, any host with numpy):
++#     python3 spike/b2/test_gpu_plain.py
++# The sessions by request number, the joined texts (multi.py's per-session prompts), a client's inbox holding only its
++# own receipt and opening, and the GPU batch call of a plain batch: --evidence, the laid batch by --requests, no
++# --session-keys, no --test-keys, no CPU-only options. spike/b2/gpu_plain.py dry and layout check the same on planned
++# programs; spike/b2/gpu_plain.py cpu runs the batch and the clients' checks (with "wrong", the negative control).
++import json
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import gpu_plain as P  # noqa: E402
++
++G, S, multi = P.G, P.S, P.multi
++
++
++def main():
++    with tempfile.TemporaryDirectory() as tmp:
++        out = Path(tmp)
++        P.init(out, 3)
++        found = P.sessions(out, 3)
++        assert [x[0] for x in found] == [0, 1, 2], found
++        for number, name, nonce in found:
++            slot = tuple(S.Client(out, name).state()["params"]["slot"])
++            assert multi.number(slot) == number, (name, slot, number)
++        nonces = [x[2] for x in found]
++        for t in range(1, 9):
++            texts = [P.joined(n, t) for n in nonces]
++            assert len({len(x) for x in texts}) == 1 and len(texts[0]) == 1 + S.TEXT * (t - 1) + S.TEXT - S.REPLY, t
++            assert len({tuple(x) for x in texts}) == 3, "sessions share a joined text"
++            assert texts[0][0] == 5 and texts[0][-(S.TEXT - S.REPLY):] == multi.prompt(nonces[0], t)[1:]
++            assert len(P.filler(5, t)) == len(texts[0])
++            assert len(texts[0]) + S.REPLY <= S.C * t
++        assert P.joined(nonces[0], 2)[1:1 + S.TEXT] == multi.prompt(nonces[0], 1)[1:] + [0] * S.REPLY
++        try:
++            P.sessions(out, 2)
++            raise AssertionError("sessions() took 3 sessions for k = 2")
++        except SystemExit:
++            pass
++
++        inbox = out / "inbox"
++        inbox.mkdir()
++        (inbox / "receipts").write_text("".join(json.dumps({"number": i, "receipt": f"r{i}"}) + "\n" for i in range(4)))
++        (inbox / "openings").write_text("".join(json.dumps({"number": i, "opening": f"o{i}"}) + "\n" for i in range(4)))
++        P.hand_slot(inbox, 2)
++        assert [json.loads(x)["number"] for x in (inbox / "receipts").read_text().splitlines()] == [2]
++        assert [json.loads(x)["number"] for x in (inbox / "openings").read_text().splitlines()] == [2]
++
++        plan = out / "plan"
++        (plan / "0/batches").mkdir(parents=True)
++        G.members.own = lambda plan, home, what: home / "proof.jsonl"
++        G.row.both = lambda plan, own, keep: ["--weights", plan / own / "weights", "--keep", keep, "--index", keep / "index"]
++        with G.Recorder() as calls:
++            G.GpuProvider(out).gpu_prove(plan, {})
++        [batch] = calls.calls
++        words = batch["words"]
++        assert batch["map"] is None and "--session-keys" not in words, words
++        assert "--evidence" in words and "--check" in words, words
++        assert words[words.index("--requests") + 1] == str(plan / "0/batches/0"), words
++        for x in ("--test-keys", "--replay", "--model", "--weights-key", "--master-key"):
++            assert x not in words, (x, words)
++    print("test_gpu_plain: OK")
++
++
++if __name__ == "__main__":
++    main()

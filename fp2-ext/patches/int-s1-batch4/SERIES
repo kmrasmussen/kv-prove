@@ -1,0 +1,6 @@
+upstream=c0b901329435f3060a9b98720529ef1d5575ae69
+upstream_repo=anthropics/FlashProve
+source_branch=gpu/batch-int
+source_commit=5b7752f737eed44c97dc5fb3d5f1b4594670ff31
+tree=f7f125a0fc9c12657252ec3d6d4a77b11707cf63
+patches=36

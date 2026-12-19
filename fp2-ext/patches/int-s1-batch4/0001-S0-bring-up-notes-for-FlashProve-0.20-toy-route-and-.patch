@@ -1,0 +1,155 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 10:31:40 +0100
+Subject: [PATCH 01/36] S0: bring-up notes for FlashProve 0.20 toy route and KV
+ export hook points
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/S0-bringup.md | 136 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 136 insertions(+)
+ create mode 100644 docs/spike/S0-bringup.md
+
+diff --git a/docs/spike/S0-bringup.md b/docs/spike/S0-bringup.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..95be3d1e776ab84e997c1639ded1be6eb193234c
+--- /dev/null
++++ b/docs/spike/S0-bringup.md
+@@ -0,0 +1,136 @@
++# S0 bring-up: FlashProve 2 (0.20.0) on this host, and where a KV export hooks in
++
++Node S0, phase bring-up, of `~/communication/agent-review/PLAN-FP2-DAG.md`. Tree: this worktree, local branch `spike/S0` of the kv-prove clone, at upstream `c0b9013` (identical to `~/zk-inference/flashprove-v2-upstream`: `diff -rq` is empty). Line numbers below are of `c0b9013`. Host: aarch64 NixOS, 16 cores, 30 GB RAM (about 11 GB available while sharing, swap nearly full).
++
++## 1. What runs here
++
++### 1.1 Route 1: verify the stored toy proof (arm64 supported) — RAN, `AS EXPECTED`, 33.7 s
++
++```sh
++cd ~/zk-inference/fp2-spike
++# the pinned Rust (rust-toolchain.toml: nightly-2026-02-27) with musl and wasm targets, into ~/.rustup
++nix shell nixpkgs#rustup --command ./build.sh fetch
++# python3.13 with numpy (a plain `nix shell nixpkgs#python313Packages.numpy` does not reach the system python3)
++nix shell --impure --expr 'with import <nixpkgs> {}; [ rustup xz (python313.withPackages (p: [ p.numpy ])) ]' \
++  --command python3 start.py example
++```
++
++Output (`out/logs/S0-example.log`; python 3.13.12, numpy 2.3.4):
++
++```
++fv 0.20.0 for aarch64-aes, with fast/. Its list is .../fp2-spike/proved/programs.sums
++fv 9673b7238af9fd09, road 5f2368218216cfc2, the listed builds
++client: PASSED (the safeguard on trust, without Lean, with the proved verifier on all proofs, its programs taken on trust, its theorem leaves out toys, its fast build in part unproved, tokens, seed and limit as given, one by one, toys allowed)
++client, with one byte of the proof changed: NO: of the batch the verifier says NO: a path does not lead to its root (src/tree_paths.rs:80:9) (its programs taken on trust)
++AS EXPECTED
++real 0m33.658s
++```
++
++"the listed builds" means the aarch64 `fv` and `road` match `SUMS` byte for byte. On NixOS the rustup binaries run through nix-ld. Nix ran an auto-GC of about 46 GB on first use: disk is tight on this host.
++
++Route 1 verifies `examples/stored` (a proof made upstream) and rejects it after one flipped byte. It proves nothing on this host.
++
++### 1.2 Route 3: toy prove + verify on the CPU — BLOCKED here (x86 + memory)
++
++The command is `python3 start.py demo out/demo` (README.md "Routes 1 to 4"; calls `examples/toy.py`: plan → commit → `row.prove_toy` → kit → `check.py`). Its gate (`start.py:69`, `lacks()` at `start.py:91-135`) needs `numpy torch rust g++ memory`, and on this host fails on:
++
++1. **x86-64 only.** `start.py:108-109` wants AVX2 + PCLMULQDQ. The CPU prover is built with `-march=x86-64-v3 -mpclmul` (`cpu/Makefile:4`, `Makefile:36`) and has six x86-only sites:
++   - carry-less multiply `_mm_clmulepi64_si128`: `cpu/binary.cpp:14-16`, `cpu/chain/g127.h:28`;
++   - BMI2 `_pdep_u64` / `_pext_u64`: `cpu/sumcheck.cpp:80`, `:111`, `:270`.
++   A port is small (PMULL `vmull_p64` from `arm_neon.h` with `+crypto`, and portable pdep/pext loops; about 30 lines), but it is a change to the prover and is unvalidated against upstream bytes. Not done, per the brief.
++2. **Memory.** `start.py:131-133` wants 20 GB *free* (README: 24 GB RAM). This shared host has about 11 GB available, with 14 of 15 GB swap in use.
++3. **torch** for the synthetic toy weights (`tests/row.py` `toy_weights`); on aarch64 it would come from nixpkgs.
++
++**Where to run it instead: the x86 ThinkPad** (needs AVX2+PCLMULQDQ, g++ 13, make, flock, torch, ≥ 24 GB RAM, Python 3.12-3.14). Exact commands there, from README.md:
++
++```sh
++python3 -m venv ~/venv && . ~/venv/bin/activate && pip install -r requirements.txt   # 7 GB
++./build.sh fetch
++python3 start.py demo out/demo        # in the background, 5-12 min; last line "AS EXPECTED"
++```
++
++No GPU is needed for any step of the spike. The GPU route (route 4) is only needed for timing.
++
++## 2. Attention in `functions/ints`: where q, k, v are read and bound
++
++**Spec** (`functions/ints/FUNCTION.md:31-36`, "Attention"): position 0's k, v sums are weights (`first_k`, `first_v`); q, k = round(scale·rotated sums, shift); v = clamped round(sum); score = q·k; P from the exp curve at top − score − 1; o = round(m·ΣPv, shift).
++
++**Code** (`functions/ints/rules.py`):
++
++| step | where | what |
++|-|-|-|
++| axes | `make_axes`, `:318-363` | tokens are (slot, span, pos), span = 32 positions. Keys use the twin axes `keyspan` (= spans) and `key` (= 32) (`:329-330`). `triangle` (`:358`) is the causal map of (span, keyspan) tiles; `later` (`:360`) masks future keys inside a tile. `first`/`not_first` (`:354-355`) are public 0/1 arrays on positions. |
++| weights | `shapes`, `:413-430`; `weights`, `:441-453` | per layer one commitment `layer{i}` with q, k, v, o, `first_k`, `first_v` (shape `K` = heads × pair × C). |
++| project | `project`, `:786-856` | sums `head_sums` (`:778-781`); position 0 replaced by weights at `:790-791`: `sums[name] = self.not_first * sums[name] + scale * self.first * firsts[name]`. Tables `queries` and `keys` (`:794-806`). k is the stored virtual tensor `writes["k"]` (`:815`), shown whole (`:816`). v is `writes["v"] = keys.code - half` (`:843`), bound by the rule at `:841`. |
++| weigh | `weigh`, `:924-991` | **the read**: `k, v = (a.at({span: self.keyspan, pos: key}) for a in (heads.k, heads.v))` (`:928`) renames the position axes to key axes; scores `(triangle * q * k)` (`:943`); `total`, `mix` (`:982-983`) are the Σ P and Σ P v over keys. |
++| average | `average`, `:1003-1047` | o from mix and total. |
++
++**How k, v are bound.** They are *prescribed*: their table `keys` (and q's `queries`) has own rules that fix every plane from tensors fixed earlier (FUNCTION.md:121-128, "One outcome": stage 3). They are never committed. Their syndromes Y′ go under the stage's binary root A, and they are tested at queried places (`spec/PROTOCOL.md:10`, §7). They die with the batch.
++
++**The smallest change for "earlier positions' k, v come from a previously committed stack over p":**
++
++1. Declare, per layer, a second weights commitment `kv{i}` with tensors `k`, `v` on (K-axes, keyspan, key), shaped for the *past* positions. Weights are already read by rules at proof time, by name; `first_k`/`first_v` are the exact precedent of "k, v that are weights, not computed".
++2. In `weigh` at `rules.py:928`, replace `heads.k`/`heads.v` by
++   `past * kv[i]["k"] + own * heads.k` (and likewise v), with `past`, `own` public 0/1 arrays on (keyspan, key) built like `first`/`not_first` (`:354-355`) and used like `:790-792`.
++   The past key positions must also be kept out of the queries: this batch's query spans are only the new ones, so `make_axes` needs `keyspan` larger than `own_span` with the triangle offset by the past length (`:320-330`, `:358`). That is the one shape change. Nested chats already let spans see "ancestor" spans in-batch (`spec/ENDS.md:143-154`, `Layout` via `share_slots`, `rules.py:372-379`); this is the cross-proof version of the same map.
++3. Bounds: `plan/bounds.py` must know the past k is whole within `t.whole(..., 15)` and v within its planes. The past turn's export (§3) is what proves that, so the bound is an assumption of the batch, discharged by the earlier proof (see §3.4).
++
++Nothing else in attention changes: P, total, mix and o already sum over the key axes.
++
++## 3. Stacks over p, copy/tie/link/twin, and a turn export
++
++### 3.1 How a stack is created
++
++- **Declaration.** `plan/function.py:287-297` `Function.weights(name, shapes)` makes a `Weights` (`:98-136`) and, when planning, `engine.weights(name, parts)` → `Commitments.give` (`plan/commitments.py:390-402`). `give` picks the stack by name: a name starting with `settings.second_stack` (default `"safeguard"`, `plan/equation.py:65`) goes to the second stack; rows of the standard length `weight_running` go to `"weights"` (`plan/codes.py:84-86`); anything else gets **its own tree, named after itself**; `index/…` goes to the index. `Program.given` (`plan/program.py:1258-1275`) then emits the stack's root, its outside point z and its answers.
++- **Running folds.** There are exactly three (`commitments.py:407-414`): `running` (model weights and own-named stacks), `second` (second_stack), `third` (index). Each stack's opening joins its fold; F is committed and opened once at the end (PROTOCOL.md §4 "Running folds").
++- **Identity.** At plan end (`plan/function.py:636-656`) each *kind* gets a layout ID: `"model"` (all non-safeguard commitments) and `"safeguard"`. The verifier takes these IDs (`examples/toy.py:69-70`, `ids`), and checks each kind's commit proof and links (`record.py:90`: `STACKS = {"weights": ("ranges", "link"), "safeguard": ("guard", "guard-link")}`).
++- **Lifecycle.** A setup commits the *first table* (master) and a *copy*. The one-time program (`ranges` for weights, `guard` for safeguards) proves the first table's format. The tie (`plan/tie.py:34-…`, `Tie`) commits the copy's pads, sends its rows' answers at two points and batches in that they match the first table under the first fold's row weights. Batches then read the copy. When the copy's tails are spent, `plan/link.py` (`python3 -m plan.link SETUP PROGRAM [STACK]`) re-runs the setup into a new folder with the same `master` and proves only the tie: a **link** (PROTOCOL.md:159). The prover's folder *is* the count, and must never be copied or rolled back (`plan/link.py:9-13`).
++
++### 3.2 Copy, tie, link, twin (spec/PROTOCOL.md:147-161)
++
++- **Copy:** same entries, fresh randomness and pads. Each batch spends t random coefficients a row; only the provider counts (`:147`; LIMITS.md:57).
++- **Tie:** proves copy = first table at two points. It is the only thing linking a copy to the format proof.
++- **Link:** a tie for a later copy; their number is bounded (`:159`, LIMITS.md:60-64).
++- **Twin** (`plan/twin.py`, `:161`): `root.master`/`root.setup` commit the *same rows* as a second stack (the "root"), with one-time program "root" = the tie alone and link "root-link" (`twin.py:1-10`). The twin itself is a batch without requests that reads the model commitment and, **in the safeguards' place, the root** (so it uses the second running fold). It draws two row weights per row, commits one folded row of entries and each stack's folded randomness and pad, and tests these against both trees. Valid only beside the ties of both.
++
++So 0.20 already has, as a precedent: a stack whose format is proved by *another* proof (the root's one-time program is only a tie, and the twin proves its rows equal the model's), and a batch that reads a non-model stack in the second slot.
++
++### 3.3 What a turn export looks like
++
++A turn t's batch computes, per layer, its new rows' k, v as prescribed tables. The export proves those equal the rows of a new stack `KV_t`.
++
++1. **Order of commitment.** The prover runs turn t forward first (it always knows the trace before proving), then runs a setup that commits `KV_t` (first table + copy) holding the new rows' k, v for every layer. Its root and answers enter the batch's chain at the start, like the model's and the safeguards'.
++2. **The export rule.** In `project` after `rules.py:843`, add, on the turn's own positions,
++   `F.rule(kv_t[i]["k"] - writes["k"])` and `F.rule(kv_t[i]["v"] - writes["v"])`.
++   This is an ordinary constraint (PROTOCOL.md §2: "a virtual tensor is 0 everywhere mod p"), batched in under fresh challenges. Sum-checks move it to (a) one term on `KV_t`'s running fold, opened like any weights, and (b) linear terms on the `keys` table (and k's stored virtual), closed by the stage like any other term. Both sides are small integers (k whole by `:816`, v in its planes; the stack's entries in their public set), so mod-p equality is integer equality.
++3. **Format of `KV_t`.** Its one-time program is a tie alone, as for the twin's root (PROTOCOL.md §13: "A root's commit program is the tie alone"). Its "format" (entries whole and in range) is shown by the export batch itself, not by a commit proof.
++4. **Next turn.** Batch t+1 reads `KV_{<t+1}` as past weights (§2) and exports `KV_{t+1}`. Each read spends t of the copy's tails. Re-randomization is a link (fresh copy + tie), and LSM-style merges would be twin-like batches over two KV roots. Those choices are Z0v2's.
++
++### 3.4 The "decoded matrix may differ in ≤ e places" issue
++
++R2 (§1.3) noted that the stage binds a prescribed table only as "at most one matrix has the syndromes Y′ and is within e places of the reference", and that terms on a stage's tables speak of that **decoded** matrix (PROTOCOL.md §7 step 1; §5 "A copy … isn't held to its own words: all terms on it speak of the decoded matrix").
++
++My reading, to be confirmed by Z0v2 and F1 against SECURITY.md 4.4:
++
++- **An export by a rule over all positions inherits the stage's soundness, with no new error term.** The export's terms land on the decoded matrix like the attention terms do. PROTOCOL.md §7 "Why it works": if the decoded matrix exists and is not the reference, it breaks one of the table's own constraints (batched in step 2), so the claim is false. If it doesn't exist, u breaks the syndromes or samples, or differs from the reference's fold in more than e places, and the queries catch it. If the proof accepts and no challenge is bad, decoded = reference, so the stack rows = reference k, v. The e-slack is a step *inside* the stage's argument, not a residue in its conclusion.
++- **What would be unsound** is an export only at the stage's *queried places* (the riders/copies of step 7). Equality there pins the stack only where queried, and a stack differing from k in ≤ e unqueried places would pass. Do not build the export from copies.
++- **Two ordering constraints** the planner must keep (PROTOCOL.md §7 "Order"): the export rule must be batched in before the `keys` table's step 3 closes ("No term reaches a table after its step 3"), and `KV_t` must be committed before the challenges of that rule. Both hold if `KV_t` is given at the batch start.
++- **What is genuinely new.** SECURITY.md:18 says a batch *assumes* both commitments' formats and their copies' ties, each the first claim of another proof. For `KV_t` the format claim is discharged by batch t, and batch t+1 assumes it. This cross-batch discharge is the composition step that L2/L3 must state, and it is where hiding also needs care: batch t opens `KV_t` once, and every later turn opens it again from the same copy until a link.
++
++## 4. Spike steps (2-turn toy session, tampered export rejected)
++
++All on the x86 ThinkPad (route 3 toolchain). No GPU. Lean untouched.
++
++1. **Baseline.** On the ThinkPad: `./build.sh fetch`, venv, `python3 start.py demo out/demo` → `AS EXPECTED`. Save `out/demo` as the reference plan, proof and key. (Optionally port the six intrinsics to aarch64 later, as a separate change.)
++2. **Turn layout.** In `functions/ints/small.py` / the toy config, fix a 2-turn shape: turn 1 = P1 positions, turn 2 = P2 new positions seeing P1 + P2 keys. Pick span-aligned sizes (multiples of 32) to stay inside the toy's one-card, few-span plan.
++3. **KV commitment kind.** Add a third ID'd kind `"kv"`: name prefix routing in `Commitments.give` (`plan/commitments.py:390-402`), its own fold or the second-stack slot (the toy has a safeguard; the twin precedent swaps it out, so a 4th fold in `all_folds`, `:407-414`, is cleaner), layout ID at `plan/function.py:639-656`, `STACKS["kv"] = ("kv-tie", "kv-link")` in `record.py:90`, and its one-time program = tie alone (copy `plan/twin.py`'s "root" pattern).
++4. **Export (turn 1).** In `rules.py` `project` (after `:843`), add the two export rules against `kv1[i]`. Prove turn 1 with `KV_1` committed first. Verify.
++5. **Read (turn 2).** In `make_axes` (`:318-363`) give keyspan the past spans; build `past`/`own` masks like `:354-355`; in `weigh` (`:928`) read `past * kv1 + own * heads`. Teach `plan/bounds.py` the past bounds. Prove turn 2 reading `KV_1` (and exporting `KV_2`). Verify with both IDs.
++6. **Equivalence check.** Compare turn 2's logits with the unchanged 0.20 toy run on the concatenated P1 + P2 request (`examples/toy.py` with the longer prompt). They must be bit-equal (FUNCTION.md:16: a row reads only earlier rows).
++7. **Tamper tests** (each must be rejected by `check.py --toy`):
++   - flip one k entry in `KV_1`'s setup before committing (export mismatch in turn 1);
++   - commit `KV_1` honestly, but give turn 2 a different `KV_1'` with one changed row (the ID differs, or with the same ID the opening fails);
++   - one flipped byte in each proof (the existing `AS EXPECTED` check).
++8. **Report:** plan size and proof size deltas versus baseline, prove time per turn, and which audit (`plan/audit/`) counts changed.
++
++Pass criterion (plan, G-spike): steps 4-7 accept the honest 2-turn session and reject every tamper.
