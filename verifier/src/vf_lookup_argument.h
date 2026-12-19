@@ -292,7 +292,20 @@ static HForest forestPad(HFork &F, Tr &tr, const vector<Call *> &cl, const vecto
       for (int i = 0; i < k.k; i++) tt = tt + eS(u[i], 1ull << (k.k - 1 - i));
     } else {
       const vector<Ex> et = eqTab(u, k.k);
-      for (size_t t = 0; t < et.size(); t++) tt = tt + eS(et[t], (*k.tau)[t]);
+      const u64 *tp = k.tau->data();
+      if (et.size() >= 4096 && innerThreads > 1) {
+        const size_t nblk = (et.size() + 2047) / 2048;
+        vector<Ex> partial(nblk, eZ());
+        parFor(nblk, [&](u64 b) {
+          const size_t lo = (size_t)b * 2048, hi = std::min(et.size(), lo + 2048);
+          Ex acc = eZ();
+          for (size_t t = lo; t < hi; t++) acc = acc + eS(et[t], tp[t]);
+          partial[b] = acc;
+        });
+        for (const Ex &p : partial) tt = tt + p;
+      } else {
+        for (size_t t = 0; t < et.size(); t++) tt = tt + eS(et[t], tp[t]);
+      }
     }
     h.tT[c] = tt;
   }
@@ -372,7 +385,7 @@ template <class FB, class FP> static vector<Aff> forestPlaneClaims(HFork &F, HFo
       for (u64 th = 0; th < (1ull << w); th++) affAdd(at[e], TB(e, (c << w) + th), ec[c] * et[th]);
   }
   Aff f = affC(eZ() - eB((1ull << h.v()) - h.padding()));
-  for (u64 col = 0; col < ((u64)h.NC << w); col++) f = f + TP(col);
+  for (u64 col = 0; col < ((u64)h.NC << w); col++) affAdd(f, TP(col), eO());
   return {pscRow(F, h.leaves, eO(), at[0] * h.leavesA), affSlot(h.sBit) - at[1], f};
 }
 template <class FB, class FP> static void forestPlaneLins(HFork &F, HForest &h, int lm, FB TB, FP TP) {

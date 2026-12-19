@@ -164,7 +164,7 @@ inline Plan new_chain(const Setting &s, Scope scope, bool compact) {
   p.begin_scope(scope);
   return p;
 }
-inline void add_chain(FilePlan &f, const std::string &name, const Plan &p) { f.chains.push_back(ChainPlan{name, p.finish()}); }
+inline void add_chain(FilePlan &f, const std::string &name, Plan &p) { f.chains.push_back(ChainPlan{name, p.finish_move()}); }
 
 /* What the three files' plans are made from: the parameter file's lines, what is derived from
    them, and each file's codes by number. If `refused` is not empty, it says why sizing failed, and

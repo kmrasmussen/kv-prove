@@ -154,7 +154,7 @@ inline void write_opening(Writer &w, const OracleTreeShape &s, const PositionLis
   o.salts.assign(n_pos * s.salt_bytes, 0);
   if (!r.ok()) return false;
   const size_t stride = width * F_BYTES + s.salt_bytes;
-  if (n_pos * width >= 1024 && verify_threads() > 1) {
+  if (n_pos * width >= 512 && verify_threads() > 1) {
     const u8 *base = r.take(n_pos * stride);
     if (!base) return false;
     std::atomic<bool> all_ok{true};
@@ -175,19 +175,39 @@ inline void write_opening(Writer &w, const OracleTreeShape &s, const PositionLis
       r.refuse();
       return false;
     }
+    const u8 *gbase = r.take(given_n * DIGEST_BYTES);
+    if (!gbase) return false;
+    for (size_t i = 0; i < given_n; i++) digest_from_bytes(gbase + i * DIGEST_BYTES, o.given[i]);
+    return true;
+  }
+  const u8 *base = r.take(n_pos * stride);
+  if (!base) {
+    // Fall back to element-by-element reading so partial prefix is zeroed on truncation identically.
+    for (size_t i = 0; i < n_pos; i++) {
+      for (size_t j = 0; j < width; j++)
+        if (!r.get(o.columns[i * width + j])) return false;
+      const u8 *q = r.take(s.salt_bytes);
+      if (!q) return false;
+      std::copy(q, q + s.salt_bytes, o.salts.begin() + i * s.salt_bytes);
+    }
     for (Digest &d : o.given)
       if (!r.get(d)) return false;
     return true;
   }
   for (size_t i = 0; i < n_pos; i++) {
-    for (size_t j = 0; j < width; j++)
-      if (!r.get(o.columns[i * width + j])) return false;
-    const u8 *q = r.take(s.salt_bytes);
-    if (!q) return false;
-    std::copy(q, q + s.salt_bytes, o.salts.begin() + i * s.salt_bytes);
+    const u8 *p = base + i * stride;
+    F *dst = o.columns.data() + i * width;
+    for (size_t j = 0; j < width; j++) {
+      if (!F_from_bytes(p + j * F_BYTES, dst[j])) {
+        r.refuse();
+        return false;
+      }
+    }
+    std::copy(p + width * F_BYTES, p + stride, o.salts.data() + i * s.salt_bytes);
   }
-  for (Digest &d : o.given)
-    if (!r.get(d)) return false;
+  const u8 *gbase = r.take(given_n * DIGEST_BYTES);
+  if (!gbase) return false;
+  for (size_t i = 0; i < given_n; i++) digest_from_bytes(gbase + i * DIGEST_BYTES, o.given[i]);
   return true;
 }
 

@@ -238,6 +238,21 @@ struct HFork {
     return owed.back();
   }
   Ex kap() { return kapTake(nClaim++); }
+  // Marks `count` consecutive claims [nClaim, nClaim + count) as taken without computing theta^c
+  // for each one (used by batched loops that step powers geometrically).
+  void kapConsume(u32 count) {
+    if (doorShutF) refuse(G_ + "internal-f-door");
+    if (count == 0) return;
+    if (!kapMapF.empty()) {
+      if (count > planClaimsF || nClaim > planClaimsF - count || kapMapF.size() != planClaimsF)
+        refuse(G_ + "internal-f-draws");
+      for (u32 i = 0; i < count; i++) {
+        if (kapMapF[nClaim + i]) refuse(G_ + "internal-f-draws");
+        kapMapF[nClaim + i] = 1;
+      }
+    }
+    nClaim += count;
+  }
   // Test support for the checkers under verifier/tests (claims_report.h there);
   // cp_verify never sets valuesF. With valuesF (the prover's virtual rows and mask row), each claim
   // is recorded when added, and judgeAll() lists those whose value is not 0.
@@ -390,8 +405,22 @@ static void trimL(HFork &F) {
     for (auto &r : X.rows) vector<Ex>().swap(r.L);
 }
 static void fillL(HFork &F) {
-  for (auto &X : F.trees)
-    for (auto &r : X.rows) r.L.assign(X.K, eZ());
+  struct Job {
+    size_t ti, ri;
+    u64 K;
+  };
+  vector<Job> jobs;
+  for (size_t ti = 0; ti < F.trees.size(); ti++)
+    for (size_t ri = 0; ri < F.trees[ti].rows.size(); ri++)
+      jobs.push_back(Job{ti, ri, F.trees[ti].K});
+  if (jobs.size() >= 2 && innerThreads > 1) {
+    parFor(jobs.size(), [&](u64 idx) {
+      const Job &j = jobs[idx];
+      F.trees[j.ti].rows[j.ri].L.assign(j.K, eZ());
+    });
+  } else {
+    for (const Job &j : jobs) F.trees[j.ti].rows[j.ri].L.assign(j.K, eZ());
+  }
 }
 
 #include "vf_sumcheck_psc.h"  // Psc, pscBegin, pscEnds, pscRow: the masked sumcheck

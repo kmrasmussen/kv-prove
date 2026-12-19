@@ -56,10 +56,29 @@ public:
   // second, different value (a clash).
   bool put(unsigned depth, u64 place, const Digest &value) {
     entered_++;
-    const auto at = seen_.emplace(tree_index(depth, place), value);
-    if (at.second && on_trial_) fresh_.push_back(at.first->first);
-    if (!at.second && at.first->second != value) clashed_ = true;
-    return !clashed_;
+    const u64 k = tree_index(depth, place);
+    if (table_.empty() || (used_ + 1) * 10 >= table_.size() * 7) rehash(table_.empty() ? 256 : table_.size() * 2);
+    const size_t mask = table_.size() - 1;
+    size_t idx = hash_u64(k) & mask;
+    size_t first_tomb = table_.size();
+    for (;;) {
+      const u64 ek = table_[idx].key;
+      if (ek == k) {
+        if (table_[idx].val != value) clashed_ = true;
+        return !clashed_;
+      }
+      if (ek == 0) {
+        const size_t dst = first_tomb < table_.size() ? first_tomb : idx;
+        if (first_tomb == table_.size()) used_++;
+        table_[dst].key = k;
+        table_[dst].val = value;
+        count_++;
+        if (on_trial_) fresh_.push_back(k);
+        return !clashed_;
+      }
+      if (ek == TOMBSTONE && first_tomb == table_.size()) first_tomb = idx;
+      idx = (idx + 1) & mask;
+    }
   }
   bool clashed() const { return clashed_; }
   // A check calls begin(), then put(), then keep() if it accepts the opening and otherwise
@@ -73,17 +92,59 @@ public:
   }
   void keep() { on_trial_ = false, fresh_.clear(); }
   void take_back() {
-    for (u64 vertex : fresh_) seen_.erase(vertex);
+    if (!table_.empty()) {
+      const size_t mask = table_.size() - 1;
+      for (u64 k : fresh_) {
+        size_t idx = hash_u64(k) & mask;
+        for (;;) {
+          const u64 ek = table_[idx].key;
+          if (ek == k) {
+            table_[idx].key = TOMBSTONE;
+            count_--;
+            break;
+          }
+          if (ek == 0) break;
+          idx = (idx + 1) & mask;
+        }
+      }
+    }
     clashed_ = clashed_before_;
     keep();
   }
   // For tests: the number of put() calls, those taken back included, and of vertices recorded.
   u64 entered() const { return entered_; }
-  size_t vertices() const { return seen_.size(); }
+  size_t vertices() const { return count_; }
 
 private:
-  std::map<u64, Digest> seen_;
+  static constexpr u64 TOMBSTONE = ~u64(0);
+  struct Entry {
+    u64 key = 0;
+    Digest val{};
+  };
+  static size_t hash_u64(u64 x) {
+    x ^= x >> 30;
+    x *= 0xbf58476d1ce4e5b9ULL;
+    x ^= x >> 27;
+    x *= 0x94d049bb133111ebULL;
+    return static_cast<size_t>(x ^ (x >> 31));
+  }
+  void rehash(size_t new_cap) {
+    // If tombstones inflated used_, keep capacity if live count is small.
+    if (count_ * 4 < new_cap / 2 && new_cap > 256) new_cap = table_.size();
+    std::vector<Entry> nt(new_cap);
+    const size_t mask = new_cap - 1;
+    for (const Entry &e : table_) {
+      if (e.key == 0 || e.key == TOMBSTONE) continue;
+      size_t idx = hash_u64(e.key) & mask;
+      while (nt[idx].key != 0) idx = (idx + 1) & mask;
+      nt[idx] = e;
+    }
+    table_.swap(nt);
+    used_ = count_;
+  }
+  std::vector<Entry> table_;
   std::vector<u64> fresh_; // the vertices entered since begin()
+  size_t count_ = 0, used_ = 0;
   u64 entered_ = 0;
   bool clashed_ = false, clashed_before_ = false, on_trial_ = false;
 };
@@ -194,11 +255,11 @@ inline size_t tree_given_count(const TreeShape &s, const PositionList &list) {
     if (seen && s.log_n > 0) seen->put(s.log_n, list[i], leaves[i]);
     now[i] = {list[i], leaves[i]};
   }
-  struct PairTask {
+  struct PairRef {
     u64 parent;
-    Digest left, right;
+    const Digest *left, *right;
   };
-  std::vector<PairTask> tasks;
+  std::vector<PairRef> tasks;
   std::vector<Digest> out_digests;
   size_t used = 0;
   bool walk_ok = true;
@@ -208,7 +269,7 @@ inline size_t tree_given_count(const TreeShape &s, const PositionList &list) {
     for (size_t v = 0; v < now.size(); v++) {
       const u64 place = now[v].first, parent = place >> 1;
       if ((place & 1) == 0 && v + 1 < now.size() && now[v + 1].first == place + 1) {
-        tasks.push_back(PairTask{parent, now[v].second, now[v + 1].second});
+        tasks.push_back(PairRef{parent, &now[v].second, &now[v + 1].second});
         v++;
       } else {
         if (used == given.size()) {
@@ -218,33 +279,35 @@ inline size_t tree_given_count(const TreeShape &s, const PositionList &list) {
         const Digest &other = given[used++];
         if (seen) seen->put(d, place ^ 1, other); // d >= 1 > 0
         if (place & 1)
-          tasks.push_back(PairTask{parent, other, now[v].second});
+          tasks.push_back(PairRef{parent, &other, &now[v].second});
         else
-          tasks.push_back(PairTask{parent, now[v].second, other});
+          tasks.push_back(PairRef{parent, &now[v].second, &other});
       }
     }
     if (!walk_ok) break;
     out_digests.resize(tasks.size());
-    parallel_for_range(
-        tasks.size(), 16,
-        [&](size_t lo, size_t hi) {
-          size_t k = lo;
-          if constexpr (HashFn::SIMD_LANES >= 4) {
-            for (; k + 4 <= hi; k += 4) {
-              const Digest l[4] = {tasks[k].left, tasks[k + 1].left, tasks[k + 2].left, tasks[k + 3].left};
-              const Digest r[4] = {tasks[k].right, tasks[k + 1].right, tasks[k + 2].right, tasks[k + 3].right};
-              vertex_x4(tag, l, r, &out_digests[k]);
-            }
-          }
-          if constexpr (HashFn::SIMD_LANES >= 2) {
-            for (; k + 2 <= hi; k += 2) {
-              vertex_x2(tag, tasks[k].left, tasks[k].right, tasks[k + 1].left, tasks[k + 1].right, out_digests[k],
-                        out_digests[k + 1]);
-            }
-          }
-          for (; k < hi; k++) out_digests[k] = vertex(tag, tasks[k].left, tasks[k].right);
-        },
-        nt);
+    auto run_range = [&](size_t lo, size_t hi) {
+      size_t k = lo;
+      if constexpr (HashFn::SIMD_LANES >= 4) {
+        for (; k + 4 <= hi; k += 4) {
+          const Digest l[4] = {*tasks[k].left, *tasks[k + 1].left, *tasks[k + 2].left, *tasks[k + 3].left};
+          const Digest r[4] = {*tasks[k].right, *tasks[k + 1].right, *tasks[k + 2].right, *tasks[k + 3].right};
+          vertex_x4(tag, l, r, &out_digests[k]);
+        }
+      }
+      if constexpr (HashFn::SIMD_LANES >= 2) {
+        for (; k + 2 <= hi; k += 2) {
+          vertex_x2(tag, *tasks[k].left, *tasks[k].right, *tasks[k + 1].left, *tasks[k + 1].right, out_digests[k],
+                    out_digests[k + 1]);
+        }
+      }
+      for (; k < hi; k++) out_digests[k] = vertex(tag, *tasks[k].left, *tasks[k].right);
+    };
+    if (nt > 1 && tasks.size() >= 32) {
+      parallel_for_range(tasks.size(), 16, run_range, nt);
+    } else {
+      run_range(0, tasks.size());
+    }
     next.resize(tasks.size());
     for (size_t k = 0; k < tasks.size(); k++) {
       if (seen && d - 1 > 0) seen->put(d - 1, tasks[k].parent, out_digests[k]);

@@ -31,6 +31,7 @@
 #include "numbers/real.h"
 #include "numbers/round_names.h"
 #include "numbers/setting.h"
+#include "parallel.h"
 
 namespace blk {
 
@@ -374,15 +375,26 @@ class Planned final {
       while (Big::cmp(Big::two_to(bits), set.p) < 0) ++bits;  // a word's bits that are looked at
       return (Bound((u64)set.degree) * Bound::pow(Bound::ratio(Big::two_to(bits) - set.p, Big::two_to(bits)), DRAW_TRIES)).error();
     }
+    Real nonzero_unit() const {
+      return (Bound(1) / Bound::pow(Bound(set.card_E()), NONZERO_TRIES)).error();
+    }
     // The round's error with the distance of its draws from uniform. unit: capped().
-    Real whole_error(const PlanRound &r, const Real &unit) const {
+    Real whole_error(const PlanRound &r, const Real &unit, const Real &nz_unit) const {
       if (!r.draw_E) return r.error;
       Real e = Real::add(r.error, Real::mul(unit, Real(r.draw_E + (NONZERO_TRIES - 1) * r.draw_nonzero), Dir::UP), Dir::UP);
       if (r.draw_nonzero)  // the chance that every candidate is 0, so that the element is 1
-        e = Real::add(e, Real::mul((Bound(1) / Bound::pow(Bound(set.card_E()), NONZERO_TRIES)).error(), Real(r.draw_nonzero), Dir::UP), Dir::UP);
+        e = Real::add(e, Real::mul(nz_unit, Real(r.draw_nonzero), Dir::UP), Dir::UP);
+      return e;
+    }
+    Real whole_error(const PlanRound &r, const Real &unit) const {
+      if (!r.draw_E) return r.error;
+      Real e = Real::add(r.error, Real::mul(unit, Real(r.draw_E + (NONZERO_TRIES - 1) * r.draw_nonzero), Dir::UP), Dir::UP);
+      if (r.draw_nonzero)
+        e = Real::add(e, Real::mul(nonzero_unit(), Real(r.draw_nonzero), Dir::UP), Dir::UP);
       return e;
     }
     // Does the round hold at the setting's target, work counted? An exact comparison.
+    bool holds(const PlanRound &r, const Real &unit, const Real &nz_unit) const { return whole_error(r, unit, nz_unit) <= Real::two_to((long)r.work_bits - (long)set.target); }
     bool holds(const PlanRound &r, const Real &unit) const { return whole_error(r, unit) <= Real::two_to((long)r.work_bits - (long)set.target); }
     bool holds(const PlanRound &r) const { return holds(r, capped()); }
 
@@ -394,13 +406,35 @@ class Planned final {
     ~Data() = default;
     Data(const Setting &s, const std::vector<PlanRound> &rounds, const std::vector<PlanMessage> &messages, const std::vector<std::string> &names, const std::string &refused)
         : set(s), rounds_(rounds), messages_(messages), parts(names), verdict_(judged(refused)) {}
+    Data(const Setting &s, std::vector<PlanRound> &&rounds, std::vector<PlanMessage> &&messages, std::vector<std::string> &&names, const std::string &refused)
+        : set(s), rounds_(std::move(rounds)), messages_(std::move(messages)), parts(std::move(names)), verdict_(judged(refused)) {}
     static std::string at(size_t i, const PlanRound &r) { return "round " + std::to_string(i + 1) + ", " + r.name + (r.where.empty() ? "" : ", " + r.where) + ": "; }
     std::pair<Cause, std::string> judged(const std::string &refused) const {
       if (!refused.empty()) return {Cause::REFUSED, refused};
       const Real unit = capped();
-      for (size_t i = 0; i < rounds_.size(); ++i) {
-        if (!holds(rounds_[i], unit)) return {Cause::ABOVE_THE_TARGET, at(i, rounds_[i]) + "the error is above the target, work counted"};
-        if (const char *fault = rounds_[i].word_fault()) return {Cause::WORD, at(i, rounds_[i]) + fault};
+      const Real nz_unit = nonzero_unit();
+      if (rounds_.size() >= 1024 && verify_threads() > 1) {
+        std::atomic<size_t> first_bad{rounds_.size()};
+        parallel_for_range(rounds_.size(), 256, [&](size_t lo, size_t hi) {
+          for (size_t i = lo; i < hi; ++i) {
+            if (i >= first_bad.load(std::memory_order_relaxed)) break;
+            if (!holds(rounds_[i], unit, nz_unit) || rounds_[i].word_fault() != nullptr) {
+              size_t cur = first_bad.load(std::memory_order_relaxed);
+              while (i < cur && !first_bad.compare_exchange_weak(cur, i, std::memory_order_relaxed)) {}
+              break;
+            }
+          }
+        });
+        const size_t bad = first_bad.load(std::memory_order_relaxed);
+        if (bad < rounds_.size()) {
+          if (!holds(rounds_[bad], unit, nz_unit)) return {Cause::ABOVE_THE_TARGET, at(bad, rounds_[bad]) + "the error is above the target, work counted"};
+          if (const char *fault = rounds_[bad].word_fault()) return {Cause::WORD, at(bad, rounds_[bad]) + fault};
+        }
+      } else {
+        for (size_t i = 0; i < rounds_.size(); ++i) {
+          if (!holds(rounds_[i], unit, nz_unit)) return {Cause::ABOVE_THE_TARGET, at(i, rounds_[i]) + "the error is above the target, work counted"};
+          if (const char *fault = rounds_[i].word_fault()) return {Cause::WORD, at(i, rounds_[i]) + fault};
+        }
       }
       /* All rounds that state the same two codes must state the same `rule` and `m` (see
          `PricedGroup`). The round that begins a stage, its fold's rounds and the round that draws
@@ -457,6 +491,12 @@ class Plan final {
     if (refused.empty() && (open_bytes_ || open_roots_ || open_answers_)) refused = "the plan ends in the middle of a prover's message: no round takes it in";
     if (refused.empty() && !repeat_.empty()) refused = "the plan ends inside a repeat";
     return Planned(new Planned::Data(set, rounds_, messages_, parts_, refused));
+  }
+  Planned finish_move() {
+    std::string refused = refused_;
+    if (refused.empty() && (open_bytes_ || open_roots_ || open_answers_)) refused = "the plan ends in the middle of a prover's message: no round takes it in";
+    if (refused.empty() && !repeat_.empty()) refused = "the plan ends inside a repeat";
+    return Planned(new Planned::Data(set, std::move(rounds_), std::move(messages_), std::move(parts_), refused));
   }
 
   // Rejects the plan: for parameters outside a formula's range, and for whatever else a caller

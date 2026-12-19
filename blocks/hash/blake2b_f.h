@@ -215,12 +215,18 @@ struct Blake2bF {
     const uint8x16_t tbl24 = {3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10};
     const uint8x16_t tbl16 = {2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9};
     uint64x2_t hv[8], mv[16], v[16];
-    for (int i = 0; i < 8; ++i) {
-      hv[i] = vcombine_u64(vcreate_u64(h0[i]), vcreate_u64(h1[i]));
+    for (int i = 0; i < 8; i += 2) {
+      uint64x2_t a0 = vld1q_u64(h0 + i), a1 = vld1q_u64(h1 + i);
+      hv[i]     = vtrn1q_u64(a0, a1);
+      hv[i + 1] = vtrn2q_u64(a0, a1);
       v[i] = hv[i];
+      v[i + 1] = hv[i + 1];
     }
-    for (int i = 0; i < 16; ++i)
-      mv[i] = vcombine_u64(vcreate_u64(m0[i]), vcreate_u64(m1[i]));
+    for (int i = 0; i < 16; i += 2) {
+      uint64x2_t a0 = vld1q_u64(m0 + i), a1 = vld1q_u64(m1 + i);
+      mv[i]     = vtrn1q_u64(a0, a1);
+      mv[i + 1] = vtrn2q_u64(a0, a1);
+    }
     v[8]  = vdupq_n_u64(blake2b_IV0);
     v[9]  = vdupq_n_u64(blake2b_IV1);
     v[10] = vdupq_n_u64(blake2b_IV2);
@@ -268,10 +274,11 @@ struct Blake2bF {
     BLK_B2_NEON_ROUND(11);
 #undef BLK_B2_NEON_ROUND
 #undef BLK_B2_NEON_G
-    for (int i = 0; i < 8; ++i) {
-      uint64x2_t res = veorq_u64(hv[i], veorq_u64(v[i], v[i + 8]));
-      h0[i] = vgetq_lane_u64(res, 0);
-      h1[i] = vgetq_lane_u64(res, 1);
+    for (int i = 0; i < 8; i += 2) {
+      uint64x2_t r0 = veorq_u64(hv[i], veorq_u64(v[i], v[i + 8]));
+      uint64x2_t r1 = veorq_u64(hv[i + 1], veorq_u64(v[i + 1], v[i + 9]));
+      vst1q_u64(h0 + i, vtrn1q_u64(r0, r1));
+      vst1q_u64(h1 + i, vtrn2q_u64(r0, r1));
     }
   }
 #endif

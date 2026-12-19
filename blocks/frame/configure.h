@@ -25,6 +25,7 @@
 #include "frame/key_fixed.h"
 #include "iop/req_rows.h"
 #include "numbers/accounting.h"
+#include "parallel.h"
 
 namespace blk {
 
@@ -148,6 +149,7 @@ class Configured {
   bool needs_work() const { return work_[0].needed; }
   double bits_without_work() const { return work_[0].bits_without; }
   unsigned work() const { return work_[0].bits; }
+  const Accounting &file_account(size_t idx) const { return file_accounts_[idx]; }
 
  private:
   Configured() = default;
@@ -158,7 +160,32 @@ class Configured {
   RequestFixed fixed_;
   std::vector<RangeCheck> range_checks_;
   Work work_[3];
+  Accounting file_accounts_[3];
 };
+
+// Accounts across one or more FilePlans without copying their PlanRounds into a merged Plan.
+// Falls back to account(merged(...)) if any chain is refused or uses a different Setting.
+inline Accounting account_files(const Setting &s, const std::vector<const FilePlan *> &files) {
+  std::vector<const Planned *> plans;
+  u64 extra_calls = 0;
+  bool fast_ok = !files.empty();
+  for (const FilePlan *f : files) {
+    if (!f) { fast_ok = false; break; }
+    for (size_t i = 0; i < f->chains.size(); ++i) {
+      const Planned &cp = f->chains[i].plan;
+      if (cp->refused() || !Plan::same_setting(cp->set, s)) { fast_ok = false; break; }
+      plans.push_back(&cp);
+      if (i == 0 && f->has_place) extra_calls += 1 + (u64)f->place_depth;
+    }
+    if (!fast_ok) break;
+  }
+  if (fast_ok && !plans.empty()) return account_plans(plans, extra_calls);
+  std::vector<FilePlan> copy;
+  copy.reserve(files.size());
+  for (const FilePlan *f : files)
+    if (f) copy.push_back(*f);
+  return account(merged(s, copy));
+}
 
 // files: the public files' bytes, the parameter file first. A rejection's reason, refused(), is a
 // text for a log; every number in it follows from the files if the caller's function keeps to them
@@ -173,18 +200,27 @@ inline Configured configure(const std::vector<std::string> &files, ShapesOf shap
   const Subproofs &sub = s.sub;  // its functions are called here and stored nowhere
   c.sized_ = sized(par, sub);
   if (!(c.refused_ = c.sized_.refused).empty()) return c;
-  c.proof_ = file_proof(c.sized_, sub, false), c.key_ = file_key(c.sized_, false), c.entry_ = file_entry(c.sized_, false);
-  int file = 0;
-  for (const FilePlan *f : {&c.proof_, &c.key_, &c.entry_}) {
+  // Build proof plan on the main thread so Planned::Data::judged() uses all verify_threads();
+  // key, entry and configuration_digest are tiny and run in parallel right after.
+  c.proof_ = file_proof(c.sized_, sub, false);
+  parallel_for(3, 1, [&](size_t job) {
+    if (job == 0) c.key_ = file_key(c.sized_, false);
+    else if (job == 1) c.entry_ = file_entry(c.sized_, false);
+    else c.fixed_.configuration = configuration_digest(files);
+  });
+  // Validate and account directly across chain plans (zero PlanRound copying, full verify_threads()).
+  const FilePlan *const fps[3] = {&c.proof_, &c.key_, &c.entry_};
+  for (size_t idx = 0; idx < 3; ++idx) {
+    const FilePlan *f = fps[idx];
     for (const ChainPlan &chain : f->chains) {
       const std::string where = f->name + ", " + chain.name;
-      if (!chain.plan->holds()) return c.refused_ = where + ": " + chain.plan->why_not(), c;  // no file is worth anything under such parameters
+      if (!chain.plan->holds()) return c.refused_ = where + ": " + chain.plan->why_not(), c;
       if (!chain.plan->names_of_the_format()) return c.refused_ = where + ": a round has a name that is none of the format's", c;
     }
-    const Planned whole = merged(c.sized_.d.set, {*f});
-    if (whole->refused()) return c.refused_ = f->name + ": " + whole->why_not(), c;  // a chain's errors were computed under a `Setting` other than the file's
-    const Accounting a = account(whole);
-    c.work_[file++] = Configured::Work{a.needs_work, a.lists.bits, a.lists.work};
+    Accounting a = account_files(c.sized_.d.set, {f});
+    if (!a.refused.empty()) return c.refused_ = f->name + ": " + a.refused, c;
+    c.work_[idx] = Configured::Work{a.needs_work, a.lists.bits, a.lists.work};
+    c.file_accounts_[idx] = std::move(a);
   }
   /* Committer, prover and verifier alike reject files that miss a condition for hiding, before a
      table is made. A verifier cannot see a missed condition in a proof; but here anyone who relies
@@ -197,7 +233,6 @@ inline Configured configure(const std::vector<std::string> &files, ShapesOf shap
     c.range_checks_ = s.range_checks;
   }
   RequestFixed &f = c.fixed_;
-  f.configuration = configuration_digest(files);
   if (const char *fault = key_fault(key_fixed(c.sized_, f.configuration))) return c.refused_ = std::string("key: ") + fault, c;  // rejected here, before a table is committed, with the reason from `key_fault`
   f.codes = c.sized_.proof_codes, f.lin = c.sized_.batch.S, f.shape = c.sized_.request;
   f.layout = std::move(s.layout), f.identifiers = std::move(s.identifiers), f.pending_rows = sub.pending_rows;

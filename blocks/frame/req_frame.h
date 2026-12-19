@@ -76,32 +76,98 @@ struct LayoutLines {
 // spellings, each with another configuration digest.
 inline const char *layout_read(const std::string &text, LayoutLines &out) {
   out = LayoutLines();
-  for (size_t at = 0; at < text.size();) {
-    size_t end = text.find('\n', at);
-    if (end == std::string::npos) end = text.size();
-    const std::string line = text.substr(at, end - at);
-    at = end + 1;
-    if (line.find_first_not_of(" \t\r") == std::string::npos || line[0] == '#') continue;
-    unsigned long long link, moment, group, array, R, a, K, e, row, place, br, bj, sj, rows, life;
-    char c = 0, tail = 0;
-    if (std::sscanf(line.c_str(), "%llu %llu %llu %llu %llu %llu %llu %llu %c %llu %llu %llu %llu %llu %c", &link, &moment, &group, &array, &R, &a,
-                    &K, &e, &c, &row, &place, &br, &bj, &sj, &tail) == 14) {
-      if (!link || !moment || !group || link >> 20 || moment >> 20 || group >> 20 || array >> 20) return "a block's line has a link, moment or group 0 (they are counted from 1), or a number of 2^20 or more";
-      if ((c != 'r' && c != 'c') || sj != 0 || a >= 48 || e >= 48 || br >= 48 || bj >= 48) return "a block's line has another letter than r or c, a last number that is not 0, or a logarithm of 48 or more";
-      LayoutBlock b;
-      b.link = (unsigned)link - 1, b.moment = (unsigned)moment - 1, b.group = (unsigned)group - 1, b.array = (unsigned)array;
-      b.at.first_i = R, b.at.bits_i = (unsigned)a, b.at.first_c = K, b.at.bits_c = (unsigned)e, b.at.i_is_low = c == 'r';
-      b.at.first_row = row, b.at.first_place = place, b.at.row_bits = (unsigned)br, b.at.place_bits = (unsigned)bj;
-      out.blocks.push_back(b);
-    } else if (std::sscanf(line.c_str(), "%llu %llu %llu %c %llu %llu %c", &link, &moment, &group, &c, &rows, &life, &tail) == 6) {
-      if (!link || !moment || !group || link >> 20 || moment >> 20 || group >> 20) return "a group's line has a link, moment or group 0 (they are counted from 1), or a number of 2^20 or more";
-      if ((c != 'N' && c != 'B' && c != 'W') || !rows || rows >> 32 || life >> 20 || (life != 0) != (c == 'B')) return "a group's line has another class than N, B, W, no rows or 2^32 or more, or a life that does not go with its class (B alone has one)";
-      LayoutGroup g;
-      g.link = (unsigned)link - 1, g.moment = (unsigned)moment - 1, g.group = (unsigned)group - 1, g.cls = c, g.rows = rows, g.life = (unsigned)life;
-      out.groups.push_back(g);
-    } else {
+  auto skip_ws = [](const char *&p, const char *end) {
+    while (p < end && (*p == ' ' || *p == '\t' || *p == '\r')) ++p;
+  };
+  auto parse_u64 = [&](const char *&p, const char *end, unsigned long long &v) -> bool {
+    skip_ws(p, end);
+    if (p >= end) return false;
+    bool neg = false;
+    if (*p == '+') ++p;
+    else if (*p == '-') { neg = true; ++p; }
+    if (p >= end || *p < '0' || *p > '9') return false;
+    unsigned long long acc = 0;
+    bool overflow = false;
+    while (p < end && *p >= '0' && *p <= '9') {
+      const unsigned d = (unsigned)(*p - '0');
+      if (acc > (~0ull - d) / 10) overflow = true;
+      else acc = acc * 10 + d;
+      ++p;
+    }
+    if (overflow) acc = ~0ull;
+    v = neg ? (0ull - acc) : acc;
+    return true;
+  };
+  auto parse_ch = [&](const char *&p, const char *end, char &c) -> bool {
+    skip_ws(p, end);
+    if (p >= end) return false;
+    c = *p++;
+    return true;
+  };
+  const char *const data = text.data();
+  const size_t total = text.size();
+  for (size_t at = 0; at < total;) {
+    size_t nl = text.find('\n', at);
+    if (nl == std::string::npos) nl = total;
+    const char *line = data + at;
+    const char *const lend = data + nl;
+    at = nl + 1;
+    const char *p = line;
+    skip_ws(p, lend);
+    if (p == lend || line[0] == '#') continue;
+    // Fast parse: first 3 unsigned integers are common to both group and block lines.
+    unsigned long long link, moment, group;
+    const char *q = line;
+    if (!parse_u64(q, lend, link) || !parse_u64(q, lend, moment) || !parse_u64(q, lend, group)) {
       return "a line is neither a group's nor a block's";
     }
+    const char *after3 = q;
+    skip_ws(after3, lend);
+    if (after3 < lend && (*after3 == 'N' || *after3 == 'B' || *after3 == 'W')) {
+      char c = 0;
+      unsigned long long rows, life;
+      if (parse_ch(q, lend, c) && parse_u64(q, lend, rows) && parse_u64(q, lend, life)) {
+        skip_ws(q, lend);
+        if (q == lend) {
+          if (!link || !moment || !group || link >> 20 || moment >> 20 || group >> 20) return "a group's line has a link, moment or group 0 (they are counted from 1), or a number of 2^20 or more";
+          if ((c != 'N' && c != 'B' && c != 'W') || !rows || rows >> 32 || life >> 20 || (life != 0) != (c == 'B')) return "a group's line has another class than N, B, W, no rows or 2^32 or more, or a life that does not go with its class (B alone has one)";
+          LayoutGroup g;
+          g.link = (unsigned)link - 1, g.moment = (unsigned)moment - 1, g.group = (unsigned)group - 1, g.cls = c, g.rows = rows, g.life = (unsigned)life;
+          out.groups.push_back(g);
+          continue;
+        }
+      }
+    }
+    // Otherwise try block line (14 fields).
+    q = after3;
+    unsigned long long array, R, a, K, e, row, place, br, bj, sj;
+    char c = 0;
+    if (parse_u64(q, lend, array) && parse_u64(q, lend, R) && parse_u64(q, lend, a) && parse_u64(q, lend, K) &&
+        parse_u64(q, lend, e) && parse_ch(q, lend, c) && parse_u64(q, lend, row) && parse_u64(q, lend, place) &&
+        parse_u64(q, lend, br) && parse_u64(q, lend, bj) && parse_u64(q, lend, sj)) {
+      skip_ws(q, lend);
+      if (q == lend) {
+        if (!link || !moment || !group || link >> 20 || moment >> 20 || group >> 20 || array >> 20) return "a block's line has a link, moment or group 0 (they are counted from 1), or a number of 2^20 or more";
+        if ((c != 'r' && c != 'c') || sj != 0 || a >= 48 || e >= 48 || br >= 48 || bj >= 48) return "a block's line has another letter than r or c, a last number that is not 0, or a logarithm of 48 or more";
+        LayoutBlock b;
+        b.link = (unsigned)link - 1, b.moment = (unsigned)moment - 1, b.group = (unsigned)group - 1, b.array = (unsigned)array;
+        b.at.first_i = R, b.at.bits_i = (unsigned)a, b.at.first_c = K, b.at.bits_c = (unsigned)e, b.at.i_is_low = c == 'r';
+        b.at.first_row = row, b.at.first_place = place, b.at.row_bits = (unsigned)br, b.at.place_bits = (unsigned)bj;
+        out.blocks.push_back(b);
+        continue;
+      }
+    }
+    // Fallback to exact group check for non-NBW single char class errors.
+    q = after3;
+    unsigned long long rows, life;
+    if (parse_ch(q, lend, c) && parse_u64(q, lend, rows) && parse_u64(q, lend, life)) {
+      skip_ws(q, lend);
+      if (q == lend) {
+        if (!link || !moment || !group || link >> 20 || moment >> 20 || group >> 20) return "a group's line has a link, moment or group 0 (they are counted from 1), or a number of 2^20 or more";
+        if ((c != 'N' && c != 'B' && c != 'W') || !rows || rows >> 32 || life >> 20 || (life != 0) != (c == 'B')) return "a group's line has another class than N, B, W, no rows or 2^32 or more, or a life that does not go with its class (B alone has one)";
+      }
+    }
+    return "a line is neither a group's nor a block's";
   }
   return nullptr;
 }
