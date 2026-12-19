@@ -1,0 +1,10 @@
+\begin{abstract}
+An LLM agent's provider can attach a zero-knowledge proof to each reply, so that the client checks it against a committed model before acting on it.
+FlashProve~2 gives such proofs, but in a multi-turn session it proves the whole history again with each reply.
+We describe a construction that proves each turn once: a turn commits the keys and values of its new tokens, bound to the session, and later turns read them through FlashProve~2's openings; commitments are merged so that a turn reads $O(\log t)$ of them, and turns of many sessions share a batch.
+We prove multi-turn soundness and zero knowledge on paper, conditional on two stated assumptions about FlashProve~2, and mechanize the semantic step in FlashProve~2's own Lean model of its integer transformer.
+In a cost model we compare post-hoc single-shot (one proof after the session, gating nothing), naive re-proving (the whole history every turn) and incremental (ours): incremental proves exactly the attention of post-hoc single-shot, and we give its tax exactly.
+Projected at Llama~4 Maverick scale for 100-turn sessions, the cumulative tax is about $\mPFastACentralTaxM\times$ ($\mPFastALowTaxM\times$--$\mPFastAHighTaxM\times$ across assumptions), against $\mPFastACentralTaxRe\times$ for naive re-proving.
+The central per-commitment cost in this projection is an assumption: an estimate from FlashProve~2's protocol puts it about 30 times higher unless KV commitments use a narrower row length than the weights, which would raise the central tax to about $1.7\times$.
+A toy prototype on FlashProve~2's CPU prover, under test keys that hide nothing, exercises the soundness checks and the incremental mechanism but not zero knowledge: at turn 2 of one toy session it matches plain FlashProve~2 bit for bit in 39 per-token tensors, 36 of them per layer (the toy's output head is zero, so logits alone would be trivial), and it rejects every tamper test run; its timings say nothing about full-size cost.
+\end{abstract}

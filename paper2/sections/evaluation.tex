@@ -1,0 +1,152 @@
+\section{Implementation and evaluation}\label{sec:evaluation}
+
+\subsection{Prototype}\label{sec:implementation}
+
+We implemented the construction on \FP{} 0.20.0's CPU prover~\cite{fp2source}, with its toy integer model.
+The prototype runs under \FP{}'s test keys, whose PRF keys are constants: in \FP{}'s own words they hide nothing and serve only toys~\cite{fp2source}.
+So it shows that the soundness checks reject what they should and that the incremental mechanism computes the right values; it says nothing about zero knowledge, which no prototype run has exercised.
+The prototype changes \FP{}'s planner, integer transformer, CPU prover and verifier in about 250 lines, and adds a session driver that plays provider and client.
+\begin{itemize}
+\item \textbf{Commitments.} A KV commitment is a new kind of stack with its own Merkle tree and its own batched opening. It follows \FP{}'s flow: first table, copy, and a tie as its one-time proof, as \FP{} does for the second commitment of a twin. Its description, carrying the nonce, chain hash, prefix length and turn length, enters its ID and the batch's transcript, and leaves the model's ID unchanged.
+\item \textbf{Export.} For every layer, one rule for keys and one for values, as in~\eqref{eq:export}, over all rows of all slots, with a public mask that is $1$ on the session's text rows.
+\item \textbf{Read.} The attention's tiles gain, for each query span of the turn, one tile per past commitment and key span; scores, softmax totals and outputs sum the turn's own term and one term per past commitment. Past non-text rows are hidden by \FP{}'s within-tile masks.
+\item \textbf{Semantics.} Rotary angles start at $P_t$, and the first-token rule applies only at the session's position $0$. The planner refuses offsets not aligned to 32 positions and sessions past 8{,}191 positions.
+\item \textbf{Client.} The client checks that the tie's description is the one it expects, verifies the tie, checks that the batch reads each past commitment under the description it accepted, and verifies the batch using its own stored statements of past commitments.
+\item \textbf{Witness.} Before committing $C_t$, the prover runs the batch once to obtain the turn's keys and values; it then commits $C_t$ and proves the batch.
+\end{itemize}
+
+\paragraph{Differences from \S\ref{sec:construction}.}
+Each turn takes 64 rows: 61 of text (57 of prompt, 4 of reply) and 3 for the safeguard's question.
+The chain hashes the previous commitment's Merkle root and the prompt, instead of its ID and the whole segment; the toy's replies are fixed.
+Turn 1's commitment currently includes row $0$, which the construction leaves out (Lemma~\ref{lem:rowzero}); this is being fixed.
+The prototype implements neither merging nor cross-session batching.
+Each turn's prompt starts with the start token, so the joined text used for comparison repeats it at each turn's start.
+The toy runs with test keys and the verifier's toy mode, and the read counter is not durable.
+Two differences bear on the security argument and are being fixed.
+The masking randomness of a KV commitment is drawn from the weights' PRF key under a label that depends only on the commitment's name, not from a fresh key per commitment as \S\ref{sec:budget} requires; under real keys two sessions' commitments of the same name would share randomness.
+The client verifies with the provider's planned programs and verifier data, rather than deriving or pinning each turn's key itself (\S\ref{sec:semantics}), and keeps each past commitment's whole tie proof (about \mIncTieOne\,kB) rather than its hash.
+The toy model has four layers and synthetic weights, and its output head is zero, so every reply token is $0$.
+
+\paragraph{Host.}
+An x86-64 laptop with 14 cores and 30\,GB of RAM, which meets \FP{}'s requirements for its CPU route~\cite{fp2source}.
+
+\subsection{Method}
+
+Every number in this section is \tagmeas{}.
+Each comes from a raw log committed with the paper, through a script that writes one macro per value with its source (Appendix~\ref{app:artifact}).
+All runs are single runs at toy scale; times are wall-clock seconds around each prover or verifier call.
+Incremental and plain runs used the same build of the prototype on the same host, and turns 1--2 and both plain runs overlapped no other proving job.
+Turn 3 overlapped another job on the host, so its timings are void; we report only that it was accepted and its proof sizes.
+Toy results say nothing about full-size cost.
+
+\subsection{Bit-equality with plain FlashProve~2}\label{sec:e1}
+
+For turn $t$, we prove plain \FP{} on the joined text of turns $1..t$ as one request, and compare, bit for bit, the per-token tensors that both programs write at turn $t$'s rows.
+The one comparison with a prefix is turn 2 of one toy session, which reads one past commitment: \mCompareCountTwo{} tensors compared, \mCompareResultTwo{}.
+They are, for each of the four layers, the queries, keys, values, attention mix and output, MLP output, and the inputs and features of its norm; the norm at the model's input; and the logits.
+Because the toy model's output head is zero, its logits are constant and their equality is trivial; the evidence is the equality of the per-layer tensors.
+The safeguard's logits, which describe the request rather than the model's output, differ, as declared in \S\ref{sec:semantics}.
+Turn 1, which has no prefix, is also equal (\mCompareCountOne{} tensors), and turn 3, which reads two commitments, was not compared.
+The comparison runs through the circuit's witness, so it tests the prototype's semantics, not only the Lean model of Lemma~\ref{lem:equiv}.
+
+\subsection{Tamper tests}\label{sec:e2}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}p{0.6\linewidth}p{0.1\linewidth}p{0.22\linewidth}@{}}
+\toprule
+Tamper & Expected & Result \\
+\midrule
+One key entry of turn 1's commitment changed (export rule fails) & reject & \mTamperFlipK{} \\
+A nonzero row in a vacant slot of turn 1's commitment & reject & \mTamperPad{} \\
+Turn 2 reads $C_1'$, with one entry changed, committed and tied anew & reject & \mTamperWrongCOne{} \\
+Commitments of turns 1 and 2 swapped at turn 3 & reject & \mTamperSwapped{} \\
+One flipped byte in the batch proof, turn 1 / turn 2 & reject & \mTamperByteBatchOne{} / \mTamperByteBatchTwo{} \\
+One flipped byte in the tie, turn 1 / turn 2 & reject & \mTamperByteTieOne{} / \mTamperByteTieTwo{} \\
+A commitment from another session & reject & \pend \\
+A proof made without the export rule & reject & \pend \\
+\bottomrule
+\end{tabular}
+\caption{\tagmeas: tamper tests; each must end in a rejection by the client.}
+\label{tab:e2}
+\end{table}
+
+Table~\ref{tab:e2} lists the tests: \mTampersRejected{} of the \mTampersRun{} that ran were rejected.
+For $C_1'$, the same proof is accepted by a client that holds $C_1'$'s statement, so the rejection comes from the binding to $C_1$, not from a malformed proof.
+\pending{the two remaining tamper tests.}
+
+\subsection{The three regimes at toy scale}\label{sec:e3}
+
+Plain \FP{} on the joined text of turns $1..t$ is what naive re-proving proves at turn $t$, and it is also the post-hoc single-shot proof of a $t$-turn session.
+So the runs measure all three regimes for $N = 2$ (Table~\ref{tab:regimes}), and incremental and naive re-proving per turn (Table~\ref{tab:e3}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Two-turn toy session & Post-hoc single-shot & Naive re-proving & Incremental \\
+\midrule
+Cumulative prover time, end to end (s) & \mPlainProveTwo & \mPlainCumBoth & \mIncEtoECumBoth \\
+Cumulative batch-proof time only (s) & \mPlainProveTwo & \mPlainCumBoth & \mIncCumBoth \\
+Cumulative proof bytes (MB) & \mPlainProofTwo & \mNaiveBytesCumTwo & \mIncBytesCumTwo \\
+Turn 2: proving before its action (s) & --- & \mNaiveLatTwo & \mIncLatTwo \\
+Gates each action & no & yes & yes \\
+\midrule
+Tax over post-hoc single-shot, end to end & $1$ & & $\mTaxEtoETwo\times$ \\
+Tax over post-hoc single-shot, batch proofs only & $1$ & & $\mTaxMeasTwo\times$ \\
+\bottomrule
+\end{tabular}
+\caption{\tagmeas: the three regimes for one two-turn toy session, single runs, under test keys. End to end counts each regime's prover work with the same accounting: a plain run is one prover call that computes its own witness; an incremental turn is a witness run, the commitment's setup and tie, and the batch proof. The model's one-time setup is the same for all regimes and left out.}
+\label{tab:regimes}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}rccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Incremental} & \multicolumn{3}{c}{Naive re-proving (\FP{} on the joined text)} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}
+Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) & proof (MB) \\
+\midrule
+1 & \mIncProveOne & \mIncVerifyOne & \mIncProofOne & \mIncTieOne & \mPlainProveOne & \mPlainVerifyOne & \mPlainProofOne \\
+2 & \mIncProveTwo & \mIncVerifyTwo & \mIncProofTwo & \mIncTieTwo & \mPlainProveTwo & \mPlainVerifyTwo & \mPlainProofTwo \\
+3 & void & void & \mIncProofThree & \mIncTieThree & \pend & \pend & \pend \\
+\bottomrule
+\end{tabular}
+\caption{\tagmeas: per turn, single runs. ``Prove'' is the batch proof; ``verify'' is the client's whole check, including the tie.}
+\label{tab:e3}
+\end{table}
+
+\paragraph{The tax.}
+End to end, which is the honest comparison, incremental took $\mTaxEtoETwo\times$ the prover time of post-hoc single-shot over two turns, and naive re-proving took only $\mNaiveOverIncEtoE\times$ that of incremental: at this scale incremental is the most expensive of the three.
+Counting batch proofs alone, the tax is $\mTaxMeasTwo\times$, but that leaves out work incremental has to do.
+Two costs explain the gap, and neither is part of the design's projected cost.
+The prototype has no cross-session batching, so each turn pays \FP{}'s fixed cost per proof, about \mCalIncIntercept\,s at this scale (\S\ref{sec:calibration}), in full: this is the one-session-per-batch ablation of \S\ref{sec:projection}, not the design.
+And its witness run costs about one more pass of the prover per turn, which a prover that commits $C_t$ from the rows it computes would not pay (\S\ref{sec:scale}).
+At toy scale the tax says nothing about full-size cost.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_stages.pdf}
+\vspace{-0.6em}
+\caption{\textbf{\tagmeas: where a toy turn's time goes}, single runs under test keys. Incremental turns run the prover once to obtain the keys and values (witness run), commit and tie them, and prove the batch; the client's check takes \mIncVerifyOne\,s and is barely visible. Turn 3 is left out: it overlapped another job.}
+\label{fig:stages}
+\end{figure}
+
+\paragraph{Where the time goes.}
+Figure~\ref{fig:stages} breaks each turn down.
+Committing and tying a KV commitment takes a few seconds, and the client's check, including the tie, about \mIncVerifyOne\,s in both regimes.
+Proof sizes stay near 2\,MB, and the tie adds about \mIncTieOne\,kB per turn.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_latency.pdf}
+\vspace{-0.6em}
+\caption{\textbf{\tagmeas: the pre-action gating budget per turn} of incremental at toy scale: proving (witness run, commitment and batch proof) plus the client's check plus sending the batch proof and tie, the last at an \emph{assumed} 100\,Mbit/s link. Proving dominates.}
+\label{fig:latency}
+\end{figure}
+
+\paragraph{Pre-action latency.}
+An agent can act on turn $t$'s reply only after the proof is made, sent and checked.
+At toy scale this budget is all proving (Figure~\ref{fig:latency}); checking and transfer take well under a second.
+\pending{plain \FP{} on turns 1--3, and sessions longer than three turns.}

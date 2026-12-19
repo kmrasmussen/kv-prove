@@ -1,0 +1,32 @@
+{"what": "plan", "home": "t1", "seconds": 34.9}
+{"what": "commit model", "home": "t1", "seconds": 279.3}
+{"what": "turn", "t": 1, "witness": 165.2, "commit_kv": 2.9, "prove": 160.0, "proof": 1995106, "tie": 132394}
+{"what": "verify", "t": 1, "seconds": 0.3, "ok": true}
+{"what": "plan", "home": "t2", "seconds": 41.4}
+{"what": "commit model", "home": "t2", "seconds": 283.6}
+{"what": "turn", "t": 2, "witness": 176.1, "commit_kv": 2.8, "prove": 172.1, "proof": 2023522, "tie": 132058}
+{"what": "verify", "t": 2, "seconds": 0.3, "ok": true}
+{"what": "plan", "home": "plain1", "seconds": 40.0}
+{"what": "commit model", "home": "plain1", "seconds": 286.4}
+{"what": "plain", "t": 1, "prove": 166.1, "verify": 0.3, "ok": true, "proof": 1977122}
+{"what": "plan", "home": "plain2", "seconds": 40.5}
+{"what": "commit model", "home": "plain2", "seconds": 283.1}
+{"what": "plain", "t": 2, "prove": 196.8, "verify": 0.3, "ok": true, "proof": 2002266}
+{"what": "plan", "home": "t3", "seconds": 36.8}
+{"what": "commit model", "home": "t3", "seconds": 288.2, "reused": false}
+{"what": "turn", "t": 3, "witness": 22.1, "commit_kv": 3.7, "prove": 204.7, "proof": 1950410, "tie": 131898}
+{"what": "verify", "t": 3, "seconds": 0.3, "ok": true}
+{"what": "tamper", "kind": "byte-batch-1", "rejected": true, "said": "NO (see above)"}
+{"what": "tamper", "kind": "byte-tie-1", "rejected": true, "said": "the tie of kv1: NO: line 437 (work, test): the proof of work fails"}
+{"what": "tamper", "kind": "byte-batch-2", "rejected": true, "said": "NO (see above)"}
+{"what": "tamper", "kind": "byte-tie-2", "rejected": true, "said": "the tie of kv2: NO: line 437 (work, test): the proof of work fails"}
+{"what": "tamper", "kind": "swapped", "rejected": true, "said": "NO (see above)"}
+{"what": "plan", "home": "t1.flip-k", "seconds": 50.8}
+{"what": "commit model", "home": "t1.flip-k", "seconds": 55.6, "reused": true}
+{"what": "tamper", "kind": "flip-k", "rejected": true, "said": "NO (see above)"}
+{"what": "plan", "home": "t1.pad", "seconds": 46.8}
+{"what": "commit model", "home": "t1.pad", "seconds": 63.6, "reused": true}
+{"what": "tamper", "kind": "pad", "rejected": true, "said": "NO (see above)"}
+{"what": "plan", "home": "t2.wrong-c1", "seconds": 49.1}
+{"what": "commit model", "home": "t2.wrong-c1", "seconds": 64.9, "reused": true}
+{"what": "tamper", "kind": "wrong-c1", "rejected": true, "said": "NO (see above)"}

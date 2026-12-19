@@ -1,0 +1,47 @@
+\section{Engineering at scale}\label{sec:scale}
+
+This section describes engineering that the design needs at full size; none of it is implemented or measured.
+\begin{itemize}
+\item \textbf{GPU prover.} \FP{}'s full-size route needs eight H100s and about 2\,TB of host memory~\cite{fp2source}. The export rule and the prefix read are ordinary batch constraints and openings, so we expect a GPU prover to need the same new commitment kind and attention tiles rather than a new kind of argument; we have not checked this against \FP{}'s GPU prover.
+\item \textbf{Committing inside the batch.} The prototype runs the prover once to learn a turn's keys and values before committing $C_t$. A prover that writes $C_t$ from the rows it computes, before the export rule's challenges are drawn, avoids that pass.
+\item \textbf{Merging and cross-session batching in the prototype.} Both are part of the design (\S\ref{sec:merge}, \S\ref{sec:batching}) and are being implemented. The merge needs a new proof that reads two commitments and constrains a third to their concatenation; batching needs per-slot export masks, descriptions and read counters for several sessions in one batch.
+
+\item \textbf{Long keys and shape families.} Each $(P_t, c_t)$ shape is its own program and key, and at full size a key's index takes about 70\,GB of the provider's disk~\cite{fp2source}. A small family of padded shapes, and \FP{}'s long-key attention for sessions past 8{,}191 positions, are needed for real sessions.
+\end{itemize}
+
+\section{Related work}\label{sec:related}
+
+\paragraph{Zero-knowledge proofs of inference.}
+zkCNN~\cite{liu2021zkcnn}, vCNN~\cite{lee2024vcnn} and Mystique~\cite{weng2021mystique} prove convolutional networks.
+Kang et al.~\cite{kang2022scaling}, ZKML~\cite{chen2024zkml}, EZKL~\cite{zkonduit2024ezkl}, ZKTorch~\cite{chen2025zktorch} and zkPyTorch~\cite{xie2025zkpytorch} compile models to proof systems.
+zkLLM~\cite{sun2024zkllm}, zkGPT~\cite{qu2025zkgpt} and DeepProve~\cite{gailly2026deepprove} prove LLM inference.
+FlashProve~\cite{flashprove2026} and \FP{}~\cite{flashprove2_2026} prove inference at the scale of production models with hash-based arguments, and \FP{} names the re-proving of chat history as a cost of real traffic.
+We build on \FP{} rather than compete with it: the construction adds a layer to its protocol.
+The Hollow-LLM attack~\cite{gong2026hollowllm} concerns committed weights that are computationally trivial; the construction does not change what the model commitment means, so it inherits that limit.
+
+\paragraph{Agents.}
+zkAgent~\cite{wang2026zkagent} proves an agent's execution with one proof over the transcript.
+We target a proof per turn, checked before an action.
+
+\paragraph{Other ways to check inference.}
+TOPLOC~\cite{ong2025toploc} and DiFR~\cite{karvonen2025difr} check inference without cryptographic proofs, and \FP{}'s score is a DiFR-style bound~\cite{flashprove2_2026}.
+Confidential computing on GPUs~\cite{zhu2024confidential} relies on trusted hardware.
+
+\paragraph{Proof systems.}
+\FP{} builds on interactive oracle proofs~\cite{bensasson2016iop}, Reed--Solomon proximity tests~\cite{bensasson2018fri,arnon2025whir}, code-based commitments in the line of Ligero and Brakedown~\cite{ames2017ligero,golovnev2023brakedown}, zero-knowledge proximity tests for constrained interleaved codes~\cite{chiesa2026zkiopp}, and syndrome-based batch verification~\cite{rrr2016}; Thaler's text~\cite{thaler2022proofs} covers the sum-check background.
+Incrementally verifiable computation~\cite{valiant2008ivc} and folding schemes such as Nova~\cite{kothapalli2022nova} handle growing computations by recursion.
+We use no recursion: each turn is one proof, and the state carried between turns is a list of commitments.
+
+\section{Limitations}\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{Toy scale.} The prototype runs on \FP{}'s CPU prover with a four-layer toy model. We make no claim about full-size cost; \S\ref{sec:projection} is a projection under stated assumptions.
+\item \textbf{Conditional theorems.} Theorems~\ref{thm:sound} and~\ref{thm:zk} rest on \ref{as:extract} and \ref{as:sim}. Lemma~\ref{lem:equiv} is mechanized for evaluation in the integer transformer scheme; that the turn circuits compute that evaluation is not yet proved. The theorems are on paper, and the turn programs are not covered by \FP{}'s Lean development.
+\item \textbf{Prototype scope.} The prototype implements neither merging nor cross-session batching, so its turns open every earlier commitment and pay \FP{}'s per-proof overhead in full.
+\item \textbf{Bounded sessions.} The read budget bounds how often a commitment can be read, including forks, before a merge re-commits it, and the construction's keys bound a session to 8{,}191 positions.
+\item \textbf{Merge cost.} At the projection's central assumptions merging saves little for long turns; its value is in bounding the per-turn openings and verifier work, which matters when the per-commitment cost is large.
+\item \textbf{Model identity.} We target \FP{}'s fastest variant with secret weights. Its proofs reveal the model's shape and fitted settings, which can identify a known checkpoint; hiding which model answered, as \FP{}'s hidden variant does, is out of scope.
+\item \textbf{Declared differences.} Score noise is indexed per request, and safeguard bits are per turn (\S\ref{sec:semantics}).
+\item \textbf{Prototype differences} from the construction, listed in \S\ref{sec:implementation}.
+\end{itemize}
+A serving engine already holds the KV cache, so the export could be fused with serving; we have not studied it.

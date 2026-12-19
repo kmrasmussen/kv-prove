@@ -1,0 +1,81 @@
+\section{Artifact}\label{app:artifact}
+
+\paragraph{Sources.}
+\FP{} is used at version 0.20.0, commit \texttt{c0b9013}~\cite{fp2source}.
+The measurements of \S\ref{sec:evaluation} were taken with the prototype at commit \texttt{902c03fa}, for both incremental and plain runs.
+The mechanized lemmas of \S\ref{sec:equiv} are one Lean file added to a copy of \FP{}'s Lean development at that commit; no file of \FP{} was changed; it builds with \texttt{lake build KL.TurnEquiv}.
+The propositions of \S\ref{sec:modelprops} are a separate Lean development of the cost model.
+
+\paragraph{Numbers.}
+The raw logs of the prototype runs are committed with the paper.
+A script reads them and writes one \LaTeX{} macro per value, with its source line in a comment, together with a machine-readable ledger; the calibration and projection of \S\ref{sec:calibration}--\ref{sec:projection} are read the same way from the cost model's outputs.
+No measured or projected number in the paper is typed by hand.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}p{0.36\linewidth}p{0.58\linewidth}@{}}
+\toprule
+Paper & Repository \\
+\midrule
+Lemma~\ref{lem:equiv} & \path{KL/TurnEquiv.lean}: \texttt{evalTurn}, \texttt{evalTurn\_eq}, \texttt{tap\_eq\_turnTap}, \texttt{run\_eq\_turn} \\
+Lemma~\ref{lem:rowzero} & \path{KL/TurnEquiv.lean}: \texttt{blockKV\_zero} \\
+Proposition~\ref{prop:relative} & \path{KL/TurnEquiv.lean}: \texttt{relative\_key\_zero} \\
+Proposition~\ref{prop:merge} and the merged form of Proposition~\ref{prop:tax} & \path{costmodel/lean/KVCost/Merged.lean}: \texttt{pop\_le\_lg}, \texttt{stackReads\_le}, \texttt{mergeRows\_le\_lg}, \texttt{incM\_eq\_postHoc\_add\_tax}, \texttt{incM\_tax\_bound} \\
+Propositions~\ref{prop:telescope}--\ref{prop:ratios}, without merging & \path{costmodel/lean/KVCost/Session.lean}: \texttt{attn\_telescope}, \texttt{inc\_eq\_postHoc\_add\_tax}, \texttt{inc\_turn\_lt\_reprove\_iff}, \texttt{first\_turn}, \texttt{const\_turn\_crossover}, \texttt{const\_session\_crossover}, \texttt{trace\_ratio\_const}, \texttt{attn\_ratio\_lower}, \texttt{attn\_ratio\_upper}, \texttt{kv\_session\_const}, \texttt{ver\_session\_const}, \texttt{read\_le\_prefix\_attn} \\
+Export rule, prefix read, semantics (\S\ref{sec:export}--\ref{sec:semantics}) & prototype: \path{functions/ints/rules.py}, \path{functions/ints/model.py}, \path{functions/ints/session.py} \\
+KV commitment kind, description and tie (\S\ref{sec:commit}) & prototype: \path{plan/commitments.py}, \path{plan/function.py}, \path{plan/common.py}, \path{plan/link.py}, \path{cpu/commit.cpp}, \path{verifier/src/stacks.rs} \\
+Client and read counter (\S\ref{sec:client}, \S\ref{sec:budget}) & prototype: \path{spike/session.py} \\
+Tables~\ref{tab:e2}, \ref{tab:e3}; \S\ref{sec:e1} & \path{paper2/data/raw_logs/}, via \path{paper2/scripts/sync_metrics.py} \\
+\S\ref{sec:calibration}, Table~\ref{tab:projection} & \path{costmodel/calibrate.py}, \path{costmodel/project.py}; copies in \path{paper2/data/costmodel/} \\
+Figures~\ref{fig:hero}--\ref{fig:latency} & \path{paper2/scripts/make_figures.py}, from the generated ledger and \path{paper2/data/costmodel/projection.json} \\
+\bottomrule
+\end{tabular}
+\caption{Where each result lives.}
+\label{tab:artifact}
+\end{table}
+
+\section{Statements and their status}\label{app:formal}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}p{0.42\linewidth}p{0.24\linewidth}p{0.26\linewidth}@{}}
+\toprule
+Statement & Status & Next step \\
+\midrule
+Multi-turn soundness and zero knowledge (Definitions~\ref{def:sound}, \ref{def:zk}) & on paper & formalize \\
+Extraction for KV commitments and merges (\ref{as:extract}) & assumed & extractor and uniqueness for a third commitment kind; merge soundness \\
+Joint simulation with KV commitments, merges and shared batches (\ref{as:sim}) & assumed & hiding within the read budget \\
+Export binding, eq.~\eqref{eq:export} & paper argument & with the circuit link \\
+Prefix-relative equivalence (Lemma~\ref{lem:equiv}) & mechanized, for evaluation & --- \\
+Position 0 is text-independent (Lemma~\ref{lem:rowzero}) & mechanized, for evaluation & --- \\
+The key at position 0 ignores the token (Proposition~\ref{prop:relative}) & mechanized, for evaluation; its consequence for turn-relative evaluation on paper & --- \\
+Turn circuits compute the turn's evaluation & open & link circuit semantics to evaluation \\
+Session soundness and zero knowledge (Theorems~\ref{thm:sound}, \ref{thm:zk}) & on paper, conditional & formalize with \ref{as:extract}, \ref{as:sim} as hypotheses \\
+Cost model properties (Propositions~\ref{prop:telescope}--\ref{prop:ratios}) & mechanized, about the model & --- \\
+\bottomrule
+\end{tabular}
+\caption{What is proved where. ``Mechanized'' means checked by Lean's kernel with no unproved step.}
+\label{tab:formal}
+\end{table}
+
+\section{Operational security}\label{app:opsec}
+
+\paragraph{Read budget.}
+A KV copy's randomness covers a bounded number of openings, and the client, not the provider, decides how often a prefix is read.
+The provider therefore declares $R_{\max}$, sizes each copy for $R_{\max} + 1$ openings, writes its read counter durably before a proof leaves, and refuses reads past the budget (\S\ref{sec:budget}).
+A counter that is rolled back, or a copy restored from a backup, would let openings repeat beyond what the randomness covers; the counter has to be treated like \FP{}'s own counts for its weight copies~\cite{fp2source}.
+
+\paragraph{Session isolation.}
+A KV commitment holds functions of one user's text.
+The provider reads it only for the session that owns it, and the client rejects a commitment whose description does not carry its nonce and chain.
+These are rules of the provider and the client, not consequences of the proofs.
+
+\paragraph{Keys.}
+Every turn shape has its own verifier key, and the client must take it from public parameters or derive it itself; a false key passes any proof~\cite{fp2source}.
+
+\paragraph{Refusal.}
+A turn that cannot be served ends the session; a new session proves its history as one request, and the commitments of an abandoned batch are never read.
+A refusal reveals one bit, counted as public output.
+
+\paragraph{Side channels.}
+Timing, the rate of abandoned batches, and anything outside the protocol are not covered by Theorem~\ref{thm:zk}.

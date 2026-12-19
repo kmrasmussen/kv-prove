@@ -1,0 +1,146 @@
+\section{Security}\label{sec:security}
+
+\subsection{Definitions}
+
+We work in the random oracle model with hash $\Hash$.
+Let $\Rs$ be \FP{}'s relation applied to the joined request $\hist_{t-1}\|x_t$ with reply $y_t$, with score noise indexed as in \S\ref{sec:semantics} and with per-turn safeguard bits.
+At $G = 0$, $(W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$ says that $y_t$ is the integer model's reply, with weights $W$, to the whole history.
+
+\begin{definition}[Multi-turn knowledge soundness]\label{def:sound}
+Consider a malicious prover $\mathcal{A}$ that makes at most $q$ queries to $\Hash$.
+$\mathcal{A}$ outputs $C_W$; then, for $t = 1, \dots, N$, it chooses $s_t = (x_t, y_t)$ and outputs $(D_t, \tau_t, \pi_t)$.
+An honest client with a fresh $\sigma$ and honest verifier keys checks each turn as in \S\ref{sec:client}.
+The scheme is \emph{$\eps$-sound for $N$ turns} if there is an extractor $\mathcal{E}$ that, given $C_W$ and $\mathcal{A}$'s query trace, outputs $\hat W$ of the function's format such that
+\[
+  \Pr\big[\text{the client accepts turns } 1..N \ \wedge\ \exists t \leq N:\ (\hat W;\ \hist_{t-1}\|x_t, y_t) \notin \Rs\big] \leq \eps .
+\]
+\end{definition}
+The prover chooses $x_t$ as well as $y_t$, so the definition covers every client strategy.
+
+\begin{definition}[Multi-turn zero knowledge]\label{def:zk}
+Consider an honest provider with weights $W$ and a malicious client $\mathcal{B}$ that runs any number of sessions, turns and forks, adaptively.
+Let the leakage $\Lambda$ be the public parameters, $C_W$, the replies and safeguard bits, \FP{}'s own leakage per batch, one bit per refused turn, and, in batches shared with other sessions, the statements of the other sessions' commitments (their descriptions and roots).
+The scheme is \emph{$\eps$-zero-knowledge} if a simulator $\mathcal{S}$ that programs $\Hash$ and sees only $\Lambda$ produces a view within statistical distance $\eps$ of $\mathcal{B}$'s view with the provider.
+\end{definition}
+
+\subsection{Assumptions}
+
+The theorems rest on two assumptions about \FP{} and on one lemma about its integer transformer.
+
+\begin{assumption}[Extraction extends to KV commitments]\label{as:extract}
+There is an extractor, indexed by the prover's query trace, that maps each commitment ID in an accepted proof to rows, such that, for every $\mathcal{A}$ with $q$ queries, except with probability $\eps_1(q, N)$:
+(i) every accepted proof that names an ID sees the same extracted rows for it; and
+(ii) for each accepted $(\tau_t, \pi_t)$, the batch's constraints hold for the extracted $\hat W$, which is of the function's format, the extracted rows of the commitments it reads, and the extracted $\hat K_t$, including the export rules~\eqref{eq:export}; and
+(iii) for each accepted merge, the extracted rows of $C_m$ are the concatenation of those of $C_a$ and $C_b$.
+\end{assumption}
+
+\paragraph{Why \ref{as:extract} is plausible.}
+\FP{}'s extractor takes a digest and a query log and depends on no model class, protocol or key.
+$C_t$ has exactly the structure that \FP{}'s consistency argument uses: a first table whose sample points come from its root and description, a copy fixed by a tie, an ID that hashes the first table's digest, and rows that every program reads in one code~\cite{fp2source}.
+The statement of $C_t$ is absorbed before any challenge of $\pi_t$, so the prover cannot choose $C_t$ after seeing challenges; grinding is counted by $q$.
+The export rules are linear constraints batched into the running claim like any other, and a merge is an equality of rows of the kind \FP{}'s twins already prove.
+\emph{What is missing.} \FP{}'s theorems have two secrets and no proof that creates a commitment; there is no extractor for a third kind of commitment and no uniqueness lemma for it; no theorem composes a proof whose output is a commitment with a proof that reads it; \FP{} has no merge proof; and our turn programs are not covered by \FP{}'s Lean development.
+We expect an error of the form of \FP{}'s error for several commitments, summed over the $N$ batches and ties.
+
+\begin{assumption}[The joint simulator extends to KV commitments]\label{as:sim}
+For every client that keeps each KV copy within its read budget (\S\ref{sec:budget}), \FP{}'s joint simulator, extended to KV commitments with fresh PRF keys and to merges, produces the joint view of all batches, ties and merges within statistical distance $\eps_2$ of the real one, given $\Lambda$, including the statements of other sessions' commitments in shared batches.
+\end{assumption}
+
+\paragraph{Why \ref{as:sim} is plausible.}
+\FP{}'s zero knowledge comes from one simulator in which a shared stack's openings repeat across batches, and which needs a row's randomness to cover all points ever opened; on paper it is perfect while a copy's randomness lasts, apart from exact constraints~\cite{fp2source}.
+A KV commitment has the same parts as a weight commitment: rows with encoding randomness and pad, fresh keys, counted openings.
+The read budget is what keeps the premise ``while a copy's randomness lasts'' true when the client chooses the reads.
+No KV commitment holds weights verbatim, since position $0$ is not exported and non-token rows are $0$.
+\emph{What is missing.} \FP{}'s accounting of hiding is stated for commitments made at setup and counted by the provider; its Lean statement of hiding does not cover a third kind of commitment; and whether its error is per commitment or summed over many per-session commitments has not been checked.
+Because there is one joint simulator rather than a hybrid over batches, we expect $\eps_2$ to have the form of \FP{}'s error, not $N$ times it.
+
+\subsection{The equivalence lemma, mechanized}\label{sec:equiv}
+
+Let $F'$ be the integer transformer with the changes (a)--(c) of \S\ref{sec:semantics}, evaluated on a segment $s$ at offset $P = |\hist|$, reading the keys and values of positions below $P$ from a cache $K$.
+
+\begin{lemma}[Prefix-relative equivalence]\label{lem:equiv}
+If $K = \kv(W, \hist)$, then for every segment $s$ and every position of $s$, the activations, logits and saturation bit of $F'_W(K; s)$ equal those of the integer transformer on $\hist\|s$ at the same absolute position, and the cache that $F'_W(K; s)$ returns equals $\kv(W, \hist\|s)$.
+\end{lemma}
+
+\begin{proof}[About the proof]
+The lemma is proved in Lean, against \FP{}'s own model of the evaluation of its integer transformer~\cite{fp2source}.
+We define the turn's evaluation beside \FP{}'s, with the same formulas for every layer, and with the query, rotary angles, temperature, chunk mask, softmax rule and saturation taken at the absolute position $P + j$.
+We prove that, given the cache of the prefix evaluated alone, the turn's streams equal those of the joined text, and that the returned cache equals the joined text's cache at every position.
+Because the cache is returned exactly, the lemma chains over turns: turn $t+1$'s input is turn $t$'s output.
+The proof uses \FP{}'s own causality theorems, which say that a position's value depends only on earlier positions.
+It contains no unproved step and uses only the standard axioms of Lean's mathematics library (propositional extensionality, choice and quotient soundness).
+\end{proof}
+
+\paragraph{No side conditions.}
+In \FP{}'s model every position rule reads the absolute index, so the lemma needs no alignment of turns to tiles, no bound on $P$, and holds when a mask chunk begins inside the prefix.
+The tile width and the 8{,}191-position limit, conditions (d) and (e) of \S\ref{sec:semantics}, belong to circuits and keys, not to the semantics.
+
+Two further facts are proved in the same development.
+
+\begin{lemma}[Position 0]\label{lem:rowzero}
+Every layer's cache row at position $0$ is the same for every text.
+\end{lemma}
+It is the first token's key and value weights, rotated at $0$.
+So row $0$ can always be taken from the weights, which justifies never exporting it (\S\ref{sec:export}).
+
+\begin{proposition}[The key at position 0 ignores the token]\label{prop:relative}
+The key at position $0$ of any text is the same whatever its token.
+\end{proposition}
+The proposition is mechanized; its consequence is argued on paper.
+If a turn's positions restart at $0$, then the key at the turn's first position ignores that position's token, while in the joined text position $P > 0$ has a key that depends on its token and on the rotary angle at $P$; so evaluating a turn from position $0$, even with the prefix's cache supplied, does not in general give the joined evaluation.
+The other position rules (angles, chunk start, softmax rule, temperature, saturation) likewise read $j$ instead of $P + j$.
+So change (a) of \S\ref{sec:semantics} is necessary, not cosmetic.
+
+\paragraph{What the mechanization does not cover.}
+It is about evaluation only: it does not prove that a turn's circuit and key compute $F'$, which is where conditions (d) and (e) live.
+It covers \FP{}'s integer transformer scheme, not its bf16 or hybrid schemes; hybrid models carry recurrent state, which needs a state cache rather than key and value rows.
+In Lean a text is a list of tokens, with no pad, question or end rows; that a circuit hides such rows of earlier turns, and takes row $0$ from the weights, is again a claim about circuits.
+The prototype tests the circuit side bit for bit (\S\ref{sec:e1}).
+
+\subsection{Theorems}
+
+\begin{theorem}[Session soundness, conditional]\label{thm:sound}
+Under \ref{as:extract}, the scheme of \S\ref{sec:construction} is $\eps$-sound for $N$ turns with
+$\eps \leq \eps_1(q, N) + q^2/2^{\lambda}$, where $\lambda$ is the output length of $\Hash$ in bits.
+\end{theorem}
+
+\begin{proof}
+Let $\mathcal{E}$ run the extractor of \ref{as:extract} and output $\hat W$ for $C_W$.
+Exclude two bad events: the event of \ref{as:extract}, of probability at most $\eps_1(q,N)$, and a collision of $\Hash$ among $\mathcal{A}$'s queries, of probability at most $q^2/2^{\lambda}$.
+Consider a session that the client accepts outside these events.
+
+\emph{The commitments are the session's, in order.}
+The client recomputes $\chi_t$ from $\sigma$, its own list of IDs, $P_t$, $c_t$ and $s_t$, and checks $D_t$.
+Since $\ID_t$ hashes $D_t$ and $\chi_t$ hashes $\ID_{t-1}$, without a collision the transcript of $\pi_t$ names exactly the commitments that the client holds after turn $t-1$, in order.
+By \ref{as:extract}(i), $\pi_t$ sees for each of them the rows that were extracted when it was exported or merged, and the same $\hat W$ in every turn; by \ref{as:extract}(iii), a merged commitment's rows are the concatenation of the turns' exported rows $\hat K_s$ it covers.
+
+\emph{Induction.}
+We show for all $t$ that $\hat K_t$ equals $\kv_t(\hat W)$ on token rows and is $0$ elsewhere, and that $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$.
+For $t = 1$, no past commitment is read, and by \ref{as:extract}(ii) $\pi_1$'s constraints, which are \FP{}'s constraints on $x_1$ at offset $0$ plus the export rules, hold for $\hat W$ and $\hat K_1$.
+So $(\hat W;\ x_1, y_1) \in \Rs$, and by~\eqref{eq:export} $\hat K_1$ equals the computed rows on token rows and $0$ elsewhere.
+For the step, assume the claim for all $s < t$.
+The past rows that $\pi_t$ reads are $\hat K_{<t}$, which on token rows equal $\kv(\hat W, \hist_{t-1})$ and whose other rows are excluded from the key span; row $0$ comes from $\hat W$, which by Lemma~\ref{lem:rowzero} is the joined text's row $0$.
+By \ref{as:extract}(ii), $\pi_t$'s constraints hold for $\hat W$, $\hat K_{<t}$ and $\hat K_t$: $y_t$ is within score of $F'_{\hat W}(\hat K_{<t}; s_t)$, and $\hat K_t$ is its own key and value rows by~\eqref{eq:export}.
+By Lemma~\ref{lem:equiv}, $F'_{\hat W}(\hat K_{<t}; s_t)$ has the logits of the integer transformer on $\hist_t$, and its own rows are $\kv_t(\hat W)$.
+So $(\hat W;\ \hist_{t-1}\|x_t, y_t) \in \Rs$ and $\hat K_t = \kv_t(\hat W)$ on token rows.
+\end{proof}
+The step ``the batch's constraints state that $y_t$ is within score of $F'$'' is where the open link between circuits and evaluation enters; \ref{as:extract}(ii) and the semantics of the turn program carry it.
+
+\begin{theorem}[Session zero knowledge, conditional]\label{thm:zk}
+Under \ref{as:sim}, and with the provider rules of \S\ref{sec:commit} and \S\ref{sec:budget}, the scheme is $\eps_2$-zero-knowledge.
+\end{theorem}
+
+\begin{proof}
+The client's view consists of the statements of the KV commitments, the ties, the batch proofs, the replies and bits, and refusals.
+Because the provider refuses any read past $R_{\max}$, every client strategy keeps every KV copy within its budget.
+Because the provider reads a commitment only for its own session, a client's requests read only its own sessions' commitments; of other sessions' commitments in a shared batch it sees only the statements, which are in $\Lambda$.
+Refusals are in $\Lambda$.
+So the premise of \ref{as:sim} holds for every client, and $\mathcal{S}$ runs the extended joint simulator on $\Lambda$, emitting a refusal bit wherever $\Lambda$ has one.
+Its output is within $\eps_2$ of the real view.
+\end{proof}
+
+\begin{remark}[What the theorems do not cover]
+Theorem~\ref{thm:zk} does not cover timing, which sessions share a batch, the rate of abandoned batches, or what a provider reveals outside the protocol; \FP{} notes that an abandoned batch is visible and that its bound on hiding does not count it~\cite{fp2source}.
+Theorem~\ref{thm:sound} needs honest verifier keys for every turn shape.
+Appendix~\ref{app:formal} lists each statement with its status.
+\end{remark}

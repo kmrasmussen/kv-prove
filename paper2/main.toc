@@ -1,0 +1,67 @@
+\contentsline {section}{\numberline {1}Introduction}{4}{section.1}%
+\contentsline {paragraph}{This paper.}{4}{section*.2}%
+\contentsline {paragraph}{Contributions.}{4}{section*.3}%
+\contentsline {paragraph}{What we do not claim.}{5}{section*.4}%
+\contentsline {paragraph}{Labels.}{5}{section*.5}%
+\contentsline {section}{\numberline {2}Background: what FlashProve~2 provides}{5}{section.2}%
+\contentsline {paragraph}{Relation and batches.}{5}{section*.6}%
+\contentsline {paragraph}{One running claim.}{5}{section*.7}%
+\contentsline {paragraph}{Three kinds of object.}{5}{section*.8}%
+\contentsline {paragraph}{Commitments.}{6}{section*.9}%
+\contentsline {paragraph}{What is proved.}{6}{section*.10}%
+\contentsline {paragraph}{Integer attention.}{6}{section*.11}%
+\contentsline {paragraph}{Chats within one batch.}{6}{section*.12}%
+\contentsline {section}{\numberline {3}Construction}{6}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Setting}{6}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}KV commitments}{7}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Export: every row of $C_t$ is constrained}{7}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Prefix read}{7}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Prefix-relative semantics}{8}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Merging KV commitments}{8}{subsection.3.6}%
+\contentsline {subsection}{\numberline {3.7}Cross-session batching}{8}{subsection.3.7}%
+\contentsline {subsection}{\numberline {3.8}Client state and verification}{8}{subsection.3.8}%
+\contentsline {subsection}{\numberline {3.9}Read budget and refusal}{9}{subsection.3.9}%
+\contentsline {section}{\numberline {4}Security}{9}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Definitions}{9}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Assumptions}{9}{subsection.4.2}%
+\contentsline {paragraph}{Why \ref {as:extract} is plausible.}{9}{section*.13}%
+\contentsline {paragraph}{Why \ref {as:sim} is plausible.}{10}{section*.14}%
+\contentsline {subsection}{\numberline {4.3}The equivalence lemma, mechanized}{10}{subsection.4.3}%
+\contentsline {paragraph}{No side conditions.}{10}{section*.15}%
+\contentsline {paragraph}{What the mechanization does not cover.}{11}{section*.16}%
+\contentsline {subsection}{\numberline {4.4}Theorems}{11}{subsection.4.4}%
+\contentsline {section}{\numberline {5}Cost model}{12}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Terms}{12}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Properties of the model}{13}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}Calibration on the prototype}{13}{subsection.5.3}%
+\contentsline {subsection}{\numberline {5.4}Projection to full size}{14}{subsection.5.4}%
+\contentsline {paragraph}{The per-commitment cost is an assumption.}{15}{section*.17}%
+\contentsline {section}{\numberline {6}Implementation and evaluation}{15}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Prototype}{15}{subsection.6.1}%
+\contentsline {paragraph}{Differences from \S \ref {sec:construction}.}{16}{section*.18}%
+\contentsline {paragraph}{Host.}{16}{section*.19}%
+\contentsline {subsection}{\numberline {6.2}Method}{16}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Bit-equality with plain FlashProve~2}{16}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Tamper tests}{17}{subsection.6.4}%
+\contentsline {subsection}{\numberline {6.5}The three regimes at toy scale}{17}{subsection.6.5}%
+\contentsline {paragraph}{The tax.}{17}{section*.20}%
+\contentsline {paragraph}{Where the time goes.}{17}{section*.21}%
+\contentsline {paragraph}{Pre-action latency.}{17}{section*.22}%
+\contentsline {section}{\numberline {7}Engineering at scale}{18}{section.7}%
+\contentsline {section}{\numberline {8}Related work}{19}{section.8}%
+\contentsline {paragraph}{Zero-knowledge proofs of inference.}{19}{section*.23}%
+\contentsline {paragraph}{Agents.}{19}{section*.24}%
+\contentsline {paragraph}{Other ways to check inference.}{19}{section*.25}%
+\contentsline {paragraph}{Proof systems.}{19}{section*.26}%
+\contentsline {section}{\numberline {9}Limitations}{19}{section.9}%
+\setcounter {tocdepth}{0}
+\contentsline {section}{\numberline {A}Artifact}{23}{appendix.A}%
+\contentsline {paragraph}{Sources.}{23}{section*.29}%
+\contentsline {paragraph}{Numbers.}{23}{section*.30}%
+\contentsline {section}{\numberline {B}Statements and their status}{23}{appendix.B}%
+\contentsline {section}{\numberline {C}Operational security}{23}{appendix.C}%
+\contentsline {paragraph}{Read budget.}{23}{section*.31}%
+\contentsline {paragraph}{Session isolation.}{24}{section*.32}%
+\contentsline {paragraph}{Keys.}{24}{section*.33}%
+\contentsline {paragraph}{Refusal.}{24}{section*.34}%
+\contentsline {paragraph}{Side channels.}{24}{section*.35}%

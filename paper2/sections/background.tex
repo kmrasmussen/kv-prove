@@ -1,0 +1,62 @@
+\section{Background: what FlashProve~2 provides}\label{sec:background}
+
+This section summarizes only what the construction uses.
+\FP{}'s release post~\cite{flashprove2_2026} and its repository~\cite{fp2source}, in particular its protocol specification and its security argument, are the authority; we refer to the repository at version 0.20.0.
+
+\paragraph{Relation and batches.}
+Proofs work over a prime field $\F$ with $p = 2^{128} - 9\cdot 2^{32} + 1$.
+The function is an integer transformer: every layer is specified in integer arithmetic, so the provider's computation and the proof's agree exactly.
+A statement says that a reply is within a \emph{score} $G$ of the model's computation on the request; only $G = 0$ fixes the reply, while other scores bound its distance from the model's~\cite{fp2source}.
+Safeguard bits, computed by a second committed model, ride along.
+A proof covers a batch; a single request takes a whole batch with filler and still reads all the weights~\cite{fp2source}.
+\FP{} is built to hide the weights; public weights are a separate mode~\cite{fp2source}. What a proof reveals besides replies depends on the variant: the fastest variant keeps the weights secret but reveals the model's shape and fitted settings, over 400{,}000 numbers (scales and activation curves), which can identify a known checkpoint; the hidden variant also hides which model of a class answered~\cite{fp2source}. We target the fastest variant with secret weights; hiding which model answered is out of scope.
+
+\paragraph{One running claim.}
+The verifier keeps one running claim over $\F$, into which constraints are batched under fresh challenges.
+Sum-checks~\cite{thaler2022proofs} push terms toward the inputs.
+A term ends either on committed rows, which are opened, or on a table of bits, which is closed in a \emph{stage}.
+
+\paragraph{Three kinds of object.}
+\begin{itemize}
+\item A \emph{stack} is a Merkle-committed interleaved Reed--Solomon codeword over $\F$, with encoding randomness and a pad of random coefficients per row, in the line of code-based commitments~\cite{ames2017ligero,golovnev2023brakedown} with zero-knowledge proximity tests~\cite{chiesa2026zkiopp}.
+  The randomness hides opened columns.
+  Stacks hold the weights and the safeguard model, and persist across proofs.
+\item A \emph{binary root} commits rows of a Reed--Solomon code over $\mathrm{GF}(2^{64})$, without a pad.
+\item A \emph{prescribed} table is one whose own constraints read only tensors fixed before it and admit at most one solution.
+  It is bound by syndromes of a sparse parity-check matrix, in the style of Reingold, Rothblum and Rothblum~\cite{rrr2016}: at most one matrix has the committed syndromes and is close to the reference, and the stage's argument shows it is the reference.
+  No term reaches a table after the stage that closes it.
+\end{itemize}
+In the integer transformer, the queries, keys and values are prescribed tables.
+So within one batch, the keys and values of all tokens are bound by syndromes, and they cannot be reopened in a later proof.
+
+\paragraph{Commitments.}
+A commitment has two stacks.
+The \emph{first table} has its format proved once, by a one-time proof.
+A \emph{copy} holds the same entries under fresh randomness and pads and serves batches; a \emph{tie} proves that copy and first table agree.
+A commitment's ID hashes its description and the first table's digest.
+Later copies get their own ties, and a \emph{twin} gives the same rows another commitment and proves them equal.
+A batch's transcript absorbs the commitments it names before any challenge, and a batch \emph{assumes} its commitments' formats and its copies' ties: each is the conclusion of another proof~\cite{fp2source}.
+
+Each batch that opens a copy reveals its rows at fresh points, and a row's randomness covers only a bounded number of such points.
+So a copy has a finite budget of batches, which the provider must count durably before a proof leaves; a copy of the weights serves about 16{,}000 batches~\cite{fp2source}.
+
+\paragraph{What is proved.}
+\FP{} states its theorems in Lean~\cite{moura2021lean4}.
+A tensor extractor sees a digest and the prover's query log and returns tensors; the adaptive soundness error at $n$ hash queries is about $n/2^{128} + 2^{-115}$, with a further term for several commitments~\cite{fp2source}.
+The statement layer has exactly two secrets, the model and the safeguard model, and no proof creates a commitment.
+On paper, the oracle proof has perfect zero knowledge while a copy's randomness lasts, except for exact constraints, where it is within $2^{-180}$.
+Cross-proof consistency of a commitment rests on its structure: every program reads all rows of a first table and of a copy in one code, so all proofs see one value~\cite{fp2source}.
+
+\paragraph{Integer attention.}
+Four rules of the integer transformer depend on position.
+The first token's key and value are weights, which act as a secret prefix.
+Rotary layers count positions from the start of their chunk.
+Global layers scale queries by a temperature indexed by position.
+The rows of the first chunk take all their keys as one segment.
+Keys of the short kind allow at most 8{,}191 positions.
+A row reads only earlier rows, so its logits do not depend on the key's length, the slot or the padding~\cite{fp2source}.
+
+\paragraph{Chats within one batch.}
+\FP{} has an in-batch layout for chats, in which a request may share its first spans with the request before it in the same slot, and no later turn sees the spans of a turn's end and question.
+Only toy configurations use this layout, and neither the full-size prover nor the Lean development knows it~\cite{fp2source}.
+We take its visibility rules as the specification of what a later turn sees.

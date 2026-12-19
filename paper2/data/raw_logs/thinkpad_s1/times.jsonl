@@ -1,0 +1,17 @@
+{"what": "plan", "home": "t1", "seconds": 39.4}
+{"what": "commit model", "home": "t1", "seconds": 278.5}
+{"what": "turn", "t": 1, "witness": 163.2, "commit_kv": 3.2, "prove": 159.3, "proof": 1996434, "tie": 130970}
+{"what": "verify", "t": 1, "seconds": 0.3, "ok": true}
+{"what": "plan", "home": "t2", "seconds": 38.9}
+{"what": "commit model", "home": "t2", "seconds": 280.2}
+{"what": "turn", "t": 2, "witness": 174.5, "commit_kv": 2.9, "prove": 172.5, "proof": 2021794, "tie": 132026}
+{"what": "verify", "t": 2, "seconds": 0.0, "ok": false}
+{"what": "verify", "t": 2, "seconds": 0.2, "ok": true}
+{"what": "plan", "home": "plain1", "seconds": 38.5}
+{"what": "commit model", "home": "plain1", "seconds": 279.4}
+{"what": "plan", "home": "plain2", "seconds": 38.9}
+{"what": "commit model", "home": "plain2", "seconds": 283.6}
+{"what": "plain", "t": 2, "prove": 194.7, "verify": 0.3, "ok": true, "proof": 1999706}
+{"what": "plan", "home": "plain1", "seconds": 39.5}
+{"what": "commit model", "home": "plain1", "seconds": 284.2}
+{"what": "plain", "t": 1, "prove": 165.1, "verify": 0.3, "ok": true, "proof": 1979298}
