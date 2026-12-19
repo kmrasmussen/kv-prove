@@ -1,0 +1,56 @@
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1411629 products in 1493374 gates, records [33974, 172818, 604154, 49083]
+tape 0: 1411629 products in 1493374 gates, records [33974, 172818, 604154, 49083]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 1: witness 165 s, kv1 committed and tied in 3 s, batch proved in 160 s, 1995106 bytes
+0/cpu/index.seal c1a8a97d YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof c41d445d YES TOY UNCERTIFIED: 1995106 bytes, 4 checks, 4 requests, 0.0 s (0.1 s)
+turn 1: client ACCEPTS (YES) in 0.3 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1326914 products in 1402496 gates, records [31270, 187877, 526422, 49532]
+tape 0: 1326914 products in 1402496 gates, records [31270, 187877, 526422, 49532]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 2: witness 176 s, kv2 committed and tied in 3 s, batch proved in 172 s, 2023522 bytes
+0/cpu/index.seal 7a9e1f1f YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof 9281cdac YES TOY UNCERTIFIED: 2023522 bytes, 4 checks, 4 requests, 0.0 s (0.1 s)
+turn 2: client ACCEPTS (YES) in 0.3 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+0/cpu/index.seal 728acb03 YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof 3ee3be43 YES TOY UNCERTIFIED: 1977122 bytes, 4 checks, 4 requests, 0.0 s (0.1 s)
+plain 1: proved in 166 s, 1977122 bytes, verified YES in 0.3 s
+compared 40 tensors: ALL BIT-EQUAL
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+0/cpu/index.seal 6ee6bbc3 YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof dec8d2e0 YES TOY UNCERTIFIED: 2002266 bytes, 4 checks, 4 requests, 0.0 s (0.1 s)
+plain 2: proved in 197 s, 2002266 bytes, verified YES in 0.3 s
+compared 40 tensors: NOT EQUAL

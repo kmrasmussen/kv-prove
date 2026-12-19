@@ -1,0 +1,101 @@
+compared 39 tensors: ALL BIT-EQUAL
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1305679 products in 1382148 gates, records [30995, 187193, 511842, 49770]
+tape 0: 1305679 products in 1382148 gates, records [30995, 187193, 511842, 49770]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 3: witness 22 s, kv3 committed and tied in 4 s, batch proved in 205 s, 1950410 bytes
+0/cpu/index.seal c1b33a13 YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof 4c4e76c6 YES TOY UNCERTIFIED: 1950410 bytes, 4 checks, 4 requests, 0.0 s (0.1 s)
+turn 3: client ACCEPTS (YES) in 0.3 s
+0/cpu/index.seal c1a8a97d YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof ff456673 NO: line 2894 (open, ): the opened columns do not lead to the root (0.1 s)
+tamper byte-batch-1: client says NO, as expected (NO (see above))
+tamper byte-tie-1: client says NO, as expected (the tie of kv1: NO: line 437 (work, test): the proof of work fails)
+0/cpu/index.seal 7a9e1f1f YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof 24eb995b NO: line 2901 (open, ): the opened columns do not lead to the root (0.0 s)
+tamper byte-batch-2: client says NO, as expected (NO (see above))
+tamper byte-tie-2: client says NO, as expected (the tie of kv2: NO: line 437 (work, test): the proof of work fails)
+0/cpu/index.seal c1b33a13 YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof 4c4e76c6 NO: line 47 (work, ): the proof of work fails (0.0 s)
+tamper swapped: client says NO, as expected (NO (see above))
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1411629 products in 1493374 gates, records [33974, 172818, 604154, 49083]
+tape 0: 1411629 products in 1493374 gates, records [33974, 172818, 604154, 49083]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 1 (flip-k): the prover finished
+0/cpu/index.seal c1a8a97d YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof eda410c6 NO: line 3445 (check, ): the check fails at entry 0 on card 0 (0.1 s)
+tamper flip-k: client says NO, as expected (NO (see above))
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1411629 products in 1493374 gates, records [33974, 172818, 604154, 49083]
+tape 0: 1411629 products in 1493374 gates, records [33974, 172818, 604154, 49083]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 1 (pad): the prover finished
+0/cpu/index.seal c1a8a97d YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof cced1df5 NO: line 3445 (check, ): the check fails at entry 0 on card 0 (0.1 s)
+tamper pad: client says NO, as expected (NO (see above))
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1326914 products in 1402496 gates, records [31270, 187877, 526422, 49532]
+tape 0: 1326914 products in 1402496 gates, records [31270, 187877, 526422, 49532]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+turn 2 (wrong-c1): the prover finished
+0/cpu/index.seal 7a9e1f1f YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof c75db012 NO: line 43 (work, ): the proof of work fails (0.0 s)
+0/cpu/index.seal 7a9e1f1f YES TOY: 0 bytes, 2 checks, 0 requests, 0.1 s (0.1 s)
+plan/0/safeguard.cpu.proof 95ced692 YES TOY: 970762 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/weights.cpu.proof eb91ba5d YES TOY: 703578 bytes, 4 checks, 0 requests, 0.0 s (0.0 s)
+plan/0/batch.cpu.proof c75db012 YES TOY UNCERTIFIED: 2023074 bytes, 4 checks, 4 requests, 0.1 s (0.1 s)
+  (the same proof with kv1' as the client's kv1: YES; so it is the binding to kv1 that rejects)
+tamper wrong-c1: client says NO, as expected (NO (see above))
+Traceback (most recent call last):
+  File "/home/coordinator/fp2-spike/spike/session.py", line 553, in <module>
+    sys.exit(not all([tamper(out, kind) for kind in rest]))
+                      ~~~~~~^^^^^^^^^^^
+  File "/home/coordinator/fp2-spike/spike/session.py", line 403, in tamper
+    turn(theirs, 1)
+    ~~~~^^^^^^^^^^^
+  File "/home/coordinator/fp2-spike/spike/session.py", line 328, in turn
+    s = state(out)
+  File "/home/coordinator/fp2-spike/spike/session.py", line 87, in state
+    path.write_text(json.dumps({"nonce": hashlib.blake2b(os.urandom(32), digest_size=16).hexdigest(), "stacks": {}, "reads": {}}))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/lib/python3.13/pathlib/_local.py", line 555, in write_text
+    return PathBase.write_text(self, data, encoding, errors, newline)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/lib/python3.13/pathlib/_abc.py", line 651, in write_text
+    with self.open(mode='w', encoding=encoding, errors=errors, newline=newline) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/lib/python3.13/pathlib/_local.py", line 537, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/coordinator/fp2-spike/out/s2.other/session.json'

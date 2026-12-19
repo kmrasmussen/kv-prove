@@ -1,0 +1,27 @@
+{
+ "nonce": "fb9ebf9b49a422368278e87eb8d3885c",
+ "stacks": {
+  "kv1": {
+   "description": "kv session fb9ebf9b49a422368278e87eb8d3885c, turn 1, P 0, c 61, chain e3ad3881611e8fb8aca99048bc1e03652a34109c9db1d6cc859e78675c825040",
+   "frame": "kv session fb9ebf9b49a422368278e87eb8d3885c, turn 1, P 0, c 61, chain e3ad3881611e8fb8aca99048bc1e03652a34109c9db1d6cc859e78675c825040, laid as 9b7ed9f070f888d6f510dd076dd6577607b8b0fd2bf091ab41dcc22b6d674e9e",
+   "root": "14f9346717cd826309b4a8edfc20946d17b152e4fd71d6d389443fa2667c5335",
+   "head": "1fc8be10a6e30989b0a582f39c1836e332299bc8a8f07d131a4949b9df4209ee"
+  },
+  "kv2": {
+   "description": "kv session fb9ebf9b49a422368278e87eb8d3885c, turn 2, P 61, c 61, chain 5e402b2230c30cdd11e3f1b3adb4ec77f8ff7657ce778ed4903852383be83a08",
+   "frame": "kv session fb9ebf9b49a422368278e87eb8d3885c, turn 2, P 61, c 61, chain 5e402b2230c30cdd11e3f1b3adb4ec77f8ff7657ce778ed4903852383be83a08, laid as 4f2c2c4387e3a6e20048de738328bf33d348b12c22ec1f6d04af3b886df02528",
+   "root": "eda40c7532be3311f92958a3f80acf61c73e7edf16a9f282338d8920195bce6a",
+   "head": "aa1505fa32a91d47a94e5860848578e0a181234157aa94c6d320e36b274592fe"
+  },
+  "kv3": {
+   "description": "kv session fb9ebf9b49a422368278e87eb8d3885c, turn 3, P 122, c 61, chain dddd0fc10f9610a87c370df2361d84bfd098eb23d15feca02b23f6401191b334",
+   "frame": "kv session fb9ebf9b49a422368278e87eb8d3885c, turn 3, P 122, c 61, chain dddd0fc10f9610a87c370df2361d84bfd098eb23d15feca02b23f6401191b334, laid as ef62576068471e295b7f96b52bab1ae7cb7f9be9f82d7d2a37a000f99b1dfdb2",
+   "root": "a88bc0cebbe474a47812535292f16fe7d7e83b85284a8733194ea23ae0e41acf",
+   "head": "14c62c7ce7d71c9993400619e92ad5dc897dfe34ec8e1cccbd519c929f3e4549"
+  }
+ },
+ "reads": {
+  "kv1": 3,
+  "kv2": 1
+ }
+}
