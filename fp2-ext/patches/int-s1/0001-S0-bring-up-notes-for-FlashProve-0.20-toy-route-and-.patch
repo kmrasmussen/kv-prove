@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 10:31:40 +0100
-Subject: [PATCH 01/18] S0: bring-up notes for FlashProve 0.20 toy route and KV
+Subject: [PATCH 01/23] S0: bring-up notes for FlashProve 0.20 toy route and KV
  export hook points
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
