@@ -8,7 +8,8 @@ It needs a proof for each turn, delivered while the session is live.
 A proof of the whole transcript after the session ends~\cite{wang2026zkagent} comes too late to gate an action.
 
 \FP{}~\cite{flashprove2_2026,fp2source} lets a provider prove that its replies are consistent with a model it committed to in advance, without revealing the weights.
-One proof covers a batch of 104 to 344 requests, depending on the variant~\cite{fp2source}.
+What else a proof reveals depends on the variant: the fastest one shows the model's shape and all its fitted settings, over 400{,}000 numbers, enough to match a known checkpoint, and \FP{} recommends it for public weights; the \emph{hidden} variant is built to hide also which model of a class answered~\cite{fp2source}.
+One proof covers a batch of 104 to 344 requests at 1K-token keys, depending on the variant, and fewer at longer keys~\cite{fp2source}.
 A request in a multi-turn session carries its whole history, and the release post states the consequence: ``Real traffic costs more, since requests are padded and chat history is proved again at each turn. On synthetic loads, the fast variant took 6--16 times vLLM's serving time for chats and 160--190 times as long for long agent sessions''~\cite{flashprove2_2026}.
 These figures are for one variant, on synthetic loads, and include padding, so not all of the overhead comes from history.
 Still, the cost of history is structural: under \emph{naive re-proving}, turn $t$ proves the $tc$ tokens of the whole history, so a session of $N$ turns proves $\Theta(N^2c)$ tokens and $\Theta(N^3c^2)$ attention pairs cumulatively (\S\ref{sec:costmodel}).
@@ -37,13 +38,13 @@ So each turn must \emph{export} its new rows into a commitment that outlives the
   Both proofs are on paper and conditional on two named assumptions about \FP{}, \ref{as:extract} and \ref{as:sim}; we say why each is plausible and what is missing to prove it.
 \item \textbf{A mechanized equivalence} (Lemma~\ref{lem:equiv}).
   The lemma that carries soundness of one turn over to the joined history is proved in Lean, against \FP{}'s own model of its integer transformer, with no side conditions at that level.
-  We also prove in Lean that the naive semantics, with positions counted from the turn's start, is wrong.
+  We also prove in Lean that with positions restarting at $0$, the key at the turn's first position ignores the token, which is why positions must be absolute.
 \item \textbf{A cost model} (\S\ref{sec:costmodel}) for three regimes: post-hoc single-shot, naive re-proving, and incremental.
   We prove in the model that the two prove exactly the same attention, and that incremental's cumulative cost is post-hoc single-shot's plus a \emph{tax} of one per-proof overhead per extra turn, the export, merges and reads of keys and values, and $O(N\log N)$ commitment openings.
   The tax is small when the per-proof overhead is shared by cross-session batching and commitments are merged; both are part of the design, and neither is implemented in the prototype yet.
   A labelled projection at Llama~4 Maverick scale puts the cumulative tax over 100-turn sessions of 1{,}000-token turns at $\mPFastACentralTaxM\times$ at central assumptions ($\mPFastALowTaxM\times$ low, $\mPFastAHighTaxM\times$ high), against $\mPFastACentralTaxRe\times$ for naive re-proving.
   Ablations without merging ($\mPFastAHighTaxNoMerge\times$ at the high assumptions) and without cross-session batching ($\mPFastACentralTaxAlone\times$ at the central ones) show that both parts matter.
-\item \textbf{A toy-scale prototype} on \FP{}'s CPU prover (\S\ref{sec:evaluation}), with bit-equality against plain \FP{}, tamper tests, and per-turn measurements.
+\item \textbf{A toy-scale prototype} on \FP{}'s CPU prover (\S\ref{sec:evaluation}), under test keys that hide nothing, with bit-equality against plain \FP{} at one turn, tamper tests, and per-turn measurements. It exercises soundness checks and the incremental mechanism, not zero knowledge.
 \end{enumerate}
 
 \paragraph{What we do not claim.}

@@ -9,6 +9,7 @@ The function is an integer transformer: every layer is specified in integer arit
 A statement says that a reply is within a \emph{score} $G$ of the model's computation on the request; only $G = 0$ fixes the reply, while other scores bound its distance from the model's~\cite{fp2source}.
 Safeguard bits, computed by a second committed model, ride along.
 A proof covers a batch; a single request takes a whole batch with filler and still reads all the weights~\cite{fp2source}.
+What a proof reveals besides replies depends on the variant: the fastest variant reveals the model's shape and fitted settings, over 400{,}000 numbers, enough to match a known checkpoint, and is meant for public weights; the hidden variant hides also which model of a class answered~\cite{fp2source}.
 
 \paragraph{One running claim.}
 The verifier keeps one running claim over $\F$, into which constraints are batched under fresh challenges.

@@ -2,7 +2,8 @@
 
 \paragraph{Sources.}
 \FP{} is used at version 0.20.0, commit \texttt{c0b9013}~\cite{fp2source}.
-The mechanized lemmas of \S\ref{sec:equiv} are one Lean file added to a copy of \FP{}'s Lean development at that commit; no file of \FP{} was changed.
+The measurements of \S\ref{sec:evaluation} were taken with the prototype at commit \texttt{902c03fa}, for both incremental and plain runs.
+The mechanized lemmas of \S\ref{sec:equiv} are one Lean file added to a copy of \FP{}'s Lean development at that commit; no file of \FP{} was changed; it builds with \texttt{lake build KL.TurnEquiv}.
 The propositions of \S\ref{sec:modelprops} are a separate Lean development of the cost model.
 
 \paragraph{Numbers.}
@@ -47,7 +48,7 @@ Joint simulation with KV commitments, merges and shared batches (\ref{as:sim}) &
 Export binding, eq.~\eqref{eq:export} & paper argument & with the circuit link \\
 Prefix-relative equivalence (Lemma~\ref{lem:equiv}) & mechanized, for evaluation & --- \\
 Position 0 is text-independent (Lemma~\ref{lem:rowzero}) & mechanized, for evaluation & --- \\
-Turn-relative semantics is wrong (Proposition~\ref{prop:relative}) & mechanized, for evaluation & --- \\
+The key at position 0 ignores the token (Proposition~\ref{prop:relative}) & mechanized, for evaluation; its consequence for turn-relative evaluation on paper & --- \\
 Turn circuits compute the turn's evaluation & open & link circuit semantics to evaluation \\
 Session soundness and zero knowledge (Theorems~\ref{thm:sound}, \ref{thm:zk}) & on paper, conditional & formalize with \ref{as:extract}, \ref{as:sim} as hypotheses \\
 Cost model properties (Propositions~\ref{prop:telescope}--\ref{prop:ratios}) & mechanized, about the model & --- \\

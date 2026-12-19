@@ -2,7 +2,7 @@
 
 This section describes engineering that the design needs at full size; none of it is implemented or measured.
 \begin{itemize}
-\item \textbf{GPU prover.} \FP{}'s full-size route needs eight H100s and about 2\,TB of host memory~\cite{fp2source}. The export rule and the prefix read are ordinary batch constraints and openings, so a GPU prover needs the same new commitment kind and attention tiles, but no new kind of argument.
+\item \textbf{GPU prover.} \FP{}'s full-size route needs eight H100s and about 2\,TB of host memory~\cite{fp2source}. The export rule and the prefix read are ordinary batch constraints and openings, so we expect a GPU prover to need the same new commitment kind and attention tiles rather than a new kind of argument; we have not checked this against \FP{}'s GPU prover.
 \item \textbf{Committing inside the batch.} The prototype runs the prover once to learn a turn's keys and values before committing $C_t$. A prover that writes $C_t$ from the rows it computes, before the export rule's challenges are drawn, avoids that pass.
 \item \textbf{Merging and cross-session batching in the prototype.} Both are part of the design (\S\ref{sec:merge}, \S\ref{sec:batching}) and are being implemented. The merge needs a new proof that reads two commitments and constrains a third to their concatenation; batching needs per-slot export masks, descriptions and read counters for several sessions in one batch.
 

@@ -19,7 +19,7 @@ The prover chooses $x_t$ as well as $y_t$, so the definition covers every client
 
 \begin{definition}[Multi-turn zero knowledge]\label{def:zk}
 Consider an honest provider with weights $W$ and a malicious client $\mathcal{B}$ that runs any number of sessions, turns and forks, adaptively.
-Let the leakage $\Lambda$ be the public parameters, $C_W$, the replies and safeguard bits, \FP{}'s own leakage per batch, and one bit per refused turn.
+Let the leakage $\Lambda$ be the public parameters, $C_W$, the replies and safeguard bits, \FP{}'s own leakage per batch, one bit per refused turn, and, in batches shared with other sessions, the statements of the other sessions' commitments (their descriptions and roots).
 The scheme is \emph{$\eps$-zero-knowledge} if a simulator $\mathcal{S}$ that programs $\Hash$ and sees only $\Lambda$ produces a view within statistical distance $\eps$ of $\mathcal{B}$'s view with the provider.
 \end{definition}
 
@@ -83,11 +83,11 @@ Every layer's cache row at position $0$ is the same for every text.
 It is the first token's key and value weights, rotated at $0$.
 So row $0$ can always be taken from the weights, which justifies never exporting it (\S\ref{sec:export}).
 
-\begin{proposition}[Turn-relative positions are wrong]\label{prop:relative}
-The key at position $0$ of any text is independent of its token.
-Hence evaluating a turn from position $0$, even with the prefix's cache supplied, does not in general give the joined evaluation when $P > 0$.
+\begin{proposition}[The key at position 0 ignores the token]\label{prop:relative}
+The key at position $0$ of any text is the same whatever its token.
 \end{proposition}
-In the joined text, position $P > 0$ has a key that depends on its token and on the rotary angle at $P$.
+The proposition is mechanized; its consequence is argued on paper.
+If a turn's positions restart at $0$, then the key at the turn's first position ignores that position's token, while in the joined text position $P > 0$ has a key that depends on its token and on the rotary angle at $P$; so evaluating a turn from position $0$, even with the prefix's cache supplied, does not in general give the joined evaluation.
 The other position rules (angles, chunk start, softmax rule, temperature, saturation) likewise read $j$ instead of $P + j$.
 So change (a) of \S\ref{sec:semantics} is necessary, not cosmetic.
 
@@ -133,7 +133,7 @@ Under \ref{as:sim}, and with the provider rules of \S\ref{sec:commit} and \S\ref
 \begin{proof}
 The client's view consists of the statements of the KV commitments, the ties, the batch proofs, the replies and bits, and refusals.
 Because the provider refuses any read past $R_{\max}$, every client strategy keeps every KV copy within its budget.
-Because the provider reads a commitment only for its own session, a client sees only commitments of its own sessions.
+Because the provider reads a commitment only for its own session, a client's requests read only its own sessions' commitments; of other sessions' commitments in a shared batch it sees only the statements, which are in $\Lambda$.
 Refusals are in $\Lambda$.
 So the premise of \ref{as:sim} holds for every client, and $\mathcal{S}$ runs the extended joint simulator on $\Lambda$, emitting a refusal bit wherever $\Lambda$ has one.
 Its output is within $\eps_2$ of the real view.

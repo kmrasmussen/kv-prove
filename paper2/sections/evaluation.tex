@@ -3,6 +3,8 @@
 \subsection{Prototype}\label{sec:implementation}
 
 We implemented the construction on \FP{} 0.20.0's CPU prover~\cite{fp2source}, with its toy integer model.
+The prototype runs under \FP{}'s test keys, whose PRF keys are constants: in \FP{}'s own words they hide nothing and serve only toys~\cite{fp2source}.
+So it shows that the soundness checks reject what they should and that the incremental mechanism computes the right values; it says nothing about zero knowledge, which no prototype run has exercised.
 The prototype changes \FP{}'s planner, integer transformer, CPU prover and verifier in about 250 lines, and adds a session driver that plays provider and client.
 \begin{itemize}
 \item \textbf{Commitments.} A KV commitment is a new kind of stack with its own Merkle tree and its own batched opening. It follows \FP{}'s flow: first table, copy, and a tie as its one-time proof, as \FP{} does for the second commitment of a twin. Its description, carrying the nonce, chain hash, prefix length and turn length, enters its ID and the batch's transcript, and leaves the model's ID unchanged.
@@ -20,6 +22,9 @@ Turn 1's commitment currently includes row $0$, which the construction leaves ou
 The prototype implements neither merging nor cross-session batching.
 Each turn's prompt starts with the start token, so the joined text used for comparison repeats it at each turn's start.
 The toy runs with test keys and the verifier's toy mode, and the read counter is not durable.
+Two differences bear on the security argument and are being fixed.
+The masking randomness of a KV commitment is drawn from the weights' PRF key under a label that depends only on the commitment's name, not from a fresh key per commitment as \S\ref{sec:budget} requires; under real keys two sessions' commitments of the same name would share randomness.
+The client verifies with the provider's planned programs and verifier data, rather than deriving or pinning each turn's key itself (\S\ref{sec:semantics}), and keeps each past commitment's whole tie proof (about \mIncTieOne\,kB) rather than its hash.
 The toy model has four layers and synthetic weights, and its output head is zero, so every reply token is $0$.
 
 \paragraph{Host.}
@@ -30,18 +35,19 @@ An x86-64 laptop with 14 cores and 30\,GB of RAM, which meets \FP{}'s requiremen
 Every number in this section is \tagmeas{}.
 Each comes from a raw log committed with the paper, through a script that writes one macro per value with its source (Appendix~\ref{app:artifact}).
 All runs are single runs at toy scale; times are wall-clock seconds around each prover or verifier call.
+Incremental and plain runs used the same build of the prototype on the same host, and turns 1--2 and both plain runs overlapped no other proving job.
+Turn 3 overlapped another job on the host, so its timings are void; we report only that it was accepted and its proof sizes.
 Toy results say nothing about full-size cost.
 
 \subsection{Bit-equality with plain FlashProve~2}\label{sec:e1}
 
-For turn $t$, we prove plain \FP{} on the joined text of turns $1..t$ as one request, and compare, bit for bit, every per-token tensor that both programs write at turn $t$'s rows: for each layer the queries, keys, values, attention mix and output, MLP output and norms, then the final norm and the logits.
-\begin{itemize}
-\item Turn 1 against plain \FP{} on turn 1: \mCompareCountOne{} tensors, \mCompareResultOne{}.
-\item Turn 2 against plain \FP{} on turns 1--2: \mCompareCountTwo{} tensors, \mCompareResultTwo{}. The safeguard's logits, which describe the request rather than the model's output, differ, as declared in \S\ref{sec:semantics}.
-\end{itemize}
-Because the toy model's output head is zero, its logits are constant, so logit equality alone is trivial; we rely on the equality of the activations, keys and values of every layer.
+For turn $t$, we prove plain \FP{} on the joined text of turns $1..t$ as one request, and compare, bit for bit, the per-token tensors that both programs write at turn $t$'s rows.
+The one comparison with a prefix is turn 2 of one toy session, which reads one past commitment: \mCompareCountTwo{} tensors compared, \mCompareResultTwo{}.
+They are, for each of the four layers, the queries, keys, values, attention mix and output, MLP output, and the inputs and features of its norm; the norm at the model's input; and the logits.
+Because the toy model's output head is zero, its logits are constant and their equality is trivial; the evidence is the equality of the per-layer tensors.
+The safeguard's logits, which describe the request rather than the model's output, differ, as declared in \S\ref{sec:semantics}.
+Turn 1, which has no prefix, is also equal (\mCompareCountOne{} tensors), and turn 3, which reads two commitments, was not compared.
 The comparison runs through the circuit's witness, so it tests the prototype's semantics, not only the Lean model of Lemma~\ref{lem:equiv}.
-Turn 3 was not compared.
 
 \subsection{Tamper tests}\label{sec:e2}
 
@@ -80,15 +86,17 @@ So the runs measure all three regimes for $N = 2$ (Table~\ref{tab:regimes}), and
 \toprule
 Two-turn toy session & Post-hoc single-shot & Naive re-proving & Incremental \\
 \midrule
-Cumulative prove time (s) & \mPlainProveTwo & \mPlainCumBoth & \mIncCumBoth \\
+Cumulative prover time, end to end (s) & \mPlainProveTwo & \mPlainCumBoth & \mIncEtoECumBoth \\
+Cumulative batch-proof time only (s) & \mPlainProveTwo & \mPlainCumBoth & \mIncCumBoth \\
 Cumulative proof bytes (MB) & \mPlainProofTwo & \mNaiveBytesCumTwo & \mIncBytesCumTwo \\
 Turn 2: proving before its action (s) & --- & \mNaiveLatTwo & \mIncLatTwo \\
 Gates each action & no & yes & yes \\
 \midrule
-Relative to post-hoc single-shot (cumulative) & $1$ & & $\mTaxMeasTwo\times$ \\
+Tax over post-hoc single-shot, end to end & $1$ & & $\mTaxEtoETwo\times$ \\
+Tax over post-hoc single-shot, batch proofs only & $1$ & & $\mTaxMeasTwo\times$ \\
 \bottomrule
 \end{tabular}
-\caption{\tagmeas: the three regimes for one two-turn toy session, single runs. Incremental's proving before an action includes the prototype's witness run and the commitment's setup and tie.}
+\caption{\tagmeas: the three regimes for one two-turn toy session, single runs, under test keys. End to end counts each regime's prover work with the same accounting: a plain run is one prover call that computes its own witness; an incremental turn is a witness run, the commitment's setup and tie, and the batch proof. The model's one-time setup is the same for all regimes and left out.}
 \label{tab:regimes}
 \end{table}
 
@@ -102,7 +110,7 @@ Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) &
 \midrule
 1 & \mIncProveOne & \mIncVerifyOne & \mIncProofOne & \mIncTieOne & \mPlainProveOne & \mPlainVerifyOne & \mPlainProofOne \\
 2 & \mIncProveTwo & \mIncVerifyTwo & \mIncProofTwo & \mIncTieTwo & \mPlainProveTwo & \mPlainVerifyTwo & \mPlainProofTwo \\
-3 & \mIncProveThree & \mIncVerifyThree & \mIncProofThree & \mIncTieThree & \pend & \pend & \pend \\
+3 & void & void & \mIncProofThree & \mIncTieThree & \pend & \pend & \pend \\
 \bottomrule
 \end{tabular}
 \caption{\tagmeas: per turn, single runs. ``Prove'' is the batch proof; ``verify'' is the client's whole check, including the tie.}
@@ -110,22 +118,23 @@ Turn & prove (s) & verify (s) & batch (MB) & tie (kB) & prove (s) & verify (s) &
 \end{table}
 
 \paragraph{The tax.}
-Cumulatively over two turns, incremental took $\mTaxMeasTwo\times$ the prove time of post-hoc single-shot, a difference of \mTaxGapTwo\,s, and naive re-proving took $\mCumRatioBoth\times$ that of incremental.
-The model attributes the difference to one extra per-proof overhead plus the KV terms (Proposition~\ref{prop:tax}).
-The prototype has no cross-session batching, so each turn pays \FP{}'s fixed cost per proof, about \mCalIncIntercept\,s at this scale (\S\ref{sec:calibration}), in full; the measured difference is of that size, and the measured tax is dominated by it.
-This is the situation of the one-session-per-batch ablation of \S\ref{sec:projection}, not of the design, and at toy scale it says nothing about full-size cost.
+End to end, which is the honest comparison, incremental took $\mTaxEtoETwo\times$ the prover time of post-hoc single-shot over two turns, and naive re-proving took only $\mNaiveOverIncEtoE\times$ that of incremental: at this scale incremental is the most expensive of the three.
+Counting batch proofs alone, the tax is $\mTaxMeasTwo\times$, but that leaves out work incremental has to do.
+Two costs explain the gap, and neither is part of the design's projected cost.
+The prototype has no cross-session batching, so each turn pays \FP{}'s fixed cost per proof, about \mCalIncIntercept\,s at this scale (\S\ref{sec:calibration}), in full: this is the one-session-per-batch ablation of \S\ref{sec:projection}, not the design.
+And its witness run costs about one more pass of the prover per turn, which a prover that commits $C_t$ from the rows it computes would not pay (\S\ref{sec:scale}).
+At toy scale the tax says nothing about full-size cost.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_stages.pdf}
 \vspace{-0.6em}
-\caption{\textbf{\tagmeas: where a toy turn's time goes}, single runs. Incremental turns run the prover once to obtain the keys and values (witness run), commit and tie them, and prove the batch; the client's check takes \mIncVerifyOne\,s and is barely visible. The third turn's witness run was much shorter than the first two; we have not explained this.}
+\caption{\textbf{\tagmeas: where a toy turn's time goes}, single runs under test keys. Incremental turns run the prover once to obtain the keys and values (witness run), commit and tie them, and prove the batch; the client's check takes \mIncVerifyOne\,s and is barely visible. Turn 3 is left out: it overlapped another job.}
 \label{fig:stages}
 \end{figure}
 
 \paragraph{Where the time goes.}
 Figure~\ref{fig:stages} breaks each turn down.
-The witness run costs about one more pass of the prover; a prover that commits $C_t$ from the rows it computes would not pay it (\S\ref{sec:scale}).
 Committing and tying a KV commitment takes a few seconds, and the client's check, including the tie, about \mIncVerifyOne\,s in both regimes.
 Proof sizes stay near 2\,MB, and the tie adds about \mIncTieOne\,kB per turn.
 

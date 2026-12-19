@@ -59,8 +59,8 @@ def save(fig, name):
 
 
 # ---- measured toy data ------------------------------------------------------------------------------------------
-WORDS = ["One", "Two", "Three"]
-inc_turn = [m(f"mIncProve{w}") for w in WORDS]                     # per turn, batch proof
+WORDS = ["One", "Two"]  # turn 3's timings are void: it overlapped another job on the host
+inc_turn = [m(f"mIncEtoE{w}") for w in WORDS]                      # per turn, end to end: witness + KV setup/tie + batch
 plain = [m(f"mPlainProve{w}") for w in WORDS if f"mPlainProve{w}" in M]  # plain FP2 on turns 1..t
 inc_cum = np.cumsum(inc_turn)
 naive_cum = np.cumsum(plain)            # naive re-proving: turn t proves the joined text 1..t
@@ -122,11 +122,11 @@ def hero():
     ax2.plot(range(1, len(inc_cum) + 1), inc_cum, color=C_INC, lw=2.1, marker="o", ms=4.5, zorder=5)
     ax2.plot(range(1, len(naive_cum) + 1), naive_cum, color=C_NAIVE, lw=1.9, marker="s", ms=4, zorder=4)
     ax2.plot(range(1, len(post_cum) + 1), post_cum, color=C_POST, lw=1.6, marker="D", ms=3.8, zorder=4)
-    ax2.text(3.1, inc_cum[-1], NAME["inc"], color=C_INC, fontsize=7, va="center")
-    ax2.text(2.1, naive_cum[-1] + 18, NAME["naive"], color=C_NAIVE, fontsize=7, va="bottom", ha="center")
+    ax2.text(2.1, inc_cum[-1], NAME["inc"], color=C_INC, fontsize=7, va="center")
+    ax2.text(2.1, naive_cum[-1], NAME["naive"], color=C_NAIVE, fontsize=7, va="center", ha="left")
     ax2.text(2.1, post_cum[-1] - 18, "post-hoc\nsingle-shot", color=C_POST, fontsize=7, va="top", ha="left")
-    ax2.set_xlim(0.7, 3.9); ax2.set_xticks([1, 2, 3]); ax2.set_ylim(0, max(inc_cum) * 1.15)
-    ax2.set_xlabel("turns N (61 tokens each)"); ax2.set_ylabel("cumulative prove time (s)")
+    ax2.set_xlim(0.7, 3.2); ax2.set_xticks([1, 2]); ax2.set_ylim(0, max(inc_cum) * 1.15)
+    ax2.set_xlabel("turns N (61 tokens each)"); ax2.set_ylabel("cumulative prover time (s)")
     ax2.set_title("(b) Measured (toy, CPU)", loc="left")
     save(fig, "fig_hero")
 
@@ -205,7 +205,7 @@ def latency():
     ax.legend(handles=[Patch(color=C_INC, label="prove (witness, commit, batch)"), Patch(color="#0f172a", label="verify"),
                        Patch(color=C_POST, label=f"transfer at {ASSUMED_LINK_MBIT} Mbit/s (assumed)")],
               frameon=False, fontsize=6.6, loc="upper left", bbox_to_anchor=(1.0, 1.0))
-    ax.set_xticks([1, 2, 3]); ax.set_xlabel("turn"); ax.set_ylabel("seconds before the action")
+    ax.set_xticks([1, 2]); ax.set_xlabel("turn"); ax.set_ylabel("seconds before the action")
     ax.set_ylim(0, 520)
     ax.set_title("Measured: toy, CPU, per turn", loc="left")
     save(fig, "fig_latency")

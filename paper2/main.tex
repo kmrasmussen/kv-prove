@@ -99,7 +99,7 @@
 \vspace{-0.7em}
 \caption{\textbf{Cumulative proving cost under the three regimes.}
 \textbf{(a)~\tagproj{}} (dashed): the cost model at Llama~4 Maverick scale, 1{,}000-token turns; incremental with merging and cross-session batching, under assumed KV constants; band: low to high assumptions (\S\ref{sec:projection}).
-\textbf{(b)~\tagmeas{}} (solid): one toy session on \FP{}'s CPU prover, single runs, dominated by per-batch overhead (\S\ref{sec:evaluation}).}
+\textbf{(b)~\tagmeas{}} (solid): one toy session on \FP{}'s CPU prover under test keys, which hide nothing; single runs, prover time end to end; without cross-session batching each turn pays a whole batch, so at this scale incremental costs most (\S\ref{sec:evaluation}).}
 \label{fig:hero}
 \end{figure}
 

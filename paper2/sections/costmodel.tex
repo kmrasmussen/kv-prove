@@ -118,13 +118,13 @@ Second run (turns of 61 tokens) & predicted (s) & error \\
 \midrule
 Incremental turn 1 ($P = 0$) & \mCalPredIncOne & $\mCalErrIncOne\%$ \\
 Incremental turn 2 ($P = 61$) & \mCalPredIncTwo & $\mCalErrIncTwo\%$ \\
-Incremental turn 3 ($P = 122$) & \mCalPredIncThree & $\mCalErrIncThree\%$ \\
+Incremental turn 3 ($P = 122$) & \mCalPredIncThree & void \\
 Plain, key of 64 positions & \mCalPredPlainOne & $\mCalErrPlainOne\%$ \\
 Plain, key of 128 positions & \mCalPredPlainTwo & $\mCalErrPlainTwo\%$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-The errors are small within the fitted range and about $10\%$ for turn 3, which lies outside it; turn 3's increment over turn 2 is larger than turn 2's over turn 1, and three turns cannot tell whether this is a term growing with $t$, nonlinearity in $P$, or noise.
+The errors are small within the fitted range. Turn 3's measurement is void, because it overlapped another job on the host, so the fit has not been tested outside the range it was fitted on.
 The fit says little about the model's terms.
 The intercept, about \mCalIncIntercept\,s, is \FP{}'s fixed work per batch and dominates every toy turn.
 With constant turn length, $\rho$ lumps prefix attention, reads and the per-commitment term together, and two key lengths cannot separate trace from attention in $\kappa$.
@@ -135,7 +135,7 @@ Separating them needs longer sessions and a second turn length.
 
 \emph{This subsection is a projection from the model, not a measurement.}
 The construction has run only at toy scale, without merging or cross-session batching.
-We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns, for \FP{}'s fastest Maverick variant (Table~\ref{tab:projection}) and its weight-hiding variant (in the text).
+We evaluate the model for Llama~4 Maverick~\cite{meta2025llama4}, which \FP{} has proved at full size~\cite{fp2source}, on sessions of 100 turns, for \FP{}'s fastest variant (Table~\ref{tab:projection}) and its hidden variant (in the text). The fastest variant reveals a fingerprint of the model (\S\ref{sec:background}), so the hidden variant is the relevant one for secret weights.
 The assumptions are:
 \begin{enumerate}
 \item \textbf{Cross-session batching.} Turns of many sessions share full batches, so $F$ is amortized as in \FP{}'s published throughput ($F = 0$ per turn). Ablation \emph{one session per batch}: each turn also pays its batch's filler slots at the published rate.
@@ -170,10 +170,11 @@ Naive re-proving / post-hoc single-shot & $\mPFastALowTaxRe\times$ & $\mPFastACe
 \end{table}
 
 Table~\ref{tab:projection} and Figures~\ref{fig:hero}(a) and~\ref{fig:tax} give the projection.
-For sessions of 100 turns of 1{,}000 tokens, the cumulative tax of incremental over post-hoc single-shot is $\mPFastALowTaxM\times$ at the low assumptions, $\mPFastACentralTaxM\times$ at the central ones ($\mPHidACentralTaxM\times$ for the weight-hiding variant), and $\mPFastAHighTaxM\times$ at the high ones; for 2{,}000-token turns it is $\mPFastBHighTaxM\times$ at the high ones.
-Naive re-proving costs $\mPFastALowTaxRe\times$ to $\mPFastACentralTaxRe\times$ post-hoc single-shot cumulatively, and $\mPFastCLowTaxRe\times$ to $\mPFastCCentralTaxRe\times$ for an agent session with a 20{,}000-token first turn.
+We quote sessions of 100 turns of 1{,}000 tokens throughout; Table~\ref{tab:projection} also gives 2{,}000-token turns.
+For the design, with merging and cross-session batching, the cumulative tax of incremental over post-hoc single-shot is $\mPFastALowTaxM\times$ at the low assumptions, $\mPFastACentralTaxM\times$ at the central ones ($\mPHidACentralTaxM\times$ for the hidden variant), and $\mPFastAHighTaxM\times$ at the high ones.
+Naive re-proving costs $\mPFastALowTaxRe\times$ to $\mPFastACentralTaxRe\times$ post-hoc single-shot cumulatively.
 The ablations show what each part of the design buys.
-Without merging, the high case's tax rises to $\mPFastAHighTaxNoMerge\times$, because the commitments opened grow as $N^2$ at a large per-commitment cost; at the central assumptions merging changes little, and for 2{,}000-token turns its cost slightly exceeds its saving ($\mPFastBCentralTaxM\times$ against $\mPFastBCentralTaxNoMerge\times$).
+Without merging, the tax at the high assumptions rises from $\mPFastAHighTaxM\times$ to $\mPFastAHighTaxNoMerge\times$, because the commitments opened grow as $N^2$ at a large per-commitment cost; at the central assumptions merging changes it only from $\mPFastACentralTaxNoMerge\times$ to $\mPFastACentralTaxM\times$.
 Without cross-session batching, each turn pays a nearly empty batch, and the tax is about $\mPFastACentralTaxAlone\times$ even at the central assumptions.
 With merging, the model's verifier takes at most \mPFastACentralVerMax\,s per turn at the central assumptions (\mPFastAHighVerMax\,s at the high), against \mPFastACentralVerNoMerge\,s at turn 100 without merging.
 These figures are only as good as the assumed KV constants, which the prototype does not yet constrain.

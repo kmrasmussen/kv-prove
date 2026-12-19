@@ -258,6 +258,41 @@
   "source": null,
   "formula": "mIncCumBoth - mPlainProveTwo"
  },
+ "mIncEtoEOne": {
+  "value": 328.1,
+  "formatted": "328",
+  "unit": "s",
+  "source": null,
+  "formula": "turn 1: witness + commit_kv + prove"
+ },
+ "mIncEtoETwo": {
+  "value": 351.0,
+  "formatted": "351",
+  "unit": "s",
+  "source": null,
+  "formula": "turn 2: witness + commit_kv + prove"
+ },
+ "mIncEtoECumBoth": {
+  "value": 679.1,
+  "formatted": "679",
+  "unit": "s",
+  "source": null,
+  "formula": "sum of end-to-end incremental over turns [1, 2]"
+ },
+ "mTaxEtoETwo": {
+  "value": 3.450711382113821,
+  "formatted": "3.45",
+  "unit": "x",
+  "source": null,
+  "formula": "mIncEtoECumBoth / mPlainProveTwo"
+ },
+ "mNaiveOverIncEtoE": {
+  "value": 0.5343837431895155,
+  "formatted": "0.53",
+  "unit": "x",
+  "source": null,
+  "formula": "mPlainCumBoth / mIncEtoECumBoth"
+ },
  "mIncBytesCumTwo": {
   "value": 4.28308,
   "formatted": "4.28",
