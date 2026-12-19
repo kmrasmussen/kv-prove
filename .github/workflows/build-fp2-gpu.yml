@@ -28,10 +28,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: build-fp2-gpu-${{ github.ref }}-${{ inputs.series || 'default' }}
-  cancel-in-progress: false
-
 env:
   SERIES_DIR: ${{ inputs.series || 'fp2-ext/patches/gpu-B2b' }}
   CUDA_IMAGE: nvidia/cuda:13.4.3-devel-ubuntu24.04
@@ -250,9 +246,59 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  python:
+    name: Python lock for the pod (wheels only, installed and imported)
+    needs: series
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - name: Checkout upstream FlashProve 2
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.series.outputs.upstream_repo }}
+          ref: ${{ needs.series.outputs.upstream }}
+          path: fp2
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Apply patch series
+        run: kv/fp2-ext/ci/apply-series.sh "kv/$SERIES_DIR" fp2
+      - name: Lock = requirements.txt + fp2-ext/python/overrides.txt; every hash checked on PyPI
+        run: |
+          set -euo pipefail
+          mkdir -p fp2/pod
+          python3 kv/fp2-ext/ci/pod-lock.py fp2/requirements.txt kv/fp2-ext/python/overrides.txt fp2/pod/requirements-pod.txt
+          python3 kv/fp2-ext/ci/check-wheels.py fp2/pod/requirements-pod.txt fp2/pod/python-wheels.json
+      - name: Install the lock from wheels alone (Python 3.12) and import it
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/py && sudo chown "$(id -u):$(id -g)" /mnt/py
+          python3 --version
+          python3 -m venv /mnt/py/venv
+          /mnt/py/venv/bin/pip install -q --no-cache-dir --require-hashes --only-binary=:all: -r fp2/pod/requirements-pod.txt
+          /mnt/py/venv/bin/python -c "import numpy, scipy, torch, tokenizers, jinja2, transformers, safetensors, ortools, z3, pandas; print('imports ok: numpy', numpy.__version__, 'torch', torch.__version__, 'ortools', ortools.__version__)"
+          /mnt/py/venv/bin/pip freeze > fp2/pod/pip-freeze-py312.txt
+          /mnt/py/venv/bin/python --version >> fp2/pod/pip-freeze-py312.txt
+      - name: Stage artifact
+        run: |
+          set -euo pipefail
+          export BUILD_INFO_JSON="{\"artifact\": \"fp2-python\", \"fp2_head\": \"$(git -C fp2 rev-parse HEAD)\", \"fp2_tree\": \"$(git -C fp2 rev-parse 'HEAD^{tree}')\", \"installed_with\": \"$(python3 --version) on ubuntu-24.04, pip --require-hashes --only-binary=:all:\"}"
+          kv/fp2-ext/ci/stage.sh fp2-python fp2 /tmp/stage-py pod/requirements-pod.txt pod/python-wheels.json pod/pip-freeze-py312.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fp2-python
+          path: /tmp/stage-py
+          retention-days: 30
+          if-no-files-found: error
+
   manifest:
     name: Manifest and checksums
-    needs: [series, gpu, cpu]
+    needs: [series, gpu, cpu, python]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

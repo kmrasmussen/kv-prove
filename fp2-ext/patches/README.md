@@ -56,6 +56,7 @@ Artifacts of a run (30 days):
 | `fp2-gpu-release` | `build/prove`: GPU prover, sm_90a, CUDA 13.4, CUTLASS 4.5.0 |
 | `fp2-gpu-testing` | `build-testing/prove`: the same with `TESTING=1` (`--test-keys`, `--dump`); never serve with it |
 | `fp2-cpu` | `client/target/release/road` and `proved/out/` (the client), `verifier/target/release/verifier`, `cpu/prove`. All x86-64-v3 |
+| `fp2-python` | `pod/requirements-pod.txt`: upstream's hash-pinned `requirements.txt` with `fp2-ext/python/overrides.txt` applied (upstream pins a certifi release that is not on PyPI). CI checks every hash on PyPI, installs the lock wheels-only on Python 3.12 and imports it. Also `pod/python-wheels.json` and `pod/pip-freeze-py312.txt`. On the pod: `pip install --require-hashes --only-binary=:all: -r pod/requirements-pod.txt` |
 | `fp2-source` | the patched source tree (`git archive`), so the pod needs no clone |
 | `manifest` | `MANIFEST.json` (upstream commit, series lines and patch sha256s, kv-prove commit, per-artifact sha256s and compiler versions) and `ALL-SHA256SUMS` |
 

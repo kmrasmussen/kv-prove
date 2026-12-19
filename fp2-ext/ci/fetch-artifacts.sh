@@ -8,7 +8,9 @@
 #   DEST/manifest/            MANIFEST.json, ALL-SHA256SUMS
 #   DEST/fp2/                 the patched FlashProve 2 source with all binaries in place:
 #                             build/prove (release), build-testing/prove (TESTING=1), cpu/prove,
-#                             client/target/release/road, verifier/target/release/verifier, proved/out/fv (+ programs)
+#                             client/target/release/road, verifier/target/release/verifier, proved/out/fv (+ programs),
+#                             pod/requirements-pod.txt: the Python lock, installed and imported in CI from wheels alone:
+#                               pip install --require-hashes --only-binary=:all: -r pod/requirements-pod.txt
 # Checks: each artifact's SHA256SUMS; the manifest's ALL-SHA256SUMS; every file inside each tarball against
 # NAME.files.sha256 after unpacking; that the artifacts are exactly those the manifest lists; and that every
 # artifact was built from the same patched tree. Any mismatch ends with exit 1 and "FAILED".
@@ -62,4 +64,4 @@ done
 for d in */; do (cd "$DEST/fp2" && sha256sum --quiet -c "$DEST/artifacts/${d%/}/${d%/}.files.sha256") || fail "unpacked ${d%/}"; done
 echo "OK: run $RUN verified; tree at $DEST/fp2"
 ls -l "$DEST/fp2/build/prove" "$DEST/fp2/build-testing/prove" "$DEST/fp2/cpu/prove" \
-  "$DEST/fp2/client/target/release/road" "$DEST/fp2/verifier/target/release/verifier" "$DEST/fp2/proved/out/fv"
+  "$DEST/fp2/client/target/release/road" "$DEST/fp2/verifier/target/release/verifier" "$DEST/fp2/proved/out/fv" "$DEST/fp2/pod/requirements-pod.txt"

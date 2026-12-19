@@ -1,0 +1,6 @@
+# Pins that replace upstream requirements.txt lines (same name) in the pod's lock, fp2-ext/ci/pod-lock.py.
+# Each needs a reason. CI checks every hash against PyPI and installs the lock from wheels alone.
+#
+# certifi: upstream pins certifi==2026.10.19.post1 --hash=sha256:1324c476..., which is not on PyPI (version 404,
+# hash in no listed file; checked 2026-12-19). 2026.10.19 is the release it names, as a py3-none-any wheel.
+certifi==2026.10.19 --hash=sha256:42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b
