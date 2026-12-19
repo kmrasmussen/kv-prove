@@ -40,7 +40,7 @@ step() {
 finish() {
   say "packing /dev/shm/out-s1.tgz"
   ( cd /dev/shm && tar czf out-s1.tgz --ignore-failed-read kv/out kv/run.json kv/manifest \
-      $(ls kv/artifacts/*/BUILD-INFO.json kv/k3/times.jsonl kv/g*/times.jsonl kv/g*/series.jsonl kv/g*/eq.jsonl kv/g*/pre-turns.json 2> /dev/null) \
+      $(ls kv/artifacts/*/BUILD-INFO.json kv/fp2/out/s1/g*/times.jsonl kv/fp2/out/s1/g*/series.jsonl kv/fp2/out/s1/g*/eq.jsonl kv/fp2/out/s1/g*/pre-turns.json kv/fp2/out/s1/g*/*.log 2> /dev/null) \
       $(ls -d kv/k3/provider/*/t*/plan/0/dump/log kv/k3/provider/*/t*/plan/0/dump/trace kv/k3/provider/t*/plan/0/dump/log 2> /dev/null) ) \
     && ls -l /dev/shm/out-s1.tgz && sha256sum /dev/shm/out-s1.tgz
 }
@@ -150,12 +150,15 @@ cd "$TREE"
 export FP2_GPUS=1 FP2_GPU_PROVER=build/prove FP2_GPU_TEST_PROVER=build-testing/prove
 
 # 4. Settings -------------------------------------------------------------------------------------------------------------
+# The sessions' folders lie under the tree's out/: FlashProve 2's write guard (own.py) lets its programs replace files
+# only there (or in a folder they began); a planner's second stage rewrites proof.jsonl, which is refused elsewhere.
+GR=$TREE/out/s1; mkdir -p "$GR"
 KEYS=${S1_KEYS:-real}; TURNS=${S1_TURNS:-8}; K=$S1_K
 export S1_PLANNED_AHEAD=1 S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl S1_PLAN_WORKERS=${S1_PLAN_WORKERS:-16}
 [ "$DRY" = 1 ] && export S1_MOCK_GPU=1   # the gate: all CPU work for real, every GPU call mocked
 if [ "$KEYS" = real ] && [ -z "${S1_EQ_CMD+x}" ] && [ "$DRY" != 1 ]; then
   # EQ (decision (a)): CPU replay tensors of the k = 1 runs (eq.py compares one session's turn with its plain run)
-  if [ "$K" -gt 1 ]; then eqi=$KV/gIa eqn=$KV/gNa; else eqi=$KV/gI1 eqn=$KV/gN1; fi
+  if [ "$K" -gt 1 ]; then eqi=$GR/gIa eqn=$GR/gNa; else eqi=$GR/gI1 eqn=$GR/gN1; fi
   S1_EQ_CMD="python3 $HERE/eqhook.py $eqi $eqn $(seq -s' ' 1 $(( TURNS < 8 ? TURNS : 8 )))"
 fi
 # Folders: batched reps gN<rep>/gI<rep> at k = K; the ablation gNa/gIa at k = 1 (with K = 1 the reps are k = 1 themselves)
@@ -169,17 +172,17 @@ T0=$(date +%s)
 plan_all() {
   local pids=()
   for r in "${ones[@]}"; do   # k = 1: plain shapes 1..8; the incremental chain (skeletons, chain, finals)
-    S1_K=1 python3 "$HERE/series.py" preplan "$KV/gN$r" $(seq 1 8) > "$OUT/plan-gN$r.log" 2>&1 & pids+=($!)
+    S1_K=1 python3 "$HERE/series.py" preplan "$GR/gN$r" $(seq 1 8) > "$OUT/plan-gN$r.log" 2>&1 & pids+=($!)
     if [ "$KEYS" = real ]; then
-      python3 "$HERE/preturns.py" skel "$KV/gI$r" $(seq 1 "$TURNS") > "$OUT/plan-gI$r-skel.log" 2>&1 & pids+=($!)
-      python3 "$HERE/preturns.py" chain "$KV/gI$r" "$TURNS" > "$OUT/plan-gI$r-chain.log" 2>&1 & pids+=($!)
-      for t in $(seq 1 "$TURNS"); do python3 "$HERE/preturns.py" final "$KV/gI$r" "$t" > "$OUT/plan-gI$r-final$t.log" 2>&1 & pids+=($!); done
+      python3 "$HERE/preturns.py" skel "$GR/gI$r" $(seq 1 "$TURNS") > "$OUT/plan-gI$r-skel.log" 2>&1 & pids+=($!)
+      python3 "$HERE/preturns.py" chain "$GR/gI$r" "$TURNS" > "$OUT/plan-gI$r-chain.log" 2>&1 & pids+=($!)
+      for t in $(seq 1 "$TURNS"); do python3 "$HERE/preturns.py" final "$GR/gI$r" "$t" > "$OUT/plan-gI$r-final$t.log" 2>&1 & pids+=($!); done
     fi
   done
   if [ "$K" -gt 1 ]; then     # k = K: the batch drivers' own planning, if they offer it
     for rep in $(seq 1 "$REPS"); do
-      python3 "$HERE/series.py" prepare "$KV/gN$rep" 8 plain > "$OUT/plan-gN$rep.log" 2>&1 & pids+=($!)
-      python3 "$HERE/series.py" prepare "$KV/gI$rep" "$TURNS" > "$OUT/plan-gI$rep.log" 2>&1 & pids+=($!)
+      python3 "$HERE/series.py" prepare "$GR/gN$rep" 8 plain > "$OUT/plan-gN$rep.log" 2>&1 & pids+=($!)
+      python3 "$HERE/series.py" prepare "$GR/gI$rep" "$TURNS" > "$OUT/plan-gI$rep.log" 2>&1 & pids+=($!)
     done
   fi
   local fail=0; for p in "${pids[@]}"; do wait "$p" || fail=1; done
@@ -192,18 +195,18 @@ say "planning started on $(nproc) cores (k = $K, reps $REPS, turns $TURNS, keys 
 naive_lane() {
   for rep in $(seq 1 "$REPS"); do
     [ "$rep" = 1 ] && order=$(seq -s, -f 'n%g' 1 8) || order=$(seq -s, -f 'n%g' 8 -1 1)
-    S1_LANE=naive python3 "$HERE/series.py" run "$KV/gN$rep" "$rep" "$order"
+    S1_LANE=naive python3 "$HERE/series.py" run "$GR/gN$rep" "$rep" "$order"
   done
 }
 incremental_lane() {
   for rep in $(seq 1 "$REPS"); do
-    S1_LANE=incremental python3 "$HERE/series.py" run "$KV/gI$rep" "$rep" "$(seq -s, -f 'i%g' 1 "$TURNS")"
+    S1_LANE=incremental python3 "$HERE/series.py" run "$GR/gI$rep" "$rep" "$(seq -s, -f 'i%g' 1 "$TURNS")"
   done
 }
 ablation_lane() {
   [ "$K" -gt 1 ] && [ "${S1_ABLATION:-1}" = 1 ] || return 0
-  S1_K=1 S1_LANE=ablation python3 "$HERE/series.py" run "$KV/gNa" 1 "$(seq -s, -f 'n%g' 1 8)"
-  S1_K=1 S1_LANE=ablation python3 "$HERE/series.py" run "$KV/gIa" 1 "$(seq -s, -f 'i%g' 1 "$TURNS")"
+  S1_K=1 S1_LANE=ablation python3 "$HERE/series.py" run "$GR/gNa" 1 "$(seq -s, -f 'n%g' 1 8)"
+  S1_K=1 S1_LANE=ablation python3 "$HERE/series.py" run "$GR/gIa" 1 "$(seq -s, -f 'i%g' 1 "$TURNS")"
 }
 if [ -n "${S1_EQ_CMD:-}" ]; then bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 & EQ=$!; say "EQ started: $S1_EQ_CMD"; fi
 naive_lane > "$OUT/lane-naive.log" 2>&1 & NL=$!
@@ -221,7 +224,7 @@ if [ -n "${EQ:-}" ]; then
 fi
 
 # 7. Summary -------------------------------------------------------------------------------------------------------------
-python3 "$HERE/series.py" summary $(ls -d "$KV"/gN* "$KV"/gI* 2> /dev/null) | tee "$OUT/summary.md"
+python3 "$HERE/series.py" summary $(ls -d "$GR"/gN* "$GR"/gI* 2> /dev/null) | tee "$OUT/summary.md"
 python3 - "$OUT/gpu-busy.jsonl" "$T0" << 'PY' | tee -a "$OUT/summary.md"
 import json, os, sys, time
 rows = [json.loads(x) for x in open(sys.argv[1])] if os.path.exists(sys.argv[1]) else []
@@ -230,8 +233,8 @@ first = min((r["start"] for r in rows), default=None)
 print(f"GPU busy {busy / 60:.1f} min of {wall / 60:.1f} min since planning began ({100 * busy / max(wall, 1):.0f}%); {len(rows)} GPU calls; "
       f"first GPU call {((first - float(sys.argv[2])) / 60 if first else float('nan')):.1f} min after planning began")
 PY
-for f in "$KV"/g*/series.jsonl; do [ -f "$f" ] && cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done
-for f in "$KV"/g*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
+for f in "$GR"/g*/series.jsonl; do [ -f "$f" ] && cp "$f" "$OUT/series-$(basename "$(dirname "$f")").jsonl"; done
+for f in "$GR"/g*/pre-turns.json; do [ -f "$f" ] && cp "$f" "$OUT/pre-turns-$(basename "$(dirname "$f")").json"; done
 [ "$DRY" = 1 ] && verdict "DRY RUN (GPU mocked): planning exit $prc; rows $(grep -c '^ROW' "$OUT/rows.txt" 2> /dev/null || echo 0); $( [ $prc = 0 ] && echo passed || echo FAILED)"
 [ "$DRY" = 1 ] || nvidia-smi --query-gpu=name,temperature.gpu,power.draw,clocks.sm --format=csv > "$OUT/provenance/gpu-after.csv" 2>&1
 kill "$TARLOOP" 2> /dev/null
