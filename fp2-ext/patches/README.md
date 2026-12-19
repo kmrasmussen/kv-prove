@@ -21,6 +21,7 @@ Current series:
 | Folder | Source | Contents |
 |---|---|---|
 | `gpu-B2b` | `gpu/B2b` @ 149a8b47 in `~/zk-inference/fp2-gpu-B2b` | S0–S1 spike (CPU/planner, real keys), B4, B5 baseline, B2 wip, B2b GPU attention over past KV |
+| `int-s1` | `int/s1` @ 956ebaaf in `~/zk-inference/fp2-int-s1` | gpu/B2b 149a8b47, then `git cherry-pick -x 76a2cecd..rk/real-keys` (ed88681c: S1 pause snapshot, RK-1, RK-2 C++ key files/ledger, RK-1 negative control, EQ hand-in). No conflicts: the two lanes touch disjoint files, and the tree (258adc06) equals `git merge-tree gpu/B2b rk/real-keys`. GPU session keys (gpu/rk11) not yet included: uncommitted when this was made |
 
 ## Regenerate
 

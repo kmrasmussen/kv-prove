@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pod side: downloads a build-fp2-gpu.yml run's artifacts, checks every checksum, and lays out a ready tree. No builds.
 #   fp2-ext/ci/fetch-artifacts.sh RUN_ID [DEST]          (DEST defaults to ./fp2-run-RUN_ID)
-# Needs: curl, unzip, python3, sha256sum, tar; and a GitHub token that may read kmrasmussen/kv-prove's Actions artifacts
+# Needs: curl, python3, sha256sum, tar; and a GitHub token that may read kmrasmussen/kv-prove's Actions artifacts
 # (artifact downloads need one even on a public repo): GH_TOKEN or GITHUB_TOKEN, or else an authenticated `gh`.
 # Result:
 #   DEST/artifacts/NAME/...   the artifacts as downloaded (each NAME.tar.gz, NAME.files.sha256, BUILD-INFO.json, SHA256SUMS)
@@ -31,14 +31,13 @@ api "https://api.github.com/repos/$REPO/actions/runs/$RUN" > "$DEST/run.json"
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("run", r["id"], r["status"], r["conclusion"], r["head_branch"], r["head_sha"]); sys.exit(0 if r["conclusion"]=="success" else 1)' "$DEST/run.json" \
   || fail "run $RUN did not succeed"
 api "https://api.github.com/repos/$REPO/actions/runs/$RUN/artifacts?per_page=100" > "$DEST/artifacts.json"
-python3 -c 'import json,sys; [print(a["name"], a["archive_download_url"], a["expired"]) for a in json.load(open(sys.argv[1]))["artifacts"]]' "$DEST/artifacts.json" |
 while read -r name url expired; do
   [ "$expired" = False ] || fail "artifact $name has expired"
   echo "download $name"
   api -o "$DEST/$name.zip" "$url"
   if [ "$name" = manifest ]; then to=$DEST/manifest; else to=$DEST/artifacts/$name; fi
-  rm -rf "$to"; mkdir -p "$to"; unzip -q -o "$DEST/$name.zip" -d "$to"; rm "$DEST/$name.zip"
-done
+  rm -rf "$to"; mkdir -p "$to"; python3 -m zipfile -e "$DEST/$name.zip" "$to"; rm "$DEST/$name.zip"
+done < <(python3 -c 'import json,sys; [print(a["name"], a["archive_download_url"], a["expired"]) for a in json.load(open(sys.argv[1]))["artifacts"]]' "$DEST/artifacts.json")
 
 cd "$DEST/manifest" && sha256sum --quiet -c SHA256SUMS || fail "manifest SHA256SUMS"
 cd "$DEST/artifacts"

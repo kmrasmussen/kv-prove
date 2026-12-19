@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 14:39:48 +0100
+Subject: [PATCH 04/18] B5 baseline: snapshot of fp2-spike working tree (S1
+ uncommitted state)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ docs/spike/S1-results.md | 49 ++++++++++++++++++++++++++++++++++++++++
+ spike/session.py         | 26 +++++++++++++++++++++
+ 2 files changed, 75 insertions(+)
+ create mode 100644 docs/spike/S1-results.md
+
+diff --git a/docs/spike/S1-results.md b/docs/spike/S1-results.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..f3cd5cfad3d70d189a47802f230cdabb444f6ae2
+--- /dev/null
++++ b/docs/spike/S1-results.md
+@@ -0,0 +1,49 @@
++# S1: a KV layer on FlashProve 2, toy sessions on the CPU route
++
++Node S0 steps 3–8 of `~/communication/agent-review/PLAN-FP2-DAG.md` (1-week track). The design is `DESIGN-KV-LAYER-FP2.md` with its §9 Revision 1. Tree: local branch `spike/S0` (never pushed), on upstream `c0b9013`. Proving host: the owner's ThinkPad (x86-64, 14 cores, 30 GB), as `coordinator@kasper-thinkpad-2`, working copy `~/fp2-spike`, pristine baseline `~/fp2-base`. Toolchain: `~/spike-env/shell.nix` (python 3.13 with numpy, scipy and torch, gcc 13, make, util-linux, rustup), no sudo.
++
++STATUS: in progress (this file is updated as results land).
++
++## 0. Baseline (route 3, unchanged upstream)
++
++```sh
++cd ~/fp2-base && nix-shell ~/spike-env/shell.nix --run "./build.sh fetch && time python3 start.py demo out/demo"
++```
++
++The result was `client: PASSED`. With one byte of the proof changed, the client says `NO: ... the opened columns do not lead to the root`. The run ends with `AS EXPECTED`. The builds are the listed ones (`fv 344f89a8366d3220, road b6dbc4f94e8a0544, verifier e98c3f9f912cbca8`). It took 9 min 45 s wall, including the builds. The batch proof is 1,978,498 bytes, the weights' one-time proof 703,578 bytes and the safeguard's 970,762 bytes.
++
++## 1. What was built
++
++| piece | where | what |
++|-|-|-|
++| session record | `functions/ints/session.py` (new) | The planner gets a turn's record from `FP2_KV` (JSON). The record holds: rows offset R (32-aligned), text position P, real rows c, the past stacks with their descriptions, the exported stack, the session's (card, slot), and the description. The record is written into the program's config as `"session"`, which is where the CPU model reads it. |
++| RoPE / first token (R5) | `rules.py` `__init__`, `make_axes`; `model.py` `project` | The cos/sin tables are taken from position P. `first`/`not_first` (the `first_k`/`first_v` substitution) apply only at the session's position 0. |
++| export (§3.1, R2) | `rules.py` `project` | `F.rule(kv_t[layer/k] − mask·k)`, and the same for v, over **all** rows (card, slot, span, pos) × K. The mask is public: 1 on the session's real text rows, 0 on question/pad rows and vacant slots. Both sides are 2-digit ints, so the rule is an ordinary batch rule that sum-checks reduce to an opening of kv_t plus terms on the `keys` table. |
++| read (§3.2) | `rules.py` `session_axes`, `weigh`, `attend` | The tile axis gets past tiles after the own triangle: for each own query span s, past stack j and span r, one tile. Each triangle is `Public(tile mask) · Map(tile → (span, keyspan_j))`. Scores, total and mix are sums of the own term and one term per past stack, `(tri_j · q · KV_j[k]).sum(span, past_j, pair, C)`. The past stacks' non-text rows are hidden through the `later` plane (R2). |
++| CPU model | `functions/ints/model.py` `attend` | It concatenates [kv1 … kv_{t−1} ‖ own] keys, hides the past non-text rows, and lays the past tiles out in the planner's order. |
++| kv stack kind | `plan/commitments.py` `give`, `fold_of`, `all_folds`, `runs` | A `kv<N>` commitment is a tree of its own (stack `kv<N>`), laid like the weights (long rows), in **a running fold of its own**. |
++| ID / description (R1) | `plan/function.py` `finish`, `setup` | Each kv stack has its own header key `kv<N>` = `description, laid as <layout digest>`. That key is the stack's frame, which goes into its ID, its sample, its tie's transcript and the batch's statement. It is excluded from the model's ID: the model's `laid as 6b80…` is unchanged. |
++| kv setup + tie (R1) | `plan/common.py` `part`, `plan/link.py` `Rows`; `spike/session.py` `kv_programs` | This is the FP2 flow: setup part → master (first table) → copy → `plan.link --first` (the tie alone, as for the twin's root) → pair. The tie program's header carries the frame. |
++| prover | `cpu/commit.cpp` | `frame_of` / `is_session`: a kv stack's frame is its own header key. Chain labels are `kv`, `kv-link` and `kv-sample`. |
++| verifier | `verifier/src/stacks.rs`, `main.rs` | It knows `kv<N>` stacks (`--head kvN=… --names kvN=…`) and allows `kv<N>` header keys. |
++| audit | `plan/audit/messages.py` | A kv stack's openings in the shared last round count as the running fold's reader (see deviations). |
++| driver | `spike/session.py` (new) | `turn`, `verify`, `plain`, `compare`, `tamper`. |
++
++### How a turn runs (`spike/session.py turn OUT T`)
++
++1. **Plan.** The client and the provider each plan turn T locally from public parameters: the turn's record, with the description `kv session <nonce>, turn T, P 61(T−1), c 61, chain H(desc_{T−1} ‖ root(C_{T−1}) ‖ prompt_T)`.
++2. **Model setup.** This is done once per session and reused (heads, one-time proofs and their indexes). The batch program's own index is committed per plan.
++3. **Witness.** The prover runs the batch with a placeholder kv_T and the CPU model. It is stopped once every layer's k and v are written. This is the prover running the turn forward before committing, as in design §3.3.
++4. **C_T.** kv_T's file is written from the witness (mask applied), then committed: first table, copy, and the tie (one-time proof).
++5. **Prove.** The batch is proved with `--check`, reading kv1 … kv_{T−1} (copied heads and rows) and exporting kv_T.
++6. **Client.** The client:
++   - checks that the tie program's frame is the description it expects;
++   - verifies the tie;
++   - checks that the batch reads each past stack under the frame it accepted;
++   - verifies the batch (with model one-time proofs and index) using **its own stored** heads of kv1 … kv_{T−1}.
++   
++   On a yes, it stores kv_T's head, names, frame and root.
++
++## 2. Results
++
++(filled in below as runs finish)
+diff --git a/spike/session.py b/spike/session.py
+index 7229d8477cd80b209d8464c0b962917958717648..5cc7eddc5d5d7d9498aefe33721d88281e811c32 100644
+--- a/spike/session.py
++++ b/spike/session.py
+@@ -537,6 +537,30 @@ def compare(out, t):
+     return equal
+ 
+ 
++def table(out):
++    """The benchmark: per turn and cumulative, incremental against plain FlashProve 2 re-proving the whole text."""
++    out = Path(out).resolve()
++    rows = [json.loads(x) for x in open(out / "times.jsonl")]
++    turns = {r["t"]: r for r in rows if r["what"] == "turn"}
++    checks = {r["t"]: r for r in rows if r["what"] == "verify" and r.get("ok")}
++    plains = {r["t"]: r for r in rows if r["what"] == "plain"}
++    lines = [
++        "| t | text P+c | inc. prove s | inc. cum. s | inc. verify s | inc. proof B (batch + tie) | plain prove s | plain cum. s | plain verify s | plain proof B | cum. ratio |",
++        "|-|-|-|-|-|-|-|-|-|-|-|",
++    ]
++    inc = full = 0
++    for t in sorted(turns.keys() & plains.keys()):
++        a, b = turns[t], plains[t]
++        inc, full = inc + a["prove"], full + b["prove"]
++        lines.append(
++            f"| {t} | {REAL * t} | {a['prove']:.0f} | {inc:.0f} | {checks.get(t, {}).get('seconds', float('nan')):.1f} | "
++            f"{a['proof']:,} + {a['tie']:,} | {b['prove']:.0f} | {full:.0f} | {b['verify']:.1f} | {b['proof']:,} | {full / inc:.2f} |"
++        )
++    text = "\n".join(lines) + "\n"
++    (out / "table.md").write_text(text)
++    print(text)
++
++
+ if __name__ == "__main__":
+     task, out, *rest = sys.argv[1:]
+     Path(out).mkdir(parents=True, exist_ok=True)
+@@ -549,6 +573,8 @@ if __name__ == "__main__":
+         sys.exit(not plain(out, int(rest[0])))
+     if task == "compare":
+         sys.exit(not compare(out, int(rest[0])))
++    if task == "table":
++        sys.exit(table(out))
+     if task == "tamper":
+         sys.exit(not all([tamper(out, kind) for kind in rest]))
+     sys.exit(__doc__)
