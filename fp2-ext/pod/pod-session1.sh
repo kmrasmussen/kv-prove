@@ -210,6 +210,7 @@ import session as S  # noqa: E402
 for d in sys.argv[2:]:
     out = Path(d).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    S.Client(out)  # the folder's default client and its nonce (eqhook and the planners read it), made once
     provider = S.Provider(out)  # keys/model/weights.key, master.key: made once, never overwritten
     weights = provider.weights()  # base/weights
     print(f"init {out.name}: model keys {sorted(p.name for p in (provider.keys / 'model').iterdir())}, base weights {weights.relative_to(out)}")

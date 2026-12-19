@@ -25,8 +25,23 @@ os.environ["S1_TREE"] = str(ROOT)  # inherited by the -I children: prove-free.sh
 S.PROVER = HERE / "prove-free.sh"
 
 
+def ready(gi, gn, t, limit=7200):
+    """Waits until both plans this turn reads are whole: GN's plain t (series.py preplan writes .preplanned-T last) and
+    GI's final plan of turn t (preturns.py writes .final-T last). Copying or proving a plan its planner is still writing
+    broke both lanes' planners in the gate (run 50539688410). Stops at once when a planner of either folder failed."""
+    for _ in range(limit):
+        if (gn / f".preplanned-{t}").exists() and (gi / f".final-{t}").exists():
+            return
+        for folder in (gi, gn):
+            if (folder / ".plan-failed").exists():
+                sys.exit(f"EQ t{t}: a planner of {folder.name} failed (.plan-failed); no EQ for this turn")
+        time.sleep(1)
+    sys.exit(f"EQ t{t}: gave up waiting for {gn.name}/.preplanned-{t} and {gi.name}/.final-{t}")
+
+
 def one(gi, gn, t):
     gi, gn = Path(gi), Path(gn)
+    ready(gi, gn, t)
     start = time.time()
     provider, client = S.Provider(gi), S.Client(gi)
     nonce = client.state()["nonce"]
