@@ -13,19 +13,28 @@ Closes Gap C (unbounded-$N$ repeated-opening KV mask budget) under the **Full Go
    `ReblindMergeProof`, `proveLSMReblindMerge`, `verifyLSMReblindMerge`, `appendAndReblindLSM`,
    `verifyAndReblindLSM`):**
    - Each level-`ℓ` block holds `2^ℓ` turns of KV rows (`payloadElems = 2^ℓ * D0`) and is
-     provisioned with fresh column-axis ZK-RS mask symbols `r_ℓ = 2^ℓ * q` (matching its exact
-     maximum lifetime of `2^ℓ` turns before merging into level `ℓ + 1`).
+     provisioned with fresh column-axis ZK-RS mask symbols
+     `r_ℓ = lsmLevelMaskBudget ℓ q = (2^ℓ + 2) * q` (`KVProve/M32Spec.lean`: `q` birth-merge
+     columns + `2^ℓ · q` over its maximum lifetime of `2^ℓ` turns + `q` retirement-merge columns).
    - Whenever two level-`ℓ` blocks `(B₁, B₂)` merge into level `ℓ + 1`, Alice samples **fresh
-     uniform column-axis mask symbols** of size `2^(ℓ+1) * q`, re-encodes the merged ZK-RS table
+     uniform column-axis mask symbols** of size `(2^(ℓ+1) + 2) * q`, re-encodes the merged ZK-RS table
      via `commitZKRSTable`, resets `usedQueries := 0`, and emits `ReblindMergeProof` proving
      payload consistency against `(B₁, B₂)` at a fresh Fiat–Shamir `(γ, δ, α)` point.
+   - **Known issue (merge proof leaks and is not sound):** `ReblindMergeProof` sends the mask
+     evaluations `μ_B` (`leftMaskEval`, `rightMaskEval`, `mergedMaskEval`) in the clear next to
+     the masked evaluations `p̂_B = p_B + μ_B`, so the verifier learns every unmasked payload
+     evaluation `p_B = p̂_B − μ_B`. And `verifyLSMReblindMerge` never binds `μ_B` (or `p̂_B`) to
+     the committed mask rows or codewords: they are only absorbed into the transcript. A prover
+     can pick any merged content and set `μ_M := p̂_M − (p̂_L − μ_L) − α·(p̂_R − μ_R)` to pass.
+     The hiding and "never exhausts mask budget" results below are about mask-symbol counts of a
+     single block; they do not cover this. See `KNOWN-ISSUES.md` at the repository root.
 
 2. **Full Golden Chain Machine-Checked Theorems (`0 sorry`, Standard Axioms Only):**
    - **Completeness:** `lsmReblindMerge_complete` — honest `proveLSMReblindMerge` always passes
      `verifyLSMReblindMerge`.
    - **3-Pillar Hiding Invariant (Unbounded `N → ∞`):** `reblindedLSM_never_exhausts_mask_budget`
      — for EVERY turn `t ≥ 0` (no hard `N_max` cap!), every active level-`ℓ` block satisfies
-     `usedQueries + q ≤ maskBudget = 2^ℓ * q` and `commitment.encoding.hidesQueries (usedQueries + q)`,
+     `usedQueries + q ≤ maskBudget = (2^ℓ + 2) * q` and `commitment.encoding.hidesQueries (usedQueries + q)`,
      preserving FlashProve's `Code.Enc.Props.hides_table` for unbounded horizon.
    - **Extrinsic Layer 1 Online-Asymptotic Theorems (`O(1)` Mask Ratio vs. Static `Θ(N)` Blowup):**
      - `reblindedLSM_mask_ratio_const`: at every level `ℓ`, `r_ℓ / payloadElems = q / D0`
@@ -143,7 +152,15 @@ def ProverReblindedLSMBlock.recordTurnQueryForLayers (pb : ProverReblindedLSMBlo
 
 /-- Re-blinded binary LSM merge proof emitted whenever two level-`ℓ` blocks `(left, right)`
     merge into a freshly re-blinded level-`(ℓ + 1)` block `mergedBlock` with `usedQueries = 0`
-    and fresh column-axis mask budget `r_{ℓ+1} = 2^(ℓ+1) * q`. -/
+    and fresh column-axis mask budget `r_{ℓ+1} = lsmLevelMaskBudget (ℓ + 1) q = (2^(ℓ+1) + 2) * q`.
+
+    **Known issue:** this structure carries the mask evaluations `leftMaskEval`, `rightMaskEval`,
+    `mergedMaskEval` in the clear, next to the masked evaluations `maskedEval* = payload + mask`.
+    Anyone holding the proof can subtract them and recover the unmasked payload evaluations, so
+    the merge proof is not hiding. Nothing in `verifyLSMReblindMerge` ties the mask evaluations
+    to `leftMaskRowCommit` / `rightMaskRowCommit` / `mergedMaskRowCommit` (the commitments are
+    only hashed into the transcript), so the merge check is not binding either.
+    See `KNOWN-ISSUES.md`. -/
 structure ReblindMergeProof where
   /-- Level `ℓ` of the two input blocks (`mergedBlock.level = ℓ + 1`). -/
   level : Nat
@@ -157,7 +174,8 @@ structure ReblindMergeProof where
   leftMaskRowCommit : Digest
   rightMaskRowCommit : Digest
   mergedMaskRowCommit : Digest
-  /-- One-time mask-row projections at the Fiat–Shamir column challenge `δ`. -/
+  /-- One-time mask-row projections at the Fiat–Shamir column challenge `δ`.
+      Sent in the clear and not checked against the mask-row commitments (known issue). -/
   leftMaskEval : E
   rightMaskEval : E
   mergedMaskEval : E
@@ -360,11 +378,18 @@ def proveLSMReblindMerge (tr : Transcript)
 /-- **Verifier (`verifyLSMReblindMerge`):**
     Verify a `ReblindMergeProof` against public `(leftBlk, rightBlk)` at `expectedLevel`:
     1. Checks level/span/metadata consistency, fresh `usedQueries == 0`, and fresh column-axis
-       mask budget `r_{ℓ+1} = 2^(ℓ+1) * q ≤ mergedBlock.commitment.encoding.maskSymbolsPerRow`.
+       mask budget `r_{ℓ+1} = (2^(ℓ+1) + 2) * q ≤ mergedBlock.commitment.encoding.maskSymbolsPerRow`.
     2. Re-derives `(γ, δ, α)` and checks the blinded payload concatenation identity:
        `maskedEvalMerged + (leftMaskEval + rightMaskEval * α) == mergedMaskEval + (maskedEvalLeft + maskedEvalRight * α)`.
     3. Verifies salted `F`-native ZK-RS Merkle column openings (`zkrsVerifyColOpening`) and exact
-       blinded fold agreement on all three blocks `(left, right, merged)`. -/
+       blinded fold agreement on all three blocks `(left, right, merged)`.
+
+    **Known issue:** the six scalars in check 2 come straight from the proof. No check relates the
+    mask evaluations to the mask-row commitments, or the masked evaluations to the opened
+    codewords, so check 2 is always satisfiable: given any `p̂_L, p̂_R, p̂_M, μ_L, μ_R`, setting
+    `μ_M := p̂_M − (p̂_L − μ_L) − α·(p̂_R − μ_R)` passes. (`lsmMerge_blindedIdentity_iff` in the
+    soundness package shows check 2 is exactly `p_M = p_L + α·p_R` on the *claimed* values.)
+    The mask evaluations are also sent in the clear, so the check leaks `p_B`. See `KNOWN-ISSUES.md`. -/
 def verifyLSMReblindMerge (tr : Transcript)
     (leftBlk rightBlk : ReblindedLSMBlock)
     (expectedLevel numQueries : Nat)
@@ -474,7 +499,7 @@ def verifyLSMReblindMerge (tr : Transcript)
     1. Records this turn's `q` column queries on every currently active past block.
     2. Appends Turn `st.totalTurns`'s freshly committed level-0 block (`usedQueries = 0`).
     3. Cascades equal-level binary merges via `proveLSMReblindMerge`, sampling fresh column-axis
-       masks `2^(ℓ+1) * q` and resetting `usedQueries := 0` on every merged block. -/
+       masks `(2^(ℓ+1) + 2) * q` and resetting `usedQueries := 0` on every merged block. -/
 def appendAndReblindLSM (tr : Transcript)
     (warmBlocks : Array ProverReblindedLSMBlock)
     (st : ReblindedLSMState)

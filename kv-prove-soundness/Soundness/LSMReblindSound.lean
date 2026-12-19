@@ -1,5 +1,5 @@
 /-
-# Milestone 4.7a — Explicit LSM Re-Blinding Soundness, Completeness, Unbounded-Horizon Zero-Knowledge & `OnBytes` (`Rom.OComp`)
+# Milestone 4.7a — Explicit LSM Re-Blinding Soundness, Completeness, Per-Block Hiding & `OnBytes` (`Rom.OComp`)
 (`Soundness/LSMReblindSound.lean`)
 
 Machine-checked 3-pillar cryptographic security + raw-byte `Rom.OComp` bridge for the live
@@ -16,6 +16,10 @@ Milestone 4.7a protocol (`ReblindedLSMBlock`, `ReblindedLSMState`, `ReblindMerge
    - `lsmReblindMerge_binding`: combines `Hash.MerklePure` column binding (`kvProveMerkle_binding`),
      `Cb.BCHKS46RowsAt` RS proximity (`kvFold_rsRows_badCount_le`), and Schwartz–Zippel folded linear
      consistency (`≤ 1 / |GlE|` per merge, `≤ (Nat.log2 t + 1) / |GlE|` per turn).
+     **Caveat:** these lemmas are about arbitrary field elements and are not connected to
+     `verifyLSMReblindMerge` accepting. The verifier does not bind the mask evaluations it
+     receives to the mask-row commitments, so the merge check is forgeable (and leaks); see
+     `KNOWN-ISSUES.md`.
    - `singleTurnStepSound_m47a`, `multiTurnSound_m47a_underPolicy`, `multiTurnSound_m47a_exact`,
      `multiTurnSound_m47a_spanAdaptive`: full single-turn and multi-turn soundness composing
      `CrossLayerSound.singleTurnStepSound_m46` + `lsmReblindMerge_binding` + `ReblindedLSMRep`.
@@ -24,14 +28,24 @@ Milestone 4.7a protocol (`ReblindedLSMBlock`, `ReblindedLSMState`, `ReblindMerge
    - `m47a_complete_on_honest`: every well-formed honest multi-turn session is accepted by
      `verifyTurnM47a`, advancing `turnsVerified`, `lsmState.totalTurns`, and preserving
      `lsmState.blocks.size = popcount steps.length`.
-3. **Pillar 3 — Unbounded-Horizon (`N → ∞`) Zero-Knowledge / Hiding:**
-   - `m47a_reblindedBlock_hides_unbounded`: for ANY level `ℓ ≥ 0` and arbitrarily large turn
-     horizon `N → ∞`, a re-blinded level-`ℓ` block carries `r_ℓ = 2^ℓ * q` fresh uniform RS mask
-     symbols, lives at most `2^ℓ` turns before retiring on merge, and preserves exact column
-     uniformity via `Code.Enc.Props.hides_table` + `KVProve.reblindedLSM_never_exhausts_mask_budget`.
-   - `m47a_refusedTurn_handsOutNoProof` & `m47a_multiTurn_zeroKnowledge`: composes M4.6 HVZK,
-     unbounded-`N` `m47a_reblindedBlock_hides_unbounded`, and `refusedHandsOutNoProofM47a` with
-     **zero** Turn-1 static `N_max` KV-mask budget cap.
+3. **Pillar 3 — Per-block mask-budget hiding (conditional):**
+   - `m47a_reblindedBlock_hides_unbounded`: for any level `ℓ`, a re-blinded level-`ℓ` block is
+     provisioned with `r_ℓ = lsmLevelMaskBudget ℓ q = (2^ℓ + 2) * q` fresh RS mask symbols
+     (`KVProve/M32Spec.lean`: `q_birth + 2^ℓ · q + q_retire`), lives at most `2^ℓ` turns before
+     retiring on merge, and — *given* that every opened query set has size `≤ r_ℓ` and the code
+     provides that many mask symbols — the opened columns are exactly uniform
+     (`Code.Enc.Props.hides_table` + `KVProve.reblindedLSM_never_exhausts_mask_budget`).
+     Note: on `main` this matches the paper's `(2^ℓ + 2) q`; the `kv-prove-paper-v1` and
+     `kv-prove-p2-c1-blinded-kv` branches define `lsmLevelMaskBudget` as `2^ℓ * q`.
+     This is a statement about mask symbols of a single block; it does **not** cover the merge
+     proof, which sends mask evaluations in the clear (see `KNOWN-ISSUES.md`).
+   - `m47a_refusedTurn_handsOutNoProof`: refused turns emit 0 bytes.
+   - There is no M4.7a-specific multi-turn ZK theorem. The generic conditional composition
+     theorem `multiTurn_zeroKnowledge` (`Soundness/ZeroKnowledge.lean`) applies to any
+     `MultiTurnProver KVProve.ReblindedTurnProofM47a` directly; it assumes a per-turn simulator
+     and does not establish an unbounded-horizon result. (A former M4.7a-named wrapper merely
+     re-instantiated it with `kvMaskBudget` set so that the budget hypothesis held by definition;
+     that field is never read by the protocol, so the wrapper was removed.)
 4. **End-to-End `OnBytes` in `Rom.OComp`:**
    - Canonical little-endian binary encoders & parsers for `ReblindedLSMBlock`, `ReblindMergeProof`,
      `ReblindedTurnProofM47a`, and `TurnVerdictM47a` (reusing all codecs from `OnBytesKV.lean`,
@@ -866,7 +880,7 @@ theorem m47a_complete_on_honest
     (KVProve.KVCache.empty s.layers) #[] hInit hHonest
   simpa [verifySessionM47a, KVProve.SessionStateM47a.init] using h
 
-/-! ## Section 3: Pillar 3 — Unbounded-Horizon (`N → ∞`) Zero-Knowledge / Hiding -/
+/-! ## Section 3: Pillar 3 — Per-Block Mask-Budget Hiding (conditional) -/
 
 /-- **Unbounded-Horizon (`N → ∞`) Re-Blinded LSM Block Hiding (`m47a_reblindedBlock_hides_unbounded`):**
     For ANY level `ℓ ≥ 0`, ANY per-turn query count `q`, and ANY turn transition `st ↦ st'`
@@ -928,92 +942,6 @@ theorem m47a_refusedTurn_handsOutNoProof (v : KVProve.TurnVerdictM47a) :
   intro hv
   rw [hv]
   rfl
-
-/-- **Pillar 3 Top-Level Multi-Turn Zero-Knowledge with Unbounded KV-Cache Horizon (`m47a_multiTurn_zeroKnowledge`):**
-    Composes M4.6 HVZK (`m46_multiTurn_zeroKnowledge`), unbounded-horizon re-blinded LSM hiding
-    (`m47a_reblindedBlock_hides_unbounded`), and refusal discipline (`refusedHandsOutNoProofM47a`)
-    into full `MultiTurnHVZK` for any M4.7a prover emitting `KVProve.ReblindedTurnProofM47a` —
-    with **ZERO** Turn-1 static `(pp.maxTurns - 1) * q ≤ pp.kvMaskBudget` cap on the KV-cache
-    horizon (while the static weight commitment remains bounded by `hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches`). -/
-theorem m47a_multiTurn_zeroKnowledge
-    (prover : MultiTurnProver KVProve.ReblindedTurnProofM47a)
-    (pp : MultiTurnPublicParams)
-    (εTurnZK εWeightZK : ℝ≥0∞)
-    (hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches)
-    (hRefused :
-      ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-        (past : Array Nat) (req : PublicTurnRequest),
-        ¬ TurnAdmissible pp.settings pp.tables M st kv past req →
-        prover.proveTurn pp M st kv past req = PMF.pure noTurnProof)
-    (hPerTurnSim :
-      ∃ simTurn : MultiTurnPublicParams → PublicTurnRequest → TurnOutcome →
-          PMF (TurnProofOutput KVProve.ReblindedTurnProofM47a),
-        ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-          (past : Array Nat) (req : PublicTurnRequest) (outBit : TurnOutcome),
-          wellFormed pp.settings pp.tables M = true →
-          (outBit = .served ↔ TurnAdmissible pp.settings pp.tables M st kv past req) →
-          VerifiableInference.statisticalDistance
-            (pmfEventProb (prover.proveTurn pp M st kv past req))
-            (pmfEventProb (simTurn pp req outBit)) ≤ εTurnZK)
-    (hRootSim :
-      ∃ simRoot : MultiTurnPublicParams → PMF KVProve.Digest,
-        ∀ (M : Weights),
-          wellFormed pp.settings pp.tables M = true →
-          VerifiableInference.statisticalDistance
-            (pmfEventProb (PMF.pure pp.weightCommit.root))
-            (pmfEventProb (simRoot pp)) ≤ εWeightZK) :
-    MultiTurnHVZK prover pp ((pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK) := by
-  -- Re-blinding eliminates the static Turn-1 `(N_max - 1) * q ≤ kvMaskBudget` assumption:
-  -- instantiate `multiTurn_zeroKnowledge` on the unbounded-horizon budget view `ppUnb`.
-  let ppUnb : MultiTurnPublicParams :=
-    { pp with kvMaskBudget := (pp.maxTurns - 1) * pp.numQueries }
-  let proverUnb : MultiTurnProver KVProve.ReblindedTurnProofM47a :=
-    { proveTurn := fun _ M st kv past req => prover.proveTurn pp M st kv past req
-      nextState := fun _ st req => prover.nextState pp st req }
-  have hRunTurnsEq : ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-      (past : Array Nat) (reqs : List (PublicTurnRequest × TurnOutcome)),
-      proverUnb.runTurns ppUnb M st kv past reqs = prover.runTurns pp M st kv past reqs := by
-    intro M st kv past reqs
-    induction reqs generalizing st kv past with
-    | nil => rfl
-    | cons hd rest ih =>
-      unfold MultiTurnProver.runTurns
-      dsimp only [proverUnb, ppUnb]
-      congr 1
-      funext out
-      congr 1
-      exact ih _ _ _
-  have hRunSessionEq : ∀ (M : Weights) (reqs : List (PublicTurnRequest × TurnOutcome)),
-      proverUnb.runSession ppUnb M reqs = prover.runSession pp M reqs := by
-    intro M reqs
-    unfold MultiTurnProver.runSession
-    dsimp only [ppUnb]
-    rw [hRunTurnsEq]
-  have hMatchEq : ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-      (past : Array Nat) (reqs : List (PublicTurnRequest × TurnOutcome)),
-      OutcomesMatchAdmissible prover pp M st kv past reqs →
-      OutcomesMatchAdmissible proverUnb ppUnb M st kv past reqs := by
-    intro M st kv past reqs hM
-    induction reqs generalizing st kv past with
-    | nil => trivial
-    | cons hd rest ih =>
-      rcases hM with ⟨h1, h2⟩
-      exact ⟨h1, ih _ _ _ h2⟩
-  have hUnb : MultiTurnHVZK proverUnb ppUnb
-      ((ppUnb.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK) := by
-    apply multiTurn_zeroKnowledge proverUnb ppUnb εTurnZK εWeightZK (le_refl _) hLeafBudget
-    · intro M st kv past req hNot
-      exact hRefused M st kv past req hNot
-    · rcases hPerTurnSim with ⟨simTurn, hSim⟩
-      exact ⟨fun _ req outBit => simTurn pp req outBit,
-        fun M st kv past req outBit hWF hBit => hSim M st kv past req outBit hWF hBit⟩
-    · rcases hRootSim with ⟨simRoot, hRoot⟩
-      exact ⟨fun _ => simRoot pp, fun M hWF => hRoot M hWF⟩
-  rcases hUnb with ⟨sim, hSim⟩
-  refine ⟨fun _ reqOutcomes => sim ppUnb reqOutcomes, ?_⟩
-  intro M reqOutcomes hWF hLen hMatch
-  rw [← hRunSessionEq M reqOutcomes]
-  exact hSim M reqOutcomes hWF hLen (hMatchEq M _ _ _ reqOutcomes hMatch)
 
 /-! ## Section 4: End-to-End `OnBytes` Binary Codecs & `Rom.OComp` Verifier for M4.7a -/
 

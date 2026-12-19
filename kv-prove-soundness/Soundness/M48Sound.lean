@@ -1578,18 +1578,14 @@ theorem m48_verifyTurn_refusedEmpty (s : Settings) (wc : KVProve.ZKRSWeightCommi
     3. Cross-layer batched KV opening hiding (`m48_crossLayerKVOpening_hides` + OTP mask row), and
     4. Refusal discipline (`m48_refusedTurn_handsOutNoProof`),
     into full `MultiTurnHVZK` for any M4.8 prover emitting `KVProve.BatchedTurnProofM48` with
-    additive statistical-distance bound `(pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK`. -/
+    additive statistical-distance bound `(pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK`.
+    This is a direct instantiation of the conditional composition theorem
+    `multiTurn_zeroKnowledge`: the components listed above are **not** used by the proof;
+    the per-turn bound is the assumption `hPerTurnSim` (see `KNOWN-ISSUES.md`). -/
 theorem m48_multiTurn_zeroKnowledge
     (prover : MultiTurnProver KVProve.BatchedTurnProofM48)
     (pp : MultiTurnPublicParams)
     (εTurnZK εWeightZK : ℝ≥0∞)
-    (hKVBudget : (pp.maxTurns - 1) * pp.numQueries ≤ pp.kvMaskBudget)
-    (hLeafBudget : pp.maxTurns ≤ pp.maxLeafBatches)
-    (hRefused :
-      ∀ (M : Weights) (st : KVProve.SessionState) (kv : KVProve.KVCache)
-        (past : Array Nat) (req : PublicTurnRequest),
-        ¬ TurnAdmissible pp.settings pp.tables M st kv past req →
-        prover.proveTurn pp M st kv past req = PMF.pure noTurnProof)
     (hPerTurnSim :
       ∃ simTurn : MultiTurnPublicParams → PublicTurnRequest → TurnOutcome →
           PMF (TurnProofOutput KVProve.BatchedTurnProofM48),
@@ -1608,8 +1604,7 @@ theorem m48_multiTurn_zeroKnowledge
             (pmfEventProb (PMF.pure pp.weightCommit.root))
             (pmfEventProb (simRoot pp)) ≤ εWeightZK) :
     MultiTurnHVZK prover pp ((pp.maxTurns : ℝ≥0∞) * εTurnZK + εWeightZK) :=
-  multiTurn_zeroKnowledge prover pp εTurnZK εWeightZK hKVBudget hLeafBudget hRefused
-    hPerTurnSim hRootSim
+  multiTurn_zeroKnowledge prover pp εTurnZK εWeightZK hPerTurnSim hRootSim
 
 /-! ## Section 4: End-to-End `OnBytes` Binary Codecs & `Rom.OComp` Verifier for M4.8 -/
 
