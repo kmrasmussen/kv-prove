@@ -18,14 +18,24 @@ We build on **FlashProve 2 (0.20.0)**, Anthropic's verifiable-inference system. 
 
 ## Milestones
 
-1. **[Honest Toy](milestones/1-honest-toy.md) (HT-*):** a multi-turn session on FlashProve 2's toy prover, under real keys, with a separate client. All tampering is rejected, nothing leaks, and per-layer results equal naive re-proving. It is also proven extendable to batching and merging.
-2. **[Flat Tax](milestones/2-flat-tax.md) (FT-*):** cross-session batching and merging of KV commitments work. On quiet, repeated runs the per-turn cost stays flat, and the tax against post-hoc single-shot is measured across all three regimes.
-3. **[Big Iron](milestones/3-big-iron.md) (BI-*):** the same on an H100 with FlashProve 2's GPU prover. A fair, real-size comparison of the three regimes.
-4. **[Ship It](milestones/4-ship-it.md) (SI-*):** every non-regression row verified, the Lean done to the stated assumption, then the write-up.
+The former "Honest Toy" is split into five milestones, each earning one claim:
 
-Each milestone file holds detailed, numbered sub-milestones with exact acceptance criteria. Agents are dispatched to one sub-milestone ID. The global rules in [RULES.md](RULES.md) apply to all of them.
+1. **[Real Keys](milestones/1-real-keys.md) (RK-*):** per-turn commitments under real keys: per-session and per-generation keys, opaque names, several live sessions, and the KV row length decision. *FlashProve 2 can host them for real.*
+2. **[Clean Client](milestones/2-clean-client.md) (CC-*):** a client that sees only public files and checks its own programs. *Verification doesn't trust the provider.*
+3. **[Exact Equality](milestones/3-exact-equality.md) (EQ-*):** per-layer bit-equality with naive re-proving for every turn. *Incremental computes the same thing.*
+4. **[Attack-Proof](milestones/4-attack-proof.md) (AP-*):** the full tamper suite through the clean client, plus the leak test. *Forgeries fail; nothing leaks.*
+5. **[Extendable](milestones/5-extendable.md) (EX-*):** batch smoke test, merge smoke test and marginal-cost sanity check under real keys. *The foundation supports Flat Tax.*
+6. **[Flat Tax](milestones/6-flat-tax.md) (FT-*):** batching and merging at toy scale; flat per-turn cost; the tax measured across the three regimes.
+7. **[Big Iron](milestones/7-big-iron.md) (BI-*):** the same on the GPU prover; a fair real-size comparison.
+8. **[Ship It](milestones/8-ship-it.md) (SI-*):** every non-regression row verified, the Lean done to the stated assumption, the write-up.
 
-**How we work:** the owner and the lead refine a milestone file together, then dispatch an agent with "do HT-n per milestones/1-honest-toy.md". The agent reports against that sub-milestone's acceptance criteria, and the file's status lines are updated from evidence.
+Each milestone file holds numbered sub-milestones written to full technical precision:
+- file:line references at a pinned commit;
+- the exact changes, data formats and interfaces;
+- the exact test commands, expected outputs and negative controls;
+- evidence paths, stop conditions and effort.
+
+A milestone is not dispatchable until the owner and the lead have reviewed its file. Agents are dispatched to one sub-milestone ID. The global rules in [RULES.md](RULES.md) apply to all of them.
 
 ## What we have now
 
