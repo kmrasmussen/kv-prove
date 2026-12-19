@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "~/kv/eqhook.py", line 75, in <module>
+    codes = [run(ts[0]).wait()]
+             ^^^^^^^^^^
+  File "~/kv/eqhook.py", line 72, in <lambda>
+    stdout=open(Path(gi) / f"eq-{t}.log", "w"), stderr=subprocess.STDOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '~/kv/fp2/out/s1/gIa/eq-1.log'

@@ -1,0 +1,12 @@
+preplanned plain 32: 244.4 s
+preplanned plain 64: 260.3 s
+preplanned plain 127: 294.3 s
+gpu plain 32: proved on the GPU in 3 s, 4307898 bytes
+gpu plain 32: client ACCEPTS (YES) in 0.5 s
+ROW naive t32 rep1: ok True, prove 2.9 s, kv None, witness None, verify 0.5, proof 4307898 B, wall 6 s
+gpu plain 64: proved on the GPU in 13 s, 7783282 bytes
+gpu plain 64: client ACCEPTS (YES) in 5.6 s
+ROW naive t64 rep1: ok True, prove 12.8 s, kv None, witness None, verify 5.6, proof 7783282 B, wall 22 s
+gpu plain 127: proved on the GPU in 16 s, 25584450 bytes
+gpu plain 127: client ACCEPTS (YES) in 8.9 s
+ROW naive t127 rep1: ok True, prove 15.9 s, kv None, witness None, verify 8.9, proof 25584450 B, wall 39 s

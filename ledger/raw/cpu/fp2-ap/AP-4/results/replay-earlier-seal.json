@@ -1,0 +1,81 @@
+{
+ "kind": "replay-earlier-seal",
+ "family": "order",
+ "turn": 3,
+ "build": "handover",
+ "commit": "ad252f6d4c6039e14587e07f5a8d3971ff9e31aa\nspike/ap/{contract,tampers}.py updated in place from lane/AP 892c1fa2296bc16b92844275eead8c004f95b901 at 19:13:04",
+ "started": "2026-12-19T18:13:23Z",
+ "keys": "real",
+ "toy": "toy spec (examples/toy.par, toy = true); real PRF keys; ~12 bits; UNCERTIFIED",
+ "honest_control": {
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 1951818 bytes, 4 checks, 4 requests, 0.1 s"
+ },
+ "prover": null,
+ "used": [
+  "OUT/client/inbox/t2",
+  "OUT/client/inbox/t3/*.index.seal"
+ ],
+ "used_sha256": {},
+ "handed": {
+  "files": [
+   "batch.proof",
+   "guard.index.seal",
+   "index.seal",
+   "kv356630909245.proof",
+   "layout",
+   "openings",
+   "public/kv356630909245.names",
+   "public/safeguard.names",
+   "public/weights.names",
+   "ranges.index.seal",
+   "receipts",
+   "safeguard.proof",
+   "weights.proof"
+  ],
+  "same_set_as_honest": true
+ },
+ "tamper": {
+  "verdict": "REJECT",
+  "stage": "tie",
+  "reason": "NO: line 2 (once, ): the first table's sample is not that of its root",
+  "verifier_exit": 1,
+  "line": null,
+  "expected_line": 20,
+  "expected_stage": "tie",
+  "expected_reason": "^NO: line (?P<line>\\d+) \\(work[^)]*\\): the proof of work fails$",
+  "matches": false
+ },
+ "control": {
+  "what": "the same files as turn 2: ACCEPT",
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 2022482 bytes, 4 checks, 4 requests, 0.1 s",
+  "client": "client",
+  "turn": 2,
+  "as_expected": true
+ },
+ "outcome": "NOT AS EXPECTED",
+ "ended": "2026-12-19T18:13:25Z",
+ "commands": [
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/index.jsonl /dev/null --seal OUT/client/inbox/t3/index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/t3/guard.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.thin OUT/client/inbox/t3/safeguard.proof --seal OUT/client/inbox/t3/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/t3/ranges.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.thin OUT/client/inbox/t3/weights.proof --seal OUT/client/inbox/t3/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/kv356630909245.jsonl OUT/client/inbox/t3/kv356630909245.proof --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/proof.jsonl.thin OUT/client/inbox/t3/batch.proof --head safeguard=OUT/client/inbox/t3/safeguard.proof --names safeguard=OUT/client/inbox/t3/public/safeguard.names --head weights=OUT/client/inbox/t3/weights.proof --names weights=OUT/client/inbox/t3/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/accepted/kv933874671203.proof --names kv933874671203=OUT/client/accepted/kv933874671203.names --head kv356630909245=OUT/client/inbox/t3/kv356630909245.proof --names kv356630909245=OUT/client/inbox/t3/public/kv356630909245.names --receipts OUT/client/inbox/t3/receipts --openings OUT/client/inbox/t3/openings --layout OUT/client/inbox/t3/layout --seal OUT/client/inbox/t3/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/index.jsonl /dev/null --seal OUT/client/inbox/tamper.replay-earlier-seal/index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/tamper.replay-earlier-seal/guard.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/guard.jsonl.thin OUT/client/inbox/tamper.replay-earlier-seal/safeguard.proof --seal OUT/client/inbox/tamper.replay-earlier-seal/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/tamper.replay-earlier-seal/ranges.index.seal --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/ranges.jsonl.thin OUT/client/inbox/tamper.replay-earlier-seal/weights.proof --seal OUT/client/inbox/tamper.replay-earlier-seal/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t3/plan/0/kv356630909245.jsonl OUT/client/inbox/tamper.replay-earlier-seal/kv356630909245.proof --tapes OUT/client/programs/t3/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/index.jsonl /dev/null --seal OUT/client/inbox/t2/index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/t2/guard.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.thin OUT/client/inbox/t2/safeguard.proof --seal OUT/client/inbox/t2/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/t2/ranges.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.thin OUT/client/inbox/t2/weights.proof --seal OUT/client/inbox/t2/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/kv933874671203.jsonl OUT/client/inbox/t2/kv933874671203.proof --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/proof.jsonl.thin OUT/client/inbox/t2/batch.proof --head safeguard=OUT/client/inbox/t2/safeguard.proof --names safeguard=OUT/client/inbox/t2/public/safeguard.names --head weights=OUT/client/inbox/t2/weights.proof --names weights=OUT/client/inbox/t2/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/inbox/t2/kv933874671203.proof --names kv933874671203=OUT/client/inbox/t2/public/kv933874671203.names --receipts OUT/client/inbox/t2/receipts --openings OUT/client/inbox/t2/openings --layout OUT/client/inbox/t2/layout --seal OUT/client/inbox/t2/index.seal --toy"
+ ]
+}

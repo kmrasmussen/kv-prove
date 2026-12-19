@@ -1,0 +1,106 @@
+{
+ "kind": "flip-k",
+ "family": "forged",
+ "turn": 1,
+ "build": "content",
+ "commit": "ad252f6d4c6039e14587e07f5a8d3971ff9e31aa",
+ "started": "2026-12-19T18:12:05Z",
+ "keys": "real",
+ "toy": "toy spec (examples/toy.par, toy = true); real PRF keys; ~12 bits; UNCERTIFIED",
+ "honest_control": {
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 1996578 bytes, 4 checks, 4 requests, 0.2 s"
+ },
+ "prover": {
+  "exit": 0,
+  "check": false,
+  "proof": "provider/<sidA>/t1.flip-k/plan/0/batch.cpu.proof",
+  "bytes": 1994242,
+  "sha256": "3db2cf0477ed77843229ca344c47b594f0fd5de945950f13186f09b48a8e4314",
+  "honest_sha256": "8ddc9e403350d291e066ed8c6c7088a0a1107b39bdf13e12349484751daf437e",
+  "honest_bytes": 1996578,
+  "written_after_start": true,
+  "tail": [],
+  "seconds": 266.3,
+  "record": {
+   "offset": 0,
+   "position": 0,
+   "past": [],
+   "export": "kv841213420519"
+  }
+ },
+ "scratch_keys": [
+  "provider/keys/<sidA>/scratch/<8hex>/kv841213420519.copy.key",
+  "provider/keys/<sidA>/scratch/<8hex>/kv841213420519.first.key"
+ ],
+ "key_map": {
+  "kv841213420519": "scratch"
+ },
+ "handed": {
+  "files": [
+   "batch.proof",
+   "guard.index.seal",
+   "index.seal",
+   "kv841213420519.proof",
+   "layout",
+   "openings",
+   "public/kv841213420519.names",
+   "public/safeguard.names",
+   "public/weights.names",
+   "ranges.index.seal",
+   "receipts",
+   "safeguard.proof",
+   "weights.proof"
+  ],
+  "same_set_as_honest": true
+ },
+ "tamper": {
+  "verdict": "REJECT",
+  "stage": "batch",
+  "reason": "NO: line 3445 (check, ): the check fails at entry 0 on card 0",
+  "verifier_exit": 1,
+  "line": 3445,
+  "expected_line": 3445,
+  "expected_stage": "batch",
+  "expected_reason": "^NO: line (?P<line>\\d+) \\(check[^)]*\\): the check fails at entry \\d+ on card 0$",
+  "matches": true,
+  "rejudged": "2026-12-19T19:10:35Z"
+ },
+ "control": {
+  "what": "C1' tie alone under the client's tie program: YES; the provider's own --check re-run fails",
+  "verdict": "ACCEPT",
+  "line": "YES TOY: 131882 bytes, 4 checks, 0 requests, 0.1 s",
+  "recheck_exit": 1,
+  "recheck_line": "line 39225 check finish: entry 0 on card 0 is not 0",
+  "as_expected": true
+ },
+ "outcome": "REJECTED AS EXPECTED",
+ "ended": "2026-12-19T18:46:11Z",
+ "commands": [
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/index.jsonl /dev/null --seal OUT/client/inbox/t1/index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/t1/guard.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.thin OUT/client/inbox/t1/safeguard.proof --seal OUT/client/inbox/t1/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/t1/ranges.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.thin OUT/client/inbox/t1/weights.proof --seal OUT/client/inbox/t1/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/kv841213420519.jsonl OUT/client/inbox/t1/kv841213420519.proof --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/proof.jsonl.thin OUT/client/inbox/t1/batch.proof --head safeguard=OUT/client/inbox/t1/safeguard.proof --names safeguard=OUT/client/inbox/t1/public/safeguard.names --head weights=OUT/client/inbox/t1/weights.proof --names weights=OUT/client/inbox/t1/public/weights.names --head kv841213420519=OUT/client/inbox/t1/kv841213420519.proof --names kv841213420519=OUT/client/inbox/t1/public/kv841213420519.names --receipts OUT/client/inbox/t1/receipts --openings OUT/client/inbox/t1/openings --layout OUT/client/inbox/t1/layout --seal OUT/client/inbox/t1/index.seal --toy",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.jsonl kv841213420519 --thin --first",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519-link.jsonl kv841213420519 --thin",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.master.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/master/kv841213420519.unused --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/kv841213420519.unused --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.cpu.proof --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.master.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/master/kv841213420519.unused --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/kv841213420519.unused --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/kv841213420519.cpu.proof --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/proof.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/batch.cpu.proof --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu --index OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/index --requests OUT/provider/<sidA>/t1.flip-k/plan/0/batches/0 --receipts OUT/provider/<sidA>/t1.flip-k/plan/0/receipts.cpu --openings OUT/provider/<sidA>/t1.flip-k/plan/0/openings.cpu --layout OUT/provider/<sidA>/t1.flip-k/plan/0/layout.cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map --model functions/ints/model.py --replay OUT/provider/<sidA>/t1.flip-k/plan/0/replay",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/index.jsonl /dev/null --seal OUT/client/inbox/tamper.flip-k/index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/tamper.flip-k/guard.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.thin OUT/client/inbox/tamper.flip-k/safeguard.proof --seal OUT/client/inbox/tamper.flip-k/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/tamper.flip-k/ranges.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.thin OUT/client/inbox/tamper.flip-k/weights.proof --seal OUT/client/inbox/tamper.flip-k/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/kv841213420519.jsonl OUT/client/inbox/tamper.flip-k/kv841213420519.proof --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/proof.jsonl.thin OUT/client/inbox/tamper.flip-k/batch.proof --head safeguard=OUT/client/inbox/tamper.flip-k/safeguard.proof --names safeguard=OUT/client/inbox/tamper.flip-k/public/safeguard.names --head weights=OUT/client/inbox/tamper.flip-k/weights.proof --names weights=OUT/client/inbox/tamper.flip-k/public/weights.names --head kv841213420519=OUT/client/inbox/tamper.flip-k/kv841213420519.proof --names kv841213420519=OUT/client/inbox/tamper.flip-k/public/kv841213420519.names --receipts OUT/client/inbox/tamper.flip-k/receipts --openings OUT/client/inbox/tamper.flip-k/openings --layout OUT/client/inbox/tamper.flip-k/layout --seal OUT/client/inbox/tamper.flip-k/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/kv841213420519.jsonl OUT/client/inbox/tamper.flip-k/kv841213420519.proof --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t1.flip-k/plan/proof.jsonl OUT/provider/<sidA>/t1.flip-k/plan/0/batch.cpu.proof --weights OUT/provider/<sidA>/t1.flip-k/plan/0/weights --keep OUT/provider/<sidA>/t1.flip-k/plan/0/cpu --index OUT/provider/<sidA>/t1.flip-k/plan/0/cpu/index --requests OUT/provider/<sidA>/t1.flip-k/plan/0/batches/0 --receipts OUT/provider/<sidA>/t1.flip-k/plan/0/receipts.cpu --openings OUT/provider/<sidA>/t1.flip-k/plan/0/openings.cpu --layout OUT/provider/<sidA>/t1.flip-k/plan/0/layout.cpu --check --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t1.flip-k/plan/0/keys.<8hex>.map --model functions/ints/model.py --replay OUT/provider/<sidA>/t1.flip-k/plan/0/replay"
+ ]
+}

@@ -1,0 +1,13 @@
+host: x86 proving host (label only; address in local machine notes)
+commit: ed88681c36baf86291cda9645ebf112a5749bb57
+uname -m: x86_64
+nproc: 14
+               total        used        free      shared  buff/cache   available
+Mem:              30           8          12           2          14          22
+uptime per step: see steps.log
+uptime after:   19:00:55  up 10 days 17:36,  0 users,  load average: 12,72, 12,59, 12,52
+3a3dea9754d6fd67cf0ac9cd06f92c4206a37c5e762a0116b0b6b48a411cb76e  cpu/prove
+607717c8e41d4304145ddcb796687fbc3cb2bac483d36a4658d8530dbe83c9d8  verifier/target/release/verifier
+87544ef7533651e7a4a89ff7b14c60607809d0379d7070fd2ab1d363b3a63856  spike/prove.sh
+102db4f98bb4acd9914464d45dde73f92ada7f9bc85bda361d5eeaadba95ed33  spike/session.py
+toy spec (examples/toy.par, toy = true); real PRF keys (no --test-keys); toy security (~12 bits, planner audit UNCERTIFIED); not the fastest spec

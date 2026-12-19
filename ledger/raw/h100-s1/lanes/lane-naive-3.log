@@ -1,0 +1,136 @@
+315 instructions, 0.16 GB a card
+loaded in 1.8 s, 84.09 GB are left
+wiped in 5.9 ms
+batch 0: 169.816 ms, 2 bytes (71.2 ms after the last line; the cards' threads lost their CPUs for 0.2 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/gpu-keep/cards/master/master.unused
+the last proof took 0.6 ms more to write
+315 instructions, 0.16 GB a card
+loaded in 2.9 s, 84.09 GB are left
+wiped in 98.2 ms
+batch 0: 1795.735 ms, 2 bytes (789.1 ms after the last line; the cards' threads lost their CPUs for 2072.2 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/gpu-keep/cards/setup.unused
+the last proof took 0.8 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 1.7 s, 84.37 GB are left
+wiped in 87.4 ms
+batch 0: 1193.863 ms, 2 bytes (503.8 ms after the last line; the cards' threads lost their CPUs for 1698.0 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/gpu-keep/cards/master/guard.master.unused
+the last proof took 0.8 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 1.9 s, 84.37 GB are left
+wiped in 5.9 ms
+batch 0: 100.054 ms, 2 bytes (70.7 ms after the last line; the cards' threads lost their CPUs for 0.2 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/gpu-keep/cards/guard.setup.unused
+the last proof took 0.6 ms more to write
+the tape has 54 levels and 12067 groups
+1009 instructions, 0.35 GB a card
+loaded in 0.2 s, 83.64 GB are left
+wiped in 89.8 ms
+0.2 MB were drawn again in 0.7 ms
+batch 0: 618.048 ms, 972938 bytes (90.4 ms after the last line; the cards' threads lost their CPUs for 863.2 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/safeguard.cards.proof
+the last proof took 298.9 ms more to write
+the tape has 54 levels and 6071 groups
+6099 instructions, 0.62 GB a card
+loaded in 1.5 s, 83.08 GB are left
+0.2 MB were drawn again in 0.7 ms
+wiped in 8.9 ms
+batch 0: 3446.917 ms, 703242 bytes (9.5 ms after the last line; the cards' threads lost their CPUs for 4811.0 ms)
+wrote ~/kv/fp2/out/s1/gN1/provider/batches/plain-k4-t1/plan/0/weights.cards.proof
+the last proof took 26.1 ms more to write
+gpu batch plain t1 k4: proved on the GPU in 8 s, 1976770 bytes
+gpu batch plain t1 k4: s0 (request 0) ACCEPTS (YES) in 4.8 s
+gpu batch plain t1 k4: s1 (request 1) ACCEPTS (YES) in 5.7 s
+gpu batch plain t1 k4: s2 (request 2) REJECTS (NO: line 17 (work, ): the proof of work fails) in 2.7 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 1408278 products in 1489911 gates, records [33876, 172341, 603213, 49016]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t1 k4: s3 (request 3) ACCEPTS (YES) in 1.8 s
+ROW naive t1 rep1: ok False, prove 7.9 s, kv None, witness None, verify 15.0, proof 1976770 B, wall 358 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t2 k4: proved on the GPU in 6 s, 2001466 bytes
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t2 k4: s0 (request 0) ACCEPTS (YES) in 1.8 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t2 k4: s1 (request 1) ACCEPTS (YES) in 0.3 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t2 k4: s2 (request 2) ACCEPTS (YES) in 0.2 s
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+tape 0: 303259 products in 330416 gates, records [5935, 78047, 79362, 12108]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 1397821 products in 1479313 gates, records [34198, 184817, 562511, 51571]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+tape 0: 706876 products in 732351 gates, records [12898, 221413, 83157, 6546]
+audit passed: 0 ticks, 1 commitments, 0 rules of a function; 207.3 bits a round, 207.3 in all, 207.3 without work
+gpu batch plain t2 k4: s3 (request 3) ACCEPTS (YES) in 0.2 s
+ROW naive t2 rep1: ok True, prove 6.3 s, kv None, witness None, verify 2.6, proof 2001466 B, wall 611 s
+gpu batch plain t3 k4: proved on the GPU in 3 s, 2197146 bytes
+gpu batch plain t3 k4: s0 (request 0) ACCEPTS (YES) in 0.2 s
+gpu batch plain t3 k4: s1 (request 1) ACCEPTS (YES) in 0.2 s
+gpu batch plain t3 k4: s2 (request 2) ACCEPTS (YES) in 0.2 s
+gpu batch plain t3 k4: s3 (request 3) ACCEPTS (YES) in 0.2 s
+ROW naive t3 rep1: ok True, prove 2.6 s, kv None, witness None, verify 0.9, proof 2197146 B, wall 6 s
+gpu batch plain t4 k4: proved on the GPU in 3 s, 2148906 bytes
+gpu batch plain t4 k4: s0 (request 0) ACCEPTS (YES) in 0.3 s
+gpu batch plain t4 k4: s1 (request 1) ACCEPTS (YES) in 0.2 s
+gpu batch plain t4 k4: s2 (request 2) ACCEPTS (YES) in 0.2 s
+gpu batch plain t4 k4: s3 (request 3) ACCEPTS (YES) in 0.8 s
+ROW naive t4 rep1: ok True, prove 3.0 s, kv None, witness None, verify 1.6, proof 2148906 B, wall 7 s
+gpu batch plain t5 k4: proved on the GPU in 10 s, 2160282 bytes
+gpu batch plain t5 k4: s0 (request 0) ACCEPTS (YES) in 0.2 s
+gpu batch plain t5 k4: s1 (request 1) ACCEPTS (YES) in 0.3 s
+gpu batch plain t5 k4: s2 (request 2) ACCEPTS (YES) in 0.3 s
+gpu batch plain t5 k4: s3 (request 3) ACCEPTS (YES) in 0.2 s
+ROW naive t5 rep1: ok True, prove 10.3 s, kv None, witness None, verify 1.0, proof 2160282 B, wall 20 s
+gpu batch plain t6 k4: proved on the GPU in 3 s, 2188578 bytes
+gpu batch plain t6 k4: s0 (request 0) ACCEPTS (YES) in 0.2 s
+gpu batch plain t6 k4: s1 (request 1) ACCEPTS (YES) in 0.2 s
+gpu batch plain t6 k4: s2 (request 2) ACCEPTS (YES) in 0.2 s
+gpu batch plain t6 k4: s3 (request 3) ACCEPTS (YES) in 0.2 s
+ROW naive t6 rep1: ok True, prove 2.7 s, kv None, witness None, verify 1.0, proof 2188578 B, wall 6 s
+gpu batch plain t7 k4: proved on the GPU in 3 s, 2433226 bytes
+gpu batch plain t7 k4: s0 (request 0) ACCEPTS (YES) in 0.3 s
+gpu batch plain t7 k4: s1 (request 1) ACCEPTS (YES) in 0.3 s
+gpu batch plain t7 k4: s2 (request 2) ACCEPTS (YES) in 0.3 s
+gpu batch plain t7 k4: s3 (request 3) ACCEPTS (YES) in 0.3 s
+ROW naive t7 rep1: ok True, prove 2.7 s, kv None, witness None, verify 1.1, proof 2433226 B, wall 6 s
+gpu batch plain t8 k4: proved on the GPU in 10 s, 2531322 bytes
+gpu batch plain t8 k4: s0 (request 0) ACCEPTS (YES) in 4.0 s
+gpu batch plain t8 k4: s1 (request 1) ACCEPTS (YES) in 0.8 s
+gpu batch plain t8 k4: s2 (request 2) ACCEPTS (YES) in 1.5 s
+gpu batch plain t8 k4: s3 (request 3) ACCEPTS (YES) in 0.3 s
+ROW naive t8 rep1: ok True, prove 10.3 s, kv None, witness None, verify 6.6, proof 2531322 B, wall 23 s

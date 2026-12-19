@@ -1,0 +1,32 @@
+preplanned plain 9: 156.8 s
+preplanned plain 10: 168.6 s
+preplanned plain 11: 152.7 s
+preplanned plain 12: 156.8 s
+preplanned plain 13: 159.5 s
+preplanned plain 14: 156.8 s
+preplanned plain 15: 156.8 s
+preplanned plain 16: 156.8 s
+gpu plain 9: proved on the GPU in 12 s, 2750266 bytes
+gpu plain 9: client ACCEPTS (YES) in 2.5 s
+ROW naive t9 rep1: ok True, prove 12.1 s, kv None, witness None, verify 2.5, proof 2750266 B, wall 23 s
+gpu plain 10: proved on the GPU in 11 s, 2833386 bytes
+gpu plain 10: client ACCEPTS (YES) in 2.4 s
+ROW naive t10 rep1: ok True, prove 11.5 s, kv None, witness None, verify 2.4, proof 2833386 B, wall 24 s
+gpu plain 11: proved on the GPU in 17 s, 2754026 bytes
+gpu plain 11: client ACCEPTS (YES) in 0.5 s
+ROW naive t11 rep1: ok True, prove 17.2 s, kv None, witness None, verify 0.5, proof 2754026 B, wall 29 s
+gpu plain 12: proved on the GPU in 13 s, 2837962 bytes
+gpu plain 12: client ACCEPTS (YES) in 3.2 s
+ROW naive t12 rep1: ok True, prove 12.8 s, kv None, witness None, verify 3.2, proof 2837962 B, wall 30 s
+gpu plain 13: proved on the GPU in 22 s, 2763010 bytes
+gpu plain 13: client ACCEPTS (YES) in 2.1 s
+ROW naive t13 rep1: ok True, prove 21.7 s, kv None, witness None, verify 2.1, proof 2763010 B, wall 36 s
+gpu plain 14: proved on the GPU in 23 s, 3023138 bytes
+gpu plain 14: client ACCEPTS (YES) in 3.5 s
+ROW naive t14 rep1: ok True, prove 23.0 s, kv None, witness None, verify 3.5, proof 3023138 B, wall 34 s
+gpu plain 15: proved on the GPU in 13 s, 2849098 bytes
+gpu plain 15: client ACCEPTS (YES) in 0.4 s
+ROW naive t15 rep1: ok True, prove 12.9 s, kv None, witness None, verify 0.4, proof 2849098 B, wall 22 s
+gpu plain 16: proved on the GPU in 12 s, 2863522 bytes
+gpu plain 16: client ACCEPTS (YES) in 2.7 s
+ROW naive t16 rep1: ok True, prove 11.9 s, kv None, witness None, verify 2.7, proof 2863522 B, wall 24 s

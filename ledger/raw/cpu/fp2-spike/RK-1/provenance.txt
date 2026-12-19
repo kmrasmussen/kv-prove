@@ -1,0 +1,15 @@
+host: x86 proving host (label only; address in local machine notes)
+commit: 5adf39dabd221a1fc4e7b99ac71ec4b8476660ba
+uname -m: x86_64
+nproc: 14
+               total        used        free      shared  buff/cache   available
+Mem:              30           6          10           0          16          23
+uptime before:  16:23:20  up 10 days 14:59,  0 users,  load average: 0,11, 0,20, 0,83
+uptime after:   16:37:54  up 10 days 15:13,  0 users,  load average: 6,22, 7,13, 4,91
+9dd16af679dcdce4e06f8d373bd6b52af2824ec95dd1a6889bc2d20e590a95f5  cpu/prove
+607717c8e41d4304145ddcb796687fbc3cb2bac483d36a4658d8530dbe83c9d8  verifier/target/release/verifier
+87544ef7533651e7a4a89ff7b14c60607809d0379d7070fd2ab1d363b3a63856  spike/prove.sh
+ea314d4a59eca189e68ba2caf8da2a1d31d1c389a61f23660ab429f2b126d39a  spike/session.py
+toy spec (examples/toy.par, toy = true); real PRF keys (no --test-keys); toy security (~12 bits, planner audit UNCERTIFIED); not the fastest spec
+uptime before smoke turn:  16:25:26  up 10 days 15:01,  0 users,  load average: 1,10, 0,79, 0,99
+uptime after smoke turn: 16:35:29 up 10 days 15:11, load average: 7,17, 7,84, 4,74 (other lanes started building/proving during the turn; this turn is a smoke, not a timing)

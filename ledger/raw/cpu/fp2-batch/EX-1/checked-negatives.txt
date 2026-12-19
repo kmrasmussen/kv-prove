@@ -1,0 +1,11 @@
+PASS two elements at one slot: ValueError: two sessions in one slot
+PASS one stack name in two elements: ValueError: a stack is named twice in a batch (each belongs to one session)
+PASS one export name in two elements: ValueError: a stack is named twice in a batch (each belongs to one session)
+PASS rows with 2 slots: ValueError: a session's turn is one request
+PASS slot (2, 0): ValueError: no such slot
+PASS slot (0, 2): ValueError: no such slot
+SKIP extra without KVP_EX_HOOKS: EX-5 (not in EX-1)
+PASS positive control, a bare record: one-session path, no error (normalized keys ['description', 'export', 'offset', 'past', 'position', 'real', 'rows']; cards/slots arguments change nothing: True)
+PASS positive control, record-b2: 2 sessions, past [['kv886251442009', 2, 'kv frame 3ec4ad810d4f812b38bc699b32f3a4a5f26f565957ad591800da2f910d953df6', 0], ['kv534285455732', 2, 'kv frame e6ee02ad4ccf08b1125038cdfbf54a2f27869a2babea1e628e085ffc49f08886', 1]], longest 124
+ALL AS EXPECTED
+exit=0

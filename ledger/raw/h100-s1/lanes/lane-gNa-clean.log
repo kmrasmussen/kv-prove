@@ -1,0 +1,64 @@
+315 instructions, 0.16 GB a card
+loaded in 2.5 s, 84.09 GB are left
+wiped in 9.9 ms
+batch 0: 2299.234 ms, 2 bytes (1001.2 ms after the last line; the cards' threads lost their CPUs for 3248.6 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/master/master.unused
+the last proof took 1.1 ms more to write
+315 instructions, 0.16 GB a card
+loaded in 3.3 s, 84.09 GB are left
+wiped in 96.7 ms
+batch 0: 1901.122 ms, 2 bytes (800.0 ms after the last line; the cards' threads lost their CPUs for 2085.7 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/setup.unused
+the last proof took 0.7 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 2.9 s, 84.37 GB are left
+wiped in 96.6 ms
+batch 0: 1000.448 ms, 2 bytes (695.5 ms after the last line; the cards' threads lost their CPUs for 1382.4 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/master/guard.master.unused
+the last proof took 0.7 ms more to write
+25 instructions, 0.02 GB a card
+loaded in 3.0 s, 84.37 GB are left
+wiped in 95.6 ms
+batch 0: 1397.460 ms, 2 bytes (796.8 ms after the last line; the cards' threads lost their CPUs for 2164.9 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/gpu-keep/cards/guard.setup.unused
+the last proof took 0.7 ms more to write
+the tape has 54 levels and 12067 groups
+1009 instructions, 0.35 GB a card
+loaded in 0.2 s, 83.64 GB are left
+0.2 MB were drawn again in 2.7 ms
+wiped in 5.8 ms
+batch 0: 75.930 ms, 971866 bytes (6.4 ms after the last line; the cards' threads lost their CPUs for 0.1 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/safeguard.cards.proof
+the last proof took 34.7 ms more to write
+the tape has 54 levels and 6071 groups
+6099 instructions, 0.62 GB a card
+loaded in 0.3 s, 83.08 GB are left
+0.2 MB were drawn again in 0.8 ms
+wiped in 7.9 ms
+batch 0: 561.589 ms, 705082 bytes (9.0 ms after the last line; the cards' threads lost their CPUs for 250.5 ms)
+wrote ~/kv/fp2/out/s1/gNa/provider/6aa40c406ec06736/plain1/plan/0/weights.cards.proof
+the last proof took 186.5 ms more to write
+gpu plain 1: proved on the GPU in 12 s, 1975938 bytes
+gpu plain 1: client ACCEPTS (YES) in 0.4 s
+ROW naive t1 rep1: ok True, prove 11.7 s, kv None, witness None, verify 0.4, proof 1975938 B, wall 193 s
+gpu plain 2: proved on the GPU in 17 s, 2002522 bytes
+gpu plain 2: client ACCEPTS (YES) in 2.6 s
+ROW naive t2 rep1: ok True, prove 17.4 s, kv None, witness None, verify 2.6, proof 2002522 B, wall 42 s
+gpu plain 3: proved on the GPU in 17 s, 2199258 bytes
+gpu plain 3: client ACCEPTS (YES) in 3.1 s
+ROW naive t3 rep1: ok True, prove 17.1 s, kv None, witness None, verify 3.1, proof 2199258 B, wall 35 s
+gpu plain 4: proved on the GPU in 24 s, 2148586 bytes
+gpu plain 4: client ACCEPTS (YES) in 2.5 s
+ROW naive t4 rep1: ok True, prove 24.4 s, kv None, witness None, verify 2.5, proof 2148586 B, wall 38 s
+gpu plain 5: proved on the GPU in 10 s, 2160010 bytes
+gpu plain 5: client ACCEPTS (YES) in 3.9 s
+ROW naive t5 rep1: ok True, prove 10.2 s, kv None, witness None, verify 3.9, proof 2160010 B, wall 21 s
+gpu plain 6: proved on the GPU in 13 s, 2188354 bytes
+gpu plain 6: client ACCEPTS (YES) in 1.5 s
+ROW naive t6 rep1: ok True, prove 13.4 s, kv None, witness None, verify 1.5, proof 2188354 B, wall 22 s
+gpu plain 7: proved on the GPU in 11 s, 2432394 bytes
+gpu plain 7: client ACCEPTS (YES) in 1.8 s
+ROW naive t7 rep1: ok True, prove 10.6 s, kv None, witness None, verify 1.8, proof 2432394 B, wall 23 s
+gpu plain 8: proved on the GPU in 12 s, 2530234 bytes
+gpu plain 8: client ACCEPTS (YES) in 2.3 s
+ROW naive t8 rep1: ok True, prove 11.7 s, kv None, witness None, verify 2.3, proof 2530234 B, wall 23 s

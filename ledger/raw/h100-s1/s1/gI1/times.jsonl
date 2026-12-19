@@ -1,0 +1,96 @@
+{"what": "plan", "side": "client2", "run": "b1", "seconds": 78.7, "at": "19:05:45", "load": 64.669921875}
+{"what": "plan", "side": "client4", "run": "b1", "seconds": 79.6, "at": "19:05:46", "load": 64.669921875}
+{"what": "plan", "side": "client1", "run": "b1", "seconds": 79.5, "at": "19:05:46", "load": 64.669921875}
+{"what": "plan", "side": "client3", "run": "b1", "seconds": 79.6, "at": "19:05:46", "load": 64.669921875}
+{"what": "plan", "side": "provider", "run": "b1", "seconds": 78.8, "at": "19:05:47", "load": 64.669921875}
+{"what": "commit model", "run": "b1", "seconds": 1059.1, "reused": false, "at": "19:23:26", "load": 65.47705078125}
+{"what": "gpu commit model", "run": "b1", "seconds": 31.7, "reused": false, "at": "19:29:43", "load": 23.2763671875}
+{"what": "plan", "side": "client2", "run": "b2", "seconds": 80.6, "at": "19:30:33", "load": 59.40576171875}
+{"what": "plan", "side": "client3", "run": "b2", "seconds": 83.4, "at": "19:30:36", "load": 57.771484375}
+{"what": "plan", "side": "provider", "run": "b2", "seconds": 85.0, "at": "19:30:37", "load": 57.771484375}
+{"what": "plan", "side": "client4", "run": "b2", "seconds": 83.0, "at": "19:30:37", "load": 57.771484375}
+{"what": "plan", "side": "client1", "run": "b2", "seconds": 86.0, "at": "19:30:40", "load": 54.66650390625}
+{"what": "gpu batch turn", "b": 1, "t": 1, "k": 4, "keys": "real", "evidence": true, "replay": false, "witness": 188.4, "cpu_side": null, "kv_setup_tie": 38.5, "prove": 9.9, "proof": 2049874, "tie": 528776, "before": [], "after": [], "returncode": 0, "precomputed": true, "at": "19:30:43", "load": 54.66650390625}
+{"what": "gpu batch roots", "b": 1, "t": 1, "k": 4, "root_equal": true, "at": "19:30:43", "load": 54.66650390625}
+{"what": "verify batch", "b": 1, "t": 1, "client": "client1", "seconds": 0.6, "foreign_ties": 0.1, "others": 3, "ok": true, "bytes": 4422021, "at": "19:30:44", "load": 54.66650390625}
+{"what": "gpu batch verify client", "b": 1, "t": 1, "k": 4, "client": "client1", "seconds": 0.6, "ok": true, "said": "YES", "at": "19:30:44", "load": 54.66650390625}
+{"what": "verify batch", "b": 1, "t": 1, "client": "client2", "seconds": 0.8, "foreign_ties": 0.3, "others": 3, "ok": true, "bytes": 4422021, "at": "19:30:44", "load": 54.29248046875}
+{"what": "gpu batch verify client", "b": 1, "t": 1, "k": 4, "client": "client2", "seconds": 0.8, "ok": true, "said": "YES", "at": "19:30:44", "load": 54.29248046875}
+{"what": "verify batch", "b": 1, "t": 1, "client": "client3", "seconds": 0.5, "foreign_ties": 0.2, "others": 3, "ok": true, "bytes": 4422017, "at": "19:30:45", "load": 54.29248046875}
+{"what": "gpu batch verify client", "b": 1, "t": 1, "k": 4, "client": "client3", "seconds": 0.5, "ok": true, "said": "YES", "at": "19:30:45", "load": 54.29248046875}
+{"what": "verify batch", "b": 1, "t": 1, "client": "client4", "seconds": 0.6, "foreign_ties": 0.1, "others": 3, "ok": true, "bytes": 4422021, "at": "19:30:46", "load": 54.29248046875}
+{"what": "gpu batch verify client", "b": 1, "t": 1, "k": 4, "client": "client4", "seconds": 0.6, "ok": true, "said": "YES", "at": "19:30:46", "load": 54.29248046875}
+{"what": "gpu batch verify", "b": 1, "t": 1, "k": 4, "seconds": 2.5, "ok": true, "clients": {"client1": true, "client2": true, "client3": true, "client4": true}, "at": "19:30:46", "load": 54.29248046875}
+{"what": "commit model", "run": "b2", "seconds": 62.8, "reused": true, "at": "19:31:39", "load": 63.08935546875}
+{"what": "gpu commit model", "run": "b2", "seconds": 2.9, "reused": true, "at": "19:37:46", "load": 18.482421875}
+{"what": "gpu batch turn", "b": 2, "t": 2, "k": 4, "keys": "real", "evidence": true, "replay": false, "witness": 206.6, "cpu_side": null, "kv_setup_tie": 27.7, "prove": 2.8, "proof": 2129506, "tie": 529032, "before": [], "after": [], "returncode": 0, "precomputed": true, "at": "19:38:16", "load": 18.1181640625}
+{"what": "gpu batch roots", "b": 2, "t": 2, "k": 4, "root_equal": true, "at": "19:38:16", "load": 18.1181640625}
+{"what": "verify batch", "b": 2, "t": 2, "client": "client1", "seconds": 3.7, "foreign_ties": 3.4, "others": 6, "ok": true, "bytes": 4899355, "at": "19:38:20", "load": 17.7080078125}
+{"what": "gpu batch verify client", "b": 2, "t": 2, "k": 4, "client": "client1", "seconds": 3.7, "ok": true, "said": "YES", "at": "19:38:20", "load": 17.7080078125}
+{"what": "verify batch", "b": 2, "t": 2, "client": "client2", "seconds": 3.6, "foreign_ties": 3.4, "others": 6, "ok": true, "bytes": 4898780, "at": "19:38:24", "load": 17.7080078125}
+{"what": "gpu batch verify client", "b": 2, "t": 2, "k": 4, "client": "client2", "seconds": 3.6, "ok": true, "said": "YES", "at": "19:38:24", "load": 17.7080078125}
+{"what": "verify batch", "b": 2, "t": 2, "client": "client3", "seconds": 3.4, "foreign_ties": 3.2, "others": 6, "ok": true, "bytes": 4898752, "at": "19:38:27", "load": 18.9326171875}
+{"what": "gpu batch verify client", "b": 2, "t": 2, "k": 4, "client": "client3", "seconds": 3.4, "ok": true, "said": "YES", "at": "19:38:27", "load": 18.9326171875}
+{"what": "verify batch", "b": 2, "t": 2, "client": "client4", "seconds": 3.6, "foreign_ties": 3.3, "others": 6, "ok": true, "bytes": 4899103, "at": "19:38:31", "load": 19.8994140625}
+{"what": "gpu batch verify client", "b": 2, "t": 2, "k": 4, "client": "client4", "seconds": 3.6, "ok": true, "said": "YES", "at": "19:38:31", "load": 19.8994140625}
+{"what": "gpu batch verify", "b": 2, "t": 2, "k": 4, "seconds": 14.3, "ok": true, "clients": {"client1": true, "client2": true, "client3": true, "client4": true}, "at": "19:38:31", "load": 19.8994140625}
+{"what": "plan", "side": "provider", "run": "b3", "seconds": 65.3, "at": "19:38:48", "load": 39.5556640625}
+{"what": "plan", "side": "client4", "run": "b3", "seconds": 69.1, "at": "19:38:52", "load": 58.56982421875}
+{"what": "plan", "side": "client3", "run": "b3", "seconds": 69.7, "at": "19:38:52", "load": 58.56982421875}
+{"what": "plan", "side": "client2", "run": "b3", "seconds": 70.4, "at": "19:38:53", "load": 58.56982421875}
+{"what": "plan", "side": "client1", "run": "b3", "seconds": 70.9, "at": "19:38:53", "load": 58.56982421875}
+{"what": "commit model", "run": "b3", "seconds": 56.1, "reused": true, "at": "19:39:44", "load": 58.78369140625}
+{"what": "gpu commit model", "run": "b3", "seconds": 3.7, "reused": true, "at": "19:45:47", "load": 15.888671875}
+{"what": "gpu batch turn", "b": 3, "t": 3, "k": 4, "keys": "real", "evidence": true, "replay": false, "witness": 198.7, "cpu_side": null, "kv_setup_tie": 30.9, "prove": 3.1, "proof": 2208618, "tie": 526568, "before": [], "after": [], "returncode": 0, "precomputed": true, "at": "19:46:21", "load": 24.56591796875}
+{"what": "gpu batch roots", "b": 3, "t": 3, "k": 4, "root_equal": true, "at": "19:46:21", "load": 24.56591796875}
+{"what": "verify batch", "b": 3, "t": 3, "client": "client1", "seconds": 7.2, "foreign_ties": 6.9, "others": 9, "ok": true, "bytes": 5373432, "at": "19:46:28", "load": 24.2001953125}
+{"what": "gpu batch verify client", "b": 3, "t": 3, "k": 4, "client": "client1", "seconds": 7.2, "ok": true, "said": "YES", "at": "19:46:28", "load": 24.2001953125}
+{"what": "verify batch", "b": 3, "t": 3, "client": "client2", "seconds": 6.8, "foreign_ties": 6.5, "others": 9, "ok": true, "bytes": 5371929, "at": "19:46:35", "load": 27.8017578125}
+{"what": "gpu batch verify client", "b": 3, "t": 3, "k": 4, "client": "client2", "seconds": 6.8, "ok": true, "said": "YES", "at": "19:46:35", "load": 27.8017578125}
+{"what": "verify batch", "b": 3, "t": 3, "client": "client3", "seconds": 6.7, "foreign_ties": 6.5, "others": 9, "ok": true, "bytes": 5373367, "at": "19:46:42", "load": 31.98193359375}
+{"what": "gpu batch verify client", "b": 3, "t": 3, "k": 4, "client": "client3", "seconds": 6.7, "ok": true, "said": "YES", "at": "19:46:42", "load": 31.98193359375}
+{"what": "verify batch", "b": 3, "t": 3, "client": "client4", "seconds": 9.8, "foreign_ties": 9.4, "others": 9, "ok": true, "bytes": 5373016, "at": "19:46:51", "load": 43.37451171875}
+{"what": "gpu batch verify client", "b": 3, "t": 3, "k": 4, "client": "client4", "seconds": 9.8, "ok": true, "said": "YES", "at": "19:46:51", "load": 43.37451171875}
+{"what": "gpu batch verify", "b": 3, "t": 3, "k": 4, "seconds": 30.5, "ok": true, "clients": {"client1": true, "client2": true, "client3": true, "client4": true}, "at": "19:46:51", "load": 43.37451171875}
+{"what": "plan", "side": "client3", "run": "b4", "seconds": 75.3, "at": "19:46:59", "load": 46.1474609375}
+{"what": "plan", "side": "client4", "run": "b4", "seconds": 77.4, "at": "19:47:01", "load": 43.97314453125}
+{"what": "plan", "side": "provider", "run": "b4", "seconds": 78.0, "at": "19:47:01", "load": 43.97314453125}
+{"what": "plan", "side": "client2", "run": "b4", "seconds": 77.7, "at": "19:47:01", "load": 43.97314453125}
+{"what": "plan", "side": "client1", "run": "b4", "seconds": 77.7, "at": "19:47:01", "load": 43.97314453125}
+{"what": "commit model", "run": "b4", "seconds": 53.8, "reused": true, "at": "19:47:55", "load": 84.18212890625}
+{"what": "gpu commit model", "run": "b4", "seconds": 3.0, "reused": true, "at": "19:54:01", "load": 14.79541015625}
+{"what": "gpu batch turn", "b": 4, "t": 4, "k": 4, "keys": "real", "evidence": true, "replay": false, "witness": 211.3, "cpu_side": null, "kv_setup_tie": 26.6, "prove": 3.3, "proof": 2251994, "tie": 526984, "before": [], "after": [], "returncode": 0, "precomputed": true, "at": "19:54:30", "load": 64.73095703125}
+{"what": "gpu batch roots", "b": 4, "t": 4, "k": 4, "root_equal": true, "at": "19:54:30", "load": 64.73095703125}
+{"what": "verify batch", "b": 4, "t": 4, "client": "client1", "seconds": 9.9, "foreign_ties": 9.6, "others": 12, "ok": true, "bytes": 5814193, "at": "19:54:40", "load": 82.34130859375}
+{"what": "gpu batch verify client", "b": 4, "t": 4, "k": 4, "client": "client1", "seconds": 9.9, "ok": true, "said": "YES", "at": "19:54:40", "load": 82.34130859375}
+{"what": "verify batch", "b": 4, "t": 4, "client": "client2", "seconds": 9.8, "foreign_ties": 9.5, "others": 12, "ok": true, "bytes": 5810388, "at": "19:54:50", "load": 96.2197265625}
+{"what": "gpu batch verify client", "b": 4, "t": 4, "k": 4, "client": "client2", "seconds": 9.8, "ok": true, "said": "YES", "at": "19:54:50", "load": 96.2197265625}
+{"what": "verify batch", "b": 4, "t": 4, "client": "client3", "seconds": 10.5, "foreign_ties": 10.2, "others": 12, "ok": true, "bytes": 5812594, "at": "19:55:01", "load": 108.4150390625}
+{"what": "gpu batch verify client", "b": 4, "t": 4, "k": 4, "client": "client3", "seconds": 10.5, "ok": true, "said": "YES", "at": "19:55:01", "load": 108.4150390625}
+{"what": "plan", "side": "provider", "run": "b5", "seconds": 74.5, "at": "19:55:12", "load": 123.0947265625}
+{"what": "plan", "side": "client3", "run": "b5", "seconds": 76.3, "at": "19:55:14", "load": 123.0947265625}
+{"what": "plan", "side": "client2", "run": "b5", "seconds": 78.3, "at": "19:55:16", "load": 129.65380859375}
+{"what": "plan", "side": "client1", "run": "b5", "seconds": 78.3, "at": "19:55:16", "load": 129.65380859375}
+{"what": "plan", "side": "client4", "run": "b5", "seconds": 78.8, "at": "19:55:17", "load": 129.65380859375}
+{"what": "verify batch", "b": 4, "t": 4, "client": "client4", "seconds": 16.2, "foreign_ties": 16.0, "others": 12, "ok": true, "bytes": 5811475, "at": "19:55:17", "load": 129.65380859375}
+{"what": "gpu batch verify client", "b": 4, "t": 4, "k": 4, "client": "client4", "seconds": 16.2, "ok": true, "said": "YES", "at": "19:55:17", "load": 129.65380859375}
+{"what": "gpu batch verify", "b": 4, "t": 4, "k": 4, "seconds": 46.3, "ok": true, "clients": {"client1": true, "client2": true, "client3": true, "client4": true}, "at": "19:55:17", "load": 129.65380859375}
+{"what": "commit model", "run": "b5", "seconds": 54.9, "reused": true, "at": "19:56:07", "load": 147.25830078125}
+{"what": "gpu commit model", "run": "b5", "seconds": 3.2, "reused": true, "at": "20:02:24", "load": 108.6220703125}
+{"what": "gpu batch turn", "b": 5, "t": 5, "k": 4, "keys": "real", "evidence": true, "replay": false, "witness": 218.1, "cpu_side": null, "kv_setup_tie": 26.0, "prove": 3.3, "proof": 2396290, "tie": 529640, "before": [], "after": [], "returncode": 0, "precomputed": true, "at": "20:02:54", "load": 116.49560546875}
+{"what": "gpu batch roots", "b": 5, "t": 5, "k": 4, "root_equal": true, "at": "20:02:54", "load": 116.49560546875}
+{"what": "verify batch", "b": 5, "t": 5, "client": "client1", "seconds": 12.9, "foreign_ties": 12.6, "others": 15, "ok": true, "bytes": 6363010, "at": "20:03:07", "load": 125.1640625}
+{"what": "gpu batch verify client", "b": 5, "t": 5, "k": 4, "client": "client1", "seconds": 12.9, "ok": true, "said": "YES", "at": "20:03:07", "load": 125.1640625}
+{"what": "verify batch", "b": 5, "t": 5, "client": "client2", "seconds": 12.8, "foreign_ties": 12.5, "others": 15, "ok": true, "bytes": 6358853, "at": "20:03:20", "load": 133.6181640625}
+{"what": "gpu batch verify client", "b": 5, "t": 5, "k": 4, "client": "client2", "seconds": 12.8, "ok": true, "said": "YES", "at": "20:03:20", "load": 133.6181640625}
+{"what": "plan", "side": "provider", "run": "b6", "seconds": 75.5, "at": "20:03:36", "load": 142.50341796875}
+{"what": "plan", "side": "client1", "run": "b6", "seconds": 75.7, "at": "20:03:37", "load": 142.50341796875}
+{"what": "plan", "side": "client3", "run": "b6", "seconds": 75.7, "at": "20:03:37", "load": 142.50341796875}
+{"what": "plan", "side": "client4", "run": "b6", "seconds": 78.5, "at": "20:03:40", "load": 151.51220703125}
+{"what": "plan", "side": "client2", "run": "b6", "seconds": 78.7, "at": "20:03:40", "load": 151.51220703125}
+{"what": "verify batch", "b": 5, "t": 5, "client": "client3", "seconds": 20.7, "foreign_ties": 20.4, "others": 15, "ok": true, "bytes": 6363653, "at": "20:03:40", "load": 151.51220703125}
+{"what": "gpu batch verify client", "b": 5, "t": 5, "k": 4, "client": "client3", "seconds": 20.7, "ok": true, "said": "YES", "at": "20:03:40", "load": 151.51220703125}
+{"what": "verify batch", "b": 5, "t": 5, "client": "client4", "seconds": 14.8, "foreign_ties": 14.5, "others": 15, "ok": true, "bytes": 6360804, "at": "20:03:55", "load": 128.0791015625}
+{"what": "gpu batch verify client", "b": 5, "t": 5, "k": 4, "client": "client4", "seconds": 14.8, "ok": true, "said": "YES", "at": "20:03:55", "load": 128.0791015625}
+{"what": "gpu batch verify", "b": 5, "t": 5, "k": 4, "seconds": 61.1, "ok": true, "clients": {"client1": true, "client2": true, "client3": true, "client4": true}, "at": "20:03:55", "load": 128.0791015625}
+{"what": "commit model", "run": "b6", "seconds": 68.3, "reused": true, "at": "20:04:45", "load": 94.95068359375}

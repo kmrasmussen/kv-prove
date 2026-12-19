@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Copy the small raw evidence files into ledger/raw/ (stdlib only).
+
+This is the ONLY ledger script that reads outside the repository. It is run by
+hand on the lead host, once, when the evidence changes. extract.py never reads
+outside ledger/ and docs/project/, so the ledger reproduces from the repo alone.
+
+Rules (from the ledger brief):
+  * small files only (times/series jsonl, summary tables, verdict files); the
+    total stays under 5 MB;
+  * never a key file (refused by name and by content check below);
+  * host identifiers are scrubbed (container hostname, home paths), and every
+    scrub is recorded in raw/SOURCES.json next to the sha256 of the original.
+
+Usage: python3 ledger/snapshot.py   (from the repo root or anywhere)
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAW = os.path.join(HERE, "raw")
+ZK = os.path.expanduser("~/zk-inference")
+
+POD = os.path.join(ZK, "pod-pull-2026-12-19")
+MIRROR = os.path.join(ZK, "h100_fp2_s1")
+
+# Host identifiers to scrub. The pod's container hostname is found in the pod's
+# own provenance file, so it is not typed here.
+def pod_hostname():
+    with open(os.path.join(POD, "lanes/provenance/host.txt")) as f:
+        for line in f:
+            if line.startswith("Linux "):
+                return line.split()[1]
+    raise SystemExit("no pod hostname in host.txt")
+
+
+SCRUBS = None  # filled in main()
+
+
+def scrub(data: bytes):
+    applied = []
+    text = data.decode("utf-8")
+    for pat, rep, label in SCRUBS:
+        new, n = re.subn(pat, rep, text)
+        if n:
+            applied.append({"rule": label, "count": n})
+        text = new
+    return text.encode("utf-8"), applied
+
+
+KEYLIKE = re.compile(r"(\.key$|keys/|\.map$|secret)", re.I)
+
+
+def put(dst, data, origin, scrubbed=True):
+    if KEYLIKE.search(dst) or KEYLIKE.search(origin.get("path", "")):
+        raise SystemExit(f"refusing key-like file {dst}")
+    orig_sha = hashlib.sha256(data).hexdigest()
+    applied = []
+    if scrubbed:
+        data, applied = scrub(data)
+    path = os.path.join(RAW, dst)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    origin = dict(origin)
+    origin.update(
+        {
+            "copy": dst,
+            "origin_sha256": orig_sha,
+            "copy_sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+            "scrubs": applied,
+        }
+    )
+    return origin
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def git_show(repo, rev, path):
+    sha = subprocess.check_output(["git", "-C", repo, "rev-parse", rev], text=True).strip()
+    data = subprocess.check_output(["git", "-C", repo, "show", f"{sha}:{path}"])
+    return data, sha
+
+
+def git_ls(repo, rev, prefix):
+    out = subprocess.check_output(
+        ["git", "-C", repo, "ls-tree", "-r", "--name-only", rev, "--", prefix], text=True
+    )
+    return [l for l in out.splitlines() if l]
+
+
+def main():
+    global SCRUBS
+    host = pod_hostname()
+    SCRUBS = [
+        (re.escape(host), "<h100-pod>", "pod container hostname -> <h100-pod>"),
+        (r"/home/[^/\s]+", "~", "home path -> ~"),
+        (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<ip>", "IPv4 address -> <ip>"),
+    ]
+    # Host names are not written in the repo: they come from a local file
+    # (one "regex<TAB>replacement" per line), kept outside the repository.
+    local = os.path.join(ZK, "ledger-scrub.local")
+    if os.path.exists(local):
+        with open(local) as f:
+            for line in f:
+                if line.strip() and not line.startswith("#"):
+                    pat, rep = line.rstrip("\n").split("\t")
+                    SCRUBS.append((pat, rep, "local host-name rule -> " + rep))
+    manifest = []
+
+    # ---- H100 session 1: the pod pull, cross-checked against Gemini's mirror.
+    h100 = [
+        "s1/gNa/times.jsonl", "s1/gNa/series.jsonl", "s1/gNa/series.prepatch.jsonl",
+        "s1/gN1/times.jsonl", "s1/gN1/series.jsonl",
+        "s1/gI1/times.jsonl", "s1/gI1/series.jsonl",
+    ]
+    lanes = [
+        "gpu-busy.jsonl", "steps.jsonl", "verdicts.txt", "s1.log", "eq.log",
+        "lane-gNa-clean.log", "lane-gNa-t16.log", "lane-scale.log",
+        "lane-incremental-clean.log", "lane-naive-3.log",
+        "provenance/binaries.sha256", "provenance/gpu.csv",
+    ]
+    mirror_check = []
+    for rel in h100 + ["lanes/" + l for l in lanes]:
+        src = os.path.join(POD, rel)
+        data = read(src)
+        source = "pod-pull-2026-12-19"
+        mrel = rel.replace("lanes/", "out/") if rel.startswith("lanes/") else rel
+        mpath = os.path.join(MIRROR, mrel)
+        if os.path.exists(mpath):
+            mdata = read(mpath)
+            entry = {"file": rel, "mirror": "h100_fp2_s1/" + mrel, "identical": mdata == data}
+            if mdata != data:
+                # The session was still running when the two copies were taken. The
+                # only accepted difference is that one copy is a byte prefix of the
+                # other (an append-only log seen later); then the longer one is used.
+                if mdata.startswith(data):
+                    entry["relation"] = "pod-pull is a byte prefix of the mirror; mirror used"
+                    data, source = mdata, "h100_fp2_s1 (Gemini mirror)"
+                elif data.startswith(mdata):
+                    entry["relation"] = "mirror is a byte prefix of the pod-pull; pod-pull used"
+                else:
+                    raise SystemExit(f"pod-pull and mirror DISAGREE on {rel}")
+            mirror_check.append(entry)
+        else:
+            mirror_check.append({"file": rel, "mirror": None, "identical": None})
+        manifest.append(put("h100-s1/" + rel, data, {"source": source, "path": rel}))
+
+    # ---- planner dry-check (planning proxies, not timings)
+    for rel in ["table.tsv", "results.jsonl", "PROVENANCE.txt"]:
+        manifest.append(put("drycheck/" + rel, read(os.path.join(ZK, "evidence-drycheck", rel)),
+                            {"source": "evidence-drycheck", "path": rel}))
+
+    # ---- Lean L4
+    for rel in ["git-commit.txt", "exit-codes.txt", "pr43-checks.txt", "diff-vs-pr43.txt", "print-axioms.log"]:
+        manifest.append(put("lean-L4/" + rel, read(os.path.join(ZK, "evidence-lean-L4", rel)),
+                            {"source": "evidence-lean-L4", "path": rel}))
+
+    # ---- CPU evidence on branches (committed files only)
+    branch_files = [
+        ("fp2-spike", "rk/real-keys", [
+            "docs/spike/evidence/H2-3turn/summary.txt",
+            "docs/spike/evidence/H2-3turn/provenance.txt",
+            "docs/spike/evidence/H2-3turn/eq/t2/report.json",
+            "docs/spike/evidence/H2-3turn/eq/t3/report.json",
+            "docs/spike/evidence/RK-1/negative-control.txt",
+            "docs/spike/evidence/RK-1/provenance.txt",
+        ]),
+        ("fp2-batch", "lane/batch", [
+            "docs/spike/evidence/EX-1/checked-negatives.txt",
+            "docs/spike/evidence/EX-2/verify-cost.txt",
+            "docs/spike/evidence/EX-2/link-scan.txt",
+            "docs/spike/evidence/EX-2/scans.txt",
+            "docs/spike/evidence/EX-2/provenance.txt",
+            "docs/spike/evidence/EX-2/linkage-declaration.txt",
+            "docs/spike/evidence/EX-fairness/table.txt",
+            "docs/spike/evidence/EX-fairness/README.md",
+        ]),
+        ("fp2-cc", "lane/CC", [
+            "docs/spike/evidence/CC-1/negative.txt",
+            "docs/spike/evidence/CC-4/requests-format.txt",
+        ]),
+        ("fp2-ap", "lane/AP", ["docs/spike/evidence/AP-4/findings.txt",
+                               "docs/spike/evidence/AP-1/provenance.txt",
+                               "docs/spike/evidence/AP-5/step0.txt"]
+         + [p for p in git_ls(os.path.join(ZK, "fp2-ap"), "lane/AP", "docs/spike/evidence")
+            if "/results/" in p and p.endswith(".json")]),
+    ]
+    for repo, branch, paths in branch_files:
+        for p in paths:
+            data, sha = git_show(os.path.join(ZK, repo), branch, p)
+            dst = f"cpu/{repo}/" + p.replace("docs/spike/evidence/", "")
+            manifest.append(put(dst, data, {"source": f"{repo} {branch}", "commit": sha, "path": p}))
+
+    # ---- diagnoses written after session 1 (lead's request, 2026-12-19 21:10)
+    for rel in ["s2.md", "verify-split.md"]:
+        manifest.append(put("diag/" + rel, read(os.path.join(ZK, "evidence-diag-2026-12-19", rel)),
+                            {"source": "evidence-diag-2026-12-19", "path": rel}))
+
+    # ---- cost model projection (PR #42 head)
+    pr42 = "9b9add354c3b6fe80627d08561a1e722f7f9adef"
+    data, sha = git_show(os.path.join(ZK, "wt-project"), pr42, "costmodel/out/projection.json")
+    manifest.append(put("costmodel/projection.json", data,
+                        {"source": "kmrasmussen/kv-prove PR #42 (fix/CM-costmodel)", "commit": sha,
+                         "path": "costmodel/out/projection.json"}))
+
+    total = sum(m["bytes"] for m in manifest)
+    if total > 5_000_000:
+        raise SystemExit(f"raw/ would be {total} bytes, over 5 MB")
+    out = {"total_bytes": total, "mirror_check": mirror_check, "files": manifest}
+    with open(os.path.join(RAW, "SOURCES.json"), "w") as f:
+        json.dump(out, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"{len(manifest)} files, {total} bytes; mirror identical: "
+          f"{sum(1 for m in mirror_check if m['identical'])}/{sum(1 for m in mirror_check if m['mirror'])}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

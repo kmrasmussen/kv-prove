@@ -1,0 +1,14 @@
+EX-2 test 8: verification cost of foreign stacks. n = 1 per row, measured, NOT a benchmark: the x86 proving host was
+contended (load 10-17, other lanes proving under the same lock; client checks don't take the lock).
+"seconds" = whole client check (turn.json/batch.json checks, planning its own programs from batch.json, own tie,
+foreign ties, FlashProve 2 batch verify). "foreign_ties" = time to verify the other session's ties, the extra work of sharing.
+
+batch client  seconds  foreign_ties_s  foreign_stacks  inbox_bytes  others/_bytes
+b1    A       87.2     0.1             1               4124772      132062
+b1    B       82.3     0.2             1               4124772      132350
+b2    A       100.7    2.5             2               4304540      264428
+b2    B       105.1    1.6             2               4304828      265340
+
+Source: times.jsonl rows "verify batch"; du -sb inbox/b<B> and inbox/b<B>/others.
+Single-session comparison (RK-7) not available at this base; the per-stack marginal is ~132 KB of tie + names per
+foreign stack and ~0.1-2.5 s to verify it (contended). The batch proof itself grows ~2.0 MB (b1) -> 2.06 MB (b2).

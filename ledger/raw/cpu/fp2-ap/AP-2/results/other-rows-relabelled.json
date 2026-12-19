@@ -1,0 +1,121 @@
+{
+ "kind": "other-rows-relabelled",
+ "family": "other-session",
+ "turn": 2,
+ "build": "past",
+ "commit": "ad252f6d4c6039e14587e07f5a8d3971ff9e31aa\nspike/ap/{contract,tampers}.py updated in place from lane/AP 892c1fa2296bc16b92844275eead8c004f95b901 at 19:13:04\nspike/ap/contract.py updated in place from lane/AP  at 19:13:44\nspike/ap/common.py, turn.py updated; prove-pod.sh removed at 19:24:36 (lock-free override removed)",
+ "started": "2026-12-19T18:25:57Z",
+ "keys": "real",
+ "toy": "toy spec (examples/toy.par, toy = true); real PRF keys; ~12 bits; UNCERTIFIED",
+ "honest_control": {
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 2022482 bytes, 4 checks, 4 requests, 0.2 s"
+ },
+ "prover": {
+  "exit": 0,
+  "check": true,
+  "proof": "provider/<sidA>/t2.other-rows-relabelled/plan/0/batch.cpu.proof",
+  "bytes": 2021954,
+  "sha256": "19394fe6edd3a9e5799af1e112b566169710bdf7bca4d1da1cc0db0b1b5b9c8a",
+  "honest_sha256": "a266f89dc5cd7afb78aed20b1683c335de143291b0192726abc7b7be37bceca3",
+  "honest_bytes": 2022482,
+  "written_after_start": true,
+  "tail": [],
+  "seconds": 253.4,
+  "record": {
+   "offset": 64,
+   "position": 60,
+   "past": [
+    [
+     "kv841213420519",
+     2,
+     "kv frame f2826dfc353d4b5318089b1c3416f70249403a3d5b109615c5d858e3a517abc4"
+    ]
+   ],
+   "export": "kv933874671203"
+  }
+ },
+ "scratch_keys": [
+  "provider/keys/<sidA>/scratch/<8hex>/kv933874671203.copy.key",
+  "provider/keys/<sidA>/scratch/<8hex>/kv933874671203.first.key"
+ ],
+ "key_map": {
+  "kv841213420519": "scratch",
+  "kv933874671203": "scratch"
+ },
+ "handed": {
+  "files": [
+   "batch.proof",
+   "guard.index.seal",
+   "index.seal",
+   "kv933874671203.proof",
+   "layout",
+   "openings",
+   "public/kv933874671203.names",
+   "public/safeguard.names",
+   "public/weights.names",
+   "ranges.index.seal",
+   "receipts",
+   "safeguard.proof",
+   "weights.proof"
+  ],
+  "same_set_as_honest": true
+ },
+ "tamper": {
+  "verdict": "REJECT",
+  "stage": "batch",
+  "reason": "NO: line 43 (work, ): the proof of work fails",
+  "verifier_exit": 1,
+  "line": 43,
+  "expected_line": 43,
+  "expected_stage": "batch",
+  "expected_reason": "^NO: line (?P<line>\\d+) \\(work[^)]*\\): the proof of work fails$",
+  "matches": true
+ },
+ "control": {
+  "what": "A's program and proof with the relabelled head: ACCEPT",
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 2021954 bytes, 4 checks, 4 requests, 0.1 s",
+  "stage": null,
+  "as_expected": true
+ },
+ "outcome": "REJECTED AS EXPECTED",
+ "ended": "2026-12-19T19:00:59Z",
+ "commands": [
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/index.jsonl /dev/null --seal OUT/client/inbox/t2/index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/t2/guard.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.thin OUT/client/inbox/t2/safeguard.proof --seal OUT/client/inbox/t2/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/t2/ranges.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.thin OUT/client/inbox/t2/weights.proof --seal OUT/client/inbox/t2/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/kv933874671203.jsonl OUT/client/inbox/t2/kv933874671203.proof --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/proof.jsonl.thin OUT/client/inbox/t2/batch.proof --head safeguard=OUT/client/inbox/t2/safeguard.proof --names safeguard=OUT/client/inbox/t2/public/safeguard.names --head weights=OUT/client/inbox/t2/weights.proof --names weights=OUT/client/inbox/t2/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/inbox/t2/kv933874671203.proof --names kv933874671203=OUT/client/inbox/t2/public/kv933874671203.names --receipts OUT/client/inbox/t2/receipts --openings OUT/client/inbox/t2/openings --layout OUT/client/inbox/t2/layout --seal OUT/client/inbox/t2/index.seal --toy",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.jsonl kv933874671203 --thin --first",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203-link.jsonl kv933874671203 --thin",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.jsonl kv841213420519 --thin --first",
+  "/nix/store/9lf3vkffbym7hfrpbf3kww4hqk56lwnb-python3-3.13.17-env/bin/python3 -m plan.link OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519-link.jsonl kv841213420519 --thin",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.master.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/master/kv841213420519.unused --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/kv841213420519.unused --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv841213420519.cpu.proof --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --check --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.master.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/master/kv933874671203.unused --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/kv933874671203.unused --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.cpu.proof --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.master.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/master/kv933874671203.unused --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/master --weights-key OUT/provider/keys/model/master.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.setup.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/kv933874671203.unused --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/kv933874671203.cpu.proof --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --check --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map",
+  "ROOT/spike/prove.sh OUT/provider/<sidA>/t2.other-rows-relabelled/plan/proof.jsonl OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/batch.cpu.proof --weights OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/weights --keep OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu --index OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/cpu/index --requests OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/batches/0 --receipts OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/receipts.cpu --openings OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/openings.cpu --layout OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/layout.cpu --check --weights-key OUT/provider/keys/model/weights.key --master-key OUT/provider/keys/model/master.key --session-keys OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/keys.<8hex>.map --model functions/ints/model.py --replay OUT/provider/<sidA>/t2.other-rows-relabelled/plan/0/replay",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/index.jsonl /dev/null --seal OUT/client/inbox/tamper.other-rows-relabelled/index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/tamper.other-rows-relabelled/guard.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.thin OUT/client/inbox/tamper.other-rows-relabelled/safeguard.proof --seal OUT/client/inbox/tamper.other-rows-relabelled/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/tamper.other-rows-relabelled/ranges.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.thin OUT/client/inbox/tamper.other-rows-relabelled/weights.proof --seal OUT/client/inbox/tamper.other-rows-relabelled/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/kv933874671203.jsonl OUT/client/inbox/tamper.other-rows-relabelled/kv933874671203.proof --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/proof.jsonl.thin OUT/client/inbox/tamper.other-rows-relabelled/batch.proof --head safeguard=OUT/client/inbox/tamper.other-rows-relabelled/safeguard.proof --names safeguard=OUT/client/inbox/tamper.other-rows-relabelled/public/safeguard.names --head weights=OUT/client/inbox/tamper.other-rows-relabelled/weights.proof --names weights=OUT/client/inbox/tamper.other-rows-relabelled/public/weights.names --head kv841213420519=OUT/client/accepted/kv841213420519.proof --names kv841213420519=OUT/client/accepted/kv841213420519.names --head kv933874671203=OUT/client/inbox/tamper.other-rows-relabelled/kv933874671203.proof --names kv933874671203=OUT/client/inbox/tamper.other-rows-relabelled/public/kv933874671203.names --receipts OUT/client/inbox/tamper.other-rows-relabelled/receipts --openings OUT/client/inbox/tamper.other-rows-relabelled/openings --layout OUT/client/inbox/tamper.other-rows-relabelled/layout --seal OUT/client/inbox/tamper.other-rows-relabelled/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/index.jsonl /dev/null --seal OUT/client/inbox/tamper.other-rows-relabelled/index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/tamper.other-rows-relabelled/guard.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/guard.jsonl.thin OUT/client/inbox/tamper.other-rows-relabelled/safeguard.proof --seal OUT/client/inbox/tamper.other-rows-relabelled/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/tamper.other-rows-relabelled/ranges.index.seal --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/ranges.jsonl.thin OUT/client/inbox/tamper.other-rows-relabelled/weights.proof --seal OUT/client/inbox/tamper.other-rows-relabelled/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/0/kv933874671203.jsonl OUT/client/inbox/tamper.other-rows-relabelled/kv933874671203.proof --tapes OUT/client/programs/t2/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t2/plan/proof.jsonl.thin OUT/client/inbox/tamper.other-rows-relabelled/batch.proof --head safeguard=OUT/client/inbox/tamper.other-rows-relabelled/safeguard.proof --names safeguard=OUT/client/inbox/tamper.other-rows-relabelled/public/safeguard.names --head weights=OUT/client/inbox/tamper.other-rows-relabelled/weights.proof --names weights=OUT/client/inbox/tamper.other-rows-relabelled/public/weights.names --head kv841213420519=OUT/ap/side/other-rows-relabelled/C1relabelled.proof --names kv841213420519=OUT/ap/side/other-rows-relabelled/C1relabelled.names --head kv933874671203=OUT/client/inbox/tamper.other-rows-relabelled/kv933874671203.proof --names kv933874671203=OUT/client/inbox/tamper.other-rows-relabelled/public/kv933874671203.names --receipts OUT/client/inbox/tamper.other-rows-relabelled/receipts --openings OUT/client/inbox/tamper.other-rows-relabelled/openings --layout OUT/client/inbox/tamper.other-rows-relabelled/layout --seal OUT/client/inbox/tamper.other-rows-relabelled/index.seal --toy"
+ ]
+}

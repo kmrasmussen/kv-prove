@@ -1,0 +1,2 @@
+{"step": "verify-artifacts", "seconds": 5.3, "exit": 0, "at": "2026-12-19T19:02:34Z"}
+{"step": "python-env", "seconds": 109.2, "exit": 0, "at": "2026-12-19T19:04:24Z"}

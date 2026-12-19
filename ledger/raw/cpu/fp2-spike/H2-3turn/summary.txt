@@ -1,0 +1,30 @@
+HOUR-2: a 3-turn real-key session (out/h2b), plain 2 and plain 3, and spike/eq.py compare on turns 2 and 3.
+Commit ed88681c (cpu/ identical to the RK-2 commit c658f861; spike/eq.py from lane/EQ 470c60ca). x86 proving host.
+toy spec (examples/toy.par, toy = true); real PRF keys (no --test-keys); toy security (~12 bits, planner audit UNCERTIFIED); not the fastest spec.
+Runner: hour2b.sh (each step: nix-shell ~/spike-env/shell.nix --run "python3 spike/session.py <step> out/h2b <t>"); every
+prover call via spike/prove.sh (flock /tmp/kvprove-prove.lock nice -n 10 cpu/prove).
+Times are n = 1 under heavy lock contention (load 9-19, other lanes interleaving): NOT a benchmark.
+
+Proving (steps.log):
+  turn 1: witness 19 s, kv526321749574 set up and tied in 8 s, batch 496 s, 1,994,754 B; client ACCEPTS (YES)
+  turn 2: witness 26 s, kv931971522686 set up and tied in 6 s, batch 207 s, 2,020,802 B; client ACCEPTS (YES)
+  turn 3: witness 31 s, kv682364374838 set up and tied in 7 s, batch 266 s, 1,950,730 B; client ACCEPTS (YES)
+  plain 2: 197 s, 2,003,578 B; client ACCEPTS (YES).  plain 3: 327 s, 2,197,146 B; client ACCEPTS (YES)
+  times.jsonl rows: keys "real" on every turn and plain row.
+
+Equality (compare2.log, compare3.log; full reports eq/t2, eq/t3):
+  EQ RESULT t=2 keys=real: DIFFERENT (18/86 mandatory, 15/54 other equal; rows 0..63), exit 1
+  EQ RESULT t=3 keys=real: DIFFERENT (18/86 mandatory, 15/54 other equal; rows 0..63), exit 1
+  First different mandatory key in program order: layer0/pass/attend|ints_attend|mix|0 at row_inc=0.
+Analysis (checked from report.txt, both turns):
+  - Of 110 DIFFERENT keys, 108 differ ONLY at row 0 (the session's position 0): each has n <= one row's width and its
+    first difference at row_inc=0 = row_plain=0. So rows 1..63 (the turn's text and question) are bit-equal in every
+    compared tensor at every layer, including the head.
+  - ints_project k and v are EQUAL at all four layers (all rows 0..63, including row 0).
+  - The input already differs at row 0: embedding|ends_tokens|out|1 differs in exactly 1 element (t=2: 608 vs 904).
+  - The other 2 differences are the safeguard's pattern states (embedding|ends_patterns|states, ends_onehot|list|4,
+    from row_inc=1). eq.py lists them as DECLARED (the automaton restarts at each request's first row; EQ-9a).
+  Reading: the incremental turn's row 0 (position 0, never exported, rule 8) is not computed as plain's position 0.
+  Its k/v (token-independent at position 0) agree, so no later row is affected. The old spike compare skipped row 0
+  (rows 1..C-1); eq.py treats row 0 as mandatory. Whether row 0 belongs in the mandatory set is an EQ-lane decision.
+  This is not an RK finding: no key, ledger or binding is involved.

@@ -1,0 +1,81 @@
+{
+ "kind": "wrong-ct-names",
+ "family": "forged",
+ "turn": 1,
+ "build": "handover",
+ "commit": "ad252f6d4c6039e14587e07f5a8d3971ff9e31aa\nspike/ap/{contract,tampers}.py updated in place from lane/AP 892c1fa2296bc16b92844275eead8c004f95b901 at 19:13:04\nspike/ap/contract.py updated in place from lane/AP  at 19:13:44\nspike/ap/common.py, turn.py updated; prove-pod.sh removed at 19:24:36 (lock-free override removed)\nspike/ap/tampers.py updated 19:26:18 (seal variants)\nspike/ap/{run,tampers}.py updated 20:01:32 (check pattern, rejudge)",
+ "started": "2026-12-19T19:08:44Z",
+ "keys": "real",
+ "toy": "toy spec (examples/toy.par, toy = true); real PRF keys; ~12 bits; UNCERTIFIED",
+ "honest_control": {
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 1996578 bytes, 4 checks, 4 requests, 0.1 s"
+ },
+ "prover": null,
+ "used": [
+  "OUT/ap/side/wrong-c1/C1prime.names"
+ ],
+ "used_sha256": {
+  "OUT/ap/side/wrong-c1/C1prime.names": "9b3216554191eec8a4d52084aad471b66a253141c06959e5249dafc9a65db0fc"
+ },
+ "handed": {
+  "files": [
+   "batch.proof",
+   "guard.index.seal",
+   "index.seal",
+   "kv841213420519.proof",
+   "layout",
+   "openings",
+   "public/kv841213420519.names",
+   "public/safeguard.names",
+   "public/weights.names",
+   "ranges.index.seal",
+   "receipts",
+   "safeguard.proof",
+   "weights.proof"
+  ],
+  "same_set_as_honest": true
+ },
+ "tamper": {
+  "verdict": "REJECT",
+  "stage": "batch",
+  "reason": "NO: line 2 (batch, ): the names of kv841213420519 do not fit its head",
+  "verifier_exit": 1,
+  "line": 2,
+  "expected_line": null,
+  "expected_stage": "batch",
+  "expected_reason": "^NO: line (?P<line>\\d+) \\([^)]*\\): the names of kv\\d+ do not fit its head$",
+  "matches": true
+ },
+ "control": {
+  "what": "the honest names: ACCEPT",
+  "verdict": "ACCEPT",
+  "line": "YES TOY UNCERTIFIED: 1996578 bytes, 4 checks, 4 requests, 0.3 s",
+  "as_expected": true
+ },
+ "outcome": "REJECTED AS EXPECTED",
+ "ended": "2026-12-19T19:08:47Z",
+ "commands": [
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/index.jsonl /dev/null --seal OUT/client/inbox/t1/index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/t1/guard.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.thin OUT/client/inbox/t1/safeguard.proof --seal OUT/client/inbox/t1/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/t1/ranges.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.thin OUT/client/inbox/t1/weights.proof --seal OUT/client/inbox/t1/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/kv841213420519.jsonl OUT/client/inbox/t1/kv841213420519.proof --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/proof.jsonl.thin OUT/client/inbox/t1/batch.proof --head safeguard=OUT/client/inbox/t1/safeguard.proof --names safeguard=OUT/client/inbox/t1/public/safeguard.names --head weights=OUT/client/inbox/t1/weights.proof --names weights=OUT/client/inbox/t1/public/weights.names --head kv841213420519=OUT/client/inbox/t1/kv841213420519.proof --names kv841213420519=OUT/client/inbox/t1/public/kv841213420519.names --receipts OUT/client/inbox/t1/receipts --openings OUT/client/inbox/t1/openings --layout OUT/client/inbox/t1/layout --seal OUT/client/inbox/t1/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/index.jsonl /dev/null --seal OUT/client/inbox/tamper.wrong-ct-names/index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.index /dev/null --seal OUT/client/inbox/tamper.wrong-ct-names/guard.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.thin OUT/client/inbox/tamper.wrong-ct-names/safeguard.proof --seal OUT/client/inbox/tamper.wrong-ct-names/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.index /dev/null --seal OUT/client/inbox/tamper.wrong-ct-names/ranges.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.thin OUT/client/inbox/tamper.wrong-ct-names/weights.proof --seal OUT/client/inbox/tamper.wrong-ct-names/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/kv841213420519.jsonl OUT/client/inbox/tamper.wrong-ct-names/kv841213420519.proof --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/proof.jsonl.thin OUT/client/inbox/tamper.wrong-ct-names/batch.proof --head safeguard=OUT/client/inbox/tamper.wrong-ct-names/safeguard.proof --names safeguard=OUT/client/inbox/tamper.wrong-ct-names/public/safeguard.names --head weights=OUT/client/inbox/tamper.wrong-ct-names/weights.proof --names weights=OUT/client/inbox/tamper.wrong-ct-names/public/weights.names --head kv841213420519=OUT/client/inbox/tamper.wrong-ct-names/kv841213420519.proof --names kv841213420519=OUT/client/inbox/tamper.wrong-ct-names/public/kv841213420519.names --receipts OUT/client/inbox/tamper.wrong-ct-names/receipts --openings OUT/client/inbox/tamper.wrong-ct-names/openings --layout OUT/client/inbox/tamper.wrong-ct-names/layout --seal OUT/client/inbox/tamper.wrong-ct-names/index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/index.jsonl /dev/null --seal OUT/ap/side/wrong-ct-names/control-inbox/index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.index /dev/null --seal OUT/ap/side/wrong-ct-names/control-inbox/guard.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/guard.jsonl.thin OUT/ap/side/wrong-ct-names/control-inbox/safeguard.proof --seal OUT/ap/side/wrong-ct-names/control-inbox/guard.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.index /dev/null --seal OUT/ap/side/wrong-ct-names/control-inbox/ranges.index.seal --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/ranges.jsonl.thin OUT/ap/side/wrong-ct-names/control-inbox/weights.proof --seal OUT/ap/side/wrong-ct-names/control-inbox/ranges.index.seal --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/0/kv841213420519.jsonl OUT/ap/side/wrong-ct-names/control-inbox/kv841213420519.proof --tapes OUT/client/programs/t1/plan/0/tapes --toy",
+  "ROOT/verifier/target/release/verifier OUT/client/programs/t1/plan/proof.jsonl.thin OUT/ap/side/wrong-ct-names/control-inbox/batch.proof --head safeguard=OUT/ap/side/wrong-ct-names/control-inbox/safeguard.proof --names safeguard=OUT/ap/side/wrong-ct-names/control-inbox/public/safeguard.names --head weights=OUT/ap/side/wrong-ct-names/control-inbox/weights.proof --names weights=OUT/ap/side/wrong-ct-names/control-inbox/public/weights.names --head kv841213420519=OUT/ap/side/wrong-ct-names/control-inbox/kv841213420519.proof --names kv841213420519=OUT/ap/side/wrong-ct-names/control-inbox/public/kv841213420519.names --receipts OUT/ap/side/wrong-ct-names/control-inbox/receipts --openings OUT/ap/side/wrong-ct-names/control-inbox/openings --layout OUT/ap/side/wrong-ct-names/control-inbox/layout --seal OUT/ap/side/wrong-ct-names/control-inbox/index.seal --toy"
+ ]
+}

@@ -1,0 +1,9 @@
+RK-1 negative control: the turn-1 kv copy setup with no --session-keys map, into an empty keep. Run on 5adf39da (cpu/prove sha256 9dd16af6…), x86 proving host, 2026-12-19T15:40:16Z (load average at the time: ~6, other lanes building; no timing is taken).
+The command waited for the shared lock behind other lanes' jobs before it ran.
+
+SID=<provider session id, withheld>  NAME=kv772852838400
+$ flock /tmp/kvprove-prove.lock nice -n 10 cpu/prove out/rk1/provider/<sid>/t1/plan/0/kv772852838400.setup.jsonl /tmp/rk1neg-3361414.unused --weights out/rk1/provider/<sid>/t1/plan/0/weights --keep /tmp/rk1neg-3361414 --weights-key out/rk1/provider/keys/model/weights.key
+line 54 random kv772852838400: no key for session:kv772852838400: --session-keys must name the stack
+exit=1
+
+Expected (spec RK-1): stderr contains 'no key for session:kv', exit=1. Matches.

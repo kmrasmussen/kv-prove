@@ -1,0 +1,16 @@
+# CC-4 step 0 on RK's real-key turn 1 (the client's accepted call, re-run by the harness on the inbox's bytes)
+receipts: 4 lines; openings: 4 lines
+receipt line 1 keys: ['extra', 'number', 'prompt', 'receipt', 'reply', 'score', 'seed', 'temperature']; number 0, prompt[:3] [5, 904, 616], 57 prompt tokens
+receipt line 2 keys: ['extra', 'number', 'prompt', 'receipt', 'reply', 'score', 'seed', 'temperature']; number 1, prompt[:3] [5], 1 prompt tokens
+receipt line 3 keys: ['extra', 'number', 'prompt', 'receipt', 'reply', 'score', 'seed', 'temperature']; number 2, prompt[:3] [5], 1 prompt tokens
+receipt line 4 keys: ['extra', 'number', 'prompt', 'receipt', 'reply', 'score', 'seed', 'temperature']; number 3, prompt[:3] [5], 1 prompt tokens
+openings line 1 keys: ['number', 'opening']
+(a) the client's call: --receipts, --openings, --requests (its own laid line): exit 0: YES TOY UNCERTIFIED: 1997858 bytes, 4 checks, 4 requests, 0.0 s
+(b) without --openings: exit 1: NO: at the end: a request lacks its bits
+(c) the client's line with token 10 changed: exit 1: NO: line 3461 (input, ), request 0: request 0 does not lead to the batch's root
+(d) without --requests (5adf39da: the prompt is the receipt's): exit 0: YES TOY UNCERTIFIED: 1997858 bytes, 4 checks, 4 requests, 0.1 s
+laid request file (the client's): HOME/requests/t1.laid/0
+   {'prompt': '57 tokens, [5, 904, 616]…', 'reply': [0, 0, 0, 0], 'seed': '1111111111111111111111111111111111111111111111111111111111111111', 'temperature': 0, 'number': 0, 'extra': 3}
+   {'prompt': '1 tokens, [5]…', 'reply': [0], 'seed': '0000000000000000000000000000000000000000000000000000000000000000', 'temperature': 0, 'number': 1, 'extra': 3}
+   {'prompt': '1 tokens, [5]…', 'reply': [0], 'seed': '0000000000000000000000000000000000000000000000000000000000000000', 'temperature': 0, 'number': 2, 'extra': 3}
+   {'prompt': '1 tokens, [5]…', 'reply': [0], 'seed': '0000000000000000000000000000000000000000000000000000000000000000', 'temperature': 0, 'number': 3, 'extra': 3}

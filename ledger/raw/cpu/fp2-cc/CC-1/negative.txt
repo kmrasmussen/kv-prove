@@ -1,0 +1,36 @@
+# CC-1 (c) negative controls
+$ python3 -I spike/client.py CCOUT check 1   (CCOUT holds this lane's cc1 provider/)
+turn 1: NO VERDICT: HOME is no client home (it holds provider/)
+exit=3
+$ python3 -I spike/client.py RKOUT/provider check 1   (refused at start-up, before any write)
+turn 1: NO VERDICT: HOME is no client home (it holds sessions/)
+exit=3
+$ SPIKE_NEG_NO_EXPORT=1 python3 -I spike/client.py CCOUT/client check 1
+turn 1: NO VERDICT: a test hook of a provider is set: SPIKE_NEG_NO_EXPORT
+exit=3
+$ python3 -I spike/client.py CCOUT/client check 2 --program x
+usage: python3 -I spike/client.py HOME open [--mode tie]
+       python3 -I spike/client.py HOME check T
+turn 2: NO VERDICT: usage
+exit=3
+$ I-C1 grep
+I-C1 grep exit=1
+$ python3 spike/tests/test_cc_client.py
+ok   public.py gives spike/session.py's names, descriptions, frames, records and texts
+ok   a home holding provider/ gets NO VERDICT
+ok   a home holding sessions/*.json gets NO VERDICT
+ok   a provider's test hook in the environment gets NO VERDICT
+ok   a home without a client session.json gets NO VERDICT
+ok   an option that takes a program is no option: usage, exit 3
+ok   I-C1: no literal 'provider', 'keys', 'sessions' or key option in client.py
+ok   I-C2: a verifier call on a program outside HOME/programs fails its assert
+ok   intake: an honest inbox is taken, every file copied
+ok   intake: a program, a key, a map are refused by name
+ok   intake: a symbolic link is not a plain file
+ok   intake: a hard link is not a plain file
+ok   intake: a fifo or a folder in place of a file is not a plain file
+ok   intake: public/ as a link is refused
+ok   intake: a missing required file is refused
+ok   intake: an oversized file is refused (sparse, 2^26 + 1 bytes)
+ok   intake: the inbox itself as a link is refused
+CC CLIENT TESTS: 17 of 17 as expected
