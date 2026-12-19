@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 15:16:49 +0100
-Subject: [PATCH 09/44] S1: real keys, per-session key slot, provider/client
+Subject: [PATCH 09/45] S1: real keys, per-session key slot, provider/client
  boundary, flock'd provers
 
 Commits the full tracked state of the S1 working tree, so this branch's tip

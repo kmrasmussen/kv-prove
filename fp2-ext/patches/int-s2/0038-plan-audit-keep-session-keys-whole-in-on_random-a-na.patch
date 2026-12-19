@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 19:39:07 +0100
-Subject: [PATCH 39/44] plan/audit: keep session keys whole in on_random (a
+Subject: [PATCH 38/45] plan/audit: keep session keys whole in on_random (a
  name ending in 2 is not the second stack)
 
 messages.py stripped a trailing '2' from every random key and marked it as the second (safeguard) stack's, so

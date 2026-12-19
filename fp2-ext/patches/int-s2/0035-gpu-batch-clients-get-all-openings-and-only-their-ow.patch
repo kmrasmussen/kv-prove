@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 18:25:41 +0100
-Subject: [PATCH 35/44] gpu/batch: clients get all openings and only their own
+Subject: [PATCH 35/45] gpu/batch: clients get all openings and only their own
  receipt (as gpu/plain e07cc415)
 
 With --openings the verifier needs one opening for every number of the batch (verifier/src/batch.rs reveal, "each

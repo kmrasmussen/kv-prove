@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 19:15:30 +0100
-Subject: [PATCH 37/44] row0: query row 0 (position 0) sees no past key, in the
+Subject: [PATCH 37/45] row0: query row 0 (position 0) sees no past key, in the
  CPU model, the rules and the GPU kernel
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

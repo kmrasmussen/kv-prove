@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 21:18:14 +0100
-Subject: [PATCH 43/44] gpu/multi: unlink the CPU root's scratch key copies and
+Subject: [PATCH 44/45] gpu/multi: unlink the CPU root's scratch key copies and
  its cpu-root keep once the root is read
 
 cpu_roots commits each export under byte copies of its real key files (keys/<session>/root-scratch/<export>/, fresh

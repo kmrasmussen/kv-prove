@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 17:20:59 +0100
-Subject: [PATCH 24/44] B2b driver on real keys: spike/b2/gpu_session.py ported
+Subject: [PATCH 24/45] B2b driver on real keys: spike/b2/gpu_session.py ported
  to the rk/real-keys session API
 
 GpuProvider now follows spike/session.py at rk/real-keys: per-session state (state/save by

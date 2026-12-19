@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 21:11:57 +0100
-Subject: [PATCH 41/44] gpu/plain: plan each turn's client program once and
+Subject: [PATCH 42/45] gpu/plain: plan each turn's client program once and
  share it; each client checks its sha256 or plans its own
 
 A plain client's programs depend on t alone (key length 64 t, no record), yet each of the k clients planned its own copy

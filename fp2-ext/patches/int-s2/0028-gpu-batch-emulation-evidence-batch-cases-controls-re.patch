@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 17:40:27 +0100
-Subject: [PATCH 28/44] gpu/batch: emulation evidence (batch cases, controls,
+Subject: [PATCH 28/45] gpu/batch: emulation evidence (batch cases, controls,
  refusals, single-session regression, B2b mutants)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

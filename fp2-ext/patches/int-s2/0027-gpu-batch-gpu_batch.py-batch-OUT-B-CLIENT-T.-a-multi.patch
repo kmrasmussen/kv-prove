@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 17:35:23 +0100
-Subject: [PATCH 27/44] gpu/batch: gpu_batch.py batch OUT B CLIENT:T...: a
+Subject: [PATCH 27/45] gpu/batch: gpu_batch.py batch OUT B CLIENT:T...: a
  multi.py batch proved on the GPU under real keys
 
 As gpu_session.py turn for one session: CPU witness and shadow commitments under witness keys; GPU model, past stacks

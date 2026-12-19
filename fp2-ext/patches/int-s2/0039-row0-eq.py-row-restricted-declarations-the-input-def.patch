@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Sat, 19 Dec 2026 21:37:36 +0100
+Subject: [PATCH 39/45] row0: eq.py row-restricted declarations; the
+ input-defined row-0 keys declared at row 0 only
+
+spike/eq.py: a declaration KEY<TAB>rows=R,..<TAB>cause excuses a difference only at those incremental rows; any
+other differing row still fails. spike/eq-declared.txt: the next-token keys at row 0 (ends_tokens out 1, the head
+next one-hots, own_line, the noise rows words), each with the code path showing it feeds no judged, scored, noised
+or exported row. The real-key 3-turn run with row0 left exactly these (and the safeguard ends_answer next, listed
+for the record) at row 0 only; all 86 mandatory keys equal.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/eq-declared.txt | 22 ++++++++++++++++++++++
+ spike/eq.py           | 25 ++++++++++++++++++++-----
+ 2 files changed, 42 insertions(+), 5 deletions(-)
+
+diff --git a/spike/eq-declared.txt b/spike/eq-declared.txt
+index 41a310f322b8279422a8f4d3f024e0961b26dc98..bc5d2b6f99608e212f9f3fafd2728f6dae036db9 100644
+--- a/spike/eq-declared.txt
++++ b/spike/eq-declared.txt
+@@ -4,3 +4,25 @@
+ embedding|ends_patterns|flags|0	safeguard pattern flags mark each request's own rows (judged rows, its first row = 6): functions/ends/model.py:262-275 patterns(); request-relative by design (spec/ENDS.md:30); carried safeguard state is EQ-9
+ embedding|ends_patterns|states|0	safeguard pattern automaton runs from state 0 at each request's first row: functions/ends/model.py:276-288 patterns(), safeguard.py:244-250; whole-conversation pattern state needs carried state (EQ-9a 'patterns')
+ embedding|ends_onehot|list|4	one-hot list of the pattern states above (safeguard.py:251 marks("states", lists["states"], ...) -> ends_onehot, safeguard.py:166-174); differs exactly where states differ
++# row0 (fix/row0): the input-defined row-0 keys. Under R3 a turn's row 0 is the session's position 0 and its row 1 is
++# position P+1, so the next-token list at row 0 holds the turn's first text token (functions/ends/model.py:94-99
++# tokens(), ahead=1: own_tokens(request)[1:]), where plain's row 0 holds the session's token 1. Declared at row 0 only
++# (rows=0): a difference at any other row still fails. None feeds a judged row, the score or an exported row:
++#  - judged rows are len(prompt)-1 .. (model.py:40-43 judged()); a turn's prompt is the start token and 56 tokens
++#    (spike/session.py:120-135), so row 0 is never judged;
++#  - the score reads only judged rows: model.py:218 own = gaps[at][judged(request)], :227 counts = isin(t, judged),
++#    :228-229 pad/spare at judged rows;
++#  - noise is drawn only at judged rows and question ends: model.py:159-169 plain_noise() writes N at judged_rows()
++#    (:142-147) and clear_rows() (:150-156) alone (head|ends_noise|values|0 compares EQUAL at every row);
++#  - the model body never reads the next list: the embedding takes the token list (functions/ends/rules.py:181-183
++#    lines("embedded", tokens, ...)); exported rows are k, v of rows 1 .. c-1 (functions/ints/session.py export_mask),
++#    which are mandatory keys and compare EQUAL, row 0 included.
++embedding|ends_tokens|out|1	rows=0	next-token list (ahead=1) at row 0: the turn's first text token vs the session's token 1 (model.py:94-99 tokens(); R3 row layout); row 0 is not judged (model.py:40-43), so nothing scored, noised or exported reads it
++head|ends_onehot|list|0	rows=0	digit 0 of the next-token one-hot (functions/ends/rules.py:195 one_hots("next", self.next_list), :126-134) of the row-0 next token above
++head|ends_onehot|list|1	rows=0	digit 1 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above
++head|ends_onehot|list|2	rows=0	digit 2 of the next-token one-hot (rules.py:195, :126-134) of the row-0 next token above
++head|ends_lines|out|0	rows=0	the head line of the row-0 next token (rules.py:225-228 sums(): lines("own_line", self.next_list, ...)), i.e. the chosen logit's weights; read by the score only at judged rows (model.py:218, :227)
++head|ends_noise|rows|0	rows=0	per-row words chosen-logit and noise taken at the next token (model.py:184-190 noisy_slots(): take_along_axis(.., next)); used by score() only at judged rows (model.py:218, :227-229); the noise values themselves are 0 at row 0 (plain_noise, model.py:159-169) and compare EQUAL
++# Safeguard class (not counted until EQ-9; listed for the record, eq.py applies declarations to the other class only):
++# head/safeguard|ends_answer|next|0 differs at row 0 only, by the same cause: ends_answer (model.py:295-299) rewrites
++# the next list only at rows whose step is the question's (steps == args["step"]), so row 0 keeps ends_tokens' value.
+diff --git a/spike/eq.py b/spike/eq.py
+index 64fecdce6259ae6a9bf631e45cee01804d4899eb..71bbb8914b13bedb1a0405c2956b1eace6b86048 100755
+--- a/spike/eq.py
++++ b/spike/eq.py
+@@ -261,17 +261,31 @@ def frozen(path=EXPECTED):
+ 
+ 
+ def declared(path=DECLARED):
+-    """key -> cause, for other-class keys whose difference is traced to code (never a mandatory key)."""
++    """key -> (cause, rows), for other-class keys whose difference is traced to code (never a mandatory key). A line
++    KEY<TAB>cause declares a difference at any row; KEY<TAB>rows=R,S,..<TAB>cause only at the incremental rows R, S, ..
++    (row0: the input-defined row-0 keys), so a difference at any other row is still a difference."""
+     if not path.exists():
+         return {}
+     found = {}
+     for x in path.read_text().splitlines():
+         if x.strip() and not x.startswith("#"):
+             key, cause = x.split("\t", 1)
+-            found[parse_key(key)] = cause.strip()
++            rows = None
++            if cause.startswith("rows="):
++                spec, cause = cause.split("\t", 1)
++                rows = {int(r) for r in spec.removeprefix("rows=").split(",")}
++            found[parse_key(key)] = (cause.strip(), rows)
+     return found
+ 
+ 
++def excused(known, k, rows_inc):
++    """Whether key k's difference, at incremental rows rows_inc, is declared."""
++    if k not in known:
++        return False
++    rows = known[k][1]
++    return rows is None or set(rows_inc) <= rows
++
++
+ # list
+ 
+ 
+@@ -648,9 +662,10 @@ def compare(inc_plan, plain_plan, m, dev, out=None, expected=EXPECTED):
+                 if flat.any():
+                     degenerate.append(f"{side} rows {[int(at[r]) for r in np.flatnonzero(flat)[:8]]}")
+             entry["used"] = used
+-        if not equal and cls == "other" and k in known:
+-            entry["declared"] = known[k]
+-            report["declared_differences"].append({"key": show(k), "cause": known[k]})
++        if not equal and cls == "other" and excused(known, k, entry["differing_rows_inc"]):
++            cause, only = known[k]
++            entry["declared"] = cause if only is None else f"(rows {sorted(only)} only) {cause}"
++            report["declared_differences"].append({"key": show(k), "cause": entry["declared"]})
+         tensors.append(entry)
+         counts[cls][0] += 1
+         counts[cls][1] += equal or ("declared" in entry)

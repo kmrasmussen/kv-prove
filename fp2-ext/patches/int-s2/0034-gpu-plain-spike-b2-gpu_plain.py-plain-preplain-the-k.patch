@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kasper <obscur@tuta.io>
 Date: Sat, 19 Dec 2026 18:03:25 +0100
-Subject: [PATCH 34/44] gpu/plain: spike/b2/gpu_plain.py plain/preplain, the
+Subject: [PATCH 34/45] gpu/plain: spike/b2/gpu_plain.py plain/preplain, the
  k-request plain batch on the GPU under real keys
 
 The naive re-proving and post-hoc single-shot baselines for the batched H100 series (fp2-ext/pod/series.py
