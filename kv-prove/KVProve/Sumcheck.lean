@@ -126,10 +126,10 @@ theorem toNat_normF (a : UInt64) : (normF a).toNat = a.toNat % 18446744069414584
   have ha := a.toNat_lt
   unfold normF
   by_cases h : a < pW
-  · rw [if_pos h]
+  · simp only [h, ↓reduceIte]
     rw [UInt64.lt_iff_toNat_lt, toNat_pW] at h
     omega
-  · rw [if_neg h, UInt64.toNat_sub, toNat_pW]
+  · simp only [h, ↓reduceIte, UInt64.toNat_sub, toNat_pW]
     rw [UInt64.lt_iff_toNat_lt, toNat_pW] at h
     omega
 
@@ -139,11 +139,11 @@ theorem toNat_addF (a b : UInt64) :
   have hy := toNat_normF b
   unfold addF
   by_cases h : normF a < pW - normF b
-  · simp only [if_pos h]
+  · simp only [h, ↓reduceIte]
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub, toNat_pW] at h
     rw [UInt64.toNat_add]
     omega
-  · simp only [if_neg h]
+  · simp only [h, ↓reduceIte]
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub, toNat_pW] at h
     rw [UInt64.toNat_sub, UInt64.toNat_sub, toNat_pW]
     omega
@@ -155,11 +155,11 @@ private theorem toNat_subF (a b : UInt64) :
   have hy := toNat_normF b
   unfold subF
   by_cases h : normF a < normF b
-  · simp only [if_pos h]
+  · simp only [h, ↓reduceIte]
     rw [UInt64.lt_iff_toNat_lt] at h
     rw [UInt64.toNat_add, UInt64.toNat_sub, toNat_pW]
     omega
-  · simp only [if_neg h]
+  · simp only [h, ↓reduceIte]
     rw [UInt64.lt_iff_toNat_lt] at h
     rw [UInt64.toNat_sub]
     omega
@@ -243,10 +243,10 @@ private theorem subMend_spec (a b : UInt64) (hb : b.toNat < 4294967296) :
   have ha := a.toNat_lt
   unfold subMend
   by_cases h : a < b
-  · rw [if_pos h, UInt64.toNat_sub, UInt64.toNat_sub, toNat_epsW]
+  · simp only [h, ↓reduceIte, UInt64.toNat_sub, toNat_epsW]
     rw [UInt64.lt_iff_toNat_lt] at h
     omega
-  · rw [if_neg h, UInt64.toNat_sub]
+  · simp only [h, ↓reduceIte, UInt64.toNat_sub]
     rw [UInt64.lt_iff_toNat_lt] at h
     omega
 
@@ -255,10 +255,10 @@ private theorem addMend_spec (a b : UInt64) (hb : b.toNat ≤ 184467440651196170
   have ha := a.toNat_lt
   unfold addMend
   by_cases h : a + b < b
-  · rw [if_pos h, UInt64.toNat_add, UInt64.toNat_add, toNat_epsW]
+  · simp only [h, ↓reduceIte, UInt64.toNat_add, toNat_epsW]
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at h
     omega
-  · rw [if_neg h, UInt64.toNat_add]
+  · simp only [h, ↓reduceIte, UInt64.toNat_add]
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at h
     omega
 
@@ -837,7 +837,8 @@ private theorem proveSumcheckRec_spec (v : Nat) (tr : Transcript) (a b : Array E
     · simp [hLen]
     · simpa [evalMLEList, a', b'] using hFinal
     · unfold verifySumcheckLoop
-      rw [hSum, beq_self_eq_true, if_pos rfl]
+      rw [hSum, beq_self_eq_true]
+      simp only [↓reduceIte]
       change verifySumcheckLoop tr1 (poly.eval r) restPolys (rsAcc.push r) =
         some (rsAcc ++ (r :: restRs).toArray, finalVal, trFinal)
       rw [hEval, hVerify]
@@ -1054,7 +1055,8 @@ private theorem proveMaskedSumcheckRec_spec (v : Nat) (tr : Transcript) (rho : E
     · simpa [evalMLEList, b'] using hfB
     · simpa [evalMLEList, m'] using hfM
     · unfold verifySumcheckLoop
-      rw [hSum, beq_self_eq_true, if_pos rfl]
+      rw [hSum, beq_self_eq_true]
+      simp only [↓reduceIte]
       change verifySumcheckLoop tr1 (poly.eval r) restPolys (rsAcc.push r) =
         some (rsAcc ++ (r :: restRs).toArray, addE (mulE fA fB) (mulE rho fM), trFinal)
       rw [hEval, hVerify]

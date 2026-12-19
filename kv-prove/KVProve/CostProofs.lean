@@ -45,7 +45,7 @@ theorem log2Ceil_two_pow (d : Nat) : log2Ceil (2 ^ d) = d := by
       have := Nat.two_pow_pos k
       omega
     have hnotle : ¬ (2 ^ (k + 1) ≤ 1) := by omega
-    rw [if_neg hnotle]
+    rw [ite_eq_right hnotle]
     have hne : 2 ^ (k + 1) - 1 ≠ 0 := by omega
     have hlow : 2 ^ k ≤ 2 ^ (k + 1) - 1 := by
       rw [Nat.pow_succ]
@@ -792,8 +792,7 @@ private theorem zipMatrices_size (a b : Matrix) (d : Nat)
     (zipMatrices a b).size = a.size * d := by
   unfold zipMatrices
   have hInner : ∀ (ra rb : IntegerVector) (ks : List Nat) (init : Array (Int × Int)),
-      (forIn (m := Id) ks init fun k r => do
-        pure PUnit.unit
+      (forIn (m := Id) ks init fun k r =>
         pure (ForInStep.yield (r.push (ra.entry k, rb.entry k)))).run.size =
       init.size + ks.length := by
     intro ra rb ks
@@ -801,16 +800,14 @@ private theorem zipMatrices_size (a b : Matrix) (d : Nat)
     | nil => intro init; rfl
     | cons k tl ih =>
       intro init
-      simp only [List.forIn_cons, Id.run_bind, List.length_cons]
+      simp only [List.forIn_cons, Id.run_bind, Id.run_pure, List.length_cons]
       rw [ih (init.push (ra.entry k, rb.entry k)), Array.size_push]
       omega
   have hOuter : ∀ (us : List Nat) (init : Array (Int × Int)),
       (∀ u ∈ us, u < a.size) →
       (forIn (m := Id) us init fun u r => do
-        let r ← forIn (m := Id) (List.range (a.entry u).size) r fun k r => do
-          pure PUnit.unit
+        let r ← forIn (m := Id) (List.range (a.entry u).size) r fun k r =>
           pure (ForInStep.yield (r.push ((a.entry u).entry k, (b.entry u).entry k)))
-        pure PUnit.unit
         pure (ForInStep.yield r)).run.size =
       init.size + us.length * d := by
     intro us
@@ -818,9 +815,8 @@ private theorem zipMatrices_size (a b : Matrix) (d : Nat)
     | nil => intro init _; simp
     | cons u tl ih =>
       intro init hall
-      simp only [List.forIn_cons, Id.run_bind, List.length_cons]
-      have hStep := ih (forIn (m := Id) (List.range (a.entry u).size) init fun k r => do
-        pure PUnit.unit
+      simp only [List.forIn_cons, Id.run_bind, Id.run_pure, List.length_cons]
+      have hStep := ih (forIn (m := Id) (List.range (a.entry u).size) init fun k r =>
         pure (ForInStep.yield (r.push ((a.entry u).entry k, (b.entry u).entry k)))).run
         (fun x hx => hall x (List.Mem.tail _ hx))
       rw [hInner (a.entry u) (b.entry u) (List.range (a.entry u).size) init,
@@ -1362,10 +1358,8 @@ private theorem proveLayerTurn_crossScore_spec
           hPadded hDepth
     have hStepLoop : ∀ (u h : Nat) (steps : List Nat) (init : Array CrossScoreStepProof) (t0 : Transcript),
         (∀ idx, (hidx : idx < init.size) → (init[idx]'hidx).kvOpening.rowIndices.size = pastBlocks.size) →
-        let r := (forIn (m := Id) steps (MProd.mk init t0) fun step p => do
-          pure PUnit.unit
-          let q := stepFn u h step (p.1, p.2)
-          pure (ForInStep.yield (MProd.mk q.1 q.2))).run
+        let r := (forIn (m := Id) steps (init, t0) fun step p =>
+          pure (ForInStep.yield (stepFn u h step (p.1, p.2)))).run
         r.1.size = init.size + steps.length ∧
         (∀ idx, (hidx : idx < r.1.size) → (r.1[idx]'hidx).kvOpening.rowIndices.size = pastBlocks.size) ∧
         r.1.foldl (fun a sp => a + foldedKVOpeningHashes sp.kvOpening) 0 =
@@ -1376,7 +1370,7 @@ private theorem proveLayerTurn_crossScore_spec
       | nil => intro init t0 hinit; exact ⟨by simp [Id.run_pure], hinit, by simp [Id.run_pure]⟩
       | cons step tl ih =>
         intro init t0 hinit
-        simp only [List.forIn_cons, Id.run_bind, List.length_cons]
+        simp only [List.forIn_cons, Id.run_bind, Id.run_pure, List.length_cons]
         have h1 := hOne u h step init t0 hinit
         have h2 := ih (stepFn u h step (init, t0)).1 (stepFn u h step (init, t0)).2 h1.2.1
         refine ⟨?_, h2.2.1, ?_⟩
@@ -1384,12 +1378,9 @@ private theorem proveLayerTurn_crossScore_spec
         · rw [h2.2.2, h1.2.2, Nat.succ_mul]; omega
     have hHeadLoop : ∀ (u : Nat) (hs : List Nat) (init : Array CrossScoreStepProof) (t0 : Transcript),
         (∀ idx, (hidx : idx < init.size) → (init[idx]'hidx).kvOpening.rowIndices.size = pastBlocks.size) →
-        let r := (forIn (m := Id) hs (MProd.mk init t0) fun h p => do
-          let p' ← forIn (m := Id) (List.range m) p fun step p => do
-            pure PUnit.unit
-            let q := stepFn u h step (p.1, p.2)
-            pure (ForInStep.yield (MProd.mk q.1 q.2))
-          pure PUnit.unit
+        let r := (forIn (m := Id) hs (init, t0) fun h p => do
+          let p' ← forIn (m := Id) (List.range m) (p.1, p.2) fun step p =>
+            pure (ForInStep.yield (stepFn u h step (p.1, p.2)))
           pure (ForInStep.yield p')).run
         r.1.size = init.size + hs.length * m ∧
         (∀ idx, (hidx : idx < r.1.size) → (r.1[idx]'hidx).kvOpening.rowIndices.size = pastBlocks.size) ∧
@@ -1401,28 +1392,22 @@ private theorem proveLayerTurn_crossScore_spec
       | nil => intro init t0 hinit; exact ⟨by simp [Id.run_pure], hinit, by simp [Id.run_pure]⟩
       | cons h tl ih =>
         intro init t0 hinit
-        simp only [List.forIn_cons, Id.run_bind, List.length_cons]
+        simp only [List.forIn_cons, Id.run_bind, Id.run_pure, List.length_cons]
         have h1 := hStepLoop u h (List.range m) init t0 hinit
         rw [List.length_range] at h1
-        let p1 := (forIn (m := Id) (List.range m) (MProd.mk init t0) fun step p => do
-          pure PUnit.unit
-          let q := stepFn u h step (p.1, p.2)
-          pure (ForInStep.yield (MProd.mk q.1 q.2))).run
+        let p1 := (forIn (m := Id) (List.range m) (init, t0) fun step p =>
+          pure (ForInStep.yield (stepFn u h step (p.1, p.2)))).run
         have h2 := ih p1.1 p1.2 h1.2.1
         refine ⟨?_, h2.2.1, ?_⟩
         · exact h2.1.trans (by rw [h1.1, Nat.succ_mul]; omega)
         · exact h2.2.2.trans (by rw [h1.2.2, Nat.succ_mul, Nat.add_mul]; omega)
     have hULoop : ∀ (us : List Nat) (init : Array CrossScoreStepProof) (t0 : Transcript),
         (∀ idx, (hidx : idx < init.size) → (init[idx]'hidx).kvOpening.rowIndices.size = pastBlocks.size) →
-        let r := (forIn (m := Id) us (MProd.mk init t0) fun u p => do
-          let p' ← forIn (m := Id) (List.range s.queryHeads) p fun h p => do
-            let p'' ← forIn (m := Id) (List.range m) p fun step p => do
-              pure PUnit.unit
-              let q := stepFn u h step (p.1, p.2)
-              pure (ForInStep.yield (MProd.mk q.1 q.2))
-            pure PUnit.unit
+        let r := (forIn (m := Id) us (init, t0) fun u p => do
+          let p' ← forIn (m := Id) (List.range s.queryHeads) (p.1, p.2) fun h p => do
+            let p'' ← forIn (m := Id) (List.range m) (p.1, p.2) fun step p =>
+              pure (ForInStep.yield (stepFn u h step (p.1, p.2)))
             pure (ForInStep.yield p'')
-          pure PUnit.unit
           pure (ForInStep.yield p')).run
         r.1.size = init.size + us.length * s.queryHeads * m ∧
         (∀ idx, (hidx : idx < r.1.size) → (r.1[idx]'hidx).kvOpening.rowIndices.size = pastBlocks.size) ∧
@@ -1434,15 +1419,12 @@ private theorem proveLayerTurn_crossScore_spec
       | nil => intro init t0 hinit; exact ⟨by simp [Id.run_pure], hinit, by simp [Id.run_pure]⟩
       | cons u tl ih =>
         intro init t0 hinit
-        simp only [List.forIn_cons, Id.run_bind, List.length_cons]
+        simp only [List.forIn_cons, Id.run_bind, Id.run_pure, List.length_cons]
         have h1 := hHeadLoop u (List.range s.queryHeads) init t0 hinit
         rw [List.length_range] at h1
-        let p1 := (forIn (m := Id) (List.range s.queryHeads) (MProd.mk init t0) fun h p => do
-          let p' ← forIn (m := Id) (List.range m) p fun step p => do
-            pure PUnit.unit
-            let q := stepFn u h step (p.1, p.2)
-            pure (ForInStep.yield (MProd.mk q.1 q.2))
-          pure PUnit.unit
+        let p1 := (forIn (m := Id) (List.range s.queryHeads) (init, t0) fun h p => do
+          let p' ← forIn (m := Id) (List.range m) (p.1, p.2) fun step p =>
+            pure (ForInStep.yield (stepFn u h step (p.1, p.2)))
           pure (ForInStep.yield p')).run
         have h2 := ih p1.1 p1.2 h1.2.1
         refine ⟨?_, h2.2.1, ?_⟩
@@ -1487,42 +1469,39 @@ private theorem proveLayerTurn_crossVal_hashes
     have hMaxTok : pastBlocks.foldl (fun mx blk => max mx blk.commitment.tokenCount) 0 = m := by
       rw [maxTokInBlock_uniform pastBlocks m hTok]; simp [hbeq]
     simp only [hbeq, Bool.false_eq_true, ↓reduceIte, hMaxTok]
-    have hVLoop : ∀ (rValCol : Array E) (steps : List Nat) (tc0 : Transcript) (init : Array CrossValueRowStepProof),
-        (forIn (m := Id) steps (MProd.mk tc0 init) fun step r => do
+    have hVLoop : ∀ (rValCol : Array E) (steps : List Nat) (init : Array CrossValueRowStepProof) (tc0 : Transcript),
+        (forIn (m := Id) steps (init, tc0) fun step r =>
           let rowIndices := pastBlocks.map fun blk =>
             let tok := min step (blk.commitment.tokenCount - 1)
             kvBlockRowIndex blk.commitment.tokenCount l true tok
-          let (kvOpen, tc') := proveFoldedKVOpening r.1 pastBlocks rowIndices rValCol numQueries
-          pure PUnit.unit
-          pure (ForInStep.yield (MProd.mk tc' (r.2.push { step := step, kvOpening := kvOpen })))).run.2.foldl
+          let res := proveFoldedKVOpening r.2 pastBlocks rowIndices rValCol numQueries
+          pure (ForInStep.yield (r.1.push { step := step, kvOpening := res.1 }, res.2))).run.1.foldl
             (fun a vp => a + foldedKVOpeningHashes vp.kvOpening) 0 =
         init.foldl (fun a vp => a + foldedKVOpeningHashes vp.kvOpening) 0 +
           steps.length * concreteFoldedKVOpenHashes s.keyValueWidth pastBlocks.size numQueries := by
       intro rValCol steps
       induction steps with
-      | nil => intro tc0 init; simp [Id.run_pure]
+      | nil => intro init tc0; simp [Id.run_pure]
       | cons step tl ih =>
-        intro tc0 init
-        simp only [List.forIn_cons, Id.run_bind, List.length_cons]
+        intro init tc0
+        simp only [List.forIn_cons, Id.run_bind, Id.run_pure, List.length_cons]
         let rowIdx := pastBlocks.map fun blk =>
           let tok := min step (blk.commitment.tokenCount - 1)
           kvBlockRowIndex blk.commitment.tokenCount l true tok
         let res := proveFoldedKVOpening tc0 pastBlocks rowIdx rValCol numQueries
-        rw [ih res.2 (init.push { step := step, kvOpening := res.1 }), array_foldl_push_add]
+        rw [ih (init.push { step := step, kvOpening := res.1 }) res.2, array_foldl_push_add]
         have hOne : foldedKVOpeningHashes res.1 =
             concreteFoldedKVOpenHashes s.keyValueWidth pastBlocks.size numQueries :=
           proveFoldedKVOpening_hashes_eq_costModel tc0 pastBlocks rowIdx rValCol s.keyValueWidth numQueries
             hPadded hDepth
         rw [hOne, Nat.succ_mul]; omega
     let tAfter := (forIn (m := Id) (List.range m) tr7 fun u r => do
-      let r' ← forIn (m := Id) (List.range s.queryHeads) r fun h r => do
-        pure PUnit.unit
+      let r' ← forIn (m := Id) (List.range s.queryHeads) r fun h r =>
         pure (ForInStep.yield (r.absorbBytes "layer.valMix"
           (eArrayToBytes (((heads.getD u #[]).getD h default).pastMixFull.map intToE))))
-      pure PUnit.unit
       pure (ForInStep.yield r')).run
     let ch := challengeVecE tAfter "layer.val.rCol" (kvColVars s.keyValueWidth)
-    have hRes := hVLoop ch.1 (List.range m) ch.2 #[]
+    have hRes := hVLoop ch.1 (List.range m) #[] ch.2
     rw [List.length_range, Array.foldl_empty, Nat.zero_add] at hRes
     exact hRes
 

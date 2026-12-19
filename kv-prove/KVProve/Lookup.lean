@@ -250,12 +250,12 @@ private theorem sumWeightedListE_inc {α : Type} [DecidableEq α]
         intro x hx
         have hne : x ≠ t := fun h => hNotMem (h ▸ hx)
         simp [hne]
-      rw [hRestEq, if_pos rfl, natToE_succ (w t) hBound, mulE_addE_right, addE_assoc]
+      simp only [hRestEq, ↓reduceIte, natToE_succ (w t) hBound, mulE_addE_right, addE_assoc]
     · have hMemRest : target ∈ rest := by
         cases hMem with
         | head => exact absurd rfl hEq
         | tail _ h => exact h
-      rw [if_neg hEq, ih hRestNodup hMemRest]
+      simp only [hEq, ↓reduceIte, ih hRestNodup hMemRest]
       rw [addE_assoc, addE_comm (mulE oneE (f target)) (mulE (natToE (w t)) (f t)), ← addE_assoc]
 
 /-- List-based occurrence count matching `countOccurrences`. -/
@@ -282,11 +282,11 @@ private theorem countList_cons (x : E × E) (rest : List (E × E)) (target : E �
   by_cases h : target = x
   · subst h
     have hbeq : (target == target) = true := beq_self_eq_true target
-    rw [hbeq, if_pos rfl, if_pos rfl]
+    simp only [hbeq, ↓reduceIte]
     omega
   · have hne : x ≠ target := fun h' => h h'.symm
     have hbeq : (x == target) = false := beq_false_of_ne hne
-    rw [hbeq, if_neg Bool.false_ne_true, if_neg h]
+    simp only [hbeq, Bool.false_eq_true, h, ↓reduceIte]
     omega
 
 private theorem countList_le_length {α : Type} [BEq α] (xs : List α) (target : α) :
@@ -368,7 +368,7 @@ private theorem pow2_ge_size (n : Nat) :
     n ≤ 2 ^ (if n ≤ 1 then 0 else Nat.log2 (n - 1) + 1) := by
   by_cases h : n ≤ 1
   · simp [h]
-  · rw [if_neg h]
+  · simp only [h, ↓reduceIte]
     have hlog : n - 1 < 2 ^ (Nat.log2 (n - 1) + 1) :=
       (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
     omega

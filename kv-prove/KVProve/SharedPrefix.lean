@@ -522,7 +522,7 @@ theorem prefixRotation_complete
     have hMsgW : leafPair.1.encoding.messageWidth = anchorPair.1.encoding.messageWidth := rfl
     have hBlow : leafPair.1.encoding.rsBlowup = 4 := rfl
     have hMask : leafPair.1.encoding.maskSymbolsPerRow = maxQueries := rfl
-    simp [hNumReal, hMsgW, hBlow, hMask, byteArray_beq_self]
+    simp [hNumReal, hMsgW, hBlow, hMask]
   have hAnchorOpenIdxs :
       (anchorPair.2.openCols anchorColsRes.1).colIndices =
         (sortDedupNat anchorColsRes.1.toList).toArray := rfl
@@ -550,7 +550,7 @@ theorem prefixRotation_complete
   rw [hHeaderTrue]
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     hAnchorOpenIdxs, hLeafOpenIdxs, hAnchorVerify, hLeafVerify,
-    beq_self_eq_true, byteArray_beq_self, Bool.and_self]
+    beq_self_eq_true, Bool.and_self]
 
 /-- **Theorem 2 (`sharedPrefix_refused_when_budget_exhausted` — Refusal Discipline):**
     Whenever an active `SharedPrefixLeaf`'s query budget is exhausted

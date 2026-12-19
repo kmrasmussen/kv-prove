@@ -346,7 +346,7 @@ theorem merkle_verifyPath_complete (cols : Array ByteArray) (i : Nat) (hi : i < 
     · simp [d, hle]
     · have hlog : cols.size - 1 < 2 ^ (Nat.log2 (cols.size - 1) + 1) :=
         (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
-      have hd : d = Nat.log2 (cols.size - 1) + 1 := if_neg hle
+      have hd : d = Nat.log2 (cols.size - 1) + 1 := by simp [d, hle]
       rw [hd]
       omega
   have hiPow : i < 2 ^ d := Nat.lt_of_lt_of_le hi hPowGe
@@ -829,7 +829,7 @@ theorem merkle_verifyMultiProof_complete (cols : Array ByteArray) (idxs : Array 
     · simp [d, hle]
     · have hlog : cols.size - 1 < 2 ^ (Nat.log2 (cols.size - 1) + 1) :=
         (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
-      have hd : d = Nat.log2 (cols.size - 1) + 1 := if_neg hle
+      have hd : d = Nat.log2 (cols.size - 1) + 1 := by simp [d, hle]
       rw [hd]; omega
   let sorted := sortDedupNat idxs.toList
   have hIdxsNe : idxs.toList ≠ [] := by
