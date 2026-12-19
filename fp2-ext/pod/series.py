@@ -39,6 +39,25 @@ else:
     G.GPU = ROOT / os.environ.get("FP2_GPU_PROVER", "build/prove")
 assert S.C == 64 and (KEYS != "test" or S.TEST_KEYS), (S.C, KEYS)
 
+# Batched measurement (design section 10): K sessions per batch in every regime, K >= 2; K = 1 is the ablation row.
+# K >= 2 goes through the batching lane's GPU batch driver (S1_BATCH_DRIVER, a module in the tree), by this interface:
+#   init(out, k)              k sessions in OUT, one request slot each (toy: 2 cards x 2 slots, so k <= 4)
+#   turn(out, t, k) -> bool   ONE batch proving turn t of all k sessions on the GPU, then each client's check (all ACCEPT)
+#   plain(out, t, k) -> bool  ONE batch of k plain requests (session j's joined text 1..t), each client's check
+#   pre(out, T, k)            off the pod: the CPU halves of batch turns 1..T and the CPU roots (as preturns.py pre)
+#   gpu_turn(out, t, k)       on the pod: the GPU half of batch turn t with the root check and fallback (as preturns.py gpu)
+#   preplain(out, t, k)       off the pod: the plans of the k-request plain batch at t (provider and clients)
+#   OUT/times.jsonl records: {"what": "gpu batch turn"|"gpu batch plain", "t", "k", "prove", "kv_setup_tie", "witness",
+#   "proof"} and {"what": "gpu batch verify"|"gpu batch plain verify", "t", "k", "seconds", "ok"}
+K = int(os.environ.get("S1_K", "1"))
+B = None
+if K > 1:
+    import importlib
+    sys.path.insert(0, str(ROOT / Path(os.environ.get("S1_BATCH_DRIVER", "spike/b2/gpu_multi.py")).parent))
+    B = importlib.import_module(Path(os.environ.get("S1_BATCH_DRIVER", "spike/b2/gpu_multi.py")).stem)
+    missing = [f for f in ("init", "turn", "plain", "pre", "gpu_turn", "preplain") if not hasattr(B, f)]
+    assert not missing, f"the batch driver lacks {missing}"
+
 # One GPU, one prover at a time: every GPU call of every lane takes this lock; its hold times are the GPU-busy log.
 GPU_LOCK = os.environ.get("S1_GPU_LOCK", "/tmp/s1-gpu.lock")
 BUSY = os.environ.get("S1_GPU_BUSY")
@@ -129,7 +148,15 @@ def run(out, rep, order):
                 time.sleep(1)
         before_smi, start = smi(), time.time()
         try:
-            if kind == "i" and KEYS == "real" and (out / "pre-turns.json").exists():
+            if B is not None:  # K sessions in one batch
+                if not (out / ".batch-init").exists():
+                    B.init(out, K)
+                    (out / ".batch-init").touch()
+                if kind == "n":
+                    ok = B.plain(out, t, K)
+                else:
+                    ok = (B.gpu_turn if (out / "pre-turns.json").exists() else B.turn)(out, t, K)
+            elif kind == "i" and KEYS == "real" and (out / "pre-turns.json").exists():
                 import preturns  # CPU half precomputed off the pod; checks the record and the GPU root, else falls back
                 ok = preturns.gpu(out, t)
             else:
@@ -140,11 +167,13 @@ def run(out, rep, order):
         wall = time.time() - start
         records, seen = new_records(out, seen)
         what = {"n": ("gpu plain", "gpu plain verify"), "i": ("gpu turn", "gpu verify")}[kind]
+        if B is not None:
+            what = tuple(x.replace("gpu ", "gpu batch ") for x in what)
         main = next((r for r in records if r.get("what") == what[0] and r.get("t") == t), {})
         verify = next((r for r in records if r.get("what") == what[1] and r.get("t") == t), {})
         plans = [r for r in records if r.get("what") == "plan"]
         model = [r for r in records if r.get("what") == "gpu commit model"]
-        row = {"regime": "naive" if kind == "n" else "incremental", "t": t, "rep": rep, "ok": bool(ok), "error": error,
+        row = {"regime": "naive" if kind == "n" else "incremental", "t": t, "k": K, "rep": rep, "ok": bool(ok), "error": error,
                "prove_s": main.get("prove"), "kv_setup_tie_s": main.get("kv_setup_tie"), "witness_s": main.get("witness"),
                "cpu_side_s": main.get("cpu_side"), "verify_s": verify.get("seconds"), "proof_bytes": main.get("proof"),
                "tie_bytes": main.get("tie"), "plan_s": {r["side"]: r["seconds"] for r in plans},
@@ -165,6 +194,12 @@ def run(out, rep, order):
 def summary(outs):
     rows = [json.loads(x) for o in outs if (Path(o) / "series.jsonl").exists() for x in open(Path(o) / "series.jsonl")]
     rows = [r for r in rows if r["ok"]]
+    for k in sorted({r.get("k", 1) for r in rows}):
+        print(f"\n## k = {k} sessions per batch" + (" (ablation: one session per batch)" if k == 1 else "") + "; seconds per batch, per session = / k")
+        table([r for r in rows if r.get("k", 1) == k], k)
+
+
+def table(rows, k):
     by = {}
     for r in rows:
         by.setdefault((r["regime"], r["t"]), []).append(r)
@@ -173,7 +208,8 @@ def summary(outs):
     inc = {t: mean([r["prove_s"] + (r["kv_setup_tie_s"] or 0) for r in by.get(("incremental", t), [])]) for t in range(1, 9)}
     wit = {t: mean([r["witness_s"] for r in by.get(("incremental", t), [])]) for t in range(1, 9)}
     n = lambda k, t: len(by.get((k, t), []))
-    print("DEV / TEST KEYS (TESTING build, --test-keys): timing only. GPU seconds = prover wall time incl. process start and CUDA set-up.")
+    print(("DEV / TEST KEYS (TESTING build, --test-keys): timing only." if KEYS == "test" else "Real keys (--evidence).")
+          + " GPU seconds = prover wall time incl. process start and CUDA set-up.")
     print("| t | naive: plain t (s) | n | cum. naive | incremental: kv setup+tie + batch (s) | n | cum. incremental | witness CPU (s) |")
     print("|-|-|-|-|-|-|-|-|")
     cn = ci = 0.0
@@ -185,6 +221,7 @@ def summary(outs):
     print(f"\npost-hoc single-shot for the 8-turn session = plain 8: {post:.1f} s")
     print(f"incremental total (8 turns): {ci:.1f} s; tax vs post-hoc = {ci - post:+.1f} s ({ci / post:.2f}x)")
     print(f"naive total (8 turns): {cn:.1f} s; naive / incremental = {cn / ci:.2f}x")
+    print(f"per session (k = {k}): incremental {ci / k:.1f} s, naive {cn / k:.1f} s, post-hoc {post / k:.1f} s")
 
 
 if __name__ == "__main__":
@@ -197,6 +234,18 @@ if __name__ == "__main__":
             preplan(out, [int(x) for x in rest[1:]])
         finally:
             (out / ".preplanning").unlink(missing_ok=True)
+    elif task == "pre":  # off the pod, K >= 2: the batch driver's precompute (sessions, turn CPU halves, plain plans)
+        out, turns = Path(rest[0]).resolve(), int(rest[1])
+        out.mkdir(parents=True, exist_ok=True)
+        assert B is not None, "series.py pre is for S1_K >= 2 (K = 1: preplan and preturns.py)"
+        if not (out / ".batch-init").exists():
+            B.init(out, K)
+            (out / ".batch-init").touch()
+        if os.environ.get("S1_PRE_WHAT", "turns") == "turns":
+            B.pre(out, turns, K)
+        else:
+            for t in range(1, turns + 1):
+                B.preplain(out, t, K)
     elif task == "run":
         run(rest[0], int(rest[1]), rest[2])
     elif task == "summary":

@@ -17,7 +17,7 @@ set -euo pipefail
 export LC_ALL=C
 RUN_DIR=$(cd "${1:?usage: precompute.sh RUN_DIR}" && pwd)
 KV=${S1_ROOT:-/home/tester/kv}
-KEYS=${S1_KEYS:-test}; REPS=${S1_REPS:-2}
+KEYS=${S1_KEYS:-test}; REPS=${S1_REPS:-3}; export S1_K=${S1_K:-4}
 HERE=$(cd "$(dirname "$0")" && pwd)
 [ "$(id -u)" != 0 ] || { echo "run as an ordinary user"; exit 1; }
 mkdir -p "$KV"
@@ -44,19 +44,29 @@ export PATH=$KV/venv/bin:$PATH S1_KEYS=$KEYS S1_PLAN_WORKERS=${S1_PLAN_WORKERS:-
 cd "$KV/fp2"
 
 contents=()
-if [ "$KEYS" = real ]; then  # incremental turns' CPU halves, CPU roots and client programs (preturns.py), reps in parallel
-  t0=$(date +%s); pids=()
+T=${S1_TURNS:-8}
+J=${S1_JOBS:-3}; fail=0   # parallel planners (about 2.7 GB each)
+bg() { local log=$1; shift; while [ "$(jobs -rp | wc -l)" -ge "$J" ]; do wait -n || fail=1; done; "$@" > "$log" 2>&1 & }
+t0=$(date +%s)
+# Batched (k >= 2, the measurement): per rep an incremental folder gI<rep> (the batch driver's turn precompute) and a
+# naive folder gN<rep> (its k-request plain plans), all in parallel
+if [ "$S1_K" -gt 1 ]; then
   for rep in $(seq 1 "$REPS"); do
-    python3 "$HERE/preturns.py" pre "$KV/gI$rep" "${S1_TURNS:-8}" > "$KV/preturns-gI$rep.log" 2>&1 & pids+=($!)
-    contents+=("gI$rep")
+    bg "$KV/pre-gI$rep.log" env S1_PRE_WHAT=turns python3 "$HERE/series.py" pre "$KV/gI$rep" "$T"
+    bg "$KV/pre-gN$rep.log" env S1_PRE_WHAT=plain python3 "$HERE/series.py" pre "$KV/gN$rep" 8
+    contents+=("gI$rep" "gN$rep")
   done
-  for p in "${pids[@]}"; do wait "$p" || { tail -30 "$KV"/preturns-gI*.log; echo "preturns failed"; exit 1; }; done
-  secs[turns]=$(( $(date +%s) - t0 )); log "turns: ${secs[turns]} s"; grep -h '^pre turn' "$KV"/preturns-gI*.log
 fi
-for rep in $(seq 1 "$REPS"); do
-  timed "plans-gN$rep" python3 "$HERE/series.py" preplan "$KV/gN$rep" 1 2 3 4 5 6 7 8
-  contents+=("gN$rep")
+# k = 1: the ablation folders gIa, gNa (or, with S1_K=1, the reps themselves)
+if [ "$S1_K" -gt 1 ]; then one=(a); else one=($(seq 1 "$REPS")); fi
+for r in "${one[@]}"; do
+  if [ "$KEYS" = real ]; then bg "$KV/pre-gI$r.log" env S1_K=1 python3 "$HERE/preturns.py" pre "$KV/gI$r" "$T"; contents+=("gI$r"); fi
+  bg "$KV/pre-gN$r.log" env S1_K=1 python3 "$HERE/series.py" preplan "$KV/gN$r" $(seq 1 8); contents+=("gN$r")
 done
+while [ "$(jobs -rp | wc -l)" -gt 0 ]; do wait -n || fail=1; done
+[ "$fail" = 0 ] || { tail -30 "$KV"/pre-g*.log; echo "precompute failed (logs above; batch driver interface: series.py header)"; exit 1; }
+secs[plans_and_turns]=$(( $(date +%s) - t0 )); log "plans and turns: ${secs[plans_and_turns]} s"
+grep -h '^pre turn\|^preplanned' "$KV"/pre-g*.log || true
 if [ "${S1_PRE_K3:-0}" = 1 ]; then
   k3() { for t in 1 2 3; do SPIKE_TEST_KEYS=1 python3 spike/session.py turn "$KV/k3" "$t"; done; }
   timed k3 k3

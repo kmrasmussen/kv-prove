@@ -19,7 +19,8 @@ export LC_ALL=C
 RUN=${1:?usage: pod-session1.sh RUN_ID}
 KV=${S1_ROOT:-/dev/shm/kv}
 DRY=${S1_DRYRUN:-0}
-REPS=${S1_REPS:-1}
+REPS=${S1_REPS:-3}
+export S1_K=${S1_K:-4}   # sessions per batch in every regime (toy: 2 cards x 2 slots, so at most 4); 1 = ablation only
 OUT=$KV/out
 TREE=$KV/fp2
 VENV=${S1_VENV:-$KV/venv}
@@ -164,12 +165,17 @@ fi
 KEYS=${S1_KEYS:-test}; TURNS=${S1_TURNS:-8}
 # EQ (lead's decision (a)): CPU replay tensors on the pod's spare cores, on the GPU runs' inputs; real-key mode only
 if [ "$KEYS" = real ] && [ -z "${S1_EQ_CMD+x}" ]; then
-  S1_EQ_CMD="python3 $HERE/eqhook.py $KV/gI1 $KV/gN1 $(seq -s' ' 1 $(( TURNS < 8 ? TURNS : 8 )))"
+  # eq.py compares one session's turn with its plain run: with k > 1, on the k = 1 ablation folders (batched EQ: EQ lane)
+  if [ "$S1_K" -gt 1 ]; then eqi=$KV/gIa eqn=$KV/gNa; else eqi=$KV/gI1 eqn=$KV/gN1; fi
+  S1_EQ_CMD="python3 $HERE/eqhook.py $eqi $eqn $(seq -s' ' 1 $(( TURNS < 8 ? TURNS : 8 )))"
 fi
 export S1_KEYS=$KEYS S1_GPU_LOCK=$OUT/gpu.lock S1_GPU_BUSY=$OUT/gpu-busy.jsonl
 
 if [ "$DRY" = 1 ]; then
-  step dry-series-import python3 -c "import runpy; runpy.run_path('$HERE/series.py', run_name='not_main'); print('series.py imports ok, keys $KEYS')"
+  step dry-series-import python3 -c "import runpy; runpy.run_path('$HERE/series.py', run_name='not_main'); print('series.py imports ok, keys $KEYS, k $S1_K (batch driver interface present)' if $S1_K > 1 else 'series.py imports ok, keys $KEYS, k 1')" \
+    || die "series.py with k=$S1_K: the batch driver (S1_BATCH_DRIVER) is missing or lacks the interface (series.py header)"
+  for d in "$KV"/gN1 "$KV"/gI1 $([ "$S1_K" -gt 1 ] && [ "${S1_ABLATION:-1}" = 1 ] && echo "$KV/gNa"); do
+    [ -d "$d" ] || die "dry run: precomputed $d missing (precompute.sh)"; done
   verdict "DRY RUN: preflight, verify, python, libraries, pre-s1 passed; GPU parts not run"
   finish; exit 0
 fi
@@ -213,11 +219,18 @@ incremental_lane() {
 }
 # EQ needs no GPU output (CPU replay of the precomputed plans and witness-key stacks): it starts now, on the spare cores
 if [ -n "${S1_EQ_CMD:-}" ]; then bash -c "$S1_EQ_CMD" > "$OUT/eq.log" 2>&1 & EQ=$!; say "EQ started: $S1_EQ_CMD"; fi
+# The ablation row (one session per batch), once, after the batched reps, unless S1_ABLATION=0
+ablation_lane() {
+  [ "${S1_ABLATION:-1}" = 1 ] && [ "$S1_K" -gt 1 ] || return 0
+  S1_K=1 S1_LANE=ablation-naive python3 "$HERE/series.py" run "$KV/gNa" 1 "$(seq -s, -f 'n%g' 1 8)"
+  S1_K=1 S1_LANE=ablation-incremental python3 "$HERE/series.py" run "$KV/gIa" 1 "$(seq -s, -f 'i%g' 1 "$TURNS")"
+}
 naive_lane > "$OUT/lane-naive.log" 2>&1 & NL=$!
 incremental_lane > "$OUT/lane-incremental.log" 2>&1 & IL=$!
 if [ -n "${S1_AP_CMD:-}" ]; then bash -c "$S1_AP_CMD" > "$OUT/ap.log" 2>&1 & AP=$!; say "AP started: $S1_AP_CMD"; fi
 wait $NL; say "naive lane done (exit $?)"
 wait $IL; say "incremental lane done (exit $?)"
+ablation_lane > "$OUT/lane-ablation.log" 2>&1; say "ablation lane done (exit $?)"
 grep -h '^ROW' "$OUT"/lane-*.log | tee "$OUT/rows.txt"
 if [ -n "${EQ:-}" ]; then
   wait "$EQ"; rc=$?
@@ -234,7 +247,7 @@ if [ "$KEYS" = real ]; then verdict "B: incremental lane ran under real keys (--
 else verdict "B: SKIPPED in test-key mode (real-key GPU: S1_KEYS=real with the int/s1 build and the int/s1-drv driver)"; fi
 
 # 8. Summary: the table, and GPU-busy minutes against wall minutes ------------------------------------------------------------
-python3 "$HERE/series.py" summary $(ls -d "$KV"/gN* "$KV"/gI* 2> /dev/null) | tee "$OUT/summary.md"
+python3 "$HERE/series.py" summary $(ls -d "$KV"/gN* "$KV"/gI* 2> /dev/null) | tee "$OUT/summary.md"   # per k
 python3 - "$OUT/gpu-busy.jsonl" "$T0" << 'PY' | tee -a "$OUT/summary.md"
 import json, os, sys, time
 rows = [json.loads(x) for x in open(sys.argv[1])] if os.path.exists(sys.argv[1]) else []
