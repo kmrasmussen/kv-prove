@@ -1,0 +1,118 @@
+name: Pod-readiness gate (Big Iron)
+
+# Before anyone asks for an H100: this rehearses the exact pod session (series + script) on a CPU-only Ubuntu 24.04
+# container and says READY or NOT READY. No GPU. See fp2-ext/gate/README.md. A green run of this workflow is READY.
+
+on:
+  push:
+    branches: ["ci/**", "int**"]
+    paths: ["fp2-ext/**", ".github/workflows/pod-readiness.yml"]
+  workflow_dispatch:
+    inputs:
+      series:
+        description: "Patch series folder (in the ref the run starts on)"
+        default: "fp2-ext/patches/gpu-B2b"
+        type: string
+      pod_script:
+        description: "Pod session script, as a path in pod_ref"
+        default: "fp2-ext/pod/pod-session1.sh"
+        type: string
+      pod_ref:
+        description: "Branch or commit that holds the pod scripts"
+        default: "ops/h100-s1"
+        type: string
+      keys:
+        description: "S1_KEYS for the session: test (B2b driver, --test-keys) or real (int/s1 build, int/s1-drv driver)"
+        default: "test"
+        type: string
+      reps:
+        description: "S1_REPS (the runbook uses 2)"
+        default: "2"
+        type: string
+      build_run:
+        description: "build-fp2-gpu.yml run id to use (default: the newest successful run with this series' tree)"
+        default: ""
+        type: string
+      exec_max_t:
+        description: "GPU calls of turns/plains up to this t run on the CPU prover (more costs runner time)"
+        default: "1"
+        type: string
+
+permissions:
+  contents: read
+  actions: write   # read the build's artifacts; start build-fp2-gpu.yml when this series has none
+
+concurrency:
+  group: pod-gate-${{ github.ref }}-${{ inputs.series || 'default' }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate ${{ inputs.series || 'fp2-ext/patches/gpu-B2b' }} with ${{ inputs.pod_script || 'fp2-ext/pod/pod-session1.sh' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    container:
+      image: ubuntu:24.04
+    env:
+      SERIES_DIR: ${{ inputs.series || 'fp2-ext/patches/gpu-B2b' }}
+      POD_SCRIPT: ${{ inputs.pod_script || 'fp2-ext/pod/pod-session1.sh' }}
+      GATE_POD_REF: ${{ inputs.pod_ref || 'ops/h100-s1' }}
+      GATE_KEYS: ${{ inputs.keys || 'test' }}
+      GATE_REPS: ${{ inputs.reps || '2' }}
+      GATE_EXEC_MAX_T: ${{ inputs.exec_max_t || '1' }}
+      GATE_REF: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GATE: /gate
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The pod image (an Ubuntu 24.04 CUDA template) has these; ubuntu:24.04 does not. The gate's own tools are gcc,
+      # binutils (the libcuda stand-in), git (checkout) and procps (pgrep). Everything else the session needs it installs itself.
+      - name: Image (Ubuntu 24.04, glibc 2.39, Python 3.12)
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends -qq python3 curl ca-certificates git procps gcc libc6-dev binutils util-linux xz-utils file
+          ldd --version | head -1; python3 --version; nproc; free -g | head -2; df -h / | tail -1; mount | grep ' /dev/shm '
+      - uses: actions/checkout@v4
+        with:
+          path: kv
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GATE_POD_REF }}
+          path: podref
+          sparse-checkout: fp2-ext/pod
+      - name: Gate
+        id: gate
+        run: |
+          set -uo pipefail
+          echo "pod scripts: $GATE_POD_REF @ $(git -C podref rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          export GATE_POD_REF="$GATE_POD_REF@$(git -C podref rev-parse --short=12 HEAD)"
+          rc=0
+          bash kv/fp2-ext/gate/run-gate.sh "kv/$SERIES_DIR" "podref/$(dirname "$POD_SCRIPT")" "$(basename "$POD_SCRIPT")" "${{ inputs.build_run }}" || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        run: cat /gate/report/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || echo "no report" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-report
+          path: /gate/report
+          retention-days: 30
+      # precompute.sh's products, for push-to-pod.sh (PRE=...): the pod unpacks them and never runs pip or the planner
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pod-pre
+          path: /gate/pre
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Verdict
+        if: always()
+        run: |
+          grep -m1 '^# Pod-readiness gate' /gate/report/gate-report.md || true
+          [ "${{ steps.gate.outputs.rc }}" = 0 ]
