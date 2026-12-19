@@ -1,39 +1,56 @@
 # KV-Prove: Zero-Knowledge Proofs for Multi-Turn Agentic LLM Inference
 
-> **Attribution & Fork Notice:** This repository is a fork of [Anthropic's open-source FlashProve repository](https://github.com/anthropics/FlashProve) (Apache 2.0). KV-Prove preserves FlashProve's original attribution, [LICENSE](LICENSE), [NOTICE](NOTICE), and core prover, verifier, and Lean 4 foundation while extending it for incremental multi-turn inference. See the [original FlashProve documentation](#flashprove-upstream) below.
+> **Attribution & Fork Notice:** This repository (`kmrasmussen/kv-prove`) forks [Anthropic's open-source FlashProve v1 (`0.16.0-rc.26`, Nov 2026)](https://github.com/anthropics/FlashProve) (Apache 2.0). KV-Prove preserves FlashProve's original attribution, [LICENSE](LICENSE), [NOTICE](NOTICE), and core prover, verifier, and Lean 4 foundation while extending it for incremental multi-turn inference. See the [original FlashProve documentation](#flashprove-upstream) below.
+>
+> **Note on FlashProve 2 (`0.20.0`, Dec 17, 2026):** Anthropic's concurrent **FlashProve 2 (`0.20.0`, Dec 17, 2026)** release improves single-turn proving performance, but still re-proves the full chat history from scratch on every turn (incurring `160–190×` vLLM overhead on long multi-turn agents). KV-Prove's incremental KV-cache commitment and LSM re-blinding layer is strictly orthogonal to single-turn prover speedups and composes cleanly on top of them.
+>
+> **KV-Prove Paper:** Please read our KV-Prove paper on branch [`kv-prove-paper-v1`](https://github.com/kmrasmussen/kv-prove/tree/kv-prove-paper-v1) (to be merged into `paper/` before Monday's release) rather than upstream FlashProve's [`paper/paper.pdf`](paper/paper.pdf) currently in this directory.
 
 ## What KV-Prove Adds
 
 KV-Prove extends FlashProve's exact-integer IOP stack with prefix-reusing KV-cache commitments, LSM re-blinding, and cross-layer batched openings so multi-turn agentic LLM inference can be proved incrementally ($\Theta(c)$ trace, $\Theta(N c^2)$ attention, and $O(1)$ mask overhead per turn) rather than re-proving the full context from scratch.
 
-- **`kv-prove/`** — Lean 4 protocol specification & theorems, Python agentic pre-action tool-gating harness (`kv-prove/harness/`), wire protocol tests, and interactive UI (`kv-prove/ui/`).
-- **`kv-prove-soundness/`** — Formal Lean 4 soundness, completeness, zero-knowledge, and bit-for-bit prefix-equivalence proofs building on FlashProve's `lean/` library.
-- **`prover/` & `verifier/`** — Incremental CUDA prover (`cp_prove`) and CPU verifier (`cp_verify`) supporting full rectangular $c \times (P+c)$ attention sumchecks across turns, plus portable `sm_89` (RTX 4090) and `sm_90` (H100) builds.
-- **`blocks/`** — Multi-threaded verifier execution primitives (`blocks/parallel.h`) and parallelized IOP/tree/chain verification routines.
-- **`paper/`** *(branch `kv-prove-paper-v1`)* — Full LaTeX paper, figures, and benchmarks.
+- **`kv-prove/`** — Lean 4 protocol specification, calibrated cost-model theorems, Python agentic pre-action tool-gating harness (`kv-prove/harness/`), wire protocol tests, and interactive UI (`kv-prove/ui/`).
+- **`kv-prove-soundness/`** — Formal Lean 4 soundness, completeness, zero-knowledge (`LSMReblindSound`), and bit-for-bit prefix-equivalence proofs building on FlashProve's `lean/` library.
+- **`crates/kv-prove-verify/`** — Zero-unsafe (`#![forbid(unsafe_code)]`), zero-dependency Rust + `wasm32` verifier core (`KVPRV002` blinded LSM verifier, subproof segments, attention shape checks, and `cp_verify_rs` CLI).
+- **`prover/` & `verifier/`** — Incremental CUDA prover (`cp_prove`), fused exact-integer decode engine (`prover/p2_fused/`), and deep-cut optimized CPU verifier (`cp_verify`) supporting full rectangular $c \times (P+c)$ attention sumchecks across turns, plus portable `sm_89` (RTX 4090) and `sm_90` (H100) builds.
+- **`blocks/`** — Multi-threaded verifier execution primitives (`blocks/parallel.h`), blinded KV/LSM primitives, and parallelized IOP/tree/chain verification routines.
+- **`paper/`** *(KV-Prove paper on branch `kv-prove-paper-v1`, to be merged into `paper/` before Monday release; existing `paper/paper.pdf` is upstream FlashProve v1's paper)* — Full LaTeX paper, figures, and benchmarks.
 - **`docs/kv-prove/`** *(branch `kv-prove-docs`)* — KV-Prove architecture notes, protocol specifications, and benchmark reports.
 
 ## Quickstart
 
-### 1. Build Lean 4 formal proofs (`kv-prove/`)
+### 1. Build Lean 4 formal protocol & cost-model proofs (`kv-prove/`)
 
 ```sh
 cd kv-prove && lake build
 ```
 
-### 2. Run the KV-Prove wire protocol & harness tests (`kv-prove/`)
+### 2. Build Lean 4 formal soundness & LSM re-blinding proofs (`kv-prove-soundness/`)
+
+```sh
+cd kv-prove-soundness && lake build
+```
+
+### 3. Run the zero-unsafe Rust verifier test suite (`crates/kv-prove-verify/`)
+
+```sh
+cd crates/kv-prove-verify && cargo test --release
+```
+
+### 4. Run the KV-Prove wire protocol & harness tests (`kv-prove/`)
 
 ```sh
 cd kv-prove && uv run python harness/test_wire_protocol.py
 ```
 
-### 3. Build the CPU verifier (`verifier/`)
+### 5. Build the CPU verifier (`verifier/`)
 
 ```sh
 ./verifier/build.sh
 ```
 
-### 4. Download prebuilt CUDA binaries (recommended — `$0` CI builds)
+### 6. Download prebuilt CUDA binaries (recommended — `$0` CI builds)
 
 Building `cp_commit` and `cp_prove` takes ~30 minutes of CPU time and needs no GPU. Download prebuilt `sm_90a` (H100) or `sm_89` (RTX 4090 / L4) binaries from [`.github/workflows/build-cuda-binaries.yml`](.github/workflows/build-cuda-binaries.yml) instead of compiling on a rented GPU:
 
@@ -46,7 +63,7 @@ gh run download --repo kmrasmussen/kv-prove -n prebuilt-sm89  -D ./prebuilt/sm89
 gh workflow run build-cuda-binaries.yml --repo kmrasmussen/kv-prove -f arch=sm_90a
 ```
 
-### 5. Build the CUDA prover locally for RTX 4090 / `sm_89` (`prover/`)
+### 7. Build the CUDA prover locally for RTX 4090 / `sm_89` (`prover/`)
 
 ```sh
 ./prover/build_sm89.sh
@@ -253,7 +270,7 @@ See [SUITE.md](SUITE.md).
   [Known limits](guide/known-limits.md), [Performance](guide/performance.md), [Terms](guide/terms.md).
 - **Reference:** [docs](docs/README.md), [glossary](docs/glossary.md), [protocol](docs/protocol.md),
   [format spec](docs/format/FORMAT.md), [Lean library](lean/README.md),
-  [Lean verifier](tools/lean-verify/README.md), [tests](SUITE.md), [paper](paper/paper.pdf),
+  [Lean verifier](tools/lean-verify/README.md), [tests](SUITE.md), [upstream FlashProve v1 paper](paper/paper.pdf),
   [SECURITY.md](SECURITY.md).
 - **Examples and checks:** [the stored example](examples/accepted-proof/README.md),
   [a full-size proof](examples/full-size/README.md),
