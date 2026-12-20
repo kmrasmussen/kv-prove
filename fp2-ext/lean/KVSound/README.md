@@ -10,6 +10,7 @@ This directory adds machine-checked Lean 4 soundness proofs directly on top of F
   - KV-cache commitments `C_KV : Fin T → Commitment` may be chosen **adaptively** across turns by a cheating prover.
   - Cross-turn cryptographic binding (`K_j` exported at turn `j` equals `K_j` read at every turn `t > j`) is proved from ROM collision resistance (`Good.pre`), not assumed (`KVSound.KVSession.committed_under_unique`).
   - Turn `t`'s single-turn claim (`TurnStepClaim`) never reads earlier turns' tokens; induction proves exported KV caches equal `kvOf N (hist ++ turn)` and turn outputs match FlashProve 2's full-conversation `N.run greatest`.
+- `MultiTurnComplete.lean` — Proves single-stack (`committed_release_check`), arbitrary `n`-stack (`MultiStackProtocol.complete_rom`), and end-to-end `T`-turn KV-Prove completeness (`KVSession.multiTurn_complete_rom`) on FlashProve 2's `FaceProof.ProverGeneral`, `CompileCompleteWhereFound`, and `WorkEnd`, with error 0 under `endRule.on h` and ROM failure probability `≤ 1 / 2^250` across all `T` turns simultaneously.
 - `AxiomsCheck.lean` — `#print axioms` audit verifying only Lean's standard three axioms (`propext`, `Classical.choice`, `Quot.sound`) across all headline theorems.
 
 ## Explicitly Declared Hypotheses (Scope Boundary)
