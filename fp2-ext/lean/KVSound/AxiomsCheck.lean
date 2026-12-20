@@ -9,7 +9,7 @@ import KVSound.MultiTurnComplete
 #print axioms KVSound.turnRunFromCache_eq_of_agree
 #print axioms KVSound.KVSession.committed_under_unique
 #print axioms KVSound.KVSession.multiTurn_sound
-#print axioms KVSound.fullRunSatisfies_greedy_iff
+#print axioms KVSound.fullRunSatisfies_greedy
 #print axioms KVSound.committed_release_check
 #print axioms KVSound.MultiStackProtocol.complete_whereFound
 #print axioms KVSound.MultiStackProtocol.complete_under_endRule
