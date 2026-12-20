@@ -8,4 +8,4 @@ import KVSound.MultiTurnKV
 #print axioms KVSound.turnRunFromCache_eq_of_agree
 #print axioms KVSound.KVSession.committed_under_unique
 #print axioms KVSound.KVSession.multiTurn_sound
-#print axioms KVSound.fullRunSatisfies_greedy_iff
+#print axioms KVSound.fullRunSatisfies_greedy

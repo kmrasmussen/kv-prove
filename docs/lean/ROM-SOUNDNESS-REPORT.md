@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-19
 **Location:** `fp2-ext/lean/`
-**Verdict:** **LEVEL A (PARTIAL JACKPOT) — Proved & compiled real multi-stack + multi-turn ROM soundness (`C14`) directly on FlashProve 2's actual Lean ROM compiler + `KL.Eval.Transformer` (`lake build KVSound` exit 0, 107 theorems, 2,475 lines, 0 `sorry`, standard 3 axioms only), while pinpointing the exact multi-week wall that remains for concrete `klv keep` / schedule verification.**
+**Verdict:** a **conditional** multi-stack and multi-turn composition theorem, built on FlashProve 2's Lean ROM compiler and `KL.Eval.Transformer` (`lake build KVSound` exit 0; 107 stated theorems; no `sorry`; only the standard three axioms). It assumes per-turn circuit soundness (`batchSound`), models no safeguard, assumes distinct stack labels (false for the current prover), and does not show non-vacuity. See "Corrections" at the end.
 
 ---
 
@@ -79,7 +79,7 @@ cd <workspace>/evidence-lean-soundness && lake build KVSound
 'KVSound.turnRunFromCache_eq_of_agree' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KVSound.KVSession.committed_under_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KVSound.KVSession.multiTurn_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
-'KVSound.fullRunSatisfies_greedy_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KVSound.fullRunSatisfies_greedy' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 ### Headline Theorems Proved
@@ -111,7 +111,7 @@ cd <workspace>/evidence-lean-soundness && lake build KVSound
      $$\le \varepsilon_{\text{string}} + \frac{(2T + 14)\binom{q_c + q_p + \sum_t V_t + 2}{2}}{2^{256}} + (q_c + q_p)\varepsilon_{\text{round}} + \sum_{t=0}^{T-1} \varepsilon_{\text{total}}(t).$$
    - Notice: `cq + pq` is charged **once** across the whole `T`-turn session (not `T` times), `C_KV[t]` is never assumed honest, cross-turn consistency is proved via `Good.pre`, and the final predicate speaks of FlashProve 2's **plain full-conversation `N.run greatest`** on `hist_t ++ prompt_t`!
 
-6. **`KVSound.fullRunSatisfies_greedy_iff`** ([MultiTurnKV.lean:1426](file://fp2-ext/lean/KVSound/MultiTurnKV.lean#L1426-L1441))
+6. **`KVSound.fullRunSatisfies_greedy`** ([MultiTurnKV.lean:1426](file://fp2-ext/lean/KVSound/MultiTurnKV.lean#L1426-L1441))
    Concrete instantiation for exact greedy decoding (`score = 0`): every reply token `output[k]` of turn `t` is unsaturated and achieves the maximum logit of FlashProve 2's plain full-conversation `(N.run greatest).logits (hist_t ++ prompt_t ++ output_t.take k)`.
 
 ---
@@ -129,8 +129,7 @@ Our theorem is **non-circular** (it never assumes honest provers, honest KV cach
    Assumes `modelPart`, all `kvPart j`, and all `T` batch proofs have pairwise distinct short transcript labels (see the `cpu/commit.cpp:317,352` finding above).
 3. **Model scheme scope (`KL.Eval.Transformer` / `int_transformer` only):**
    Covers FlashProve 2's `int_transformer` scheme (`KL/TurnEquiv.lean`), not `bf16`, `hybrid`, or `general`.
-4. **Safeguard scope (honest by construction):**
-   `FullRunSatisfies` covers **model outputs and KV caches** over the full conversation (and can include per-turn safeguard bits if a safeguard stack is added), without falsely claiming full-history safeguard coverage when safeguards are evaluated only on a turn's own tokens.
+4. **Safeguard scope: none.** The turn protocols contain no safeguard stack at all (FlashProve 2's optional safeguard is not modelled), and each turn's `spec` is evaluated only at that turn's positions. The theorem does not cover FlashProve 2's safeguard, neither per turn nor over the whole conversation.
 5. **Rust verifier / `klv` correspondence & ROM heuristic:**
    Even upstream FlashProve 2 does not verify its Rust verifier (`verifier/src/`) in Lean; upstream proves `klv` (Lean executable) equivalence via `KL/FinalTop.lean`, which is currently 2-stack hardcoded.
 
@@ -140,11 +139,23 @@ Our theorem is **non-circular** (it never assumes honest provers, honest KV cach
 |---|---|---|
 | **M1 — Multi-stack `KL.Pair` & `KL.GuardSound` (`N`-stack kernel)** | Generalize `KL/Guard.lean` (`Pair`, leaf IDs `8..12` → dynamic `5 * k` slots for `k` extra committed stacks) and `KL/GuardSound.lean` (`batch_enforces` for `n` oracles in `KL.enforce`). Reuses `KL/Enforce.lean` directly! | **3–5 days** (medium, localized: ~600–1,000 lines, no changes to `Enforce.lean` or `FaceProof`) |
 | **M2 — Multi-stack `klv keep` (`KL/Klv*.lean` + label whitelist)** | Generalize `KL/Klv.lean` (`Papers`: `model/guard : Half` → `List Half` / `kv : List Half`), update `KL/Ahead.lean:262` / `AheadShy.lean:26` label whitelist for `"kv<t>"` / `"kv<t>-sample"`, and wire `kv` stacks into `klv keep` + `cpu/commit.cpp` label fix. | **1–2 weeks** (touches ~15–25 `KL/Klv*` and `KL/Ahead*` files) |
-| **M3 — Concrete KV-circuit-to-`evalTurn` lowering (`KL/Eval*` + `DslTie`)** | Prove that the concrete arithmetic rules emitted by `functions/ints/rules.py` (RoPE offset, `past` attention tiles, `export_mask * writes[k/v]`) imply `TurnStepClaim` (both `TurnExportEq` and `turnTap` logits/scores) — mirroring how upstream's `KL/EvalInt*.lean` + `KL/EvalTransformer*.lean` + `KL/DslTie.lean` tie single-turn circuits to `KL.Eval.Transformer`. | **2–4 weeks** (the heaviest single piece; depends on how much of `KL/EvalTransformer*.lean` is modularized vs. monolithic) |
+| **M3 — Concrete KV-circuit-to-`evalTurn` lowering (`KL/Eval*` + `DslTie`)** | Prove that the concrete arithmetic rules emitted by `functions/ints/rules.py` (RoPE offset, `past` attention tiles, `export_mask * writes[k/v]`) imply `TurnStepClaim` (both `TurnExportEq` and `turnTap` logits/scores) — mirroring how upstream's `KL/EvalInt*.lean` + `KL/EvalTransformer*.lean` + `KL/DslTie.lean` tie single-turn circuits to `KL.Eval.Transformer`. | **2–4 weeks per this report; an independent bottom-up estimate gives 5–9 weeks** (the heaviest single piece; depends on how much of `KL/EvalTransformer*.lean` is modularized vs. monolithic) |
 | **M4 — Full `lean-spec` / `FinalTop` integration (optional: ZK + links + `spec-check`)** | Generalize `KL/FinalTop.lean`, `KL/IopIndexed*.lean`, and `lean-spec/Proofs/` (605+ files mentioning `safeguard`) if full zero-knowledge, renewals/links, and `lean-spec` parity are required. | **3–6 weeks** (only needed for full upstream parity; NOT needed for soundness alone) |
 
 ### Bottom Line for the Paper & Engineering Roadmap
 
-- **We DID get lucky where it matters cryptographically:** FlashProve 2's actual Lean ROM compiler (`Committed`, `check_linked`, `Family.fair`, `fair_prob_le`, `Proof.commit_binds`, `Good.pre`) + `KL/TurnEquiv.lean` compose cleanly into a **real, non-circular, zero-`sorry`, 3-axiom multi-turn ROM soundness theorem (`KVSession.multiTurn_sound`)** with adaptive KV commitments, proved cross-turn commitment binding, and bit-for-bit equality to FlashProve 2's plain full-conversation `N.run greatest`.
+- **What is proved:** FlashProve 2's Lean ROM compiler pieces (`Committed`, `check_linked`, `Family.fair`, `fair_prob_le`, `Proof.commit_binds`, `Good.pre`) and `KL/TurnEquiv.lean` compose into a conditional multi-turn theorem (`KVSession.multiTurn_sound`): adaptive KV commitments, cross-turn binding proved from the ROM, and agreement with FlashProve 2's full-conversation `N.run` — all under the hypotheses listed above.
 - **We did NOT defeat the concrete-schedule/`klv keep` wall** — connecting concrete `functions/ints/rules.py` schedules and `klv` to `KVSession` remains a real **3–6 week** formalization effort (M1 + M2 + M3), and full `lean-spec` / ZK parity is an additional **3–6 weeks** (M4).
-- **Honest paper claim right now:** We have a mechanized, zero-`sorry` Lean 4 proof (standard 3 axioms only, built directly on FlashProve 2's actual compiled ROM library and `KL.Eval.Transformer`) of **both** (a) arbitrary `n`-stack compiler ROM soundness & binding (`MultiStackProtocol.compile_sound`, `stack_binds`), and (b) end-to-end adaptive `T`-turn session soundness (`KVSession.multiTurn_sound`, C14), reducing full-conversation multi-turn ROM soundness cleanly to single-turn round-by-round IOP soundness of each turn's `(t + 2)`-stack schedule (`TurnStepClaim`).
+- **Accurate claim:** assuming each turn's concrete proof is round-by-round sound for `TurnStepClaim` (unproved), and for a protocol without a safeguard and with distinct stack labels (not the current prover), an accepted T-turn session is sound with respect to FlashProve 2's full-conversation evaluation; cross-turn binding is proved, not assumed. This is not a proof that KV-Prove as implemented is sound.
+
+
+## Corrections (added in review, 2026-12-20)
+
+An independent review (build, axioms, statement-vs-docstring, vacuity, safeguard) found, and this revision corrects:
+1. **Docstring vs statement:** `multiTurn_sound`'s docstring listed a "KV cache fails to agree with `kvOf`" failure case that the statement does not contain. The docstring now matches the statement; KV agreement is the separate lemma `multiTurn_kv_agree`, used inside the proof.
+2. **Overclaiming language** ("partial jackpot", "real multi-turn ROM soundness", "honest paper claim right now") is withdrawn. The accurate claim: *assuming each turn's proof is sound for `TurnStepClaim`, an accepted T-turn session is sound with respect to FlashProve 2's full-conversation evaluation; cross-turn binding is proved from the ROM.*
+3. **No safeguard is modelled** (not "turn-local": absent).
+4. **`allSessionLabelsNodup` is false for the current prover** (every KV stack has the same labels); the theorem does not apply to the shipped code until that changes.
+5. **Non-vacuity is not shown**: no `KVSession` is constructed, not even for T = 1.
+6. **Effort:** an independent bottom-up estimate puts M1–M3 at **9–16 focused weeks** (central ~12), against this report's 3–6. FlashProve 2's program-to-relation proof is generic, but over Lean-written rules for a closed set of line-ups with exactly two stacks, so KV-Prove needs new Lean rules and a new forcing proof, not just `klv keep`.
+7. `fullRunSatisfies_greedy_iff` proved one direction only; renamed `fullRunSatisfies_greedy`.
