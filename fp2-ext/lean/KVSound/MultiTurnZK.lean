@@ -1,40 +1,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
 KVSound/MultiTurnZK.lean:
-Multi-Stack and Multi-Turn ROM Zero-Knowledge / Hiding for KV-Prove built directly on
-FlashProve 2's real Random Oracle Model ZK library (`HashCoreProof/ZK/{Lazy,Game,DeferS}.lean`,
-`Hide/Twin2/{Sealed,Top,Tags,SealedKeys}.lean`, `VerifiableInference/LabelledZeroKnowledgeTools.lean`).
+An idealised salted-leaf zero-knowledge step for multi-turn sessions, conditional on per-turn
+HVZK, built on FlashProve 2's generic ROM ZK engine (`HashCoreProof/ZK/{Lazy,Game,DeferS}.lean`,
+`Hide/Twin2/{Sealed,Top,Tags,SealedKeys}.lean`).
 
-Proves — with ZERO `sorry`, ZERO `admit`, ZERO custom axioms — the full quantitative ROM
-zero-knowledge and model/KV-cache indistinguishability theorems for a `T`-turn KV-Prove session
-with `1 + T` salted commitment stacks (`C_W` and `C_kv[0 .. T-1]`):
+What is proved (no `sorry`, no `admit`, no custom axioms):
+1. `sd_lrealK_idealF`: FlashProve 2's `deferS` and `idealF_le_lrealK` combined into a two-sided
+   statistical-distance bound `(n + q + |ι|) * (|ι| / |S|)` between real salted hashing (`lrealK`)
+   and deferred-salt programming (`idealF`).
+2. `leafSaltKey_input`: the salt is recovered from FlashProve 2's tag-1 `LeafRule.salted` leaf input.
+3. `refToIdx_inj_across_turns`: in this model's own copy assignment (turn `t` opens copy `t` of
+   `C_W` and copy `t - j` of `C_kv[j]`), references from different turns never coincide.
+4. `simSessionExp_consistent`: the simulator's query log is consistent with probability 1.
+5. `multiTurn_rom_zk`: the real eager-ROM experiment of this model is within
+   `(∑ t, ε t) + (q + |ι|) * (|ι| / 2^256)` of the simulated one, *given* `hTurnHVZK`;
+   `multiTurn_rom_indistinguishable`: two executions with the same leak whose per-turn views are
+   ε-close to one common simulator are `2 * (…)`-close.
+The content that is genuinely new is the salted-leaf deferral step (real → `lrealK` → `idealF`
+via `deferS`), with error `(q + |ι|) * |ι| / 2^256`, and the hybrid over turns.
 
-1. **Two-Sided ROM Deferred-Salt Bound (`sd_lrealK_idealF`)**:
-   Combines FlashProve 2's `HashCore.ZK.deferS` and `FlashProve.Compiler.Twin2.idealF_le_lrealK`
-   to bound the exact two-sided `statisticalDistance` between real salted hashing (`lrealK`) and
-   deferred-salt lazy ROM programming (`idealF`) by `(n + q + |ι|) * (|ι| / |S|)`.
-2. **Concrete FlashProve 2 Salted Leaf Key Extraction (`leafSaltKey_input`)**:
-   Matches FlashProve 2's exact `LeafRule.salted` (tag `1`, 32-byte salt `Salt32 := Fin (2^256)`)
-   byte-for-byte, proving `leafSaltKey` recovers the exact 32-byte salt from every tag-1 leaf hash
-   and returns `none` on all other tags and internal Merkle node hashes.
-3. **Explicit Read-Budget (`R4`) Enforcement (`refToIdx_inj_across_turns`)**:
-   Models `m_W ≥ T` working copies for `C_W` and `m_j ≥ T - j` working copies for each `C_kv[j]`.
-   Turn `t` opens leaves only in copy `t` of `C_W` and copy `t - j` of `C_kv[j]` (`j ≤ t`),
-   guaranteeing that NO salted leaf `(stack, copy, place)` is ever opened twice across all `T`
-   turns (`OpensOnce`).
-4. **Explicit Stateful ROM Simulator (`KVSessionSim`) with Probability-1 Consistency**:
-   Constructs an explicit stateful ROM simulator seeing ONLY public stack dimensions and per-turn
-   public leakage `leak : Fin T → PublicLeak` — NEVER seeing model weights `N` or KV caches
-   `K_0 .. K_{T-1}` — and proves `simSessionExp_consistent` (`queryLog.Consistent` with prob 1).
-5. **Headline Multi-Turn ROM ZK & Privacy Theorems (`multiTurn_rom_zk`, `multiTurn_rom_indistinguishable`)**:
-   Bridges FlashProve 2's ACTUAL eager `uniformRandomOracle` (`VerifiableInference.Prob`) via
-   `HashCore.ZK.prob_eq_lrun` → `lrealK` → `idealF` → `KVSessionSim`, proving against ANY adaptive
-   `q`-query malicious ROM verifier `V`:
-     `SD(Prob(realSessionROA R V), eventProbability(simSessionExp Sim leak V))`
-       `≤ (∑ t : Fin T, ε t) + (q + |ι|) * (|ι| / 2^256)`
-   where `|ι| = m_W * L_W + ∑ j, m_j * L_j` is the total number of salted commitment leaves across
-   all `1 + T` stacks, and `ε t` is the per-turn honest-verifier opened-view hiding bound (declared
-   explicitly and non-circularly).
+What it assumes, and how it differs from KV-Prove:
+- Per-turn zero-knowledge is ASSUMED: every `ε t` comes from the hypothesis `hTurnHVZK`.
+  FlashProve 2's `compilerHides` (`Face/Final/FurtherCompilerHides.lean`) is not used.
+- The model is idealised and separate from the #50/#51 protocol (`KVSession`, `verifySession`,
+  `MultiStackProtocol` are never referenced). Every leaf digest is published; there is no Merkle
+  tree, no seal and no Fiat-Shamir. The verifier is passive: it queries the oracle and samples,
+  but sends the prover nothing. Payloads are fixed functions of the secret, so masking randomness
+  cannot be expressed, and `hTurnHVZK` cannot hold for a masking-based scheme in this form.
+- `Sim` is unrestricted in `multiTurn_rom_zk`: it may be built from `R` (e.g. `simTurn := R.turnView`
+  up to tapes), giving `ε = 0`. So "the simulator never sees `N` or `K`" is a property of the
+  field types, not enforced by the theorem. Only `multiTurn_rom_indistinguishable`, where one
+  `Sim` serves two executions, has content. The bound holds trivially at `ε = 1`.
+- The read budget `R4` (`SessionStackLayout.budgetModel`, `budgetKV`, one copy per turn, each leaf
+  opened at most once) is a hypothesis of the model. KV-Prove's prover does not implement it:
+  on FlashProve 2 a KV stack is opened again in every later turn that reads it, under FlashProve 2's
+  per-copy batch budget, and `C_W` is committed once per provider and shared across sessions,
+  whereas this model commits `C_W` fresh per session.
+- The leak is `R.leak` (in `realKVSessionOfHonest`: prompt, output, turn length) plus the layout.
+  The real system also shows KV stack names, frames, roots and the chain (linking a session's
+  turns), the shared `C_W` (linking sessions), and batch-mates under cross-session batching.
+- No `SessionStackLayout`, `RealKVSession` or `KVSessionSim` instance is constructed, and
+  `hTurnHVZK` is never discharged.
 -/
 import HashCoreProof.ZK.DeferS
 import Hide.Twin2.Sealed
@@ -175,11 +182,10 @@ theorem sd_bind_le {α β : Type} (p q : PMF α) (f g : α → PMF β) {ε₁ ε
   (distance_triangle _ (eventProbability (q.bind f)) _).trans
     (add_le_add ((sd_bind_left_le p q f).trans h1) (sd_bind_right_le q f g ε₂ h2))
 
-/-- **Headline Tool (`sd_lrealK_idealF`) — Exact Two-Sided ROM Deferred-Salt Bound**:
-Directly combines FlashProve 2's `HashCore.ZK.deferS` (`DeferS.lean:346`) and
+/-- `sd_lrealK_idealF`, a two-sided deferred-salt bound. Combines FlashProve 2's `HashCore.ZK.deferS` (`DeferS.lean:346`) and
 `FlashProve.Compiler.Twin2.idealF_le_lrealK` (`Sealed.lean:167`) to prove the exact two-sided
 `statisticalDistance` between real salted hashing (`lrealK`) and deferred-salt lazy programming
-(`idealF`), with NO extra factor of 2! -/
+(`idealF`), without an extra factor of 2. -/
 theorem sd_lrealK_idealF {ι S α : Type} [Fintype ι] [Fintype S] [Nonempty S]
     {key : BitString → Option S} {g : G ι S α} {q n : ℕ} {T : Ans}
     (wf : WFS key g (fun _ => none) q) (once : OpensOnce g ∅) (small : Small key T n) :
@@ -243,8 +249,8 @@ theorem littleEndian_inj_32 {a b : ℕ} (ha : a < 2 ^ 256) (hb : b < 2 ^ 256)
     omega
   exact HashCore.le_inj ha' hb' (by simpa [littleEndian_eq] using heq)
 
-/-- **PROVED BY COMPUTATION**: `leafSaltKey` recovers the exact 32-byte salt `s` from EVERY
-FlashProve 2 `LeafRule.salted` hash input! -/
+/-- `leafSaltKey` recovers the 32-byte salt `s` from every FlashProve 2 `LeafRule.salted`
+(tag 1) hash input. -/
 theorem leafSaltKey_input (tree place : ℕ) (padded : Bool) (content : Bytes) (s : Salt32) :
     leafSaltKey (leafSaltInput tree place padded content s) = some s := by
   let padding : Bytes := if padded then List.replicate ((64 - content.length % 64) % 64) 0 else []
@@ -287,17 +293,19 @@ theorem leafSaltKey_even {b : Bytes} (heven : Even b.length) :
 
 end ConcreteSaltedLeaf
 
-/-! ## 3. Multi-Turn KV-Prove Stack Layout, Read Budget `R4`, and Adaptive Verifier -/
+/-! ## 3. Idealised session layout, the model's read budget `R4`, and the passive verifier -/
 
 section SessionModel
 
-/-- Public stack dimensions and read-budget (`R4`) specification for a `T`-turn KV-Prove session
+/-- Public stack dimensions and the model's read budget (`R4`) for an idealised `T`-turn session
 with `1 + T` salted commitment stacks:
 - Stack `0`: model weights `C_W`, with `modelCopies` copies and `modelLeaves` salted leaves per copy;
 - Stacks `1 .. T`: per-turn KV-cache stacks `C_kv[0 .. T-1]`, where `C_kv[j]` has `kvCopies j`
   copies and `kvLeaves j` salted leaves per copy.
 **Read Budget (`R4`)**: `T ≤ modelCopies` (one distinct copy of `C_W` per turn) and
-`∀ j, T - j ≤ kvCopies j` (one distinct copy of `C_kv[j]` for every turn `t ∈ {j .. T-1}`). -/
+`∀ j, T - j ≤ kvCopies j` (one distinct copy of `C_kv[j]` for every turn `t ∈ {j .. T-1}`).
+`R4` is a hypothesis of this model; KV-Prove's prover does not use one copy per turn (it re-opens a
+KV stack in every later turn under FlashProve 2's per-copy batch budget). -/
 structure SessionStackLayout (T : ℕ) where
   modelCopies : ℕ
   modelLeaves : ℕ
@@ -343,7 +351,7 @@ theorem card_sessionLeafIdx {T : ℕ} (L : SessionStackLayout T) :
 /-- A leaf reference opened during turn `t : Fin T`:
 - `.model place`: leaf `place` in copy `t` of the model stack `C_W`, OR
 - `.kv j hj place`: leaf `place` in copy `t - j` of KV stack `C_kv[j]` (`j.val ≤ t.val`).
-Notice that the copy index is deterministically assigned from `(t, j)`, enforcing `R4`! -/
+The copy index is assigned from `(t, j)` by the model, which is how `R4` enters. -/
 inductive ActiveRef {T : ℕ} (L : SessionStackLayout T) (t : Fin T) : Type where
   | model (place : Fin L.modelLeaves) : ActiveRef L t
   | kv (j : Fin T) (hj : j.val ≤ t.val) (place : Fin (L.kvLeaves j)) : ActiveRef L t
@@ -356,9 +364,9 @@ def refToIdx {T : ℕ} (L : SessionStackLayout T) (t : Fin T) : ActiveRef L t �
   | .kv j hj place =>
       Sum.inr ⟨j, (⟨t.val - j.val, by have := L.budgetKV j; omega⟩, place)⟩
 
-/-- **Read-Budget (`R4`) Cross-Turn Disjointness (`refToIdx_inj_across_turns`)**:
-Because turn `t` uses copy `t` of `C_W` and copy `t - j` of `C_kv[j]`, two leaf references from
-different turns (or different references in the same turn) NEVER collide in `SessionLeafIdx L`! -/
+/-- Cross-turn disjointness under the model's copy assignment (`refToIdx_inj_across_turns`):
+because turn `t` uses copy `t` of `C_W` and copy `t - j` of `C_kv[j]`, two leaf references from
+different turns (or different references in the same turn) do not coincide in `SessionLeafIdx L`. -/
 theorem refToIdx_inj_across_turns {T : ℕ} (L : SessionStackLayout T)
     {t₁ t₂ : Fin T} {r₁ : ActiveRef L t₁} {r₂ : ActiveRef L t₂}
     (h : refToIdx L t₁ r₁ = refToIdx L t₂ r₂) :
@@ -453,7 +461,7 @@ theorem mem_kvIndices {T : ℕ} (L : SessionStackLayout T) (j : Fin T) (idx : Se
   · rintro ⟨c, p, rfl⟩; exact ⟨c, p, rfl⟩
   · rintro ⟨c, p, rfl⟩; exact ⟨c, p, rfl⟩
 
-/-- Turn `t`'s publicly observed transcript delivered to the adaptive malicious verifier:
+/-- Turn `t`'s publicly observed transcript delivered to the verifier:
 - `kvDigests`: the newly committed salted leaf digests of `C_kv[t]`,
 - `leak`: turn `t`'s public metadata (prompt, output, turn length),
 - `opened`: the opened leaf references, their payloads, and their 32-byte salts,
@@ -471,10 +479,10 @@ structure SessionView {T : ℕ} (L : SessionStackLayout T) (PublicLeak ProofMsg 
   queryLog : QueryLog
   randomSamples : List ℕ
 
-/-- **Adaptive Malicious Multi-Turn ROM Verifier**:
-Interleaves arbitrary adaptive ROM queries `.query`, private coin flips `.sample`, and turn
-requests `.nextTurn` (which receives turn `t`'s `TurnTranscript`), stopping whenever it chooses.
-`V.QueryBound q` bounds the total number of ROM queries made by `V` across the ENTIRE session! -/
+/-- Multi-turn ROM verifier: interleaves adaptive ROM queries `.query`, private coin flips
+`.sample`, and turn requests `.nextTurn` (which receives turn `t`'s `TurnTranscript`), stopping
+whenever it chooses. It is passive: it sends the prover nothing, and prompts and leaks are fixed in
+advance. `V.QueryBound q` bounds its ROM queries over the whole session. -/
 inductive AdaptiveSessionVerifier {T : ℕ} (L : SessionStackLayout T) (PublicLeak ProofMsg : Type) : Type where
   | stop : AdaptiveSessionVerifier L PublicLeak ProofMsg
   | query (input : BitString) (next : Digest → AdaptiveSessionVerifier L PublicLeak ProofMsg) :
@@ -540,7 +548,7 @@ theorem opensOnce_draw {ι S τ α : Type} [Fintype τ] [Nonempty τ]
   fun _ => h _
 
 /-- Commits a list of salted leaves in `ROA`: draws uniform `Salt32` for each leaf and queries
-the REAL random oracle on FlashProve 2's `idxSaltInput` (tag `1`), storing both digests and salts. -/
+the random oracle on FlashProve 2's `idxSaltInput` (tag `1`), storing both digests and salts. -/
 def commitListROA {α : Type} (payload : SessionLeafIdx L → Bytes) :
     List (SessionLeafIdx L) →
     (List (SessionLeafIdx L × Digest) → (SessionLeafIdx L → Option Salt32) → ROA α) →
@@ -797,15 +805,17 @@ theorem opensOnce_openListG {α : Type} {t : Fin T} (digestOf : SessionLeafIdx L
 
 end Combinators
 
-/-! ## 5. Real Multi-Turn Experiment, Explicit Stateful ROM Simulator, and Consistency -/
+/-! ## 5. Idealised real experiment, simulator, and consistency -/
 
 section RealAndSim
 variable {T : ℕ} {L : SessionStackLayout T} {PublicLeak ProofMsg : Type}
 
-/-- **A Real `T`-Turn KV-Prove Execution** holding the secret model payloads (`modelPayload`),
+/-- An execution of the idealised `T`-turn model, holding the secret model payloads (`modelPayload`),
 the secret per-turn KV-cache payloads (`kvPayload`), public leakage `leak`, and the honest
 per-turn opening generator `realTurn` (which selects distinct leaf positions in copy `t` of `C_W`
-and copy `t - j` of `C_kv[j]`, and outputs turn `t`'s proof message). -/
+and copy `t - j` of `C_kv[j]`, and outputs turn `t`'s proof message). Positions and the proof
+message depend on the tape only, not on the secrets or the oracle; payloads are fixed functions of
+the secret, so masking randomness is not expressible. -/
 structure RealKVSession (L : SessionStackLayout T) (PublicLeak ProofMsg : Type) where
   modelPayload : Fin L.modelCopies → Fin L.modelLeaves → Bytes
   kvPayload : (j : Fin T) → Fin (L.kvCopies j) → Fin (L.kvLeaves j) → Bytes
@@ -823,16 +833,15 @@ def RealKVSession.payload (R : RealKVSession L PublicLeak ProofMsg) : SessionLea
   | Sum.inl (c, p) => R.modelPayload c p
   | Sum.inr ⟨j, (c, p)⟩ => R.kvPayload j c p
 
-/-- **Turn `t`'s Real Opened View** (positions + TRUE secret payloads from `R.payload` + proof message). -/
+/-- Turn `t`'s opened view in the model (positions, secret payloads from `R.payload`, proof message). -/
 def RealKVSession.turnView (R : RealKVSession L PublicLeak ProofMsg) (t : Fin T) (tape : R.RealTape t) :
     List (ActiveRef L t × Bytes) × ProofMsg :=
   let (refs, msg) := R.realTurn t tape
   (refs.map fun r => (r, R.payload (refToIdx L t r)), msg)
 
-/-- **The Real Multi-Turn Verifier Interaction Loop (Eager `ROA`)**:
-Runs against the REAL uniform random oracle `h ← uniformRandomOracle`, committing to each
-new KV stack `C_kv[t]` using `R.kvPayload t` and revealing TRUE secret payloads and TRUE salts
-on every opened leaf! -/
+/-- The model's interaction loop in the eager ROM: runs against `h ← uniformRandomOracle`,
+publishes every salted leaf digest of each new KV stack `C_kv[t]` (from `R.kvPayload t`), and
+reveals the secret payloads and salts of every opened leaf. -/
 def realStepsROA (R : RealKVSession L PublicLeak ProofMsg) :
     AdaptiveSessionVerifier L PublicLeak ProofMsg →
     (turn : ℕ) →
@@ -859,8 +868,9 @@ def realStepsROA (R : RealKVSession L PublicLeak ProofMsg) :
               { view with turns := view.turns ++ [⟨t, tr⟩] }
       else .done view
 
-/-- **The Complete Real `T`-Turn Experiment (`realSessionROA`)**:
-1. Commits to ALL salted leaves of the model stack `C_W` (`modelIndices L`) in the real ROM.
+/-- The model's full experiment (`realSessionROA`):
+1. Publishes the digests of all salted leaves of the model stack `C_W` (`modelIndices L`); `C_W`
+   is committed fresh in each session here.
 2. Runs the adaptive malicious verifier `V` across up to `T` turns. -/
 def realSessionROA (R : RealKVSession L PublicLeak ProofMsg)
     (V : AdaptiveSessionVerifier L PublicLeak ProofMsg) :
@@ -868,7 +878,7 @@ def realSessionROA (R : RealKVSession L PublicLeak ProofMsg)
   commitListROA L R.payload (modelIndices L) fun modelDs modelSalts =>
     realStepsROA R V 0 modelSalts ⟨modelDs, [], [], []⟩
 
-/-- **Real `T`-Turn Experiment as a `G` Program (`realSessionG`)** (for applying `deferS`!). -/
+/-- The same experiment as a `G` program (`realSessionG`), for applying `deferS`. -/
 def realStepsG (R : RealKVSession L PublicLeak ProofMsg) :
     AdaptiveSessionVerifier L PublicLeak ProofMsg →
     (turn : ℕ) →
@@ -902,21 +912,21 @@ def realSessionG (R : RealKVSession L PublicLeak ProofMsg)
     let digOf : SessionLeafIdx L → Digest := fun i => (modelDs.lookup i).getD (fun _ => false)
     realStepsG R V 0 digOf ⟨modelDs, [], [], []⟩
 
-/-- **EXPLICIT Stateful ROM Simulator (`KVSessionSim`)**:
-Takes ONLY public stack layout `L` and per-turn public leakage `PublicLeak` —
-**NEVER receives model weights `N` and NEVER receives ANY KV cache `K_0 .. K_{T-1}`!** -/
+/-- Stateful ROM simulator (`KVSessionSim`). Its fields take the layout `L`, per-turn leakage
+`PublicLeak` and a tape. Note that a `KVSessionSim` value may itself be defined from the secrets
+(e.g. from a `RealKVSession`); `multiTurn_rom_zk` does not exclude that. -/
 structure KVSessionSim (L : SessionStackLayout T) (PublicLeak ProofMsg : Type) where
   SimTape : Fin T → Type
   [fintypeTape : ∀ t, Fintype (SimTape t)]
   [nonemptyTape : ∀ t, Nonempty (SimTape t)]
-  /-- Per-turn honest-verifier simulator: sees ONLY `leak : PublicLeak` and fresh tape,
+  /-- Per-turn honest-verifier simulator: its arguments are `leak : PublicLeak` and a fresh tape;
   outputs simulated `(openedPositions, simulatedPayloads)` and simulated `proofMsg`. -/
   simTurn : (t : Fin T) → PublicLeak → SimTape t → List (ActiveRef L t × Bytes) × ProofMsg
 
 attribute [instance] KVSessionSim.fintypeTape KVSessionSim.nonemptyTape
 
-/-- Simulator's lazy ROM commitment step: samples uniform random digests for all leaves in `idxs`
-WITHOUT knowing any secret payloads! -/
+/-- Simulator's lazy ROM commitment step: samples uniform random digests for all leaves in `idxs`,
+without reading payloads. -/
 def simCommitList {α : Type} :
     List (SessionLeafIdx L) →
     (List (SessionLeafIdx L × Digest) → PMF α) →
@@ -941,8 +951,8 @@ def simOpenList {α : Type} {t : Fin T} (L : SessionStackLayout T)
         let tbl' := G.prog tbl (idxSaltInput L idx content s) (digOf idx)
         simOpenList L digOf rest tbl' fun os tbl'' => k ((r, content, s) :: os) tbl''
 
-/-- **The Explicit Stateful Simulator Loop (`simStepsExp`)**:
-Maintains a consistent lazy ROM table `tbl : Ans` across all `T` turns and all verifier queries! -/
+/-- The simulator loop (`simStepsExp`):
+Maintains a consistent lazy ROM table `tbl : Ans` across all `T` turns and all verifier queries. -/
 def simStepsExp (Sim : KVSessionSim L PublicLeak ProofMsg) (leak : Fin T → PublicLeak) :
     AdaptiveSessionVerifier L PublicLeak ProofMsg →
     (turn : ℕ) →
@@ -972,8 +982,8 @@ def simStepsExp (Sim : KVSessionSim L PublicLeak ProofMsg) (leak : Fin T → Pub
                 { view with turns := view.turns ++ [⟨t, tr⟩] }
       else PMF.pure view
 
-/-- **The Complete Simulated `T`-Turn Experiment (`simSessionExp`)**:
-NEVER accesses model weights `N` or KV caches `K_0 .. K_{T-1}`! -/
+/-- The simulated experiment (`simSessionExp`). Its definition reads only `Sim`, `leak` and `V`;
+whether `Sim` itself was built without the secrets is not constrained. -/
 def simSessionExp (Sim : KVSessionSim L PublicLeak ProofMsg) (leak : Fin T → PublicLeak)
     (V : AdaptiveSessionVerifier L PublicLeak ProofMsg) :
     PMF (SessionView L PublicLeak ProofMsg) :=
@@ -1076,8 +1086,8 @@ theorem simStepsExp_consistent (Sim : KVSessionSim L PublicLeak ProofMsg)
     · rw [PMF.mem_support_pure_iff] at hmem
       exact hmem ▸ logInTable_consistent hlog
 
-/-- **Simulator Consistency Theorem**: Against EVERY adaptive verifier `V`, `simSessionExp`
-produces a consistent ROM query log with probability **1** (inconsistency probability = `0`)! -/
+/-- Simulator consistency: against every verifier `V`, `simSessionExp` produces a consistent ROM
+query log with probability 1. -/
 theorem simSessionExp_consistent (Sim : KVSessionSim L PublicLeak ProofMsg)
     (leak : Fin T → PublicLeak) (V : AdaptiveSessionVerifier L PublicLeak ProofMsg) :
     eventProbability (simSessionExp Sim leak V) {v | ¬ v.queryLog.Consistent} = 0 := by
@@ -1117,7 +1127,7 @@ def OpenedBeforeTurn (L : SessionStackLayout T) (turn : ℕ) (U : Set (SessionLe
     | Sum.inl (c, _) => c.val < turn
     | Sum.inr ⟨j, (c, _)⟩ => j.val + c.val < turn
 
-/-- **Bridge 1 (Exact Eager-to-Lazy-Salted Equality, SD = 0)**:
+/-- Eager-to-lazy-salted equality (statistical distance 0):
 `lrun (realStepsROA R V turn K view) tbl = (lrealK (realStepsG R V turn digOf view) K tbl).map Prod.fst`. -/
 theorem lrun_realStepsROA_eq_lrealK (R : RealKVSession L PublicLeak ProofMsg) :
     ∀ (V : AdaptiveSessionVerifier L PublicLeak ProofMsg) (turn : ℕ)
@@ -1199,8 +1209,8 @@ theorem prob_realSessionROA_eq_lrealK (R : RealKVSession L PublicLeak ProofMsg)
     exact lrun_realStepsROA_eq_lrealK R V 0 ext _ tbl' _ hEnv0
   rw [hPMF]
 
-/-- **`WFS` Proof for `realSessionG`**: Every commitment has extractable 32-byte salt (`leafSaltKey`),
-every opening matches its prior commitment, and only the verifier's `q` queries are charged! -/
+/-- `WFS` for `realSessionG`: every commitment has an extractable 32-byte salt (`leafSaltKey`),
+every opening matches its prior commitment, and only the verifier's `q` queries are charged. -/
 theorem wfs_realStepsG (R : RealKVSession L PublicLeak ProofMsg) :
     ∀ (V : AdaptiveSessionVerifier L PublicLeak ProofMsg) (q turn : ℕ)
       (digOf : SessionLeafIdx L → Digest) (C : Coms (SessionLeafIdx L) Salt32)
@@ -1313,9 +1323,9 @@ theorem wfs_realSessionG (R : RealKVSession L PublicLeak ProofMsg)
       simp [C0, hLookupNone _ hn]
   exact wfs_realStepsG R V q 0 digOf C0 _ hq hC0
 
-/-- **`OpensOnce` Proof for `realSessionG` (from Read Budget `R4`!)**:
-Because each turn `t` opens leaves ONLY in copy `t` of `C_W` and copy `t - j` of `C_kv[j]`,
-and within each turn `opens.Nodup`, NO leaf in `SessionLeafIdx L` is ever opened twice! -/
+/-- `OpensOnce` for `realSessionG`, from the model's read budget `R4`: because each turn `t`
+opens leaves only in copy `t` of `C_W` and copy `t - j` of `C_kv[j]`, and within each turn
+`opens.Nodup`, no leaf in `SessionLeafIdx L` is opened twice. (KV-Prove does not satisfy `R4`.) -/
 theorem opensOnce_realStepsG (R : RealKVSession L PublicLeak ProofMsg) :
     ∀ (V : AdaptiveSessionVerifier L PublicLeak ProofMsg) (turn : ℕ)
       (digOf : SessionLeafIdx L → Digest) (U : Set (SessionLeafIdx L))
@@ -1413,10 +1423,10 @@ theorem tailError_split {T : ℕ} (ε : Fin T → ℝ≥0∞) {turn : ℕ} (ht :
   congr 1
   simp
 
-/-- **Multi-Turn Sequential Hybrid Composition (`sd_idealF_simStepsExp`)**:
-Inside `idealF` (where unopened salted leaves have already been decoupled from the secrets!),
+/-- Hybrid over turns (`sd_idealF_simStepsExp`):
+inside `idealF` (where unopened salted leaves are already decoupled from the secrets),
 replacing each turn's real opened view `R.turnView t` with `Sim.simTurn t (R.leak t)` increases
-statistical distance by at most `tailError ε turn` (`∑ t ≥ turn, ε t`)! -/
+statistical distance by at most `tailError ε turn` (`∑ t ≥ turn, ε t`), using `hTurnHVZK`. -/
 theorem sd_idealF_simStepsExp (R : RealKVSession L PublicLeak ProofMsg)
     (Sim : KVSessionSim L PublicLeak ProofMsg) (ε : Fin T → ℝ≥0∞)
     (hTurnHVZK : ∀ t : Fin T,
@@ -1510,17 +1520,18 @@ theorem sd_idealF_simStepsExp (R : RealKVSession L PublicLeak ProofMsg)
     · simp only [idealF, PMF.map, PMF.pure_bind]
       refine iSup_le fun _ => by simp
 
-/-- **Headline ROM Zero-Knowledge Theorem (`multiTurn_rom_zk`)**:
-For ANY `T`-turn KV-Prove stack layout `L` satisfying the `R4` read budget (`T ≤ modelCopies` and
-`∀ j, T - j ≤ kvCopies j`), ANY real execution `R` (holding secret model weights & secret KV caches),
-ANY explicit simulator `Sim` (seeing ONLY public leakage `R.leak`, NEVER model weights or KV caches),
-and ANY adaptive `q`-query malicious ROM verifier `V`:
-1. The statistical distance between the REAL eager `uniformRandomOracle` experiment and the
-   SIMULATED experiment is bounded explicitly by:
+/-- `multiTurn_rom_zk` (idealised model, conditional on per-turn HVZK).
+For a layout `L` of the idealised model (which includes the `R4` hypothesis), an execution `R`,
+a simulator `Sim`, per-turn errors `ε` with `hTurnHVZK` ASSUMED, and a passive `q`-query verifier `V`:
+1. the statistical distance between the eager `uniformRandomOracle` experiment of the model and the
+   simulated experiment is at most
      `(∑ t : Fin T, ε t) + (q + L.totalLeaves) * (L.totalLeaves / 2^256)`
    where `L.totalLeaves = m_W * L_W + ∑ j, m_j * L_j` is the total number of salted leaves across
-   ALL `1 + T` stacks (`C_W` and `C_kv[0 .. T-1]`), AND
-2. The simulator's ROM query log is `Consistent` with probability **1**! -/
+   all `1 + T` stacks, and
+2. the simulator's ROM query log is `Consistent` with probability 1.
+`Sim` is not restricted: it may be defined from `R`, in which case `hTurnHVZK` holds with `ε = 0`.
+So this theorem alone does not show that a simulator without the secrets exists; see
+`multiTurn_rom_indistinguishable`. -/
 theorem multiTurn_rom_zk (R : RealKVSession L PublicLeak ProofMsg)
     (Sim : KVSessionSim L PublicLeak ProofMsg) (ε : Fin T → ℝ≥0∞)
     (hTurnHVZK : ∀ t : Fin T,
@@ -1574,12 +1585,11 @@ theorem multiTurn_rom_zk (R : RealKVSession L PublicLeak ProofMsg)
   -- Combine via triangle inequality!
   exact (distance_triangle _ _ _).trans ((add_le_add hDefer' hSim).trans_eq (add_comm _ _))
 
-/-- **Headline Privacy Corollary (`multiTurn_rom_indistinguishable`)**:
-For ANY TWO real multi-turn KV-Prove executions `R₁` and `R₂` (e.g. two different secret models
-and KV-cache histories `(N₁, K₁)` and `(N₂, K₂)`) sharing the same public stack layout `L` and
-the same public leakage (`R₁.leak = R₂.leak`), ANY adaptive `q`-query malicious ROM verifier `V`
-distinguishes `R₁` from `R₂` with advantage at most:
-  `2 * ((∑ t : Fin T, ε t) + (q + L.totalLeaves) * (L.totalLeaves / 2^256))`! -/
+/-- `multiTurn_rom_indistinguishable` (idealised model, conditional on per-turn HVZK).
+For two executions `R₁` and `R₂` of the model with the same layout `L` and the same leak
+(`R₁.leak = R₂.leak`), if one simulator `Sim` is `ε t`-close to both per-turn views (`hHVZK₁`,
+`hHVZK₂`, ASSUMED), then a passive `q`-query verifier `V` distinguishes them with advantage at most
+  `2 * ((∑ t : Fin T, ε t) + (q + L.totalLeaves) * (L.totalLeaves / 2^256))`. -/
 theorem multiTurn_rom_indistinguishable
     (R₁ R₂ : RealKVSession L PublicLeak ProofMsg)
     (hSameLeak : R₁.leak = R₂.leak)
@@ -1627,10 +1637,10 @@ theorem multiTurn_rom_indistinguishable
     _ = 2 * ((∑ t : Fin T, ε t) + ((q + L.totalLeaves : ℕ) : ℝ≥0∞) * ((L.totalLeaves : ℝ≥0∞) / 2 ^ 256)) := by
         rw [two_mul]
 
-/-- **Concrete Honest-KV Instantiation (`realKVSessionOfHonest`)**:
-Directly wires an honest model `N : KL.Eval.Network scheme` and its incrementally computed KV
-blocks `honestKVBlocks turnLen N texts` (from `KVSound.MultiTurnComplete`) into `RealKVSession`,
-given deterministic leaf encodings `encodeModel` and `encodeKV`! -/
+/-- Constructor `realKVSessionOfHonest`: builds a `RealKVSession` from a model
+`N : KL.Eval.Network scheme` and its incremental KV blocks `honestKVBlocks turnLen N texts`, given
+leaf encodings `encodeModel`, `encodeKV`, a tape type and `realTurn` as parameters. It is not an
+instance: no layout, encoding or `realTurn` is supplied, and `hTurnHVZK` is not discharged. -/
 def realKVSessionOfHonest (L : SessionStackLayout T)
     (turnLen : Fin T → ℕ)
     (N : KL.Eval.Network KL.Eval.Transformer.scheme)
