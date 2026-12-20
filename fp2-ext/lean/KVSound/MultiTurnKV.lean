@@ -1214,9 +1214,12 @@ Then in FlashProve 2's Random Oracle Model, the probability that:
 1. ALL `T` turn verifiers accept (`verifySession C_W π = true`), AND
 2. EITHER `modelPart.extractor extractW C_W log₀` fails to extract a model `N : Network scheme`,
    OR for SOME turn `t : Fin T`, letting `hist_t := histOf (fun j => prompts j ++ outputs j) t.val`:
-   - turn `t`'s accepted `(prompts t, outputs t)` fails `FullRunSatisfies (spec t) N greatest hist_t`
-     (i.e. fails under FlashProve 2's ACTUAL plain full-conversation `N.run greatest`!), OR
-   - turn `t`'s exported KV cache fails to agree with `kvOf N (hist_t ++ prompts t ++ outputs t) L`!
+   turn `t`'s accepted `(prompts t, outputs t)` fails `FullRunSatisfies (spec t) N greatest hist_t`
+   (i.e. fails under FlashProve 2's plain full-conversation `N.run greatest`).
+
+(The statement does NOT include a clause about the exported KV caches. Agreement of the
+exported caches with `kvOf` is used inside the proof, via the separate lemma `multiTurn_kv_agree`,
+but it is not part of this theorem's conclusion.)
 
 is **at most**:
 `stringError + multiCollisionError (2 * T + 3) (cq + pq + (∑ t, V t) + 1) + (cq + pq) * maxRound + ∑ t, turnTotal t`.
@@ -1226,7 +1229,18 @@ Note:
 - `C_KV 0 .. C_KV (T-1)` are chosen ADAPTIVELY by `prover` (NOT committed before turn 0).
 - Cross-turn consistency of `C_KV j` between export at turn `j` and reads at every turn `t > j`
   is **PROVED from ROM collision resistance (`committed_under_unique` / `Good.pre`)**.
-- Multi-turn inductive soundness composes directly with `KL.TurnEquiv` (`evalTurn`, `turnTap`, `kvOf`, `N.run`). -/
+- Multi-turn inductive soundness composes directly with `KL.TurnEquiv` (`evalTurn`, `turnTap`, `kvOf`, `N.run`).
+
+**Scope: this is a conditional composition theorem.** It assumes, as fields of `KVSession`:
+- `batchSound`: each turn's concrete batch proof enforces the single-turn claim `TurnStepClaim`.
+  This is the core per-turn circuit soundness, and it is NOT proved here (see the README, M1–M3).
+- `kvTies`, `kvReg`, `kvSample` (and the model-side analogues): commitment-level properties of each
+  KV stack, mirroring what FlashProve 2 assumes for its own stacks.
+- `allSessionLabelsNodup`: all stack labels distinct. The current prover gives every KV stack the same
+  labels, so this hypothesis does NOT hold for the shipped prover until those labels are made unique.
+It covers a protocol with NO safeguard stack (FlashProve 2's optional safeguard is not modelled), and
+turn lengths and `greatest` are fixed in advance (only the KV commitments are adaptive).
+No `KVSession` instance is constructed, so non-vacuity of these hypotheses is not shown. -/
 theorem multiTurn_sound (hT : 0 < T) {V : Fin T → ℕ}
     (hv : ∀ (t : Fin T) cs prompt output files,
       ((S.turnProto t).verify cs prompt output files).asExperimentStep.QueryBound (V t)) :
@@ -1421,10 +1435,10 @@ def greedyTurnSpec : TurnOutputSpec :=
         saturated idx = false ∧
         ∀ v < (logits idx).size, (logits idx) v ≤ (logits idx) output[k]
 
-/-- Under `FullRunSatisfies greedyTurnSpec`, every reply token `output[k]` of turn `t` achieves
+/-- (One direction only.) Under `FullRunSatisfies greedyTurnSpec`, every reply token `output[k]` of turn `t` achieves
 the maximum logit of FlashProve 2's ACTUAL plain full-conversation `N.run greatest` on
 `hist ++ prompt ++ output.take k`! -/
-theorem fullRunSatisfies_greedy_iff (N : KL.Eval.Network scheme) (greatest : ℕ)
+theorem fullRunSatisfies_greedy (N : KL.Eval.Network scheme) (greatest : ℕ)
     (hist prompt output : List Token) :
     FullRunSatisfies greedyTurnSpec N greatest hist prompt output →
     ∀ (k : ℕ) (hk : k < output.length),

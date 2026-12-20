@@ -1,0 +1,30 @@
+name = "kvsound"
+defaultTargets = ["KVSound"]
+packagesDir = "<FP2_LEAN>/.lake/packages"
+weakLeanArgs = ["--tstack=200000"]
+
+[leanOptions]
+pp.unicode.fun = true
+relaxedAutoImplicit = false
+autoImplicit = false
+backward.isDefEq.respectTransparency.types = false
+backward.do.legacy = true
+backward.defeqAttrib.useBackward = true
+backward.inferInstanceAs.wrap = false
+weak.linter.unusedSimpArgs = false
+weak.linter.unusedSectionVars = false
+weak.linter.style.haveILetI = false
+weak.linter.unusedVariables = false
+weak.linter.unusedTactic = false
+weak.linter.unnecessarySeqFocus = false
+weak.linter.unreachableTactic = false
+weak.linter.unnecessarySimpa = false
+weak.linter.deprecated = false
+
+[[require]]
+name = "kl"
+path = "<FP2_LEAN>"
+
+[[lean_lib]]
+name = "KVSound"
+globs = ["KVSound.+"]

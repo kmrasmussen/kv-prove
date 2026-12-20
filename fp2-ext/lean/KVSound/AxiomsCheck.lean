@@ -11,7 +11,7 @@ import KVSound.MultiTurnZK
 #print axioms KVSound.turnRunFromCache_eq_of_agree
 #print axioms KVSound.KVSession.committed_under_unique
 #print axioms KVSound.KVSession.multiTurn_sound
-#print axioms KVSound.fullRunSatisfies_greedy_iff
+#print axioms KVSound.fullRunSatisfies_greedy
 
 -- Completeness headline theorems
 #print axioms KVSound.prob_false_le_of_searchesFind
