@@ -10,7 +10,7 @@ This directory adds machine-checked Lean 4 soundness proofs directly on top of F
   - KV-cache commitments `C_KV : Fin T → Commitment` may be chosen **adaptively** across turns by a cheating prover.
   - Cross-turn cryptographic binding (`K_j` exported at turn `j` equals `K_j` read at every turn `t > j`) is proved from ROM collision resistance (`Good.pre`), not assumed (`KVSound.KVSession.committed_under_unique`).
   - Turn `t`'s single-turn claim (`TurnStepClaim`) never reads earlier turns' tokens; induction proves exported KV caches equal `kvOf N (hist ++ turn)` and turn outputs match FlashProve 2's full-conversation `N.run greatest`.
-- `MultiTurnComplete.lean` — Proves single-stack (`committed_release_check`), arbitrary `n`-stack (`MultiStackProtocol.complete_rom`), and end-to-end `T`-turn KV-Prove completeness (`KVSession.multiTurn_complete_rom`) on FlashProve 2's `FaceProof.ProverGeneral`, `CompileCompleteWhereFound`, and `WorkEnd`, with error 0 under `endRule.on h` and ROM failure probability `≤ 1 / 2^250` across all `T` turns simultaneously.
+- `MultiTurnComplete.lean` — A **conditional** completeness composition (see "MultiTurnComplete: what it is" below): FlashProve 2's compiled completeness (`FaceProof.ProverGeneral`, `CompileCompleteWhereFound`, `WorkEnd`) generalised from two committed stacks to `n` (`MultiStackProtocol.complete_rom`), and composed over a `T`-turn `KVSession` (`KVSession.multiTurn_complete_rom`), assuming per-turn circuit completeness and per-stack IOP acceptance. Failure probability over the random oracle is at most `1 / 2^250`.
 - `AxiomsCheck.lean` — `#print axioms` audit verifying only Lean's standard three axioms (`propext`, `Classical.choice`, `Quot.sound`) across all headline theorems.
 
 ## What this is (read first)
@@ -37,6 +37,41 @@ of the KV commitments is proved from ROM collision resistance; it is not assumed
 
 Checked independently: `lake build KVSound` exits 0; `#print axioms` on all headline theorems gives
 only `propext`, `Classical.choice`, `Quot.sound`; no `sorry`; 107 stated theorems (47 + 60).
+
+## MultiTurnComplete: what it is (read first)
+
+**A conditional composition of completeness.** `KVSession.multiTurn_complete_rom` says: *if* every
+stack's committed IOP strategy is accepted and every turn's batch proof is accepted (both assumed),
+and the byte-format conditions hold, *then* the Lean-defined session prover `proveHonest` is
+accepted by `verifySession` at every `SearchesFind h`, and with probability at least 1 − 2^-250
+over the random oracle. The generalisation of FlashProve 2's compiled completeness from two
+stacks to `n` is proved.
+
+**It is not a proof that KV-Prove as implemented is complete.** Specifically:
+1. **Per-turn circuit completeness is assumed** (`HonestProver.turnComplete`, whose
+   `batchAccepted` states `AcceptedWhereFound` with `P.holds … = true`), and so is per-stack IOP
+   acceptance (`CommittedHonestComplete.attemptsAccepted`). Both are assumed at the compiled
+   level. FlashProve 2's KL layer derives the compiled-level fact from IOP acceptance
+   (`laidOutFoundBatch`, `KL/WorkIop.lean`); this file does not reduce to that level.
+2. **It inherits #50's hypotheses.** Every theorem is stated for `S : KVSession T`, so an instance
+   must supply the `KVSession` fields, including `allSessionLabelsNodup`, which is false for the
+   current prover. The theorems therefore cannot be instantiated for the shipped prover today.
+3. **The honest prover's outputs are arbitrary.** Nothing requires them to satisfy `spec`;
+   acceptance comes entirely from the assumed `turnComplete`. `honest_turnStepClaim_iff_fullRun` is
+   proved but not used by the headline theorems. The `turnTap = N.run` conjunct of
+   `multiTurn_complete_whereFound` is a functional identity, independent of the protocol.
+4. **Non-vacuity is not shown**: no `KVSession`, `HonestProver`, `CommittedHonestComplete` or
+   `MultiStackProtocol.HonestComplete` is constructed, not even for T = 1.
+5. **`proveHonest` is a Lean model**, not shown to match KV-Prove's prover. It draws one random
+   string, releases every stack before any turn, knows every prompt and output up front, and
+   chooses copies through an unconstrained `copy` field.
+
+Also proved, as a functional fact: incremental KV blocks computed with `evalTurn`
+(`honestKVBlocks`) satisfy the export equation and reproduce the full-conversation `N.run`
+(`honestKVBlocks_evalTurn_eq_fullRun`).
+
+Checked: `lake build KVSound.AxiomsCheck` exits 0 with this module; `#print axioms` on its
+headline names gives only `propext`, `Classical.choice`, `Quot.sound`; no `sorry`.
 
 ## How to Build
 

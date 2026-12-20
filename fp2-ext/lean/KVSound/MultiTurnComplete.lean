@@ -1,32 +1,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
 KVSound/MultiTurnComplete.lean:
-Multi-Stack and Multi-Turn Completeness for KV-Prove on FlashProve 2's real compiled ROM library.
+Conditional multi-stack and multi-turn completeness, on FlashProve 2's compiled ROM library.
 
-Proves — with ZERO `sorry`, ZERO `admit`, ZERO custom axioms — three layers of completeness:
-1. Single-stack generic completeness (`committed_release_check`):
-   For ANY `part : Committed Name Secret` and ANY honest `prover : part.Prover` satisfying
-   `CommittedHonestComplete`, FlashProve 2's `part.release` produces commitment, `weightsFile`,
-   and per-copy `namesFile` that `part.check` accepts with error 0 at every `SearchesFind h`
-   (and hence for EVERY `h` under `endRule.on h`).
-2. Multi-stack (`n` stacks) compiled completeness (`MultiStackProtocol.complete_whereFound`,
-   `MultiStackProtocol.complete_under_endRule`, `MultiStackProtocol.complete_rom`):
-   Generalizes FlashProve 2's compiled prover and completeness from 2 stacks to arbitrary `n`
-   committed stacks `MultiStackProtocol n Secret`: error 0 at every `SearchesFind h` / under
-   `endRule.on h`, and ROM failure probability `≤ 1 / 2^250` under `uniformRandomOracle`
-   (directly via FlashProve 2's `endRule_rare`).
-3. End-to-end Multi-Turn KV-Prove completeness (`honestKVBlocks_export_eq`,
-   `honestKVBlocks_evalTurn_eq_fullRun`, `KVSession.multiTurn_complete_whereFound`,
-   `KVSession.multiTurn_complete_under_endRule`, `KVSession.multiTurn_complete_rom`):
-   An honest multi-turn prover computing incremental KV blocks via `KL.Eval.Transformer.evalTurn`,
-   committing ONCE to the model `N` in `C_W` and ONCE per turn `t` to the newly generated KV
-   block `K_t` in `C_kv[t]` (reusing distinct copies across turns `t .. T-1`), produces a
-   `SessionProof T` that `S.verifySession C_W π` accepts with:
-   - Error 0 at every `SearchesFind h` and under `endRule.on h` for EVERY `h : Hash`,
-   - Total ROM failure probability `≤ 1 / 2^250` across ALL `T` turns simultaneously under
-     `uniformRandomOracle`,
-   - Verified turn outputs matching BOTH incremental `evalTurn` AND full-conversation `N.run`
-     (via `KL.TurnEquiv` / `KVSound.MultiTurnKV.run_eq_turn_of_agree`).
+What this file proves (no `sorry`, no `admit`, no custom axioms):
+1. `committed_release_check`: for a `part : Committed Name Secret` and a committer that satisfies
+   `CommittedHonestComplete` (which *assumes* the stack's IOP strategy is accepted,
+   `attemptsAccepted`, plus byte-format facts), FlashProve 2's `part.release` produces files that
+   `part.check` accepts at every `SearchesFind h`.
+2. `MultiStackProtocol.complete_whereFound` / `complete_under_endRule` / `complete_rom`:
+   FlashProve 2's 2-stack compiled completeness (`CompileCompleteWhereFound`) generalised to `n`
+   committed stacks. Under `HonestComplete` (per-stack acceptance as above, and *assumed* batch
+   acceptance `batchAccepted`, i.e. `AcceptedWhereFound` with `P.holds … = true`), the prover's files
+   are accepted at every `SearchesFind h`, and fail with probability ≤ 1/2^250 over the random
+   oracle (via `endRule_rare`).
+3. `KVSession.multiTurn_complete_whereFound` / `_under_endRule` / `_rom`: the composition of (2)
+   over a T-turn `KVSession`, with `C_W` and each `C_kv[t]` released once.
+
+What it assumes, and what it does not show:
+- Per-turn circuit completeness is assumed, not proved: `HonestProver.turnComplete` contains
+  `batchAccepted`. It is assumed at the compiled level. FlashProve 2's KL layer derives the
+  corresponding compiled-level fact from IOP acceptance (`laidOutFoundBatch`, `KL/WorkIop.lean`);
+  this file does not reduce to that IOP level.
+- Per-stack IOP acceptance (`CommittedHonestComplete.attemptsAccepted`) is likewise assumed.
+- Everything is stated over `S : KVSession T`, so an instance must also supply #50's `KVSession`
+  hypotheses, including `allSessionLabelsNodup`, which is false for the current prover.
+- The honest prover's `outputs` are arbitrary: nothing requires them to satisfy `spec`. Acceptance
+  comes from `turnComplete`. `honest_turnStepClaim_iff_fullRun` is proved but not used by the
+  headline theorems. The `turnTap = N.run` conjunct of `multiTurn_complete_whereFound` is a
+  functional identity (from `honestKVBlocks_evalTurn_eq_fullRun`), independent of the protocol.
+- No instance of `KVSession`, `HonestProver`, `CommittedHonestComplete` or
+  `MultiStackProtocol.HonestComplete` is constructed, and `proveHonest` (a Lean definition) is
+  not shown to match KV-Prove's prover.
 -/
 import KVSound.MultiTurnKV
 import FaceProof.ProverGeneral
@@ -82,7 +87,8 @@ variable {Name Secret : Type} [DecidableEq Name]
 
 /-- What an honest committer `prover : part.Prover` owes so that FlashProve 2's `part.release`
 produces a valid weights file and valid copy names files for every copy `1 ≤ copy ≤ part.copies`.
-Every condition is purely on the underlying IOP strategy and formatting — zero hash assumptions. -/
+Every condition is on the underlying IOP strategy and formatting; none is a hash assumption.
+`attemptsAccepted` is the stack's IOP acceptance, assumed here, not proved. -/
 structure CommittedHonestComplete (part : Committed Name Secret) (pieces : List Bytes)
     (prover : part.Prover) : Prop where
   copiesLt : part.copies < 2 ^ 32
@@ -112,11 +118,11 @@ structure CommittedHonestComplete (part : Committed Name Secret) (pieces : List 
           (res.2 copy).length = part.valuesLength ∧
           part.linked res.1 copy (res.2 copy) = true)
 
-/-- **Generic Single-Stack Completeness (`Committed.release` ⇒ `Committed.check`)**:
-At EVERY hash function `h` where PoW searches succeed (`SearchesFind h`), running
-`part.release` on an honest committer produces:
+/-- Single-stack completeness (`Committed.release` ⇒ `Committed.check`), assuming
+`CommittedHonestComplete`. At every hash function `h` where PoW searches succeed
+(`SearchesFind h`), running `part.release` on the committer produces:
 1. the exact commitment `part.commit pieces prover.secret prover.randomness`, and
-2. `weightsFile` and `namesFile copy` accepted by `part.check` for EVERY copy `1 ≤ copy ≤ part.copies`,
+2. `weightsFile` and `namesFile copy` accepted by `part.check` for every copy `1 ≤ copy ≤ part.copies`,
 returning the exact `Link` (`statement`, `roots`, `data`) expected by downstream batch checks. -/
 theorem committed_release_check (part : Committed Name Secret) (pieces : List Bytes)
     (prover : part.Prover) (hc : CommittedHonestComplete part pieces prover)
@@ -415,8 +421,9 @@ def MultiStackProtocol.seals (seat : Seat) (name : Bytes) :
     littleEndian 32 0)
 
 /-- Writes the `n`-stack batch proof and client slot openings from ALREADY-COMPUTED stack
-`Release`s `rels : Fin n → Release P.Name` (allowing a multi-turn prover to build `C_W` and
-each `C_kv[j]` ONCE and reuse distinct copies across turns!). -/
+`Release`s `rels : Fin n → Release P.Name`, so that a multi-turn prover can release `C_W` and each
+`C_kv[j]` once and reuse the releases in several turns. Which copy each turn uses is the prover's
+`copy` field; nothing here forces different turns to use different copies. -/
 def MultiStackProtocol.proveFromRels (rels : Fin n → Release P.Name) (prover : P.Prover)
     (name : ℕ → Bytes) : DeterministicOracleAlgorithm (ℕ → MultiStackFiles n) := do
   let string ← drawString P.randomString
@@ -446,7 +453,9 @@ def MultiStackProtocol.prove (committers : ∀ i : Fin n, (P.stack i).Prover) (p
   pure (fun i => (rels i).commitment, filesOf)
 
 /-- What the honest batch prover owes for an `n`-stack `MultiStackProtocol` at a given `slot`:
-valid copy bounds, valid seat byte lengths, and `AcceptedWhereFound` for the batch IOP rounds. -/
+valid copy bounds, valid seat byte lengths, and `AcceptedWhereFound` for the batch IOP rounds.
+`batchAccepted` (including `P.holds … = true`) is the per-turn circuit completeness; it is a
+hypothesis here, stated at the compiled level. -/
 structure MultiStackProtocol.BatchHonestComplete
     (committers : ∀ i : Fin n, (P.stack i).Prover) (prover : P.Prover) (slot : ℕ) : Prop where
   copyLo : ∀ i : Fin n, 1 ≤ prover.copy i
@@ -475,9 +484,9 @@ structure MultiStackProtocol.HonestComplete
   stackOk : ∀ i : Fin n, CommittedHonestComplete (P.stack i) P.randomString (committers i)
   batch : P.BatchHonestComplete committers prover slot
 
-/-- **Core reusable multi-stack completeness from pre-built stack releases**:
-If `rels i = ((P.stack i).release string (committers i)).evaluate h` for all `i : Fin n`,
-then `P.proveFromRels rels prover name` produces files accepted by `P.verify` at every `SearchesFind h`! -/
+/-- Multi-stack completeness from pre-built stack releases, assuming `HonestComplete`:
+if `rels i = ((P.stack i).release string (committers i)).evaluate h` for all `i : Fin n`,
+then `P.proveFromRels rels prover name` produces files accepted by `P.verify` at every `SearchesFind h`. -/
 theorem MultiStackProtocol.proveFromRels_verify_whereFound
     (committers : ∀ i : Fin n, (P.stack i).Prover) (prover : P.Prover) (names : ℕ → Bytes)
     {slot : ℕ} (hc : P.HonestComplete committers prover slot)
@@ -671,10 +680,10 @@ theorem MultiStackProtocol.proveFromRels_verify_whereFound
     exact hClientCheck
   rw [hFull]; rfl
 
-/-- **Headline Completeness Theorem 1 (`MultiStackProtocol.complete_whereFound`)**:
-At EVERY hash function `h` where PoW searches succeed (`SearchesFind h`), `P.prove` produces
-commitments matching `Committed.commit` on all `n` stacks and files accepted by `P.verify`
-with **error 0**! -/
+/-- `MultiStackProtocol.complete_whereFound`: assuming `HonestComplete` (per-stack and batch IOP
+acceptance, assumed), at every hash function `h` where PoW searches succeed (`SearchesFind h`),
+`P.prove` produces commitments matching `Committed.commit` on all `n` stacks and files accepted by
+`P.verify`. -/
 theorem MultiStackProtocol.complete_whereFound
     (committers : ∀ i : Fin n, (P.stack i).Prover) (prover : P.Prover) (names : ℕ → Bytes)
     {slot : ℕ} (hc : P.HonestComplete committers prover slot)
@@ -688,8 +697,8 @@ theorem MultiStackProtocol.complete_whereFound
     funext i; exact releaseFin_eval h _ i
   simpa only [MultiStackProtocol.prove, evaluate_bind, evaluate_pure, hEq] using hCore
 
-/-- **Corollary (`MultiStackProtocol.complete_under_endRule`)**:
-Under FlashProve 2's `endRule.on h`, `P.prove` succeeds with **error 0 for EVERY `h : Hash`**! -/
+/-- Corollary (`MultiStackProtocol.complete_under_endRule`): under the same hypotheses and
+FlashProve 2's `endRule.on h`, `P.prove` is accepted for every `h : Hash`. -/
 theorem MultiStackProtocol.complete_under_endRule
     (committers : ∀ i : Fin n, (P.stack i).Prover) (prover : P.Prover) (names : ℕ → Bytes)
     {slot : ℕ} (hc : P.HonestComplete committers prover slot) (h : Hash) :
@@ -698,9 +707,8 @@ theorem MultiStackProtocol.complete_under_endRule
     (P.verify out.1 (prover.seat slot).prompt (prover.seat slot).output (out.2 slot)).evaluate (endRule.on h) = true :=
   P.complete_whereFound committers prover names hc (endRule.on h) (searchesFind_on h)
 
-/-- **Headline Completeness Theorem 2 (`MultiStackProtocol.complete_rom`)**:
-Over the uniform random oracle `uniformRandomOracle`, an honest `n`-stack prover fails `P.verify`
-with probability at most `1 / 2^250`! -/
+/-- `MultiStackProtocol.complete_rom`: under the same hypotheses, over `uniformRandomOracle`,
+the `n`-stack prover fails `P.verify` with probability at most `1 / 2^250`. -/
 theorem MultiStackProtocol.complete_rom
     (committers : ∀ i : Fin n, (P.stack i).Prover) (prover : P.Prover) (names : ℕ → Bytes)
     {slot : ℕ} (hc : P.HonestComplete committers prover slot) :
@@ -732,14 +740,14 @@ theorem MultiStackProtocol.complete_rom
 
 end MultiStackComplete
 
-/-! ## 4. Honest Incremental KV-Cache Computation & Multi-Turn KV-Prove Completeness -/
+/-! ## 4. Incremental KV-cache computation (functional facts, no protocol) -/
 
 section HonestKVBlocks
 variable {T : ℕ}
 
-/-- **Honest incremental KV-cache block computation**:
-Computes turn `t`'s exported KV block STRICTLY incrementally using `KL.Eval.Transformer.evalTurn`
-on the spliced previous KV blocks `j < t` — NEVER re-running `N` on previous turns' tokens! -/
+/-- Incremental KV-cache block computation: turn `t`'s exported KV block is computed with
+`KL.Eval.Transformer.evalTurn` on the spliced previous KV blocks `j < t`, without re-running `N`
+on previous turns' tokens. -/
 def honestKVBlockAux (turnLen : Fin T → ℕ) (N : KL.Eval.Network scheme)
     (texts : Fin T → List Token) : ℕ → List KV
   | t =>
@@ -757,8 +765,8 @@ def honestKVBlocks (turnLen : Fin T → ℕ) (N : KL.Eval.Network scheme)
     (texts : Fin T → List Token) (t : Fin T) : List KV :=
   honestKVBlockAux turnLen N texts t.val
 
-/-- Every turn `t`'s `honestKVBlocks` satisfies `TurnExportEq` (the exact `R2` KV export equation
-checked by turn `t`'s circuit)! -/
+/-- Every turn `t`'s `honestKVBlocks` satisfies `TurnExportEq`, the KV export equation of
+`MultiTurnKV`'s single-turn claim. (That a concrete circuit checks it is not shown here.) -/
 theorem honestKVBlocks_export_eq (turnLen : Fin T → ℕ) (N : KL.Eval.Network scheme)
     (texts : Fin T → List Token) (t : Fin T) :
     TurnExportEq turnLen N t (honestKVBlocks turnLen N texts)
@@ -783,13 +791,13 @@ theorem honestKVBlocks_export_eq (turnLen : Fin T → ℕ) (N : KL.Eval.Network 
   intro ℓ _ pos _ _
   exact ⟨rfl, rfl⟩
 
-/-- **Exact Incremental-vs-Full Equivalence for Honest Multi-Turn Execution**:
-When each turn's `(prompt ++ output).length = turnLen t`, for EVERY turn `t` and EVERY in-turn
+/-- Incremental-vs-full equivalence (a functional identity, independent of the protocol).
+When each turn's `(prompt ++ output).length = turnLen t`, for every turn `t` and every in-turn
 position `j < (texts t).length`:
 1. The spliced honest KV blocks agree with full-history `kvOf N (histOf texts t) L` everywhere
    below `(histOf texts t).length`, AND
 2. Turn `t`'s incremental KV-cached evaluation `turnTap` produces the EXACT SAME `logits`,
-   `saturated`, and `activation` as FlashProve 2's full-conversation `N.run greatest`! -/
+   `saturated`, and `activation` as FlashProve 2's full-conversation `N.run greatest`. -/
 theorem honestKVBlocks_evalTurn_eq_fullRun (turnLen : Fin T → ℕ) (N : KL.Eval.Network scheme)
     (greatest : ℕ) (texts : Fin T → List Token)
     (hlen : ∀ j : Fin T, (texts j).length = turnLen j) (t : Fin T) :
@@ -817,10 +825,10 @@ theorem honestKVBlocks_evalTurn_eq_fullRun (turnLen : Fin T → ℕ) (N : KL.Eva
   rw [← hP]
   exact run_eq_turn_of_agree N greatest (histOf texts t.val) (texts t) j hj cache hAgree
 
-/-- **Honest Multi-Turn `TurnStepClaim` ↔ `FullRunSatisfies` Equivalence**:
-An honest prover computing turn outputs via incremental `turnTap` (using `honestKVBlocks`)
-satisfies `TurnStepClaim` at turn `t` if and only if its outputs satisfy `FullRunSatisfies`
-against FlashProve 2's full-conversation `N.run greatest`! -/
+/-- `TurnStepClaim` ↔ `FullRunSatisfies` for the incremental KV blocks: with `honestKVBlocks` as
+the KV secrets, `TurnStepClaim` at turn `t` holds if and only if the turn's outputs satisfy
+`FullRunSatisfies` against FlashProve 2's full-conversation `N.run greatest`.
+Proved but not used by the headline completeness theorems below. -/
 theorem honest_turnStepClaim_iff_fullRun (turnLen : Fin T → ℕ) (greatest : ℕ)
     (spec : Fin T → TurnOutputSpec) (N : KL.Eval.Network scheme)
     (prompts outputs : Fin T → List Token)
@@ -880,17 +888,22 @@ theorem honest_turnStepClaim_iff_fullRun (turnLen : Fin T → ℕ) (greatest : �
 
 end HonestKVBlocks
 
-/-! ## 5. End-to-End Multi-Turn `KVSession` Prover & Completeness Theorems -/
+/-! ## 5. Multi-turn `KVSession` prover and conditional completeness -/
 
 namespace KVSession
 variable {T : ℕ} (S : KVSession T)
 
-/-- **An Honest Multi-Turn KV-Prove Prover** for a `T`-turn `KVSession`:
-- Commits ONCE to the honest model `N` via `modelCommitter : S.modelPart.Prover` (`secret = N`),
-- Commits ONCE per turn `t : Fin T` to the incrementally computed KV block
-  `honestKVBlocks S.turnLen N (fun j => prompts j ++ outputs j) t` via `kvCommitter t`,
-- Provides per-turn batch prover `turnProver t : (S.turnProto t).Prover` (reusing distinct copies
-  of `C_W` and `C_kv[0..t]` across turns) at slot `slot t` with `(prompts t, outputs t)` seated. -/
+/-- An honest prover for a `T`-turn `KVSession`, as a Lean structure:
+- commits once to the model `N` via `modelCommitter : S.modelPart.Prover` (`secret = N`);
+- commits once per turn `t : Fin T` to the incrementally computed KV block
+  `honestKVBlocks S.turnLen N (fun j => prompts j ++ outputs j) t` via `kvCommitter t`;
+- has a per-turn batch prover `turnProver t : (S.turnProto t).Prover` at slot `slot t`, with
+  `(prompts t, outputs t)` seated. Its `copy` choice is unconstrained.
+
+The fields `modelComplete`, `kvComplete` and `turnComplete` are hypotheses: they assume per-stack
+IOP acceptance and per-turn circuit completeness (`batchAccepted`, with `P.holds … = true`).
+`outputs` is arbitrary: nothing requires it to satisfy `S.spec`. This is a model, not shown to
+match KV-Prove's prover. -/
 structure HonestProver where
   N : KL.Eval.Network scheme
   prompts : Fin T → List Token
@@ -941,13 +954,15 @@ theorem runFin_eval (h : Hash) : ∀ {m : ℕ} {α : Fin m → Type}
     refine Fin.cases rfl (fun j => ?_) i
     exact runFin_eval h (α := fun k : Fin m => α k.succ) (fun k => f k.succ) j
 
-/-- **The Honest Multi-Turn KV-Prove Prover Algorithm (`KVSession.proveHonest`)**:
+/-- The honest session prover as a Lean definition (`KVSession.proveHonest`). It is not shown to
+match KV-Prove's implementation; for example it draws one random string, releases every stack
+before any turn, and knows every prompt and output up front. Steps:
 1. Draws the public random string `drawString S.randomString`.
-2. Commits & releases the model `N` **ONCE** (`modelRel`), producing the single shared `C_W`.
-3. For each turn `t : Fin T`, commits & releases turn `t`'s incremental KV block **ONCE** (`kvRels t`),
+2. Commits & releases the model `N` once (`modelRel`), producing the single shared `C_W`.
+3. For each turn `t : Fin T`, commits & releases turn `t`'s incremental KV block once (`kvRels t`),
    producing `C_kv[t]`.
 4. For each turn `t : Fin T`, builds turn `t`'s `(t + 2)`-stack batch proof and client slot opening
-   using `modelRel` and `kvRels 0 .. t` (via `MultiStackProtocol.proveFromRels`), producing `SessionProof T`! -/
+   using `modelRel` and `kvRels 0 .. t` (via `MultiStackProtocol.proveFromRels`), producing `SessionProof T`. -/
 def proveHonest (P : S.HonestProver) : DeterministicOracleAlgorithm (Commitment × SessionProof T) := do
   let string ← drawString S.randomString
   let modelRel ← S.modelPart.release string P.modelCommitter
@@ -963,15 +978,17 @@ def proveHonest (P : S.HonestProver) : DeterministicOracleAlgorithm (Commitment 
       outputs := P.outputs
       files := turnFiles })
 
-/-- **Headline Completeness Theorem 3 (`KVSession.multiTurn_complete_whereFound`)**:
-At EVERY hash function `h` where PoW searches succeed (`SearchesFind h`):
-Running `S.proveHonest P` produces `(C_W, π)` such that:
+/-- `KVSession.multiTurn_complete_whereFound` (conditional: `P : S.HonestProver` carries the
+assumed per-stack and per-turn acceptance, and `S` carries #50's `KVSession` hypotheses).
+At every hash function `h` where PoW searches succeed (`SearchesFind h`),
+running `S.proveHonest P` produces `(C_W, π)` such that:
 1. `C_W` is the exact commitment to the honest model `P.N`,
-2. For EVERY turn `t : Fin T`, `π.kvCommitments t` is the exact commitment to the incrementally
+2. For every turn `t : Fin T`, `π.kvCommitments t` is the exact commitment to the incrementally
    computed KV block `honestKVBlocks S.turnLen P.N ... t`,
-3. `S.verifySession C_W π` accepts (`= true`) with **error 0**, AND
-4. Every turn's incremental KV-cached evaluation `turnTap` equals FlashProve 2's full-conversation
-   `P.N.run S.greatest` on `histOf ... t ++ turnText.take (j + 1)`! -/
+3. `S.verifySession C_W π` accepts (`= true`), and
+4. every turn's incremental KV-cached evaluation `turnTap` equals FlashProve 2's full-conversation
+   `P.N.run S.greatest` on `histOf ... t ++ turnText.take (j + 1)`. This conjunct is the functional
+   identity `honestKVBlocks_evalTurn_eq_fullRun`; it does not depend on the protocol. -/
 theorem multiTurn_complete_whereFound (P : S.HonestProver) (h : Hash) (hFind : SearchesFind h) :
     let out := (S.proveHonest P).evaluate h
     out.1 = (S.modelPart.commit S.randomString P.N P.modelCommitter.randomness).evaluate h ∧
@@ -1062,9 +1079,8 @@ theorem multiTurn_complete_whereFound (P : S.HonestProver) (h : Hash) (hFind : S
       (fun k => P.prompts k ++ P.outputs k) P.lenOk t).2 j hj
     exact ⟨hEq.1, hEq.2.1⟩
 
-/-- **Corollary (`KVSession.multiTurn_complete_under_endRule`)**:
-Under FlashProve 2's `endRule.on h`, `S.proveHonest P` succeeds across ALL `T` turns with
-**error 0 for EVERY `h : Hash`**! -/
+/-- Corollary (`KVSession.multiTurn_complete_under_endRule`): under the same hypotheses and
+FlashProve 2's `endRule.on h`, `S.verifySession` accepts `S.proveHonest P` for every `h : Hash`. -/
 theorem multiTurn_complete_under_endRule (P : S.HonestProver) (h : Hash) :
     let out := (S.proveHonest P).evaluate (endRule.on h)
     out.1 = (S.modelPart.commit S.randomString P.N P.modelCommitter.randomness).evaluate (endRule.on h) ∧
@@ -1076,10 +1092,9 @@ theorem multiTurn_complete_under_endRule (P : S.HonestProver) (h : Hash) :
   have hAll := S.multiTurn_complete_whereFound P (endRule.on h) (searchesFind_on h)
   exact ⟨hAll.1, hAll.2.1, hAll.2.2.1⟩
 
-/-- **Headline Completeness Theorem 4 (`KVSession.multiTurn_complete_rom`)**:
-Over the uniform random oracle `uniformRandomOracle`, an honest `T`-turn KV-Prove prover
-(`S.proveHonest P`) fails `S.verifySession` with probability at most `1 / 2^250` across ALL `T`
-turns simultaneously (independent of `T`!)! -/
+/-- `KVSession.multiTurn_complete_rom`: under the same hypotheses, over `uniformRandomOracle`,
+`S.proveHonest P` fails `S.verifySession` with probability at most `1 / 2^250` (for all `T` turns
+together; the bound does not depend on `T`). -/
 theorem multiTurn_complete_rom (P : S.HonestProver) :
     Prob (do
       let out ← (S.proveHonest P).asExperimentStep
