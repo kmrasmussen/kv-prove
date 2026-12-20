@@ -1,7 +1,9 @@
 import KVSound.MultiStack
 import KVSound.MultiTurnKV
 import KVSound.MultiTurnComplete
+import KVSound.MultiTurnZK
 
+-- Soundness headline theorems
 #print axioms KVSound.gameN
 #print axioms KVSound.MultiStackProtocol.compile_sound
 #print axioms KVSound.MultiStackProtocol.stack_binds
@@ -10,12 +12,27 @@ import KVSound.MultiTurnComplete
 #print axioms KVSound.KVSession.committed_under_unique
 #print axioms KVSound.KVSession.multiTurn_sound
 #print axioms KVSound.fullRunSatisfies_greedy_iff
+
+-- Completeness headline theorems
+#print axioms KVSound.prob_false_le_of_searchesFind
 #print axioms KVSound.committed_release_check
 #print axioms KVSound.MultiStackProtocol.complete_whereFound
 #print axioms KVSound.MultiStackProtocol.complete_under_endRule
 #print axioms KVSound.MultiStackProtocol.complete_rom
 #print axioms KVSound.honestKVBlocks_export_eq
 #print axioms KVSound.honestKVBlocks_evalTurn_eq_fullRun
+#print axioms KVSound.honest_turnStepClaim_iff_fullRun
 #print axioms KVSound.KVSession.multiTurn_complete_whereFound
 #print axioms KVSound.KVSession.multiTurn_complete_under_endRule
 #print axioms KVSound.KVSession.multiTurn_complete_rom
+
+-- Zero-Knowledge / Hiding headline theorems
+#print axioms KVSound.sd_lrealK_idealF
+#print axioms KVSound.leafSaltKey_input
+#print axioms KVSound.refToIdx_inj_across_turns
+#print axioms KVSound.simSessionExp_consistent
+#print axioms KVSound.prob_realSessionROA_eq_lrealK
+#print axioms KVSound.wfs_realSessionG
+#print axioms KVSound.opensOnce_realSessionG
+#print axioms KVSound.multiTurn_rom_zk
+#print axioms KVSound.multiTurn_rom_indistinguishable
