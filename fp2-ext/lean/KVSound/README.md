@@ -11,6 +11,7 @@ This directory adds machine-checked Lean 4 soundness proofs directly on top of F
   - Cross-turn cryptographic binding (`K_j` exported at turn `j` equals `K_j` read at every turn `t > j`) is proved from ROM collision resistance (`Good.pre`), not assumed (`KVSound.KVSession.committed_under_unique`).
   - Turn `t`'s single-turn claim (`TurnStepClaim`) never reads earlier turns' tokens; induction proves exported KV caches equal `kvOf N (hist ++ turn)` and turn outputs match FlashProve 2's full-conversation `N.run greatest`.
 - `MultiTurnComplete.lean` — A **conditional** completeness composition (see "MultiTurnComplete: what it is" below): FlashProve 2's compiled completeness (`FaceProof.ProverGeneral`, `CompileCompleteWhereFound`, `WorkEnd`) generalised from two committed stacks to `n` (`MultiStackProtocol.complete_rom`), and composed over a `T`-turn `KVSession` (`KVSession.multiTurn_complete_rom`), assuming per-turn circuit completeness and per-stack IOP acceptance. Failure probability over the random oracle is at most `1 / 2^250`.
+- `MultiTurnZK.lean` — An **idealised** salted-leaf zero-knowledge step for `1 + T` stacks, **conditional on per-turn HVZK** (see "MultiTurnZK: what it is" below), on FlashProve 2's generic ROM ZK engine (`HashCoreProof/ZK/{Lazy,Game,DeferS}.lean`, `Hide/Twin2/{Sealed,Top,Tags}.lean`) and its tag-1 `LeafRule.salted` encoding (`multiTurn_rom_zk`, `multiTurn_rom_indistinguishable`). The model is separate from the #50/#51 protocol, and its read budget R4 does not match KV-Prove.
 - `AxiomsCheck.lean` — `#print axioms` audit verifying only Lean's standard three axioms (`propext`, `Classical.choice`, `Quot.sound`) across all headline theorems.
 
 ## What this is (read first)
@@ -72,6 +73,40 @@ Also proved, as a functional fact: incremental KV blocks computed with `evalTurn
 
 Checked: `lake build KVSound.AxiomsCheck` exits 0 with this module; `#print axioms` on its
 headline names gives only `propext`, `Classical.choice`, `Quot.sound`; no `sorry`.
+
+## MultiTurnZK: what it is (read first)
+
+**An idealised salted-leaf ZK step, conditional on per-turn HVZK.** `multiTurn_rom_zk` says: in a
+model that publishes every salted leaf digest of `1 + T` stacks and opens payloads at never-reused
+positions, the view of a passive `q`-query verifier is within
+Σ_t ε_t + (q + |ι|)·|ι|/2^256 of a simulated one, *given* that each turn's opened view is
+ε_t-simulable (`hTurnHVZK`). What is genuinely proved is the salted-leaf deferral step
+(real → `lrealK` → `idealF` via `deferS`, error (q + |ι|)·|ι|/2^256) and the hybrid over turns.
+
+**It is not a proof that KV-Prove hides anything.** Specifically:
+1. **Per-turn zero-knowledge is assumed**: every `ε t` comes from `hTurnHVZK`. FlashProve 2's
+   `compilerHides` is not used.
+2. **The model is idealised and separate** from the #50/#51 protocol: every leaf digest is
+   published, with no Merkle tree, seals or Fiat-Shamir; the verifier is passive; payloads are
+   fixed functions of the secret, so masking randomness is not expressible.
+3. **`Sim` is unrestricted in `multiTurn_rom_zk`.** It may be built from `R`, giving ε = 0, so
+   "the simulator never sees N or K" is not enforced by that theorem. Only
+   `multiTurn_rom_indistinguishable` (one `Sim` for two executions with the same leak) has content,
+   and the bound holds trivially at ε = 1.
+4. **The read budget R4 is a hypothesis that KV-Prove's prover does not implement.** On FlashProve 2
+   a KV stack is opened again in every later turn that reads it, under FlashProve 2's per-copy
+   budget (about 16,000 batches a copy); there is no rule that a copy is read at most once. The
+   model commitment `C_W` is shared across sessions, but this model commits it fresh per session.
+5. **The leak is narrower than the real system's.** `R.leak` is (prompt, output, turnLen) plus
+   the layout. The real system also exposes KV stack names, frames, roots and the chain (linking a
+   session's turns), the shared `C_W` (linking sessions), and batch-mates under cross-session
+   batching (declared linkability).
+6. **No instance is constructed** (`SessionStackLayout`, `RealKVSession`, `KVSessionSim`), and
+   `hTurnHVZK` is never discharged.
+
+See `docs/lean/ZK-AND-COMPLETENESS-REPORT.md` for details. Checked: `lake build KVSound.AxiomsCheck`
+exits 0; all 28 `#print axioms` lines give only standard axioms (`refToIdx_inj_across_turns`:
+`propext`, `Quot.sound`; the rest also `Classical.choice`); no `sorry`.
 
 ## How to Build
 
