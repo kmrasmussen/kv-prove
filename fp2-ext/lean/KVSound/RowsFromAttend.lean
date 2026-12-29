@@ -114,7 +114,7 @@ theorem attention_forcedK [Dims] (C : D.Covers Z pieces) (hW : Based (D.data Z p
   have hv (k) (m : k ≤ t) := (R.value k m _ (Nat.lt_succ_of_le (he.ok pA)) _ (Nat.lt_succ_of_le (he.ok cA))).2
   have fst {p} (m : p ∈ pieces.zipIdx) : p.1 ∈ pieces := List.fst_mem_of_mem_zipIdx m
   clear h h0 plus tp bd y5 y6 ob hT so
-  unfold attend
+  unfold Device.attend
   split_ifs at h1 h2 h4 ⊢ with ht
   · have n : Z.skip ≠ 0 := by rintro n; simp [n] at ht
     obtain ⟨J, hJ⟩ := Option.isSome_iff_exists.1 (sk.resolve_right n); have oj := (o.2 J hJ).1
