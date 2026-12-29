@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Tue, 29 Dec 2026 18:57:46 +0100
+Subject: [PATCH 48/49] spike/eq.py: the past_* attention roles of T5's
+ past_tile axis are tiled (not compared), as the own ones
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ spike/eq.py | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/spike/eq.py b/spike/eq.py
+index 71bbb8914b13bedb1a0405c2956b1eace6b86048..fa62b34aff239409bde862bc5d79857c802844a9 100755
+--- a/spike/eq.py
++++ b/spike/eq.py
+@@ -85,7 +85,9 @@ T, L, TI, PK, RQ = "token", "logits", "tiled", "packed", "request"
+ LAYOUT = {
+     "ints_project": {"q": T, "k": T, "v": T, "q_sum": T, "k_sum": T, "v_sum": T, "queries": PK, "keys": PK},
+     "ints_attend": {"mix": T, "o": T, "heads": PK, "code": PK, "table": PK,
+-                    "scores": TI, "coarse": TI, "fine": TI, "P": TI, "at_top": TI, "codes": TI, "tops": TI},
++                    "scores": TI, "coarse": TI, "fine": TI, "P": TI, "at_top": TI, "codes": TI, "tops": TI,
++                    # T5 (a'): the past's tiles, on their own axis past_tile (functions/ints/rules.py tile_rules)
++                    "past_scores": TI, "past_coarse": TI, "past_fine": TI, "past_P": TI, "past_at_top": TI, "past_codes": TI},
+     "ints_output": {"out": T},
+     "ints_norm": {"carry": T, "x": T, "features": T, "multipliers": T, "routed_features": T, "shares": T, "experts": T,
+                   "length": PK, "scale": PK, "code": PK, "table": PK, "choice": PK, "share": PK},

@@ -1,0 +1,556 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Tue, 29 Dec 2026 21:13:17 +0100
+Subject: [PATCH 49/49] F3: T5's past_tile axis on the GPU (attend.cu) and in
+ its CPU emulation (spike/b2/attend_ref.py)
+
+attend.cu ints_attend, for T5's layout (a'):
+- the own tiles keep FlashProve 2's triangle on the table "scores" (slotTiles = before(spans), unchanged from plain);
+- the past tiles are on the past_tile axis, on the table "past_scores" with "past_codes" (pastSlotTiles = spans *
+  past / 32); pastMap's tile numbers start at 0;
+- LayScores runs once a table with a part: 1 lays only a warp's own key spans, 2 only its past ones (a warp's four
+  spans can straddle the boundary; the choice is the span lane's run.past by __shfl_sync, as its row is);
+- a call that lays only past_scores has its coded parts as past_coarse ...; both kinds have the same steps (REQUIRE).
+
+attend_ref.py mirrors this index by index, and --t5 DIR checks it on T5's two-turn records: against model.py Call.attend
+(both tables row by row, tops, totals, ties, mix) and against the CPU prover's replay bytes (mix, P/at_top,
+past_P/past_at_top), plus synthetic cases and controls that must differ (b2b-layout, no-part, swap, row0-seen, and the
+tamper wrong-c1's layer-2 call emulated on the honest C1).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ functions/ints/attend.cu |  70 +++++++----
+ spike/b2/attend_ref.py   | 265 +++++++++++++++++++++++++++++++--------
+ 2 files changed, 258 insertions(+), 77 deletions(-)
+
+diff --git a/functions/ints/attend.cu b/functions/ints/attend.cu
+index b24aa4c2806b3566f2194edd856c5eb488997fc3..d7a58dbadecb67c46acaafa7bb5ced83a6b7c28e 100644
+--- a/functions/ints/attend.cu
++++ b/functions/ints/attend.cu
+@@ -15,6 +15,7 @@ struct Run {
+   int word, distance;
+   u32 hide;     // the keys that it doesn't see, a bit each: those after the last that it sees, or a past turn's that aren't text
+   bool mapped;  // B2b: whether row is this thread's own span's (a session turn's rows come from a map, not in a run of 4)
++  bool past;    // T5 (a'): whether this thread's key span is a past one, whose row is in the table past_scores
+ };
+ 
+ struct ScoreRule {
+@@ -26,9 +27,10 @@ struct ScoreRule {
+   Seen seen;
+   Word *tops;  // plus the bound
+   bool folded;  // Then a run's row is the number of its warp's first position.
+-  int slotTiles = size.tiles.before(size.tiles.spans);
+-  // B2b: a session turn's map of tiles. For query span s and past key span r: its tile at pastTiles[s * past / 32 + r],
+-  // after the own triangle as functions/ints/session.py past_tiles orders them; and at
++  int slotTiles = size.tiles.before(size.tiles.spans);  // T5 (a'): a slot's own tiles, plain FlashProve 2's, in a session too
++  int pastSlotTiles = 0;                                // T5 (a'): a slot's tiles on the past_tile axis (table past_scores)
++  // B2b, with T5's layout (a'): a session turn's map of tiles. For query span s and past key span r: its tile on the
++  // past_tile axis at pastTiles[s * past / 32 + r], as functions/ints/session.py past_tiles orders them; and at
+   // pastTiles[spans * past / 32 + slot * past / 32 + r] the keys of past span r that this card's slot doesn't see
+   // (gpu/batch: one mask a slot, session.py past_hidden or, in a batch, slot_past_hidden). Query row 0 takes none of
+   // these: it sees no past key (row0, session.py first_row_tiles). Null without past keys.
+@@ -74,11 +76,12 @@ template <class Gap, class Use> struct Scores : ScoreRule {
+       run.spans = position < size.positions ? span + 1 + pastSpans - 4 * tile.y : 0, run.distance = position + size.past - 32 * keySpan;
+       const bool sees = int(thread % 4) < run.spans && seen(slot * size.tiles.spans, span, keySpan);
+       run.hide = sees ? __funnelshift_lc(0, ~0u, max(run.distance + 1, 0)) : ~0u;  // the keys after distance
+-      run.mapped = pastTiles;
++      run.mapped = pastTiles, run.past = false;
+       if (pastTiles && run.spans > 0) {  // B2b: each thread's own span; a past one's tile and hidden keys are listed
+         const bool past = (int)keySpan < pastSpans;
++        // T5 (a'): an own span's row is in FlashProve 2's own triangle (table scores), a past one's on past_tile (past_scores)
+         const int at = past ? __ldg(pastTiles + span * pastSpans + keySpan) : size.tiles.before(span) + keySpan - pastSpans;
+-        run.row = 32 * (slot * slotTiles + at) + (position & 24);
++        run.row = 32 * (slot * (past ? pastSlotTiles : slotTiles) + at) + (position & 24), run.past = past;
+         // row0: query row 0 is the session's position 0, which sees no past key (plain FlashProve 2's sees itself alone)
+         if (past && sees) run.hide = position == 0 ? ~0u : __ldg(pastTiles + (size.tiles.spans + slot) * pastSpans + keySpan);
+       }
+@@ -187,6 +190,7 @@ template <bool CELLS, bool LIFTED = false, bool PLAIN = false> struct LayScores
+                                   // In cells: the first pinned plane, the code's end in a list, and its first plane.
+   int folded;                     // a slot's spans, if the triangle is folded
+   u64 lift = 0;                   // what the table's bound has over the rule's
++  int part = 0;  // T5 (a'): 0 lays every span; in a session, 1 the own key spans alone (table scores), 2 the past ones (past_scores)
+ 
+   DEVICE void operator()(const Run &run, u32 thread, Shared &shared, auto look) const {
+     constexpr int BITS = sizeof(look(0).second) > 4 || LIFTED ? 40 : 32;
+@@ -202,6 +206,9 @@ template <bool CELLS, bool LIFTED = false, bool PLAIN = false> struct LayScores
+       const Fold at(folded, span, span - (run.distance >> 5) - lane % 4 + lane / 4 % 4);
+       step = folded / 2 + 1, row = (run.row + 32 * (at.row - span) + lane / 16 * 4) * step + at.fold, wanted = at.row >= 0 && run.spans > 0;
+     }
++    // T5 (a'): a warp's four spans may straddle the past and the own keys; each table takes only its own spans' rows. A
++    // lane keeps its planes for the next turn as before: the rows of a lane group do not change between turns.
++    if (part) wanted = __shfl_sync(~0u, (int)run.past, lane / 4 % 4) == (part == 2) && wanted;
+     auto store = [&](u32 *to, u32 pitch, u32 first, u32 end) {
+       const u32 word = first + lane % 4 * 4, span = lane / 4 % 4, position = lane / 16 * 4, *from = runs[4 * position + span] + word;
+       uint4 got[4];
+@@ -410,14 +417,15 @@ struct Readers {
+   int realAt(int slot) const { return !batched ? real[0] : at[slot] >= 0 ? real[at[slot]] : 0; }
+ };
+ 
+-// For query span s and past key span r (counted over all stacks): its tile's number among a slot's tiles, as
+-// functions/ints/session.py past_tiles and model.py tiles(); then, by slot of this card and past key span, the keys
++// For query span s and past key span r (counted over all stacks): its tile's number on a slot's past_tile axis (T5 (a'):
++// the own tiles are on the table scores, the past ones from 0 on the table past_scores), as functions/ints/session.py
++// past_tiles and model.py past_tiles(); then, by slot of this card and past key span, the keys
+ // that are hidden: those at or past "real" in their turn, and its row 0 (session.py past_hidden; position 0 comes from
+ // the weights, R3); in a batch, all keys of a stack that the slot doesn't read (gpu/batch, session.py slot_past_hidden).
+ std::vector<int> pastMap(const Sizes &size, const std::vector<Past> &past, const Readers &readers) {
+-  const int spans = size.tiles.spans, pastSpans = size.past / 32, own = size.tiles.before(spans);
++  const int spans = size.tiles.spans, pastSpans = size.past / 32;
+   std::vector<int> map((spans + size.slots) * pastSpans);
+-  for (int j = 0, first = 0, before = own; j < (int)past.size(); first += past[j].spans, before += spans * past[j].spans, j++)
++  for (int j = 0, first = 0, before = 0; j < (int)past.size(); first += past[j].spans, before += spans * past[j].spans, j++)
+     for (int r = 0; r < past[j].spans; r++) {
+       for (int s = 0; s < spans; s++) map[s * pastSpans + first + r] = before + s * past[j].spans + r;
+       for (int slot = 0; slot < size.slots; slot++) {
+@@ -488,7 +496,10 @@ CALL(ints_attend) {
+   const Sizes size{(int)config["slots"].num(), (int)config["positions"].num(), int(q.n / HEAD / tokens), keyHeadsOf(c, j, stored), stored, Tiles(config), pastKeys};
+   if (blind || far.size()) far.resize(128 * size.bands()), far.insert(far.begin(), 127, 0);
+   const int cell = args["exp"]["cell"].num();
+-  const std::vector<i64> coarse = j["coded"]["coarse"]["steps"].nums();
++  // T5 (a'): a call that lays only the past's table has its coded parts as past_coarse ...; both have the same steps.
++  const Json &coded = j["coded"];
++  const std::vector<i64> coarse = coded[coded.has("coarse") ? "coarse" : "past_coarse"]["steps"].nums();
++  REQUIRE(!coded.has("coarse") || !coded.has("past_coarse") || coded["past_coarse"]["steps"].nums() == coarse);
+   const Lists lists = cell ? Lists(args["exp"], coarse, cell) : Lists(Curve(args["exp"]), coarse);
+   // A model's own bound may allow short sums. The lift leaves the planes that the lists read as they are.
+   const i64 bound = args["bound"].num(), period = (i64)lists.cells.past << lists.cells.shift, spare = (bound - args["own"].num(bound)) / period * period;
+@@ -502,7 +513,7 @@ CALL(ints_attend) {
+     // What the planner refuses for a session's turn (rules.py session_axes, Llama): packed slots, a folded or cut
+     // triangle, chunks, and a score's loss by distance. These kernels' maps assume their absence.
+     REQUIRE(!rule.folded && !rule.far && !bufs.has("layout") && !bufs.has("last") && size.tiles.longest == size.tiles.spans);
+-    rule.slotTiles = size.tiles.before(size.tiles.spans) + size.tiles.spans * pastKeys / 32;
++    rule.pastSlotTiles = size.tiles.spans * pastKeys / 32;  // T5 (a'): slotTiles stays FlashProve 2's own triangle
+     // gpu/batch: a batch record's readers and "real" are by session (Readers); a one-session record's as in B2b.
+     const Readers readers(c, *session, size.positions);
+     REQUIRE(!readers.batched || readers.owner.size() == past.size());
+@@ -557,22 +568,37 @@ CALL(ints_attend) {
+     for (int band = 0; band < bands; band++) steps.push_back(Mix{average, band}.prepare(c, pieces, values));
+   }
+   auto lay = [&]<bool CELLS>(LayScores<CELLS> x, int turns, int skip) {
+-    auto as = [&](auto lifted, auto plain) { multiply(LayScores<CELLS, lifted, plain>{x.list, x.table, x.codes, x.places, x.low, x.later, x.gates, x.folded, u64(lift)}, turns, skip); };
++    auto as = [&](auto lifted, auto plain) { multiply(LayScores<CELLS, lifted, plain>{x.list, x.table, x.codes, x.places, x.low, x.later, x.gates, x.folded, u64(lift), x.part}, turns, skip); };
+     constexpr std::true_type yes;
+     constexpr std::false_type no;
+     if (x.folded) lift ? as(yes, no) : as(no, no);
+     else lift ? as(yes, yes) : as(no, yes);
+   };
+-  if (Table table(c, j, "scores"); table.width && cell) {
+-    const int gap = fieldOf(j, "scores", "gap").planes;
+-    REQUIRE(table.width <= 64 && table.rows < table.slots * table.width + 8 && table.width - gap + Lists::PINS <= 24);
+-    lay(LayScores<true>{c.constant(lists.planes), table, c.at<u32>(bufs["codes"]), size.heads / table.slots, cell, Lists::PINS + fieldOf(j, "scores", "code").planes, gap, rule.folded * size.tiles.spans}, table.slots, table.skip);
+-  } else if (table.width) {
+-    const int low = fieldOf(j, "scores", "low").planes, gates = table.width - fieldOf(j, "scores", "gates").planes;
+-    const int later = ceilLog2(args["ceiling"].num() - bound - (1 << low) - 1) + 2;
+-    REQUIRE(table.width <= 64 && table.rows < table.slots * table.width + 8 && gates <= later + 6);
+-    lay(LayScores<false>{c.constant(lists.planes), table, c.at<u32>(bufs["codes"]), size.heads / table.slots, low, later, gates, rule.folded * size.tiles.spans}, table.slots, table.skip);
+-  }
++  // T5 (a'): a session turn's table scores holds the own tiles alone (FlashProve 2's triangle) and past_scores the past
++  // tiles (rules.py tile_rules, prefix "past_"), each with its codes; a call lays either or both. Without past keys,
++  // scores holds every tile, as in FlashProve 2.
++  auto layTable = [&](const char *role, const char *codesRole, int part) {
++    Table table(c, j, role);
++    if (!table.width) return;
++    REQUIRE(bufs.has(codesRole) && (part == 2) == (std::string_view(role) == "past_scores"));
++    if (cell) {
++      const int gap = fieldOf(j, role, "gap").planes;
++      REQUIRE(table.width <= 64 && table.rows < table.slots * table.width + 8 && table.width - gap + Lists::PINS <= 24);
++      LayScores<true> x{c.constant(lists.planes), table, c.at<u32>(bufs[codesRole]), size.heads / table.slots, cell, Lists::PINS + fieldOf(j, role, "code").planes, gap, rule.folded * size.tiles.spans};
++      x.part = part;
++      lay(x, table.slots, table.skip);
++    } else {
++      const int low = fieldOf(j, role, "low").planes, gates = table.width - fieldOf(j, role, "gates").planes;
++      const int later = ceilLog2(args["ceiling"].num() - bound - (1 << low) - 1) + 2;
++      REQUIRE(table.width <= 64 && table.rows < table.slots * table.width + 8 && gates <= later + 6);
++      LayScores<false> x{c.constant(lists.planes), table, c.at<u32>(bufs[codesRole]), size.heads / table.slots, low, later, gates, rule.folded * size.tiles.spans};
++      x.part = part;
++      lay(x, table.slots, table.skip);
++    }
++  };
++  layTable("scores", "codes", session ? 1 : 0);
++  REQUIRE(session || !bufs.has("past_scores"));
++  if (session) layTable("past_scores", "past_codes", 2);
+   return [=] { for (const Step &step : steps) step(); };
+ }
+ 
+diff --git a/spike/b2/attend_ref.py b/spike/b2/attend_ref.py
+index c3b3bd6b4adb8ed31b2c89301efab93537c4e4c6..a8a9050a9c5cc9345c7ad9187bc030e00f278291 100644
+--- a/spike/b2/attend_ref.py
++++ b/spike/b2/attend_ref.py
+@@ -25,6 +25,16 @@ Compared bit for bit with model.py, per slot, head and position: tops; P, at_top
+ table's order (model.py tiles(): own triangle, then session.py past_tiles); the totals of P; the ties; P v (mix).
+ Also checked: every row of every slot's tiles is laid exactly once.
+ 
++T5 (a'), branch f3/gpu-past-axis: the own tiles stay FlashProve 2's triangle on the table "scores" (slotTiles =
++before(spans)), and the past tiles are on their own axis past_tile, on the table "past_scores" (pastSlotTiles = spans *
++past / 32; pastMap's tile numbers start at 0). LayScores runs once a table, with "part": 1 lays only the own key spans of
++a warp, 2 only the past ones (a warp's four spans can straddle the boundary). model.py's reference fills P / at_top on
++the own tiles and past_P / past_at_top on the past tiles; both tables are compared row by row. Controls that must
++DIFFER: "b2b-layout" (the B2b kernel: one table, past tiles after the own ones), "no-part" (each table laid with every
++span, the straddling warps unfiltered), and the earlier swap / offset / row0-seen / old-mask.
++  python3 spike/b2/attend_ref.py --t5 DIR   T5's records (DIR/t1, DIR/t2: proof.jsonl, replay/, both/): emulation vs
++                                            model.py, vs the CPU prover's replay bytes, and the controls
++
+ Real cases: a spike session's own buffers (out/s2 on the x86 host, made before the spike's R3 commit), whose replay
+ files are the CPU prover's model outputs under the earlier hidden rule (a past turn's row 0 seen). With --old-mask the
+ emulation takes that rule, and must equal those replay files too (tops, mix): a check against an actual CPU run.
+@@ -145,10 +155,11 @@ def mask_of(r, real):
+ 
+ 
+ def past_map(size, past, readers, mutate=None):
+-    """attend.cu pastMap (gpu/batch): the tile map, then a hidden mask by (slot of this card, past key span)."""
+-    spans, pastSpans, own = size.spans, size.past // 32, size.tiles_before(size.spans)
++    """attend.cu pastMap (gpu/batch): the tile map, then a hidden mask by (slot of this card, past key span). T5 (a'):
++    the tile numbers are on the past_tile axis, from 0 (the own tiles are on another table)."""
++    spans, pastSpans = size.spans, size.past // 32
+     m = [0] * ((spans + size.slots) * pastSpans)
+-    first, before = 0, own
++    first, before = 0, 0
+     for j, n in enumerate(past):
+         for r in range(n):
+             for s in range(spans):
+@@ -210,7 +221,10 @@ def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+         for s_ in range(size.spans):
+             row_ = pastTiles[s_ * pastSpans : (s_ + 1) * pastSpans]
+             pastTiles[s_ * pastSpans : (s_ + 1) * pastSpans] = row_[::-1]
+-    slotTiles = size.tiles_before(size.spans) + size.spans * pastSpans
++    own_tiles = size.tiles_before(size.spans)
++    slotTiles, pastSlotTiles = own_tiles, size.spans * pastSpans  # T5 (a'): two tables
++    if mutate == "b2b-layout":  # control: the B2b kernel's one table, the past tiles after the own triangle
++        slotTiles, pastSlotTiles = own_tiles + size.spans * pastSpans, 0
+     pk = [(x, 32 * s) for x, s in zip(card.pk, past_spans)]
+     pv = [(x, 32 * s) for x, s in zip(card.pv, past_spans)]
+     reads = [[readers.reads(slot, j) for slot in range(S)] for j in range(len(past_spans))] if readers.batched and mutate != "ungated" else None
+@@ -241,10 +255,15 @@ def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+                         r.distance = position + (0 if mutate == "offset" else size.past) - 32 * keySpan
+                         sees = t4 < r.spans  # seen(): no layout lists in a session
+                         r.hide = funnel(r.distance + 1) if sees else ALL
++                        r.past = False
+                         if mapped and r.spans > 0:
+                             past = keySpan < pastSpans
+                             at = pastTiles[span * pastSpans + keySpan] if past else size.tiles_before(span) + keySpan - pastSpans
+-                            r.row = 32 * (slot * slotTiles + at) + (position & 24)
++                            if mutate == "b2b-layout":
++                                r.row = 32 * (slot * slotTiles + (own_tiles + at if past else at)) + (position & 24)
++                            else:  # T5 (a'): an own span's row on scores, a past one's on past_scores
++                                r.row = 32 * (slot * (pastSlotTiles if past else slotTiles) + at) + (position & 24)
++                                r.past = past
+                             if past and sees:  # row0: query row 0 sees no past key (unless old_mask or the row0-seen control)
+                                 row0 = position == 0 and not old_mask and mutate != "row0-seen"
+                                 r.hide = ALL if row0 else pastTiles[(size.spans + slot) * pastSpans + keySpan]
+@@ -282,7 +301,8 @@ def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+     pieces = np.zeros((nblocks, H, 2, 64, 128), np.int64)
+     totals = np.zeros(words, np.int64)
+     ties = np.zeros(words, np.int64)
+-    laidP = {}  # (row, head) -> (P[32], at_top[32], hide)
++    laidP = {"scores": {}, "past_scores": {}}  # table -> (row, head) -> (P[32], at_top[32], hide, scores[32])
++    twice = []
+     by_warp = {}
+     for r in all_runs:
+         h = hidden_of(r)
+@@ -296,21 +316,26 @@ def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+         totals[r.word] += P.sum()
+         ties[r.word] += top.sum()
+         by_warp.setdefault((r.slot, r.head, r.tx, r.ty, r.thread // 32), {})[r.thread % 32] = (r, P, top)
+-    for (slot, head, tx, ty, warp), lanes in by_warp.items():
+-        for lane in range(0, 32, 4):  # store(): lane takes span lane / 4 % 4 of positions lane / 16 * 4 + 0..3; lanes
+-            own = lanes[lane][0]           # lane + 1..3 store the other words (lane % 4 * 4) of the same rows
+-            sidx, group = lane // 4 % 4, lane // 16 * 4
+-            base = lanes[sidx][0].row if mapped else own.row + sidx * 32
+-            rowNo = base + group
+-            wanted = sidx < own.spans
+-            for i in range(4):
+-                src = lanes[4 * (group + i) + sidx]
+-                r, P, top = src
+-                if wanted:
+-                    key = (rowNo + i, head)
+-                    if key in laidP:
+-                        raise AssertionError(f"row {key} laid twice")
+-                    laidP[key] = (P, top, r.hide, boost * prods[id(r)])
++    # T5 (a'): LayScores once a table; in a session part 1 lays the own spans on scores, part 2 the past on past_scores
++    parts = [(1, "scores"), (2, "past_scores")] if mapped and mutate != "b2b-layout" else [(0, "scores")]
++    for part, table in parts:
++        for (slot, head, tx, ty, warp), lanes in by_warp.items():
++            for lane in range(0, 32, 4):  # store(): lane takes span lane / 4 % 4 of positions lane / 16 * 4 + 0..3; lanes
++                own = lanes[lane][0]           # lane + 1..3 store the other words (lane % 4 * 4) of the same rows
++                sidx, group = lane // 4 % 4, lane // 16 * 4
++                base = lanes[sidx][0].row if mapped else own.row + sidx * 32
++                rowNo = base + group
++                wanted = sidx < own.spans
++                if part and mutate != "no-part":  # __shfl_sync(run.past, lane / 4 % 4) == (part == 2)
++                    wanted = wanted and lanes[sidx][0].past == (part == 2)
++                for i in range(4):
++                    src = lanes[4 * (group + i) + sidx]
++                    r, P, top = src
++                    if wanted:
++                        key = (rowNo + i, head)
++                        if key in laidP[table]:
++                            twice.append((table, key))
++                        laidP[table][key] = (P, top, r.hide, boost * prods[id(r)])
+ 
+     # turnValues and Mix
+     lines = np.zeros((S, KH, HEAD, 128 * size.keyBands()), np.int64)
+@@ -328,7 +353,7 @@ def emulate(card, size, args, past_spans, readers, old_mask=False, mutate=None):
+                         p = pieces[slot * size.before(size.bands()) + size.before(band) + y - first, head, (position // 64) % 2, position % 64]
+                         acc += lines[slot, head % KH, :, 128 * y : 128 * y + 128] @ p
+                     mix[slot, position, head] = acc
+-    return SimpleNamespace(tops=tops, totals=totals, ties=ties, mix=mix, laid=laidP, slotTiles=slotTiles)
++    return SimpleNamespace(tops=tops, totals=totals, ties=ties, mix=mix, laid=laidP, twice=twice, slotTiles=slotTiles, pastSlotTiles=pastSlotTiles)
+ 
+ 
+ class Captured(model.Call):
+@@ -351,8 +376,10 @@ def reference(cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv):
+         config["session"] = rec
+     H = q.shape[1] // slots // positions // HEAD
+     m = 32 * sum(past_spans)
+-    T = positions // 32 * (positions // 32 + 1) // 2 + positions // 32 * sum(past_spans)
+-    bufs = {"q": q.copy(), "k": k.copy(), "v": v.copy(), "P": np.zeros(cards * slots * T * 32 * H * 32, np.int64), "at_top": np.zeros(cards * slots * T * 32 * H * 32, np.int64)}
++    T = positions // 32 * (positions // 32 + 1) // 2  # T5 (a'): the own triangle alone
++    Tp = positions // 32 * sum(past_spans)  # the past_tile axis
++    z = lambda t: np.zeros(cards * slots * t * 32 * H * 32, np.int64)
++    bufs = {"q": q.copy(), "k": k.copy(), "v": v.copy(), "P": z(T), "at_top": z(T)} | ({"past_P": z(Tp), "past_at_top": z(Tp)} if Tp else {})
+     for j in range(len(past_spans)):
+         bufs[f"past_k{j}"], bufs[f"past_v{j}"] = pk[j].copy(), pv[j].copy()
+     gaps = []
+@@ -367,18 +394,18 @@ def reference(cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv):
+     scores, gap = call.score_values, gaps[0]
+     hidden = (gap + scores == args["ceiling"]) & (top != args["ceiling"])  # gap = where(hidden, ceiling, top) - scores
+ 
+-    def tiles(x):  # model.py attend's tiles(), here on hidden
++    def tiles(x):  # model.py attend's tiles() (T5: the own triangle alone), here on hidden
+         own = x[..., m:].reshape(len(x), -1, positions // 32, 32, positions // 32, 32).transpose(0, 2, 4, 3, 1, 5)
+-        own = own[(slice(None), *layout.tiles(config))]
+-        if not past_spans:
+-            return own
++        return own[(slice(None), *layout.tiles(config))]
++
++    def past_tiles(x):  # model.py attend's past_tiles() (T5 (a'))
+         firsts = np.cumsum([0] + past_spans)
+         past = [[f"kv{j}", s] for j, s in enumerate(past_spans)]
+         rows, columns = np.array([(s, firsts[j] + r) for s, j, r in session.past_tiles(positions // 32, past)]).T
+         x = x[..., :m].reshape(len(x), -1, positions // 32, 32, m // 32, 32).transpose(0, 2, 4, 3, 1, 5)
+-        return np.concatenate([own, x[:, rows, columns]], 1)
++        return x[:, rows, columns]
+ 
+-    shape = (cards * slots, T, 32, H, 32)
++    shape, pshape = (cards * slots, T, 32, H, 32), (cards * slots, Tp, 32, H, 32)
+     flat = lambda x: x.reshape(cards * slots, H, positions).transpose(0, 2, 1)  # (S, g, kh, n, 1) -> (S, n, H)
+     return SimpleNamespace(
+         top=flat(top),
+@@ -390,6 +417,11 @@ def reference(cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv):
+         hidden=tiles(hidden),
+         score=tiles(scores),
+         T=T,
++        past_P=bufs["past_P"].reshape(pshape) if Tp else None,
++        past_at_top=bufs["past_at_top"].reshape(pshape) if Tp else None,
++        past_hidden=past_tiles(hidden) if Tp else None,
++        past_score=past_tiles(scores) if Tp else None,
++        Tp=Tp,
+     )
+ 
+ 
+@@ -424,27 +456,35 @@ def compare(name, cards, slots, positions, key_heads, rec, args, q, k, v, pk, pv
+         for what, (a, b) in checks.items():
+             if not np.array_equal(a, b):
+                 bad.append(f"card {c}: {what} differ in {np.sum(a != b)} of {a.size}")
+-        # the table's rows: P, at_top and the hidden plane, in model.py's tile order; each row once
+-        T = ref.T
+-        for slot in range(slots):
+-            for head in range(H):
+-                for t in range(T):
+-                    for qpos in range(32):
+-                        rowNo = 32 * (slot * e.slotTiles + t) + qpos
+-                        got = e.laid.get((rowNo, head))
+-                        if got is None:
+-                            bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: never laid")
+-                            continue
+-                        P, top, hide, score = got
+-                        want = ref.P[c * slots + slot, t, qpos, head]
+-                        hid = sum(int(b) << i for i, b in enumerate(ref.hidden[c * slots + slot, t, qpos, head]))
+-                        if not np.array_equal(P, want) or not np.array_equal(top, ref.at_top[c * slots + slot, t, qpos, head]) or hide != hid:
+-                            bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: laid row differs")
+-                        if not np.array_equal(score, ref.score[c * slots + slot, t, qpos, head]):  # gpu/batch
+-                            bad.append(f"card {c} slot {slot} head {head} tile {t} row {qpos}: laid row's scores differ")
+-        extra = [key for key in e.laid if key[0] >= 32 * slots * e.slotTiles]
+-        if extra:
+-            bad.append(f"card {c}: {len(extra)} rows laid past the table")
++        # the tables' rows: P, at_top and the hidden plane, in model.py's tile orders; each row once (T5: two tables)
++        if e.twice:
++            bad.append(f"card {c}: {len(e.twice)} rows laid twice, e.g. {e.twice[0]}")
++        tables = [("scores", ref.T, e.slotTiles, ref.P, ref.at_top, ref.hidden, ref.score)]
++        if ref.Tp:
++            tables.append(("past_scores", ref.Tp, e.pastSlotTiles, ref.past_P, ref.past_at_top, ref.past_hidden, ref.past_score))
++        for table, T, per, rP, rTop, rHid, rScore in tables:
++            laid = e.laid[table]
++            for slot in range(slots):
++                for head in range(H):
++                    for t in range(T):
++                        for qpos in range(32):
++                            rowNo = 32 * (slot * per + t) + qpos
++                            got = laid.get((rowNo, head))
++                            where = f"card {c} {table} slot {slot} head {head} tile {t} row {qpos}"
++                            if got is None:
++                                bad.append(f"{where}: never laid")
++                                continue
++                            P, top, hide, score = got
++                            hid = sum(int(b) << i for i, b in enumerate(rHid[c * slots + slot, t, qpos, head]))
++                            if not np.array_equal(P, rP[c * slots + slot, t, qpos, head]) or not np.array_equal(top, rTop[c * slots + slot, t, qpos, head]) or hide != hid:
++                                bad.append(f"{where}: laid row differs")
++                            if not np.array_equal(score, rScore[c * slots + slot, t, qpos, head]):  # gpu/batch
++                                bad.append(f"{where}: laid row's scores differ")
++            extra = [key for key in laid if key[0] >= 32 * slots * per]
++            if extra:
++                bad.append(f"card {c}: {len(extra)} rows laid past the table {table}")
++        if not ref.Tp and e.laid["past_scores"]:
++            bad.append(f"card {c}: rows laid on past_scores without past keys")
+     verdict = "EQUAL" if not bad else "DIFFER"
+     what = f"BROKEN kernel ({mutate}) vs model.py Call.attend, must DIFFER" if mutate else "emulated kernel vs the CPU run's replay files (old rule)" if old_mask else "emulated kernel vs model.py Call.attend"
+     reals = [x["real"] for x in rec["sessions"]] if rec and "sessions" in rec else (rec or {}).get("real", positions)
+@@ -615,8 +655,9 @@ def regression_b2b(cases):
+         size = Sizes(slots, positions, 1, 1, 1, 32 * sum(spans))
+         readers = Readers(one_session(spans, real) or {}, 0, 1, slots, positions)
+         new, old = past_map(size, spans, readers), past_map_b2b(size, spans, real)
+-        tiles, ps = size.spans * (size.past // 32), size.past // 32
+-        same = new[:tiles] == old[:tiles] and all(new[(size.spans + s) * ps :][:ps] == old[tiles:] for s in range(slots))
++        tiles, ps, own = size.spans * (size.past // 32), size.past // 32, size.tiles_before(size.spans)
++        # T5 (a'): past_tile numbers from 0, else the same
++        same = new[:tiles] == [x - own for x in old[:tiles]] and all(new[(size.spans + s) * ps :][:ps] == old[tiles:] for s in range(slots))
+         same &= not readers.batched
+         print(f"regression vs gpu/B2b, one session, slots {slots}, positions {positions}, past {spans}, real {real}: pastMap {'SAME' if same else 'DIFFERENT'}, no gate, no places")
+         ok &= same
+@@ -688,19 +729,133 @@ def batch_main(args0, ex1):
+             caught &= not compare(name, cards, slots, positions, kh, rec, args0, **t, mutate=kind)
+         caught &= not project_case(name, seed, cards, slots, positions, kh, gr, rec, mutate="rope-shared")
+     print("ALL CONTROLS CAUGHT" if caught else "A CONTROL PASSED")
++    print("T5 RESULT:", "ALL EQUAL, ALL CONTROLS CAUGHT" if ok and caught else "FAILED")
+     return ok and caught
+ 
++
++# ---- T5 (a'): the past_tile axis, on T5's two-turn records (f3/gpu-past-axis)
++
++
++def t5_case(data, turn, line):
++    """A call of T5's records (DIR/turn: proof.jsonl, replay/, both/<stack>/<layer>/k|v): its tensors, from the replay
++    files of the ints_project line that wrote its q, and the past stacks the turn read."""
++    program = [json.loads(x) for x in open(Path(data) / turn / "proof.jsonl") if x.strip()]
++    header, j = program[0], program[line - 1]
++    assert j.get("name") == "ints_attend", j.get("tag")
++    bufs = {x["name"]: x for x in program if x.get("op") == "buf"}
++    config, cards = header["config"], header["cards"]
++    project = next(i for i in range(line - 1, 0, -1) if program[i - 1].get("name") == "ints_project" and program[i - 1]["bufs"]["q"] == j["bufs"]["q"])
++    rp = Path(data) / turn / "replay"
++
++    def load(name, path, each_first=True):
++        b, raw = bufs[name], open(path, "rb").read()
++        count, n = b.get("digits", 1), b["n"]
++        if each_first:  # replay: card after card, each its digits
++            return np.stack([digits(raw[c * count * n :][: count * n], count, n) for c in range(cards)])
++        per = np.frombuffer(raw, np.int8).astype(np.int64).reshape(count, cards, n)  # fetch: digit-major, then card
++        return np.stack([sum(per[d, c] << (8 * d) for d in range(count)) for c in range(cards)])
++
++    pj = program[project - 1]["bufs"]
++    q, k, v = (load(pj[r], rp / f"{project}.{r}") for r in "qkv")
++    kv = config.get("session") or {}
++    past = kv.get("past", []) if "past_k0" in j["bufs"] else []
++    layer = j["bufs"]["q"].split("/")[0]
++    pk = [load(j["bufs"][f"past_k{i}"], Path(data) / turn / "both" / x[0] / layer / "k", False) for i, x in enumerate(past)]
++    pv = [load(j["bufs"][f"past_v{i}"], Path(data) / turn / "both" / x[0] / layer / "v", False) for i, x in enumerate(past)]
++    args = {key: j["args"][key] for key in ("exp", "bound", "ceiling", "boost", "scale", "shift") if key in j["args"]}
++    rec = one_session([x[1] for x in past], kv["real"]) if past else None
++    case = dict(cards=cards, slots=config["slots"], positions=config["positions"], key_heads=config["key_heads"], rec=rec, args=args, q=q, k=k, v=v, pk=pk, pv=pv)
++    replay = {}
++    for role in ("mix", "P", "at_top", "past_P", "past_at_top"):
++        if role in j["bufs"] and (rp / f"{line}.{role}").exists():
++            replay[role] = load(j["bufs"][role], rp / f"{line}.{role}")
++    return case, replay
++
++
++def t5_replay(name, case, replay):
++    """The emulated kernel against the CPU prover's own outputs of this call (T5's run): mix, and each laid table's
++    P / at_top rows (scores: P, at_top; past_scores: past_P, past_at_top), in the stores' (slot, tile, row, head, key)."""
++    cards, slots, positions, kh = case["cards"], case["slots"], case["positions"], case["key_heads"]
++    q, k = case["q"], case["k"]
++    H, stored = q.shape[1] // slots // positions // HEAD, k.shape[1] // slots // positions // HEAD
++    past_spans = [x[1] for x in (case["rec"] or {}).get("past", [])]
++    bad, seen = [], []
++    for c in range(cards):
++        size = Sizes(slots, positions, H, kh, stored, 32 * sum(past_spans))
++        card = SimpleNamespace(q=q[c], k=k[c], v=case["v"][c], pk=[x[c] for x in case["pk"]], pv=[x[c] for x in case["pv"]])
++        e = emulate(card, size, case["args"], past_spans, Readers(case["rec"] or {}, c, cards, slots, positions))
++        if "mix" in replay:
++            seen.append("mix")
++            if not np.array_equal(e.mix, replay["mix"][c].reshape(slots, positions, H, HEAD)):
++                bad.append(f"card {c}: mix differs from the CPU run ({np.sum(e.mix != replay['mix'][c].reshape(slots, positions, H, HEAD))})")
++        for table, per, Pr, Tr in (("scores", e.slotTiles, "P", "at_top"), ("past_scores", e.pastSlotTiles, "past_P", "past_at_top")):
++            if Pr not in replay:
++                continue
++            seen.append(f"{Pr}+{Tr}")
++            wantP, wantT = (replay[r][c].reshape(slots, -1, 32, H, 32) for r in (Pr, Tr))
++            T, n = wantP.shape[1], 0
++            for slot in range(slots):
++                for head in range(H):
++                    for t in range(T):
++                        for qpos in range(32):
++                            got = e.laid[table].get((32 * (slot * per + t) + qpos, head))
++                            if got is None or not np.array_equal(got[0], wantP[slot, t, qpos, head]) or not np.array_equal(got[1], wantT[slot, t, qpos, head]):
++                                n += 1
++            if n:
++                bad.append(f"card {c}: {n} rows of {table} differ from the CPU run's {Pr}/{Tr} (of {slots * H * T * 32})")
++    print(f"{name}: emulated kernel vs the CPU prover's replay files ({', '.join(dict.fromkeys(seen))}): {'EQUAL' if not bad else 'DIFFER'}")
++    for b in bad[:10]:
++        print("   ", b)
++    return not bad and bool(seen)
++
++
++def t5_main(data):
++    ok = True
++    lines = [("t1", 244), ("t1", 1192), ("t2", 272), ("t2", 1160), ("t2", 1228)]
++    for turn, line in lines:
++        if not (Path(data) / turn / "proof.jsonl").exists():
++            print(f"{turn}: no records in {data}")
++            ok = False
++            continue
++        case, replay = t5_case(data, turn, line)
++        ok &= compare(f"T5 {turn} line {line}", **case)
++        ok &= t5_replay(f"T5 {turn} line {line}", case, replay)
++    case, _ = t5_case(data, "t2", 272)
++    # synthetic tensors on T5's curve and bounds: several stacks, longer turns (the main run's quick set)
++    for seed, cards, slots, positions, kh, gr, past, real in [
++        (1, 1, 2, 64, 2, 2, [], 64), (2, 1, 2, 64, 2, 2, [2], 61), (3, 1, 2, 64, 2, 2, [2, 2, 2], 61), (4, 1, 1, 64, 1, 2, [1, 2, 1], 40),
++        (5, 1, 1, 128, 2, 1, [4], 125), (6, 1, 1, 128, 2, 1, [4, 4, 4], 100), (7, 1, 1, 256, 1, 1, [8, 2], 250),
++    ]:
++        ok &= compare(f"synthetic {seed}", **synthetic(seed, cards, slots, positions, kh, gr, past, real, case["args"]))
++    print("ALL EQUAL" if ok else "SOME DIFFER")
++    caught = True
++    for kind in ("b2b-layout", "no-part", "swap", "row0-seen"):
++        caught &= not compare("T5 t2 line 272", **case, mutate=kind)
++    if (Path(data) / "t2.wrong-c1" / "proof.jsonl").exists():
++        # The tamper wrong-c1's records: the CPU run whose turn 2 read C1', the client's C1 with one byte of layer2's past
++        # k changed. Its layer-2 call (line 3617): emulated on C1' it must equal that run; on the honest C1 it must not.
++        tampered, replay = t5_case(data, "t2.wrong-c1", 3617)
++        honest, _ = t5_case(data, "t2", 3617)
++        ok &= t5_replay("T5 t2.wrong-c1 line 3617 (emulated on C1', as that run read)", tampered, replay)
++        caught &= not t5_replay("T5 t2.wrong-c1 line 3617, emulated on the honest C1, must DIFFER", honest, replay)
++    print("ALL CONTROLS CAUGHT" if caught else "A CONTROL PASSED")
++    return ok and caught
++
++
+ def main():
+     p = argparse.ArgumentParser()
+     p.add_argument("--data", default="/tmp/b2b-ref", help="a spike session's files (see docs/B2b-attention.md)")
+     p.add_argument("--quick", action="store_true", help="the small synthetic cases only")
+     p.add_argument("--mutants", action="store_true", help="only: broken variants of the kernel's maps, each of which must differ")
+     p.add_argument("--batch", action="store_true", help="only: gpu/batch's cases (batches of several sessions) and controls")
++    p.add_argument("--t5", help="T5's records (f3/gpu-past-axis): DIR/t1, DIR/t2[, DIR/t2.wrong-c1]")
+     p.add_argument("--ex1", default=str(Path(__file__).resolve().parents[2] / "docs/spike/evidence/EX-1"), help="EX-1's records")
+     o = p.parse_args()
+     ok = True
+-    if o.batch:
+-        case, _ = real_case(o.data, "t3", 288, False)  # the toy's curve and bounds, for the synthetic tensors
++    if o.t5 and not o.batch:
++        sys.exit(0 if t5_main(o.t5) else 1)
++    if o.batch:  # the toy's curve and bounds, for the synthetic tensors (from T5's records with --t5)
++        case, _ = t5_case(o.t5, "t2", 272) if o.t5 else real_case(o.data, "t3", 288, False)
+         sys.exit(0 if batch_main(case["args"], o.ex1) else 1)
+     if o.mutants:
+         case, _ = real_case(o.data, "t3", 288, False)

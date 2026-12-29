@@ -1,0 +1,328 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kasper <obscur@tuta.io>
+Date: Tue, 29 Dec 2026 18:53:30 +0100
+Subject: [PATCH 47/49] T5 (a'): past keys on their own past_tile axis;
+ FlashProve 2's tile axis stays its triangle
+
+The own tiles keep plain FlashProve 2's tile axis, triangle, tile_row and later,
+declared in the same order. The past's tiles get past_tile with their own score
+table, gap rules, stores and codes (prefix past_); a row's marks, total and mix
+add the past's sums to the own. The CPU model lays the two separately.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L1tqF7sZZScrq1wXha8xTD
+---
+ functions/ints/model.py |  14 ++--
+ functions/ints/rules.py | 153 +++++++++++++++++++++-------------------
+ functions/ints/small.py |   2 +-
+ 3 files changed, 92 insertions(+), 77 deletions(-)
+
+diff --git a/functions/ints/model.py b/functions/ints/model.py
+index de6d5dbc3aee7e2ae29c1ed52b652ed0a99e183d..792fe5c70867da5965bb229b981bfe28b388d353 100644
+--- a/functions/ints/model.py
++++ b/functions/ints/model.py
+@@ -274,18 +274,22 @@ class Call:
+         P, at_top = coarse * fine, 1 * (gap == 0)
+ 
+         def tiles(x):
+-            """To (slot, tile, query, head, key), with the tiles of the triangle row after row."""
++            """To (slot, tile, query, head, key), with the tiles of the triangle row after row: FlashProve 2's own."""
+             own = x[..., m:].reshape(len(x), -1, n // 32, 32, n // 32, 32).transpose(0, 2, 4, 3, 1, 5)
+-            own = own[(slice(None), *layout.tiles(self.config))]
+-            if not past:
+-                return own
++            return own[(slice(None), *layout.tiles(self.config))]
++
++        def past_tiles(x):
++            """T5 (a'): to (slot, past tile, query, head, key), the past's tiles on their own axis (session.past_tiles)."""
+             firsts = np.cumsum([0] + [x[1] for x in past])
+             rows, columns = np.array([(s, firsts[j] + r) for s, j, r in session.past_tiles(n // 32, past)]).T
+             x = x[..., :m].reshape(len(x), -1, n // 32, 32, m // 32, 32).transpose(0, 2, 4, 3, 1, 5)
+-            return np.concatenate([own, x[:, rows, columns]], 1)
++            return x[:, rows, columns]
+ 
+         self.put(coarse=tiles(coarse), fine=tiles(fine), P=tiles(P), at_top=tiles(at_top))
+         self.lay("scores", map(tiles, planes))
++        if past:
++            self.put(past_coarse=past_tiles(coarse), past_fine=past_tiles(fine), past_P=past_tiles(P), past_at_top=past_tiles(at_top))
++            self.lay("past_scores", map(past_tiles, planes))
+ 
+         self.average(top, at_top.sum(-1, keepdims=True), P.sum(-1, keepdims=True), times(P, v.swapaxes(-1, -2)))
+ 
+diff --git a/functions/ints/rules.py b/functions/ints/rules.py
+index dd497a69e3574e32ac85bd655393694bcfb7afa4..0c96f2f7179790eb104c739f00eff963c1a78108 100644
+--- a/functions/ints/rules.py
++++ b/functions/ints/rules.py
+@@ -8,8 +8,10 @@ prover makes of the file input (two digits on card, slot, position and channel).
+ 
+ import json
+ import re
++from functools import reduce
+ from itertools import islice
+ from math import isqrt
++from operator import add
+ from types import SimpleNamespace
+ 
+ import numpy as np
+@@ -292,7 +294,7 @@ class Llama:
+                 heads = self.project(stream, w, layer)
+                 o = self.attend(heads, layer)
+                 self.tick(1, o.table, *left.tables)
+-                self.tick(2, o.scores, *left.hashed, open=left.weights)
++                self.tick(2, o.scores, *o.past_scores, *left.hashed, open=left.weights)  # T5: the past's table too
+ 
+                 self.fetch(ahead, "routed")
+                 middle, bound = self.output(stream, o, w, layer)
+@@ -378,9 +380,13 @@ class Llama:
+         self.session_axes(slots, spans, rows, columns)
+ 
+     def session_axes(self, slots, spans, rows, columns):
+-        """Spike S1. The tile axis gets the past's tiles after the own ones; each triangle is a mask on tiles times a map.
+-        The stacks: the one this turn exports, and those of earlier turns that its attention reads."""
++        """Spike S1, with T5's layout (a'). FlashProve 2's tile axis stays its own triangle, untouched: tile, triangle,
++        tile_row and later are exactly those of plain FlashProve 2. The past's tiles get an axis of their own, past_tile
++        (query span s by key span r of past stack j, session.past_tiles), with its own score table, stores and masks, and
++        a row's sums add the past's to the own (weigh). The stacks: the one this turn exports, and those of earlier turns
++        that its attention reads."""
+         F, kv, self.past, self.exported, self.exports = self.F, self.kv, [], None, []
++        self.past_tile = None
+         if not kv:
+             return
+         if self.batched:
+@@ -390,28 +396,19 @@ class Llama:
+         )
+         if self.packing or len(rows) != spans * (spans + 1) // 2:
+             raise ValueError("a session's turn is one request a slot, whose keys see all earlier ones")
+-        own, extra = len(rows), session.past_tiles(spans, kv["past"])
+-        self.tile = Axis("tile", own + len(extra))
+-        mask = lambda on: F.public(self.tile, np.array(on, int))
+-        is_own = [1] * own + [0] * len(extra)
+-        self.triangle = mask(is_own) * F.map(self.tile, (self.span, self.keyspan), [*(rows * spans + columns), *[0] * len(extra)])
+-        self.tile_row = F.map(self.tile, self.span, [*rows, *(s for s, _, _ in extra)])
+-        self.later = F.public(self.tile, np.array([*(1 * (rows == columns)), *[0] * len(extra)])) * F.public(
+-            (self.pos, self.key), np.triu(np.ones((32, 32), int), 1)
+-        )
+-        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2).
+-            hidden = np.concatenate([np.zeros((own, 32), int), session.past_hidden(spans, kv["past"], kv["real"])])
+-            self.later = self.later + F.public((self.tile, self.key), hidden)
+-            self.later = self.later + self.first_row(own, spans, kv["past"], (self.tile, self.key), hidden)
++        extra = session.past_tiles(spans, kv["past"])
++        if extra:  # The rows of earlier turns that aren't text are hidden like later keys (R2); row 0 sees none (row0).
++            self.past_layout(spans, extra)
++            hidden = session.past_hidden(spans, kv["past"], kv["real"])
++            axes = (self.past_tile, self.key)
++            self.past_later = F.public(axes, hidden) + self.first_row(spans, kv["past"], axes, hidden)
+         for j, (name, n, _) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+-            on = [1 * (k == j) for _, k, _ in extra]
+-            target = [s * n + r if k == j else 0 for s, k, r in extra]
+             self.past.append(
+                 SimpleNamespace(
+                     name=name,
+                     axis=axis,
+-                    triangle=mask([0] * own + on) * F.map(self.tile, (self.span, axis), [*[0] * own, *target]),
++                    triangle=self.past_triangle(extra, j, n, axis),
+                     w=self.session_weights(name, (F.card, self.slot, axis, self.key)),
+                 )
+             )
+@@ -420,42 +417,41 @@ class Llama:
+             cards, positions = F.card.size, 32 * spans
+             self.export_mask = F.public(self.T, session.export_mask(cards, slots, positions, kv["rows"], kv["real"]))
+ 
++    def past_layout(self, spans, extra):
++        """T5 (a'): the axis of the past's tiles, and the query span of each (past_tile_row, as tile_row is the own)."""
++        self.past_tile = Axis("past_tile", len(extra))
++        self.past_tile_row = self.F.map(self.past_tile, self.span, [s for s, _, _ in extra])
++
++    def past_triangle(self, extra, j, n, axis):
++        """Past stack j's map from a past tile to (query span, key span of the stack), 0 on the other stacks' tiles."""
++        on = self.F.public(self.past_tile, np.array([1 * (k == j) for _, k, _ in extra], int))
++        return on * self.F.map(self.past_tile, (self.span, axis), [s * n + r if k == j else 0 for s, k, r in extra])
++
+     def batch_axes(self, slots, spans, rows, columns):
+         """EX-1 (lane B4 with R3). As session_axes, for the past stacks of all sessions of the batch: each is read through a
+         gate on (card, slot) that is 1 at its owner's slot alone, and at every other slot all its keys are hidden, so no
+         slot's attention sees a row of another session's stack, whatever it holds. Each session's turn exports a stack of
+-        its own, 0 off its own text rows."""
++        its own, 0 off its own text rows. The own tiles are plain FlashProve 2's; the past's are on past_tile (T5)."""
+         F, kv = self.F, self.kv
+         F.session_frames = {name: frame for name, _, frame, _ in kv["past"]} | {
+             x["export"]: x["description"] for x in kv["sessions"] if x["export"]
+         }
+         if self.packing or len(rows) != spans * (spans + 1) // 2:
+             raise ValueError("a session's turn is one request a slot, whose keys see all earlier ones")
+-        own, extra = len(rows), session.past_tiles(spans, kv["past"])
+-        self.tile = Axis("tile", own + len(extra))
+-        mask = lambda on: F.public(self.tile, np.array(on, int))
+-        is_own = [1] * own + [0] * len(extra)
+-        self.triangle = mask(is_own) * F.map(self.tile, (self.span, self.keyspan), [*(rows * spans + columns), *[0] * len(extra)])
+-        self.tile_row = F.map(self.tile, self.span, [*rows, *(s for s, _, _ in extra)])
+-        self.later = F.public(self.tile, np.array([*(1 * (rows == columns)), *[0] * len(extra)])) * F.public(
+-            (self.pos, self.key), np.triu(np.ones((32, 32), int), 1)
+-        )
+-        cards = F.card.size
++        extra, cards = session.past_tiles(spans, kv["past"]), F.card.size
+         if extra:  # by (card, slot): all keys of others' stacks, and its own stacks' keys past c and key 0 (R2, R3)
++            self.past_layout(spans, extra)
+             hidden = session.slot_past_hidden(kv, cards, slots, spans)
+-            hidden = np.concatenate([np.zeros((cards, slots, own, 32), int), hidden], 2)
+-            self.later = self.later + F.public((F.card, self.slot, self.tile, self.key), hidden)
+-            self.later = self.later + self.first_row(own, spans, kv["past"], (F.card, self.slot, self.tile, self.key), hidden)
++            axes = (F.card, self.slot, self.past_tile, self.key)
++            self.past_later = F.public(axes, hidden) + self.first_row(spans, kv["past"], axes, hidden)
+         gates = session.gates(kv, cards, slots)
+         for j, (name, n, *_) in enumerate(kv["past"]):
+             axis = Axis(f"past{j}", n)
+-            on = [1 * (k == j) for _, k, _ in extra]
+-            target = [s * n + r if k == j else 0 for s, k, r in extra]
+             self.past.append(
+                 SimpleNamespace(
+                     name=name,
+                     axis=axis,
+-                    triangle=mask([0] * own + on) * F.map(self.tile, (self.span, axis), [*[0] * own, *target]),
++                    triangle=self.past_triangle(extra, j, n, axis),
+                     w=self.session_weights(name, (F.card, self.slot, axis, self.key)),
+                     gate=F.public((F.card, self.slot), gates[j]),
+                 )
+@@ -466,11 +462,11 @@ class Llama:
+                 c.mask = F.public(self.T, session.slot_export_mask(cards, slots, 32 * spans, x))
+                 self.exports.append(c)
+ 
+-    def first_row(self, own, spans, past, axes, hidden):
++    def first_row(self, spans, past, axes, hidden):
+         """row0: the public term that hides every past key from query row 0 (position 0, at pos 0 of the past tiles of
+-        query span 0), where `hidden` (on axes, ending in tile and key) doesn't already, so that later stays 0/1. Plain
+-        FlashProve 2's position 0 attends to itself alone; so must every turn's row 0."""
+-        first = np.concatenate([np.zeros(own, int), session.first_row_tiles(spans, past)])
++        query span 0), where `hidden` (on axes, ending in past_tile and key) doesn't already, so that later stays 0/1.
++        Plain FlashProve 2's position 0 attends to itself alone; so must every turn's row 0."""
++        first = session.first_row_tiles(spans, past)
+         at_first = self.F.public(self.pos, [1] + [0] * 31)
+         return at_first * self.F.public(axes, session.first_row_hidden(hidden, first))
+ 
+@@ -1073,28 +1069,57 @@ class Llama:
+ 
+         floor = floor_fields(2 * max(scale) + least, 2 * least, 2 * largest)
+         words = self.table("heads", H, {"top": bits_for(2 * bound), "ties": bits_for(n - 1)} | floor, words=True)
+-        t, on = self.score_table(f"{self.name}/scores", tile, exp["fields"], n)
+-        gap, (coarse, fine) = (cell_rules if "units" in exp else curve_rules)(t, exp)
+         boost = layer["q"].get("boost", 1)
+-        products = (self.triangle * heads.q * k).sum(span, self.keyspan, self.pair, self.C)
+-        for x, pk, _ in past:
+-            products = products + (x.triangle * heads.q * pk).sum(span, x.axis, self.pair, self.C)
+-        scores = self.scores(products, layer)
+-        top = (self.tile_row * (words.top - bound - ceiling)).sum(span)
+-        t.rule(ceiling + top - self.later * top - scores - gap)
++        top = lambda rows: (rows * (words.top - bound - ceiling)).sum(span)
++        # The own tiles: plain FlashProve 2's rules on its own tile axis, unchanged (and declared in the same order).
++        own = self.tile_rules("", tile, exp, n, most, bound, ceiling, lambda: (
++            self.scores((self.triangle * heads.q * k).sum(span, self.keyspan, self.pair, self.C), layer), top(self.tile_row)
++        ), self.later)
++        total, mix = (self.triangle * own.P).sum(tile, self.keyspan, key), (self.triangle * own.P * v).sum(tile, self.keyspan, key)
++        marks, writes = (self.tile_row * own.at_top).sum(tile, key), own.writes
++        if past:  # T5 (a'): the past's tiles, on their own axis, with rules of the same form; a row's sums add them.
++            def past_scores():
++                products = [(x.triangle * heads.q * pk).sum(span, x.axis, self.pair, self.C) for x, pk, _ in past]
++                return self.scores(reduce(add, products), layer), top(self.past_tile_row)
++
++            old = self.tile_rules("past_", self.past_tile, exp, n, most, bound, ceiling, past_scores, self.past_later)
++            for x, _, pv in past:
++                total = total + (x.triangle * old.P).sum(self.past_tile, x.axis, key)
++                mix = mix + (x.triangle * old.P * pv).sum(self.past_tile, x.axis, key)
++            marks, writes = marks + (self.past_tile_row * old.at_top).sum(self.past_tile, key), writes | old.writes
++        return SimpleNamespace(
++            marks=marks,
++            total=total,
++            mix=mix,
++            least=least,
++            largest=largest,
++            words=words,
++            args={"exp": exp, "bound": bound, "ceiling": ceiling, "boost": boost},
++            reads={"q": heads.q, "k": heads.k, "v": heads.v} | self.listed
++            | {f"past_{name}{j}": x.w[f"{x.name}/{self.name}/{name}"] for j, (x, _, _) in enumerate(past) for name in "kv"},
++            writes=writes | {"heads": words},
++            past_scores=[writes["past_scores"]] if past else [],
++        )
++
++    def tile_rules(self, prefix, tile, exp, n, most, bound, ceiling, scored, later):
++        """The score table on these tiles, its gap rule and stores: FlashProve 2's, for prefix "" on its tile axis.
++        T5 (a') lays the past's tiles so too, with prefix "past_" on past_tile: the same rules on another axis."""
++        F = self.F
++        t, on = self.score_table(f"{self.name}/{prefix}scores", tile, exp["fields"], n)
++        gap, (coarse, fine) = (cell_rules if "units" in exp else curve_rules)(t, exp)
++        scores, top = scored()
++        t.rule(ceiling + top - later * top - scores - gap)
+ 
+         def store(name, a, digits):
+-            return F.stored(f"{self.name}/{name}", a, on, digits)
++            return F.stored(f"{self.name}/{prefix}{name}", a, on, digits)
+ 
+         if "units" in exp:
+-            t.rule(t.gap[exp["fields"]["gap"] - 1] - self.later)
++            t.rule(t.gap[exp["fields"]["gap"] - 1] - later)
+             mark, starts = t.top, np.arange(len(exp["units"])) << exp["cell"]
+         else:
+             window = 1 << exp["fields"]["low"]
+             t.never(t.below, window - 1 - t.low)
+-            t.rule(
+-                t.over[bits_for(2 * bound // window | 1)] - self.later
+-            )  # So it has no weight, whether or not the bound holds.
++            t.rule(t.over[bits_for(2 * bound // window | 1)] - later)  # So it has no weight, whether or not the bound holds.
+             mark, starts = t.below, window // 8 * np.arange(8)
+         # A stored mark follows the product to its point. That bars slopes, which get a second claim on a narrow table.
+         direct = "units" in exp and F.plan and (2**62 if self.most_keys else size(flat(on)[1:])) >= F.engine.settings.slopes
+@@ -1109,30 +1134,15 @@ class Llama:
+         )
+         steps = list(dict.fromkeys(steps)) if "units" in exp else steps
+         codes = F.program.codes(
+-            f"{self.name}/codes",
++            f"{self.name}/{prefix}codes",
+             steps,
+             step=coarse.array,
+             factor=fine.array,
+             product=P.array,
+             **{} if direct else {"mark": at_top.array},
+         )
+-        total, mix = (self.triangle * P).sum(tile, self.keyspan, key), (self.triangle * P * v).sum(tile, self.keyspan, key)
+-        for x, _, pv in past:
+-            total = total + (x.triangle * P).sum(tile, x.axis, key)
+-            mix = mix + (x.triangle * P * pv).sum(tile, x.axis, key)
+-        return SimpleNamespace(
+-            marks=(self.tile_row * at_top).sum(tile, key),
+-            total=total,
+-            mix=mix,
+-            least=least,
+-            largest=largest,
+-            words=words,
+-            args={"exp": exp, "bound": bound, "ceiling": ceiling, "boost": boost},
+-            reads={"q": heads.q, "k": heads.k, "v": heads.v} | self.listed
+-            | {f"past_{name}{j}": x.w[f"{x.name}/{self.name}/{name}"] for j, (x, _, _) in enumerate(past) for name in "kv"},
+-            writes={"scores": t, "coarse": coarse, "fine": fine, "P": P, "codes": codes, "heads": words}
+-            | ({} if direct else {"at_top": at_top}),
+-        )
++        writes = {"scores": t, "coarse": coarse, "fine": fine, "P": P, "codes": codes} | ({} if direct else {"at_top": at_top})
++        return SimpleNamespace(P=P, at_top=at_top, writes={prefix + role: x for role, x in writes.items()})
+ 
+     def score_table(self, name, tile, fields, n):
+         """Returns it, and the axes of the stores beside it."""
+@@ -1190,6 +1200,7 @@ class Llama:
+             peak=peak,
+             table=rest,
+             scores=row.writes.get("scores") or row.scores,
++            past_scores=getattr(row, "past_scores", []),
+             hashed=[words, hashed],
+         )
+ 
+diff --git a/functions/ints/small.py b/functions/ints/small.py
+index 8a62b2538945286ac5564825cbf746520f43b5bc..0591dfa067795b77de97b6106886d74b45dd7535 100644
+--- a/functions/ints/small.py
++++ b/functions/ints/small.py
+@@ -133,7 +133,7 @@ class Small(Trees):
+                 heads = self.project(stream, w, layer)
+                 o = self.attend(heads, layer)
+                 sums = [a for role, a in vars(heads).items() if role.endswith("_sum")]
+-                self.queue([o.table], [o.scores], [*heads.tables, *sums], [w[key] for key in QKV + FIRSTS] + self.session_layer(i))
++                self.queue([o.table], [o.scores, *o.past_scores], [*heads.tables, *sums], [w[key] for key in QKV + FIRSTS] + self.session_layer(i))
+                 self.ticks(next(self.pattern))
+ 
+                 middle, bound = self.output(stream, o, w, layer)
