@@ -10,6 +10,9 @@ This directory adds machine-checked Lean 4 soundness proofs directly on top of F
   - KV-cache commitments `C_KV : Fin T → Commitment` may be chosen **adaptively** across turns by a cheating prover.
   - Cross-turn cryptographic binding (`K_j` exported at turn `j` equals `K_j` read at every turn `t > j`) is proved from ROM collision resistance (`Good.pre`), not assumed (`KVSound.KVSession.committed_under_unique`).
   - Turn `t`'s single-turn claim (`TurnStepClaim`) never reads earlier turns' tokens; induction proves exported KV caches equal `kvOf N (hist ++ turn)` and turn outputs match FlashProve 2's full-conversation `N.run greatest`.
+- `Safeguard.lean` — FlashProve 2's optional safeguard in the multi-turn model, at the model level. Defines the turn-only safeguard relation (`TurnVerdict`: the safeguard judges the turn's prompt and reads the model through `turnTap` from the spliced past cache) and FlashProve 2's whole-conversation relation (`WholeVerdict`: the safeguard judges `hist ++ prompt` under `N.run`). Gap lemmas: with a correct cache the turn-only verdict is the safeguard under the full run seen from after the history (`turnVerdict_iff_after`); the two agree on the first turn (`turnVerdict_iff_whole_nil`) and for shift-invariant safeguards (`turnVerdict_iff_whole`), which include every safeguard that reads only the model's run on extensions of its text (`modelReading_shift`, FlashProve 2's probe and question bits); they differ for raw-text safeguards such as pattern search (`patternGuard_turn_not_whole`, `turn_not_implies_whole`), so turn-only does not imply whole-conversation. Extends the claims (`TurnStepClaimSG`, `FullRunSatisfiesSG`) and composes them over turns (`multiTurn_claimSG`, `multiTurn_claimSG_whole`).
+- `SafeguardSession.lean` — `KVSession.multiTurn_soundSG`: `multiTurn_sound` with each turn's batch enforcing `TurnStepClaimSG` (`BatchSoundSG`, which implies `batchSound`), concluding also the safeguard verdict on the full run (and `WholeVerdict` for shift-invariant safeguards with non-empty prompts). **The safeguard secret is a public session parameter, not a committed stack**; committing it as a `t + 2`-th stack is open.
+- `SafeguardAxioms.lean` — `#print axioms` for the safeguard theorems (standard three only).
 - `AxiomsCheck.lean` — `#print axioms` audit verifying only Lean's standard three axioms (`propext`, `Classical.choice`, `Quot.sound`) across all headline theorems.
 
 ## What this is (read first)
@@ -24,8 +27,10 @@ of the KV commitments is proved from ROM collision resistance; it is not assumed
    `kvTies`, `kvReg`, `kvSample` and the model-side analogues). Discharging it means extending
    FlashProve 2's own Lean (new line-up, rules and forcing proof for the export rule and past reads);
    an independent estimate puts that at 9–16 focused weeks (`docs/lean/ROM-SOUNDNESS-REPORT.md`, M1–M3).
-2. **No safeguard.** Each turn's protocol has the model stack and KV stacks only; FlashProve 2's
-   optional safeguard stack is not modelled. Each turn's `spec` is evaluated on that turn's positions.
+2. **Safeguard only partly modelled.** `multiTurn_sound` has no safeguard. `Safeguard.lean` /
+   `SafeguardSession.lean` add the safeguard verdict to each turn's claim and prove where the turn-only
+   relation matches FlashProve 2's whole-conversation one (and that it does not in general, e.g. for
+   pattern bits), but the safeguard secret is a public parameter, not a committed stack.
 3. **`allSessionLabelsNodup` is false for the current prover**, which gives every KV stack the same
    transcript labels. The theorem applies to the shipped code only after those labels are made unique.
 4. **Non-vacuity is not shown**: no `KVSession` is constructed, not even for T = 1.
