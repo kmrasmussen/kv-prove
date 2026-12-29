@@ -2,6 +2,7 @@ import KVSound.MultiStack
 import KVSound.MultiTurnKV
 import KVSound.MultiTurnComplete
 import KVSound.MultiTurnZK
+import KVSound.MultiTurnZKSim
 
 -- Soundness headline theorems
 #print axioms KVSound.gameN
@@ -36,3 +37,10 @@ import KVSound.MultiTurnZK
 #print axioms KVSound.opensOnce_realSessionG
 #print axioms KVSound.multiTurn_rom_zk
 #print axioms KVSound.multiTurn_rom_indistinguishable
+
+-- Zero-Knowledge with a restricted (secret-independent) simulator
+#print axioms KVSound.KVScheme.multiTurn_rom_zk_restricted
+#print axioms KVSound.KVScheme.exists_restricted_sim
+#print axioms KVSound.KVScheme.multiTurn_rom_indistinguishable_restricted
+#print axioms KVSound.Toy.turnHVZK
+#print axioms KVSound.Toy.hides_model

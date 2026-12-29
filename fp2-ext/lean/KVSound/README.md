@@ -93,6 +93,12 @@ positions, the view of a passive `q`-query verifier is within
    "the simulator never sees N or K" is not enforced by that theorem. Only
    `multiTurn_rom_indistinguishable` (one `Sim` for two executions with the same leak) has content,
    and the bound holds trivially at ε = 1.
+   **Restricted variant (`MultiTurnZKSim.lean`):** `KVScheme.multiTurn_rom_zk_restricted` and
+   `KVScheme.exists_restricted_sim` restate the theorem for a family `exec : Secret → RealKVSession`
+   with ONE simulator fixed before the secret (`∃ Sim, ∀ secret`), which sees only the leak. A
+   one-turn toy scheme (`Toy.turnHVZK`, ε = 0; `Toy.hides_model`) shows the hypothesis is
+   satisfiable with a varying secret: two model secrets with the same public KV leaf are within
+   2·(q+2)·2/2^256. The toy opens no secret-dependent payload; real per-turn HVZK is still assumed.
 4. **The read budget R4 is a hypothesis that KV-Prove's prover does not implement.** On FlashProve 2
    a KV stack is opened again in every later turn that reads it, under FlashProve 2's per-copy
    budget (about 16,000 batches a copy); there is no rule that a copy is read at most once. The
