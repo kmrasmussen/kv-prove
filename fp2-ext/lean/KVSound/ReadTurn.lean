@@ -128,13 +128,13 @@ theorem middle_congr (S : Settings) (L : Block) (w : Layer) {X Y : ℕ → Row} 
     (h : ∀ r ≤ t, X r = Y r) (c : ℕ) : middle S L w X t c = middle S L w Y t c := by
   unfold middle
   rw [h t le_rfl]
-  congr 1; congr 1
+  refine congrArg (HAdd.hAdd _) (congrArg (HMul.hMul _) ?_)
   refine sum_congr rfl fun g _ => sum_congr rfl fun hh _ => sum_congr rfl fun p _ =>
     sum_congr rfl fun k _ => ?_
-  congr 1
+  refine congrArg (fun z => z * w "o" [c, g, hh, p, k]) ?_
   refine TurnAttend.attend_congr _ _ (fun r hr => ?_) (fun r hr => value_row (h r hr) _ _ _)
   unfold score
-  congr 1
+  refine congrArg (HMul.hMul _) ?_
   refine sum_congr rfl fun p _ => sum_congr rfl fun c _ => ?_
   rw [query_row (h t le_rfl), key_row (h r hr)]
 
@@ -181,10 +181,10 @@ theorem middleTurn_eq (S : Settings) (L : Block) (w : Layer) (P : ℕ) {X Y : �
     middleTurn S L w X P pk pv τ c = middle S L w Y (P + τ) c := by
   unfold middleTurn middle
   rw [h τ hτ]
-  congr 1; congr 1
+  refine congrArg (HAdd.hAdd _) (congrArg (HMul.hMul _) ?_)
   refine sum_congr rfl fun g _ => sum_congr rfl fun hh _ => sum_congr rfl fun p _ =>
     sum_congr rfl fun k _ => ?_
-  congr 1
+  refine congrArg (fun z => z * w "o" [c, g, hh, p, k]) ?_
   rw [show lastKey P τ = τ + P by simp [lastKey, Nat.pos_iff_ne_zero.mp hτ]]
   have keyAt : ∀ r ≤ τ + P, ∀ p c, keyTurn S L w X P pk τ r hh p c =
       key S L w Y (TurnAttend.turnPos P τ r) hh p c := by
@@ -199,7 +199,7 @@ theorem middleTurn_eq (S : Settings) (L : Block) (w : Layer) (P : ℕ) {X Y : �
     · simp only [if_neg a]; exact hk _ (by omega) (by omega) _ _ _
   refine TurnAttend.turn_attend _ _ _ _ P τ (fun r hr => ?_) (fun r hr => ?_)
   · unfold scoreTurn score
-    congr 1
+    refine congrArg (HMul.hMul _) ?_
     refine sum_congr rfl fun p _ => sum_congr rfl fun c _ => ?_
     rw [keyAt r hr, absPos_pos hτ, query_row (placed_pos h hτ)]
   · unfold valueTurn TurnAttend.turnPos

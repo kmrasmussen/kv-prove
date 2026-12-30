@@ -104,7 +104,7 @@ variable (N : KL.Eval.Network KL.Eval.Transformer.scheme) (greatest : ℕ)
     t ≥ 1's logit readout at its row τ > 0 is `evalTurn`'s on the prefix's `kvOf` cache, i.e.
     FlashProve 2's `N.run` on the conversation up to that token. -/
 theorem session_logits {o : ℕ → ℕ} {C : ℕ → Past} (ho : Offsets o) (hs : Splices S w e J n o C)
-    (rows : ℕ) {α : Type} {F : (ℕ → Row) → α} (B : Bridge S w e n rows F (N.run greatest).logits)
+    (rows : ℕ) {F : (ℕ → Row) → KL.Eval.Vec ℤ} (B : Bridge S w e n rows F (N.run greatest).logits)
     {t : ℕ} (ht : 0 < t) (hlen : o t ≤ J.length) {τ : ℕ} (hτ : 0 < τ) (hτn : τ ≤ (J.drop (o t)).length)
     (fits : o t + τ ≤ rows) :
     F (columnTurn S w (C t) (o t - 1) (uTurn e J o t) n τ) =

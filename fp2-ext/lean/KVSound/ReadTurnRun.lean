@@ -71,7 +71,7 @@ theorem turn_bridge {α : Type} (S : Settings) (w : KL.Spec.Tensors) (e : ℕ �
   have len : (pre ++ turn.take τ).length - 1 = P + τ := by
     simp only [List.length_append, List.length_take]; omega
   have take : (pre ++ turn).take (P + τ + 1) = pre ++ turn.take τ := by
-    rw [List.take_append_eq_append_take, List.take_of_length_le (show pre.length ≤ P + τ + 1 by omega),
+    rw [List.take_append, List.take_of_length_le (show pre.length ≤ P + τ + 1 by omega),
       show P + τ + 1 - pre.length = τ by omega]
   have col : columnTurn S w C P uT n τ =
       column S w (embText e (pre ++ turn.take τ)) n ((pre ++ turn.take τ).length - 1) := by
@@ -88,7 +88,7 @@ variable (N : KL.Eval.Network scheme) (greatest : ℕ)
     turn body's logit readout at its row τ > 0 is `evalTurn`'s, on the prefix's own `kvOf` cache:
     `scheme.logits N.ends (turnTap N greatest |pre| (kvOf N pre L) turn L (τ - 1)).1`. -/
 theorem turn_logits (S : Settings) (w : KL.Spec.Tensors) (e : ℕ → ℕ → ℤ) (n rows : ℕ)
-    {α : Type} {F : (ℕ → Row) → α} (B : Bridge S w e n rows F (N.run greatest).logits) (C : Past)
+    {F : (ℕ → Row) → KL.Eval.Vec ℤ} (B : Bridge S w e n rows F (N.run greatest).logits) (C : Past)
     (pre turn : List ℕ) (hpre : 0 < pre.length) {uT : ℕ → ℕ → ℤ}
     (hu : ∀ τ, 0 < τ → uT τ = embText e (pre ++ turn) (pre.length - 1 + τ))
     (hC : Holds S w (embText e pre) (pre.length - 1) n C)
@@ -115,7 +115,7 @@ theorem turn_saturated (S : Settings) (w : KL.Spec.Tensors) (e : ℕ → ℕ →
 
 /-- **M3(d), activations at every tap.** -/
 theorem turn_activation (S : Settings) (w : KL.Spec.Tensors) (e : ℕ → ℕ → ℤ) (n rows : ℕ) (i : ℕ)
-    {α : Type} {F : (ℕ → Row) → α}
+    {F : (ℕ → Row) → KL.Eval.Vec ℚ}
     (B : Bridge S w e n rows F fun l => (N.run greatest).activation l i) (C : Past)
     (pre turn : List ℕ) (hpre : 0 < pre.length) {uT : ℕ → ℕ → ℤ}
     (hu : ∀ τ, 0 < τ → uT τ = embText e (pre ++ turn) (pre.length - 1 + τ))
